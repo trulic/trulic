@@ -125,7 +125,7 @@ public static class ForeignVariantPatternAnalyzer
         // supply a TYPED scope — the one non-executable position where a
         // pattern's subject positively types today, and so the position that
         // makes this widening observable rather than theoretical.
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         // A module carrying no expressions at all never pays for the
         // member-typing index.
         if (roots.Count == 0)
@@ -154,7 +154,7 @@ public static class ForeignVariantPatternAnalyzer
         ModuleAnalysis analysis)
     {
         var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0)
             return unions;
 

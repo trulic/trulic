@@ -22,7 +22,7 @@ internal static class MemberSurfaceAnalyzer
             VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
         var importedTypesByQualifier =
             CodeGen.ExpressionEmitter.BuildImportedTypesByQualifier(module, moduleLookup);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {

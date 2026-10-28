@@ -83,7 +83,7 @@ internal static class LandingProofGenerator
         LandingProofCache? cache = null)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var function = root.Kind is CodeRootKind.FunctionBody or CodeRootKind.CheckCondition
                 ? module.Declarations.OfType<FunctionDecl>().FirstOrDefault(f =>

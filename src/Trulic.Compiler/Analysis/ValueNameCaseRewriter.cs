@@ -116,15 +116,15 @@ public static class ValueNameCaseRewriter
             foreach (var site in sites)
                 if (renames.TryGetValue(site.Name, out var to))
                     edits.Add((site.Location, site.Name, to));
-            foreach (var root in DeclarationRoots(rewritten, rewritten.Declarations[d]))
+            foreach (var root in DeclarationRoots(rewritten, rewritten.Declarations[d], analysis.BuiltOver))
                 Reads(root.Node, analysis.Typed, root.Scope,
                     SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis), valueHeads, renames, edits);
         }
         return edits;
     }
 
-    private static IEnumerable<ExpressionRoot> DeclarationRoots(ModuleDecl module, AstNode declaration) =>
-        ExpressionRootEnumerator.Enumerate(module with { Declarations = [declaration] });
+    private static IEnumerable<ExpressionRoot> DeclarationRoots(ModuleDecl module, AstNode declaration, IReadOnlyList<ModuleDecl> modules) =>
+        ExpressionRootEnumerator.Enumerate(module with { Declarations = [declaration] }, modules);
 
     private static void Reads(
         AstNode node, TypedModule typed, IReadOnlyDictionary<string, string> scope,

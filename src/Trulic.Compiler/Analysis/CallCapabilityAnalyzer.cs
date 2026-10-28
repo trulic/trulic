@@ -31,7 +31,7 @@ public static class CallCapabilityAnalyzer
                 ? function.Capabilities
                 : System.Array.Empty<string>();
 
-            foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function))
+            foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                     Check(function, function.Name, held, call, analysis, diagnostics);
         }
@@ -48,7 +48,7 @@ public static class CallCapabilityAnalyzer
             if (host.Transitions is not { } transitions) continue;
             var blockName = transitions.TargetField is { } governed ? $"{host.Name}.{governed}" : host.Name;
             var facts = FactRoots(transitions);
-            foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions))
+            foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                 {
                     // The target head constructs a state variant; only its payload can call a function.

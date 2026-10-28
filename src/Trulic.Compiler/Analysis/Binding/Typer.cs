@@ -50,7 +50,7 @@ internal sealed partial class Typer
     /// <summary>Whether this tree carries no handling form (§4.2): the
     /// source as written, before the rewrite marks each one.</summary>
     private bool Unmarked => _unmarked ??= _analysis.HandlingForms is null
-        && !ExpressionRootEnumerator.Enumerate(_module).Any(root => Marked(root.Node));
+        && !ExpressionRootEnumerator.Enumerate(_module, _analysis.BuiltOver).Any(root => Marked(root.Node));
 
     private static bool Marked(AstNode node) =>
         node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
@@ -817,7 +817,7 @@ internal sealed partial class Typer
     {
         var typer = new Typer(module, analysis) { _unannotated = unannotated };
         typer.TypeTransitionPatterns();
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())

@@ -235,7 +235,7 @@ public static class ProofRefusalPredicate
         DivisionOperands(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
         {
             var found = new Dictionary<DivisionSite, (string?, string?)>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             {
                 foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedExpr))
                 {
@@ -305,7 +305,7 @@ public static class ProofRefusalPredicate
         ArithmeticDigits(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
         {
             var found = new Dictionary<DivisionSite, Digits>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             {
                 foreach (var site in BoundSites.Collect(root, analysis, n => n is BinaryExpr { Operator: "*" or "+" or "-" }))
                 {

@@ -517,7 +517,7 @@ public static class CompletionProvider
     private static BoundType? TypedReceiverAt(ModuleDecl module, ModuleAnalysis analysis, Token dot)
     {
         AstNode? receiver = null;
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var pending = new Stack<AstNode>();
             pending.Push(root.Node);
@@ -545,7 +545,7 @@ public static class CompletionProvider
         int line,
         int column)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, node =>
                 node.Location.Line == receiver.Line

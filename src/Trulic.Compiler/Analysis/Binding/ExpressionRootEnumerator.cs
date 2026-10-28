@@ -105,8 +105,11 @@ internal static class ExpressionRootEnumerator
     private static readonly IReadOnlyDictionary<string, string> EmptyScope =
         new Dictionary<string, string>(0, StringComparer.Ordinal);
 
-    public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module) =>
-        Roots(module, RootFilter.None);
+    /// <summary>Every root of <paramref name="module"/>; a transition
+    /// pattern's binders are typed over <paramref name="modules"/>, the set
+    /// its analysis was built over, as <see cref="CodeRootEnumerator"/> reads it.</summary>
+    public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
+        Roots(module, RootFilter.None, modules);
 
     /// <summary>
     /// Every root an EMITTER lowers: the executable code roots, plus the
@@ -127,16 +130,16 @@ internal static class ExpressionRootEnumerator
     /// here.
     /// </para>
     /// </summary>
-    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module) =>
-        Roots(module, RootFilter.Emitted);
+    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
+        Roots(module, RootFilter.Emitted, modules);
 
     /// <summary>The executable roots, plus the non-executable roots
     /// <paramref name="filter"/> admits. The ONE body behind
     /// <see cref="Enumerate"/> and <see cref="EmittedRoots"/>, so the two can
     /// differ only by that filter.</summary>
-    private static IEnumerable<ExpressionRoot> Roots(ModuleDecl module, RootFilter filter)
+    private static IEnumerable<ExpressionRoot> Roots(ModuleDecl module, RootFilter filter, IReadOnlyList<ModuleDecl>? modules)
     {
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, modules))
             yield return new ExpressionRoot(root.Node, root.Scope, root.Types) { HostFields = root.HostFields };
 
         foreach (var root in NonExecutableRoots(module, filter))

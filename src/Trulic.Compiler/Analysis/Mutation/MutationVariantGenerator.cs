@@ -57,7 +57,7 @@ internal static class MutationVariantGenerator
             ctx.SubjectKind = SubjectKindOf(declaration);
             var inherited = InheritedRoots(declaration);
             ctx.Copies = ClauseCopies(declaration);
-            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration))
+            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
                 // A rejection payload's TOP node is the rejection-kind position;

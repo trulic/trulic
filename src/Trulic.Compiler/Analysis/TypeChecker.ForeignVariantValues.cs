@@ -61,7 +61,7 @@ public sealed partial class TypeChecker
 {
     private void CheckForeignVariantValues(ModuleDecl module)
     {
-        var roots = CodeRootEnumerator.Enumerate(module).ToList();
+        var roots = CodeRootEnumerator.Enumerate(module, _activeAnalysis?.BuiltOver).ToList();
         // A module of pure data declarations lowers no code root AND no
         // paired declaration surface (examples, transitions, verify inputs),
         // so it never pays for the member-typing index.

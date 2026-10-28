@@ -50,7 +50,7 @@ public static class ScalarEqualityAnalyzer
 
         var diagnostics = new List<Diagnostic>();
 
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))

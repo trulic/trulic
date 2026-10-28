@@ -81,7 +81,7 @@ internal static class DecisionTableGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             // A decorating clause's copy on another arrow (#744, Q5) owes
             // what the clause as written owes, under its one name; a copy

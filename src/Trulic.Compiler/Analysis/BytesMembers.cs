@@ -173,7 +173,7 @@ public static class BytesMembers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<Site, Found>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {

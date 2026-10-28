@@ -795,7 +795,7 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis)
     {
         var results = new Dictionary<ExpressionSite, BoundType>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, node => node is ListExpr))
             {
@@ -823,7 +823,7 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis)
     {
         var results = new Dictionary<ExpressionSite, BoundType>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             RecordEmissionTypes(root, analysis, results);
         return results;
     }
@@ -883,7 +883,7 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis)
     {
         var results = new Dictionary<ExpressionSite, BoundAliasCall>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectEvaluated(root, analysis, node => node is CallExpr))
             {

@@ -188,7 +188,7 @@ public static class UndefinedReferenceAnalyzer
         ModuleAnalysis analysis,
         Context context)
     {
-        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module)
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
             .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module));
         foreach (var root in roots)
         foreach (var site in Binding.BoundSites.CollectEvaluated(
@@ -245,7 +245,7 @@ public static class UndefinedReferenceAnalyzer
         var qualifiers = UfcsRewriter.ModuleQualifiers(module);
         var captured = new HashSet<(string, string)>(
             TransitionAnalyzer.CapturingParameters(module).Select(p => (p.Name, p.Type.Name)));
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
                      analysis,
@@ -324,7 +324,7 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module)
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver)
                      .Concat(Binding.ExpressionRootEnumerator.ClaimValueRoots(module)))
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
@@ -365,7 +365,7 @@ public static class UndefinedReferenceAnalyzer
         ModuleDecl module, ModuleAnalysis analysis, Context context)
     {
         var reported = new HashSet<SourceLocation>();
-        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         foreach (var site in Binding.BoundSites.Collect(
                      root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
                          or MatchExpr))

@@ -1227,7 +1227,7 @@ public static class TransitionAnalyzer
         ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
             CollectGovernedWrites(root, diagnostics, analysis);
         return diagnostics;
     }
@@ -1238,7 +1238,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         FunctionDecl function, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, function));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, function, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         TypeAliasDecl alias, SymbolTable symbols) =>
@@ -1246,7 +1246,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         TypeAliasDecl alias, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, alias));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, alias, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ShapeDecl shape, SymbolTable symbols) =>
@@ -1254,7 +1254,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ShapeDecl shape, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, shape));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, shape, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         EntityDecl entity, SymbolTable symbols) =>
@@ -1262,7 +1262,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         EntityDecl entity, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, entity));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, entity, analysis.BuiltOver));
 
     private static List<Diagnostic> CheckGovernedFieldWrites(
         ModuleAnalysis analysis,
@@ -1436,7 +1436,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module).ToList();
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return diagnostics;
 
         // #603: the binder owns scope and typing, so the subject of a match is
@@ -1450,7 +1450,7 @@ public static class TransitionAnalyzer
         // match is visited twice.
         // The roots the guard-cover proof reads; a verify row or an example
         // value is not one of them, so TRULIC2097 keeps judging it.
-        var proofRoots = Binding.CodeRootEnumerator.Enumerate(module)
+        var proofRoots = Binding.CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
             .ToDictionary(r => (AstNode)r.Node, RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var root in roots)
         {
@@ -1518,7 +1518,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             foreach (var site in Binding.BoundSites.Collect(
                          root, analysis, static n => n is TableExpr))
                 CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics);

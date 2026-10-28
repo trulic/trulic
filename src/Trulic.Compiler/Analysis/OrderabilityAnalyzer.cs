@@ -240,7 +240,7 @@ internal static class OrderabilityAnalyzer
         foreach (var nested in SelfAndArguments(type))
             Check(nested);
 
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is ConstructExpr))
         foreach (var nested in SelfAndArguments(((ConstructExpr)site.Node).Type))
             Check(nested);
@@ -262,7 +262,7 @@ internal static class OrderabilityAnalyzer
     private static void CheckSorts(
         ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
@@ -290,7 +290,7 @@ internal static class OrderabilityAnalyzer
     private static void CheckRelations(
         ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         foreach (var site in BoundSites.Collect(root, analysis,
                      node => node is BinaryExpr binary && ExpressionTypes.IsOrderingOperator(binary.Operator)))
         {

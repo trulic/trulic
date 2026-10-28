@@ -100,10 +100,18 @@ internal readonly record struct CodeRoot(
 /// </summary>
 internal static class CodeRootEnumerator
 {
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module)
+    /// <summary>
+    /// Every root of <paramref name="module"/>. <paramref name="modules"/> is
+    /// the module set its analysis was built over
+    /// (<see cref="ModuleAnalysis.BuiltOver"/>): a transition pattern may
+    /// match a union, or a type case's record, that the module imports, and
+    /// its binders are typed by those declarations (#744; Codex 4405054657).
+    /// Without it only the module's own declarations answer.
+    /// </summary>
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
     {
         foreach (var decl in module.Declarations)
-            foreach (var root in Enumerate(module, decl))
+            foreach (var root in Enumerate(module, decl, modules))
                 yield return root;
     }
 
@@ -114,7 +122,7 @@ internal static class CodeRootEnumerator
     /// entity and a refined alias each share a namespace with nothing, so any
     /// of them may carry a function's name.
     /// </summary>
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null)
     {
         switch (decl)
         {
@@ -137,16 +145,16 @@ internal static class CodeRootEnumerator
                 break;
             }
             case ShapeDecl shape:
-                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions))
+                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions, modules))
                     yield return root;
                 break;
             case EntityDecl entity:
-                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
+                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions, modules))
                     yield return root;
                 break;
             case UnionDecl { Transitions: { } unionTransitions } union:
                 // A union block's arrows bind no fields: the state is the value.
-                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions))
+                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions, modules))
                     yield return root;
                 break;
             case TypeAliasDecl alias:
@@ -174,7 +182,7 @@ internal static class CodeRootEnumerator
 
     private static IEnumerable<CodeRoot> ShapeRoots(
         ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions)
+        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ModuleDecl>? modules)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
@@ -187,12 +195,13 @@ internal static class CodeRootEnumerator
             yield return root;
 
         if (transitions is not null)
-            foreach (var root in TransitionRoots(module, name, fields, transitions))
+            foreach (var root in TransitionRoots(module, name, fields, transitions, modules))
                 yield return root;
     }
 
     public static IEnumerable<CodeRoot> TransitionRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions)
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        IReadOnlyList<ModuleDecl>? modules = null)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
@@ -222,15 +231,13 @@ internal static class CodeRootEnumerator
             ? fields.FirstOrDefault(field => field.Name == governed)?.Type
             : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
         // The union a pattern matches, read through the variant-domain owner
-        // (#613): the module's own, or one it imports.
-        var unionNamed = TransitionFacts.UnionsIn(module, []);
-        IReadOnlyList<FieldDecl>? FieldsOf(string type) => module.Declarations.FirstOrDefault(d => d is ShapeDecl s && s.Name == type || d is EntityDecl e && e.Name == type) switch
-        {
-            ShapeDecl shape => shape.Fields,
-            EntityDecl entity => entity.Fields,
-            _ => null,
-        };
-        var paths = new BinderPathContext(unionNamed, FieldsOf, stateUnion);
+        // (#613), and a type case's record: the module's own, or one it
+        // imports from the module set its analysis was built over (Codex
+        // 4405054657), so an imported case's payload binder is typed by its
+        // field.
+        var unionNamed = TransitionFacts.UnionsIn(module, modules ?? []);
+        var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules ?? []);
+        var paths = new BinderPathContext(unionNamed, fieldsOf, stateUnion);
         var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
         foreach (var (entry, group) in inputs)
@@ -273,7 +280,7 @@ internal static class CodeRootEnumerator
                 scope = entryScope0;
                 types = entryTypes0;
                 hostFields = entryFields;
-                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, FieldsOf) is { Count: > 0 } bound)
+                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf) is { Count: > 0 } bound)
                 {
                     scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
                     types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);

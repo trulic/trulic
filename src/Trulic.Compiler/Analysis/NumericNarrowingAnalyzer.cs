@@ -249,7 +249,7 @@ public static class NumericNarrowingAnalyzer
             WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             if (claimNodes.Contains(root.Node))
                 continue;
@@ -613,7 +613,7 @@ public static class NumericNarrowingAnalyzer
         var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
         var initializers = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, _ => true))
             {
