@@ -572,6 +572,11 @@ internal sealed class DocumentSymbolWalker
                     });
                 }
 
+                // The head's fields and a generic type case's arguments are
+                // references as a match arm's are (Codex 4399744373).
+                if (fact.HeadPattern is { } written)
+                    WalkTransitionPattern(written, group.Union.Name);
+
                 WithLocals(entityName, locals, () =>
                 {
                     foreach (var arrow in fact.Arrows)
@@ -632,6 +637,11 @@ internal sealed class DocumentSymbolWalker
     private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
     {
         WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
+        // A source's fields and a generic type case's arguments (Codex
+        // 4399744373); an inherited arrow's patterns are its union's.
+        if (!arrow.Inherited && arrow.SourcePatterns is { } sources)
+            foreach (var source in sources)
+                WalkTransitionPattern(source, unionTypeName);
         // A bare value name as the target (`Stay: Card held => held`,
         // `Park(h: Hold): Submitted => h`) is a value that enters a type case
         // (#744 with #1241, D8): a read of the name the source, the head or a
@@ -697,6 +707,42 @@ internal sealed class DocumentSymbolWalker
             else if (TypeCaseOf(unionTypeName, name) is { } typeCase && ResolveTypeKey(typeCase.Name) is { } typeKey)
                 _references.Add(new SymbolReference(typeKey, span, UsageKind.TypePosition));
         }
+    }
+
+    /// <summary>
+    /// A fact's head or an arrow's source (#744 with #1241, D8 and D16), past
+    /// the case name it writes, which <see cref="WalkVariantNames"/> and the
+    /// fact walk reference: each field a record pattern writes references the
+    /// payload field of the case of <paramref name="unionTypeName"/> it names,
+    /// or the field of the type a type case holds, and a generic type case
+    /// references its type and arguments, as the same pattern in a
+    /// <c>match</c> arm does (Codex 4399744373 on 0718aca0).
+    /// </summary>
+    private void WalkTransitionPattern(AstNode pattern, string? unionTypeName)
+    {
+        var wasInPattern = _inPattern;
+        _inPattern = true;
+        switch (pattern)
+        {
+            case BindingPattern binding:
+                WalkTransitionPattern(binding.Case, unionTypeName);
+                break;
+            case TypeCasePattern typeCase:
+                WalkTypeRef(typeCase.Type);
+                break;
+            case CallExpr { Target: TypeCasePattern target }:
+                WalkTransitionPattern(target, unionTypeName);
+                break;
+            case ConstructExpr { Bare: false, Type.Name.Length: > 0 } record when !record.Type.Name.Contains('.'):
+                var name = record.Type.Name;
+                if (unionTypeName is not null && VariantKeyOf(unionTypeName, name) is { } variantKey)
+                    WalkRecordPatternFields(record, variantKey, name,
+                        _analysis.BindType(TypeRef.Simple(unionTypeName, record.Location)));
+                else
+                    WalkRecordPatternFields(record, null, name, _analysis.BindType(record.Type));
+                break;
+        }
+        _inPattern = wasInPattern;
     }
 
     // -------------------------------------------------------------------------
@@ -1456,6 +1502,11 @@ internal sealed class DocumentSymbolWalker
                 // A lowercase name binds (D16); it references no variant.
                 break;
 
+            case TypeCasePattern typeCase:
+                // `List<Money> xs` (#1241, D8b): the type and its arguments.
+                WalkTypeRef(typeCase.Type);
+                break;
+
             case IdentifierExpr id when id.Name != "_":
                 var variantKey = variantOf(id.Name);
                 if (variantKey is not null)
@@ -1518,8 +1569,24 @@ internal sealed class DocumentSymbolWalker
             : variantOf(variantName);
         if (variantKey is not null && FindNameSpan(record.Type.Location, variantName) is { } headSpan)
             _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
+        // A bare head that names no case of the subject names a type: a type
+        // case's (#1241, D8), or a nested record's.
+        else if (variantKey is null && !headName.Contains('.')
+                 && ResolveTypeKey(headName) is { } typeKey
+                 && FindNameSpan(record.Type.Location, headName) is { } typeSpan)
+            _references.Add(new SymbolReference(typeKey, typeSpan, UsageKind.TypePosition));
 
-        var searchFrom = record.Type.Location;
+        WalkRecordPatternFields(record, variantKey, variantName, read);
+    }
+
+    /// <summary>The fields a named-record pattern writes: of the inline case
+    /// <paramref name="variantKey"/> of the union <paramref name="read"/>, or,
+    /// with no case, of the shape or entity <paramref name="read"/> is. Each
+    /// sub-pattern is walked over its field's own type.</summary>
+    private void WalkRecordPatternFields(
+        ConstructExpr record, SymbolKey? variantKey, string variantName, BoundType? read)
+    {
+        var searchFrom = record.Type!.Location;
         foreach (var assignment in record.Assignments)
         {
             if (assignment.Path.Count != 1)
