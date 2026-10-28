@@ -387,7 +387,7 @@ internal sealed partial class Typer
             foreach (var arrow in entry.Arrows)
             {
                 ArrowPatterns(null, arrow, state, null);
-                BinderCollisions(entry, null, arrow);
+                BinderCollisions(entry, null, arrow, transitions.Capabilities);
                 // A guard (#744) is a Boolean over the parameters and the state.
                 if (arrow.Guard is { } guard)
                 {
@@ -448,10 +448,11 @@ internal sealed partial class Typer
                         _eventBindings[root] = (wholeBinding, events, fact.Name);
                     }
                 }
+                ReservedHeadBinders(fact);
                 foreach (var arrow in fact.Arrows)
                 {
                     ArrowPatterns(fact, arrow, state, events);
-                    BinderCollisions(fact, fact, arrow);
+                    BinderCollisions(fact, fact, arrow, []);
                     if (arrow.Guard is { } guard)
                     {
                         Condition(guard, "a `when` guard");
@@ -574,10 +575,14 @@ internal sealed partial class Typer
     /// one value, so TRULIC2003 at the source's binder, naming both. Raised
     /// once the patterns are typed (<see cref="TypeTransitionPatterns"/>).
     /// </summary>
-    private void BinderCollisions(TransitionEntry entry, TransitionEntry? fact, TransitionArrow arrow)
+    private void BinderCollisions(
+        TransitionEntry entry, TransitionEntry? fact, TransitionArrow arrow, IReadOnlyList<string> capabilities)
     {
         if (arrow.Inherited || arrow.SourcePatterns is not { } sources)
             return;
+        var reserved = Reserved(fact is not null, capabilities);
+        foreach (var source in sources)
+            ReservedBinders(source, "source", reserved);
         var bound = new List<(string Name, string By)>();
         foreach (var parameter in entry.Params)
             bound.Add((parameter.Name, $"the parameter `{parameter.Name}` of `{entry.Name}`"));
@@ -605,6 +610,51 @@ internal sealed partial class Typer
                     {
                         Help = $"rename the source's binding, so each name the arrow reads names one value",
                     }));
+    }
+
+    /// <summary>
+    /// The names the generated code already gives an arrow (#744 with
+    /// #1241, D16; local recheck R1): every entry and <c>Apply</c> take the
+    /// host as <c>self</c>, <c>Apply</c> takes the fact as <c>event</c>, and
+    /// an entry takes each capability of the block by its camel-cased name.
+    /// A match arm's binder is renamed away from the same names
+    /// (<see cref="MatchBindingShadowRenamer"/>); a head's or a source's
+    /// binder is the name the arrow reads, so it is refused instead.
+    /// </summary>
+    private static List<(string Name, string What)> Reserved(bool fact, IReadOnlyList<string> capabilities)
+    {
+        var reserved = new List<(string Name, string What)> { ("self", "the host a transition takes") };
+        if (fact)
+            reserved.Add(("event", "the fact `Apply` takes"));
+        foreach (var capability in capabilities)
+        {
+            var what = $"the capability `{capability}` the transition takes";
+            reserved.Add((capability, what));
+            reserved.Add((CodeGen.CommonEmitter.ToCamelCase(capability), what));
+        }
+        return reserved;
+    }
+
+    /// <summary>A fact's head binders against the names <c>Apply</c>
+    /// takes, once per member.</summary>
+    private void ReservedHeadBinders(TransitionEntry fact)
+    {
+        if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
+            ReservedBinders(head, "head", Reserved(fact: true, []));
+    }
+
+    private void ReservedBinders(AstNode pattern, string role, List<(string Name, string What)> reserved)
+    {
+        foreach (var binder in TransitionPatterns.Binders(pattern))
+            if (reserved.FirstOrDefault(r => string.Equals(r.Name, binder.Name, StringComparison.Ordinal)) is { What: { } what })
+                _binderCollisions.Add((binder, new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"`{binder.Name}` names {what}, so the {role} `{TrulicExpressionFormatter.Format(pattern)}` cannot bind it",
+                    DiagnosticSeverity.Error,
+                    binder.Location)
+                {
+                    Help = $"rename the {role}'s binding",
+                }));
     }
 
     private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];

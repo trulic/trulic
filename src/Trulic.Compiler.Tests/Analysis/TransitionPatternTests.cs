@@ -642,6 +642,100 @@ public class TransitionPatternTests
         Assert.Equal(line + 1, error.Location.Line);
     }
 
+    private static string ReservedBinders(string bump, string head, string factSource) => $$"""
+        module Exp.SelfBinder
+
+        union Ev {
+          Captured(Amount: Integer)
+        }
+
+        union S {
+          Free
+          Hold(Until: Integer)
+          Paid
+
+          transitions {
+            init Free
+            Park(u: Integer): Free => Hold(u)
+            Bump: {{bump}}
+
+            Ev {
+              {{head}} {
+                {{factSource}}
+                _ => unchanged
+              }
+            }
+
+            verify "v" {
+              Park(Free, 1) == Hold(1)
+              Bump(Hold(1)) == Hold(2)
+              [Ev.Captured(5)] from Hold(3) == Paid
+              [Ev.Captured(0)] == Free
+            }
+          }
+        }
+        """;
+
+    private const string CapabilityBinder = """
+        module Exp.CapabilityBinder
+
+        union St {
+          Draft
+          Timed(At: Instant)
+        }
+
+        shape Order {
+          Status: St
+          Note: String
+
+          transitions on Status {
+            using [Moment]
+            Stamp: Draft => Timed(Moment)
+            Restamp: Timed(moment) => Timed(moment)
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A head or a source cannot bind a name the generated code already
+    /// gives the arrow (#744 with #1241, D16; local recheck R1 of
+    /// 5d25a5ed, repro e17d): <c>self</c>, the host every transition takes,
+    /// <c>event</c>, the fact <c>Apply</c> takes, and a capability of the
+    /// block, which the entry takes by its camel-cased name. Each is
+    /// TRULIC2003 at the binder, as a match arm's binder is renamed away
+    /// from the same names (MatchBindingShadowRenamer); it reached C# as
+    /// TRULIC0001.
+    /// </summary>
+    [Theory]
+    [InlineData("a command's source", "Hold(self) => Hold(self + 1)", "Captured(a)", "Hold(u) => Paid when a > u", "`self` names the host a transition takes, so the source `Hold(self)` cannot bind it", "Hold(self)")]
+    [InlineData("a command's field binder", "Hold { Until: self } => Hold(self + 1)", "Captured(a)", "Hold(u) => Paid when a > u", "`self` names the host a transition takes, so the source `Hold { Until: self }` cannot bind it", "Hold { Until: self }")]
+    [InlineData("a fact's positional head", "Hold(n) => Hold(n + 1)", "Captured(event)", "Hold(u) => Paid when event > u", "`event` names the fact `Apply` takes, so the head `Captured(event)` cannot bind it", "Captured(event)")]
+    [InlineData("a fact's whole head", "Hold(n) => Hold(n + 1)", "Captured self", "Hold(u) => Paid when self.Amount > u", "`self` names the host a transition takes, so the head `Captured self` cannot bind it", "Captured self")]
+    [InlineData("a fact's field head", "Hold(n) => Hold(n + 1)", "Captured { Amount: event }", "Hold(u) => Paid when event > u", "`event` names the fact `Apply` takes, so the head `Captured { Amount: event }` cannot bind it", "Captured { Amount: event }")]
+    [InlineData("a fact's source", "Hold(n) => Hold(n + 1)", "Captured(a)", "Hold(event) => Paid when a > event", "`event` names the fact `Apply` takes, so the source `Hold(event)` cannot bind it", "Hold(event) => Paid")]
+    public void AHeadOrASource_ThatBindsANameTheGeneratedCodeTakes_IsTRULIC2003(
+        string site, string bump, string head, string factSource, string message, string at)
+    {
+        Assert.NotEmpty(site);
+        var source = ReservedBinders(bump, head, factSource);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
+        var line = source.Split('\n').ToList().FindIndex(l => l.Contains(at, StringComparison.Ordinal));
+        Assert.Equal(line + 1, error.Location.Line);
+    }
+
+    [Fact]
+    public void ASourceBinder_NamedLikeACapabilityOfTheBlock_IsTRULIC2003()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(CapabilityBinder)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.StartsWith("`moment` names the capability `Moment` the transition takes, so the source `Timed(moment)` cannot bind it",
+            error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The docs show a head and a source as written (#744 with #1241, D16):
     /// the page's row of a fact names its head pattern and the arrow's
