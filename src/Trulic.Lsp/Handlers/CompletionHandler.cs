@@ -273,10 +273,12 @@ public static class CompletionProvider
             foreach (var member in TransitionFacts.MembersOf(facts))
                 completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
         // On an arrow, the names its fact's head and its source bind (#744
-        // with #1241, D16), which are in scope on that arrow alone.
+        // with #1241, D16), which are in scope on that arrow alone: its
+        // first line and the `check` and `with` lines below it.
         var entries = at.Block.Entries.Concat(at.Block.Handles.SelectMany(g => g.Facts));
         foreach (var entry in entries)
-            foreach (var arrow in entry.Arrows.Where(arrow => arrow.Location.Line == line))
+            foreach (var arrow in entry.Arrows.Where(arrow =>
+                         line >= arrow.Location.Line && line <= (arrow.End?.Line ?? arrow.Location.Line)))
                 foreach (var name in TransitionPatterns.BindersAt(entry, arrow).Select(binder => binder.Name).Distinct(StringComparer.Ordinal))
                     completions.Add(new CompletionItem(name, CompletionItemKind.Variable, "pattern binding"));
         if (at.States is not { } states)

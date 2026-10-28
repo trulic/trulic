@@ -295,4 +295,40 @@ public class CompletionContractTests
         var elsewhere = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 15, 23);
         Assert.DoesNotContain(elsewhere, c => c.Label is "amount" or "count");
     }
+
+    [Fact]
+    public void OnAnArrowsClauseBelowIt_SuggestsTheNamesItsHeadAndSourceBind()
+    {
+        // The usual layout writes an arrow's `with` and `check` on the lines
+        // below it, where its names are in scope too (#744 with #1241, D16;
+        // local review N4 of c90d0c02).
+        const string source = """
+            module Test.Patterns
+
+            union Ev {
+              Bumped(By: Integer)
+            }
+
+            shape Tally {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Ev {
+                  Bumped(amount) {
+                    _ => unchanged
+                      with { Total: Total + amount }
+                  }
+                }
+              }
+            }
+            """;
+        var workspace = WorkspaceWith("file:///p.trulic", source);
+
+        var onClause = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 15, 33);
+        Assert.Contains(onClause, c => c.Label == "amount" && c.Kind == CompKind.Variable);
+
+        var afterTheBlock = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 18, 5);
+        Assert.DoesNotContain(afterTheBlock, c => c.Label == "amount");
+    }
 }
