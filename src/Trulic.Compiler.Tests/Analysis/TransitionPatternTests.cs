@@ -336,6 +336,62 @@ public class TransitionPatternTests
     }
 
     /// <summary>
+    /// A one-field head whose field is a record with a field of the read's
+    /// name is the positional binding it spells (Codex on ef640db8): with
+    /// <c>Captured(Amount: Payload)</c>, <c>c.Amount</c> reads the payload's
+    /// <c>Amount</c>, an <c>Integer</c>, so the head is no retired spelling,
+    /// and <c>compile fix</c> leaves it, since <c>Captured c</c> would read
+    /// <c>c.Amount</c> as the <c>Payload</c>. The twin, whose record has no
+    /// field of that name and whose arrow reads <c>c.Amount</c> as the
+    /// <c>Payload</c>, is retired, and the fix compiles.
+    /// </summary>
+    [Theory]
+    [InlineData("Amount", "Total: Total + c.Amount", false)]
+    [InlineData("Value", "Last: c.Amount", true)]
+    public void AOneFieldHead_ThatReadsAFieldOfItsRecord_IsThePositionalBinding(string payloadField, string update, bool retired)
+    {
+        var source = $$"""
+            module Test.Payloads
+
+            shape Payload {
+              {{payloadField}}: Integer
+            }
+
+            union Pay {
+              Captured(Amount: Payload)
+              Voided
+            }
+
+            shape Ledger {
+              Total: Integer
+              Last: Payload
+
+              transitions {
+                init { Total: 0, Last: Payload { {{payloadField}}: 0 } }
+                Pay {
+                  Captured(c): _ => with { {{update}} }
+                  Voided: _ => unchanged
+                }
+              }
+            }
+            """;
+
+        var errors = Errors(source);
+        if (retired)
+        {
+            Assert.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, Assert.Single(errors), StringComparison.Ordinal);
+            var rewritten = RetiredFactBindings.Rewrite([source]).Single();
+            Assert.Equal(1, rewritten.Applied);
+            Assert.Empty(Errors(rewritten.Output));
+        }
+        else
+        {
+            Assert.Empty(errors);
+            Assert.Equal(0, RetiredFactBindings.Rewrite([source]).Single().Applied);
+        }
+    }
+
+    /// <summary>
     /// The docs show a head and a source as written (#744 with #1241, D16):
     /// the page's row of a fact names its head pattern and the arrow's
     /// source patterns, and docs.json carries them as <c>head</c> and

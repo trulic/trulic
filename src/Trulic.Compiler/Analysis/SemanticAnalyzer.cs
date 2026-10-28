@@ -106,7 +106,8 @@ public sealed class SemanticAnalyzer
         // reported for it.
         modules = [.. modules.Select(module =>
         {
-            var (normalized, retired) = RetiredFactBindings.Normalize(module, TransitionFacts.UnionsIn(module, modules));
+            var (normalized, retired) = RetiredFactBindings.Normalize(
+                module, TransitionFacts.UnionsIn(module, modules), TransitionFacts.RecordFieldsIn(module, modules));
             AddModuleDiagnostics(module.Name, retired);
             return normalized;
         })];

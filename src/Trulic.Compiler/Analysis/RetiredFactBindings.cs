@@ -24,10 +24,15 @@ namespace Trulic.Compiler.Analysis;
 /// <item>the case has no payload field, or two or more, where one binder
 /// cannot stand by position;</item>
 /// <item>the case has one payload field, and the arrows read a payload field
-/// of the name (<c>c.Amount</c>), which only the whole value has.</item>
+/// of the name (<c>c.Amount</c>) that the field's value does not have, so
+/// only the whole value reads it.</item>
 /// </list>
 /// A head of one payload field whose arrows read the name as a value of the
-/// field's type is the positional binding it now spells.
+/// field's type is the positional binding it now spells, and so is one whose
+/// field is a record that has every field the arrows read
+/// (<c>Captured(Amount: Payload)</c> reading <c>c.Amount</c> of a
+/// <c>Payload</c> with an <c>Amount</c>): the positional reading holds, and
+/// a rewrite would change what the arrows read.
 /// </summary>
 public static class RetiredFactBindings
 {
@@ -35,7 +40,8 @@ public static class RetiredFactBindings
     /// the name it binds, or null when the head is not the retired
     /// spelling.</summary>
     public static (CallExpr Head, string Case, IdentifierExpr Name)? Of(
-        TransitionEntry fact, HandlesGroup group, Func<string, UnionDecl?> unionNamed)
+        TransitionEntry fact, HandlesGroup group, Func<string, UnionDecl?> unionNamed,
+        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
     {
         if (fact.HeadPattern is not CallExpr { Arguments.Count: 1 } call
             || call.Arguments[0] is not IdentifierExpr binder
@@ -49,8 +55,12 @@ public static class RetiredFactBindings
             return null;
         if (variant.Fields.Count != 1)
             return (call, caseName, binder);
+        // A payload field the arrows read of the name, which the field's own
+        // value does not have: the positional reading fails there.
+        var held = fieldsOf(variant.Fields[0].Type.Name)?.Select(f => f.Name) ?? [];
         var fields = new HashSet<string>(variant.Fields.Select(f => f.Name), StringComparer.Ordinal);
-        return fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields))
+        fields.ExceptWith(held);
+        return fields.Count > 0 && fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields))
             ? (call, caseName, binder)
             : null;
     }
@@ -84,7 +94,7 @@ public static class RetiredFactBindings
     /// when none is retired.
     /// </summary>
     public static (ModuleDecl Module, List<Diagnostic> Diagnostics) Normalize(
-        ModuleDecl module, Func<string, UnionDecl?> unionNamed)
+        ModuleDecl module, Func<string, UnionDecl?> unionNamed, Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
     {
         var diagnostics = new List<Diagnostic>();
         TransitionsBlock? Rewrite(TransitionsBlock? block)
@@ -96,7 +106,7 @@ public static class RetiredFactBindings
             {
                 var facts = group.Facts.Select(fact =>
                 {
-                    if (Of(fact, group, unionNamed) is not { } retired)
+                    if (Of(fact, group, unionNamed, fieldsOf) is not { } retired)
                         return fact;
                     changed = true;
                     diagnostics.Add(Diagnostic(retired.Head, retired.Case, retired.Name, unionNamed(group.Union.Name)!));
@@ -174,8 +184,9 @@ public static class RetiredFactBindings
         for (var i = 0; i < modules.Count; i++)
         {
             var unionNamed = TransitionFacts.UnionsIn(modules[i], modules);
+            var fieldsOf = TransitionFacts.RecordFieldsIn(modules[i], modules);
             var heads = TransitionPatterns.Facts(modules[i])
-                .Select(pair => Of(pair.Fact, pair.Group, unionNamed))
+                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf))
                 .OfType<(CallExpr Head, string Case, IdentifierExpr Name)>()
                 .ToList();
             results.Add(heads.Count == 0 ? unchanged[i] : Apply(sources[i], heads));

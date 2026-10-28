@@ -113,6 +113,27 @@ internal static class TransitionFacts
         return name => TransitionOwnership.UnionNamed(module, name, lookup)?.Union;
     }
 
+    /// <summary>The fields of the shape or entity a name spells, visible
+    /// from <paramref name="module"/> (its own, or one it imports), or null
+    /// when the name spells no record.</summary>
+    internal static Func<string, IReadOnlyList<FieldDecl>?> RecordFieldsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    {
+        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in modules.Prepend(module))
+            if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
+        return name =>
+        {
+            var simple = name.Contains('.') ? name[(name.LastIndexOf('.') + 1)..] : name;
+            return VariantDomains.TypeDeclaringModule(module, simple, lookup)?.Declarations
+                .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+        };
+    }
+
     /// <summary>
     /// Whether the block has a seed to fold from (#744): a union block's
     /// <c>init State</c>, or a shape's <c>init { … }</c> record. A field
