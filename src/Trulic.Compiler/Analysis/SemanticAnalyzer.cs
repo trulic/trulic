@@ -104,10 +104,10 @@ public sealed class SemanticAnalyzer
         // where a pattern binds otherwise, is TRULIC2160. Every later pass
         // reads it as the binding it meant, `Captured c`, so nothing else is
         // reported for it.
-        modules = [.. modules.Select(module =>
+        var written = modules;
+        modules = [.. written.Select(module =>
         {
-            var (normalized, retired) = RetiredFactBindings.Normalize(
-                module, TransitionFacts.UnionsIn(module, modules), TransitionFacts.RecordFieldsIn(module, modules));
+            var (normalized, retired) = RetiredFactBindings.Normalize(module, written);
             AddModuleDiagnostics(module.Name, retired);
             return normalized;
         })];

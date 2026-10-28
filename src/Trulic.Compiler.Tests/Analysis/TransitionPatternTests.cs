@@ -392,6 +392,63 @@ public class TransitionPatternTests
     }
 
     /// <summary>
+    /// A read of the head's name under a binder that rebinds it is not a
+    /// read of the head's binding (Codex on c90d0c02): in
+    /// <c>Items.map(c =&gt; c.Amount)</c> and in a match arm
+    /// <c>Some(c) =&gt; c.Amount</c>, <c>c</c> is the lambda's or the arm's,
+    /// an <c>Item</c> with an <c>Amount</c>. So <c>Captured(c)</c>, whose own
+    /// reads take <c>c</c> as the <c>Integer</c> it holds, is the positional
+    /// binding it spells, and <c>compile fix</c> leaves it, where rewriting
+    /// it to <c>Captured c</c> would change what the outer reads mean. The
+    /// twin reads <c>c.Amount</c> outside the shadow and stays retired.
+    /// </summary>
+    [Theory]
+    [InlineData("Total + c + Items.map(c => c.Amount).length()", false)]
+    [InlineData("Total + c + match Last { Some(c) => c.Amount, None => 0 }", false)]
+    [InlineData("Total + c.Amount + Items.map(c => c.Amount).length()", true)]
+    public void AReadUnderABinderThatRebindsTheHeadsName_IsNotTheHeadsRead(string total, bool retired)
+    {
+        var source = $$"""
+            module Test.Shadow
+
+            shape Item {
+              Amount: Integer
+            }
+
+            union Pay {
+              Captured(Amount: Integer)
+              Voided
+            }
+
+            shape Ledger {
+              Total: Integer
+              Items: List<Item>
+              Last: Option<Item>
+
+              transitions {
+                init { Total: 0, Items: [], Last: None }
+                Pay {
+                  Captured(c): _ => with { Total: {{total}} }
+                  Voided: _ => unchanged
+                }
+              }
+            }
+            """;
+
+        var rewritten = RetiredFactBindings.Rewrite([source]).Single();
+        if (retired)
+        {
+            Assert.Contains(Errors(source), e => e.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, StringComparison.Ordinal));
+            Assert.Equal(1, rewritten.Applied);
+        }
+        else
+        {
+            Assert.Empty(Errors(source));
+            Assert.Equal(0, rewritten.Applied);
+        }
+    }
+
+    /// <summary>
     /// The docs show a head and a source as written (#744 with #1241, D16):
     /// the page's row of a fact names its head pattern and the arrow's
     /// source patterns, and docs.json carries them as <c>head</c> and

@@ -33,15 +33,23 @@ namespace Trulic.Compiler.Analysis;
 /// (<c>Captured(Amount: Payload)</c> reading <c>c.Amount</c> of a
 /// <c>Payload</c> with an <c>Amount</c>): the positional reading holds, and
 /// a rewrite would change what the arrows read.
+/// <para>
+/// A read counts only where the name is the head's binding: under a lambda
+/// parameter, a match arm or a <c>let</c> that rebinds it
+/// (<c>Items.map(c =&gt; c.Amount)</c>), the read is that binder's, as the
+/// shared binder (<see cref="BoundSites"/>) scopes it.
+/// </para>
 /// </summary>
 public static class RetiredFactBindings
 {
     /// <summary>The retired head of <paramref name="fact"/>, its case and
     /// the name it binds, or null when the head is not the retired
-    /// spelling.</summary>
-    public static (CallExpr Head, string Case, IdentifierExpr Name)? Of(
+    /// spelling. <paramref name="analysisOf"/> gives the analysis of the
+    /// fact's module, which the binder scopes a read against; it is built
+    /// only for a head whose arrows read a field of its name.</summary>
+    internal static (CallExpr Head, string Case, IdentifierExpr Name)? Of(
         TransitionEntry fact, HandlesGroup group, Func<string, UnionDecl?> unionNamed,
-        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
+        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf, Func<ModuleAnalysis> analysisOf)
     {
         if (fact.HeadPattern is not CallExpr { Arguments.Count: 1 } call
             || call.Arguments[0] is not IdentifierExpr binder
@@ -60,7 +68,7 @@ public static class RetiredFactBindings
         var held = fieldsOf(variant.Fields[0].Type.Name)?.Select(f => f.Name) ?? [];
         var fields = new HashSet<string>(variant.Fields.Select(f => f.Name), StringComparer.Ordinal);
         fields.ExceptWith(held);
-        return fields.Count > 0 && fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields))
+        return fields.Count > 0 && fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields, analysisOf))
             ? (call, caseName, binder)
             : null;
     }
@@ -78,24 +86,47 @@ public static class RetiredFactBindings
             yield return update.Value;
     }
 
-    private static bool ReadsPayloadField(AstNode node, string name, ISet<string> fields) =>
-        node switch
+    /// <summary>Whether <paramref name="root"/> reads one of
+    /// <paramref name="fields"/> of the head's binding
+    /// <paramref name="name"/>. A read under a binder that rebinds the name
+    /// is that binder's; a read the binder reaches no site for counts, as
+    /// the read it is written as.</summary>
+    private static bool ReadsPayloadField(
+        AstNode root, string name, HashSet<string> fields, Func<ModuleAnalysis> analysisOf)
+    {
+        bool Reads(AstNode node) => node switch
         {
-            MemberAccessExpr { Object: IdentifierExpr id } access
-                when id.Name == name && fields.Contains(access.MemberName) => true,
-            QualifiedIdentifierExpr path
-                when path.Parts.Count >= 2 && path.Parts[0] == name && fields.Contains(path.Parts[1]) => true,
-            _ => AstWalk.Children(node).Any(child => ReadsPayloadField(child, name, fields)),
+            MemberAccessExpr { Object: IdentifierExpr id } access => id.Name == name && fields.Contains(access.MemberName),
+            QualifiedIdentifierExpr path => path.Parts.Count >= 2 && path.Parts[0] == name && fields.Contains(path.Parts[1]),
+            _ => false,
         };
+        var reads = new List<AstNode>();
+        void Find(AstNode node)
+        {
+            if (Reads(node))
+                reads.Add(node);
+            foreach (var child in AstWalk.Children(node))
+                Find(child);
+        }
+        Find(root);
+        if (reads.Count == 0)
+            return false;
+        var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sites = BoundSites.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Reads);
+        return reads.Any(read => !sites.Any(site => ReferenceEquals(site.Node, read) && site.Binders.Contains(name)));
+    }
 
     /// <summary>
     /// Each retired head of <paramref name="module"/> reported, and read as
     /// the whole-value binding it meant. The module is returned as it is
     /// when none is retired.
     /// </summary>
-    public static (ModuleDecl Module, List<Diagnostic> Diagnostics) Normalize(
-        ModuleDecl module, Func<string, UnionDecl?> unionNamed, Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
+    internal static (ModuleDecl Module, List<Diagnostic> Diagnostics) Normalize(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
+        var unionNamed = TransitionFacts.UnionsIn(module, modules);
+        var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules);
+        var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
         var diagnostics = new List<Diagnostic>();
         TransitionsBlock? Rewrite(TransitionsBlock? block)
         {
@@ -106,7 +137,7 @@ public static class RetiredFactBindings
             {
                 var facts = group.Facts.Select(fact =>
                 {
-                    if (Of(fact, group, unionNamed, fieldsOf) is not { } retired)
+                    if (Of(fact, group, unionNamed, fieldsOf, () => analysis.Value) is not { } retired)
                         return fact;
                     changed = true;
                     diagnostics.Add(Diagnostic(retired.Head, retired.Case, retired.Name, unionNamed(group.Union.Name)!));
@@ -185,8 +216,10 @@ public static class RetiredFactBindings
         {
             var unionNamed = TransitionFacts.UnionsIn(modules[i], modules);
             var fieldsOf = TransitionFacts.RecordFieldsIn(modules[i], modules);
+            var module = modules[i];
+            var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
             var heads = TransitionPatterns.Facts(modules[i])
-                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf))
+                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf, () => analysis.Value))
                 .OfType<(CallExpr Head, string Case, IdentifierExpr Name)>()
                 .ToList();
             results.Add(heads.Count == 0 ? unchanged[i] : Apply(sources[i], heads));
