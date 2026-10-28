@@ -2539,7 +2539,9 @@ internal sealed class SmtExprEncoder
         var bases = new string[fields.Count];
         for (var i = 0; i < fields.Count; i++)
         {
-            if (_variants!.PayloadBaseType(union, variant, fields[i]) is not { } baseType)
+            if (_variants!.PayloadBaseType(union, variant, fields[i]) is not { } baseType
+                || HasNoScalarSort(baseType)
+                || _variants.PayloadFieldIsTypeParameter(union, variant, fields[i]))
             {
                 throw new EncoderRefusalException(
                     $"the case `{union}.{variant}` is built with a field `{fields[i]}` whose declared type has no "
@@ -2547,7 +2549,7 @@ internal sealed class SmtExprEncoder
                     VerificationFailureReason.RefusedOperator);
             }
             var sort = SmtTypeMapping.SortFor(_ctx, baseType);
-            var value = Encode(arguments[i], env, baseType);
+            var value = EncodeBuiltValue(arguments[i], env, baseType, $"the field `{fields[i]}` of the case `{union}.{variant}`");
             if (sort is RealSort && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
             if (!value.Sort.Equals(sort))
             {
@@ -2627,6 +2629,37 @@ internal sealed class SmtExprEncoder
         return null;
     }
 
+    /// <summary>
+    /// A field type a built case or record does not encode (#744; recheck R5
+    /// of d6450973): a container, whose value this tier has no scalar sort
+    /// for. Before cases and records were built here the whole construction
+    /// refused; it still does, so the sampler answers the claim.
+    /// </summary>
+    private static bool HasNoScalarSort(string baseType) =>
+        baseType is "Option" or "List" or "Map" or "Set";
+
+    /// <summary>
+    /// A field value of a built case or record. A form this encoder does not
+    /// know refuses the construction, naming the field, rather than leaving
+    /// the claim undischarged: the construction refused as a whole before it
+    /// was encoded, and the sampler answered (#744; recheck R5 of d6450973).
+    /// </summary>
+    private Expr EncodeBuiltValue(
+        AstNode value, IReadOnlyDictionary<string, Expr> env, string baseType, string field)
+    {
+        try
+        {
+            return Encode(value, env, baseType);
+        }
+        catch (EncoderUnknownException unknown) when (unknown is not EncoderRefusalException)
+        {
+            throw new EncoderRefusalException(
+                $"{field} is built from a value this tier does not encode ({unknown.Message}), so the "
+                + "construction is not encoded by the SMT expression encoder",
+                VerificationFailureReason.RefusedOperator);
+        }
+    }
+
     private const string WithPrefix = "__with_";
 
     private const string RecordPrefix = "__record_";
@@ -2662,7 +2695,7 @@ internal sealed class SmtExprEncoder
         foreach (var assignment in record.Assignments)
         {
             var name = assignment.Path[0];
-            if (_equality!.FieldBaseType(typeName, name) is not { } fieldType)
+            if (_equality!.FieldBaseType(typeName, name) is not { } fieldType || HasNoScalarSort(fieldType))
             {
                 throw new EncoderRefusalException(
                     $"the field `{typeName}.{name}` of a record literal has a declared type with no sort here, so "
@@ -2670,7 +2703,7 @@ internal sealed class SmtExprEncoder
                     VerificationFailureReason.RefusedOperator);
             }
             var read = EncodeProjection(result, name);
-            var value = Encode(assignment.Value, env, fieldType);
+            var value = EncodeBuiltValue(assignment.Value, env, fieldType, $"the field `{typeName}.{name}` of a record literal");
             if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
             if (read.Sort != value.Sort)
             {

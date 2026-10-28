@@ -707,4 +707,82 @@ public class TransitionClaimTests
         Assert.True(reopens.Message!.Contains("`Closed(reason)`", StringComparison.Ordinal), reopens.Message);
         Assert.Contains("binds `reason`", reopens.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A case or a record built with an <c>Option</c> or a <c>List</c> value
+    /// (#744; recheck R5 of d6450973): those fields have no scalar sort, so
+    /// the build refuses and the sampler is asked, as it was before cases
+    /// were built in Z3. The claim is never left undischarged, which failed
+    /// the build.
+    /// </summary>
+    [Fact]
+    public void ACaseOrRecordHoldingAnOptionOrAList_IsRefusedAndSampled_NotUndischarged()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            union Room {
+              Free
+              Hold(Slot: Option<Integer>)
+              Bag(Items: List<Integer>)
+
+              transitions {
+                init Free
+                Park(n: Integer): Free => Hold(Some(n))
+                Clear: Free => Hold(None)
+                Fill(n: Integer): Free => Bag([n])
+
+                verify "v" {
+                  Park(Free, 1) == Hold(Some(1))
+                  Fill(Free, 1) == Bag([1])
+                }
+                verify "parks" forall (n: Integer) {
+                  Park(Free, n) == Hold(Some(n))
+                }
+                verify "parks one late" forall (n: Integer) where n < 1000 {
+                  Park(Free, n) == Hold(Some(n + 1))
+                }
+                verify "clears" forall (n: Integer) {
+                  Clear(Free) == Hold(None)
+                }
+                verify "fills" forall (n: Integer) {
+                  Fill(Free, n) == Bag([n])
+                }
+              }
+            }
+
+            shape Slot {
+              At: Option<Integer>
+            }
+
+            pure Reserve(n: Integer): Room
+              verify "h" { (1) == Hold(Some(1)) }
+              verify "holds" forall (n: Integer) { (n) == Hold(Some(n)) }
+            {
+              return Hold(Some(n));
+            }
+
+            pure Place(n: Integer): Slot
+              verify "p" { (1) == Slot { At: Some(1) } }
+              verify "places" forall (n: Integer) { (n) == Slot { At: Some(n) } }
+            {
+              return Slot { At: Some(n) };
+            }
+            """);
+
+        foreach (var entry in new[]
+        {
+            "forall_Room_parks", "forall_Room_parks_one_late", "forall_Room_clears", "forall_Room_fills",
+            "forall_Reserve_holds", "forall_Place_places",
+        })
+        {
+            var claim = Claim(output, entry);
+            Assert.True(claim.State != VerificationState.Unverified,
+                $"{entry} is undischarged: {claim.Message}");
+            Assert.True(claim.State == VerificationState.Refused || claim.SampledCases is > 0,
+                $"{entry} was not refused to the sampler: {claim.State}: {claim.Message}");
+            Assert.True(claim.State != VerificationState.Failed || entry == "forall_Room_parks_one_late",
+                $"{entry}: {claim.Message}");
+        }
+    }
 }
