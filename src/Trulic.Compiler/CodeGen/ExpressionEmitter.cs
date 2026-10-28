@@ -1477,7 +1477,7 @@ public static partial class ExpressionEmitter
     {
         var map = new Dictionary<(string, string), string>();
         if (moduleLookup is null) return map;
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
         // As the binder has it (ImportBindings.For): a type an import lists
         // wins its spelling, and two imports under one qualifier that both
         // leave a type out make that spelling name nothing.
@@ -1540,7 +1540,7 @@ public static partial class ExpressionEmitter
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
         if (moduleLookup is null) return map;
 
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
 
         foreach (var import in module.Imports)
         {

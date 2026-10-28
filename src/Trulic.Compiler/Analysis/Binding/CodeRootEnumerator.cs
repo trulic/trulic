@@ -253,9 +253,15 @@ internal static class CodeRootEnumerator
                 AddCapabilities(transitions.Capabilities, scope, types);
             else if (entry.Binding is { } binding)
             {
-                // Owner-qualified, so a same-named variant of another union cannot take it.
-                scope[binding] = $"{group.Union.Name}.Variants.{entry.Name}";
+                // The value its case holds (TransitionPatterns.HeldBy; Codex
+                // 4405584912): a type case's value by its type, so the
+                // type's checks hold of it; an inline case owner-qualified,
+                // so a same-named variant of another union cannot take it.
+                var (heldName, held) = TransitionPatterns.HeldBy(
+                    group.Union.Name, unionNamed(group.Union.Name), entry.Name, group.Union);
+                scope[binding] = heldName;
                 types.Remove(binding);
+                if (held is not null) types[binding] = held;
             }
             var entryScope0 = scope;
             var entryTypes0 = types;

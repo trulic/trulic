@@ -165,4 +165,67 @@ public class BoundNamesTests
         Assert.Contains("payload", BoundNames.OfModule(module));
         Assert.Contains("k", BoundNames.OfModule(module));
     }
+
+    private const string WrapLibrary = """
+        module Probe.wrap
+
+        shape Amount {
+          Value: Integer
+        }
+
+        shape Wrap {
+          Amount: Amount
+        }
+
+        union Ev {
+          Captured(W: Wrap)
+          Tick
+        }
+        """;
+
+    private const string WrapLedger = """
+        module Probe.Ledger
+
+        import Probe.wrap
+
+        shape Ledger {
+          Total: Integer
+
+          transitions {
+            init { Total: 0 }
+            Ev {
+              Captured(wrap): _ => with { Total: wrap.Amount.Value }
+              Tick: _ => unchanged
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A name a fact's head binds over a union the module imports is a name
+    /// the module binds (#744; Codex 4405054657's sweep): the head's binder
+    /// is in the set, as it is over a union of the module's own. Its cost
+    /// when missed: the import-qualifier registry
+    /// (<c>ExpressionEmitter.BuildImportedTypesByQualifier</c>) registered
+    /// <c>wrap</c>, the binder's name, as a qualifier of the imported module
+    /// <c>Probe.wrap</c>, against its rule that a name the module binds is
+    /// never registered; only the emitter's own local scope kept
+    /// <c>wrap.Amount.Value</c> a member read.
+    /// </summary>
+    [Fact]
+    public void AHeadsBinder_OverAnImportedUnion_IsBound()
+    {
+        var library = TrulicParser.Parse(WrapLibrary);
+        var ledger = TrulicParser.Parse(WrapLedger);
+        var lookup = new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Ast.ModuleDecl>
+        {
+            [library.Name] = library,
+            [ledger.Name] = ledger,
+        };
+
+        Assert.Contains("wrap", BoundNames.OfModule(ledger, lookup.Values));
+        var qualifiers = Trulic.Compiler.CodeGen.ExpressionEmitter.BuildImportedTypesByQualifier(ledger, lookup);
+        Assert.DoesNotContain("wrap", qualifiers.Keys);
+        Assert.Contains("Probe.wrap", qualifiers.Keys);
+    }
 }

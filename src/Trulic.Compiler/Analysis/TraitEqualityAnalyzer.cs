@@ -160,7 +160,9 @@ public static class TraitEqualityAnalyzer
             {
                 var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
                 if (fact.Binding is { } binding)
-                    scope[binding] = fact.Name;
+                    // The value its case holds (TransitionPatterns.HeldBy;
+                    // Codex 4405584912).
+                    scope[binding] = TransitionPatterns.HeldBy(group.Union.Name, UnionNamed(group.Union.Name), fact.Name, group.Union).TypeName;
                 WalkArrows(fact, group, scope, table, diagnostics, analysis, stateUnion, UnionNamed, FieldsOf);
             }
     }

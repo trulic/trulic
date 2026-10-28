@@ -1135,4 +1135,56 @@ public class TransitionChainGeneratorTests
             ],
             Arrows(cards));
     }
+
+    /// <summary>
+    /// A source that destructures a type case by its record's field (#744
+    /// with #1241, D8 and D16): the solver binds the field through the case
+    /// (SmtExprEncoder.BindCase), so a chain whose second guard repeats the
+    /// first is shadowed (Failed) and the catch-all is reached.
+    /// </summary>
+    [Fact]
+    public void ATypeCasesRecordPattern_InASource_ReadsTheFieldItBinds()
+    {
+        var lamp = Run("""
+            module Test.FactChains
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            union Lamp(Card) {
+              Off
+              On
+
+              transitions {
+                init Off
+                Park(c: Card): Off => c
+                Ev {
+                  Reading evt {
+                    Card { Number: v } => On when v > 10
+                    Card { Number: w } => On when w > 10
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  Park(Off, Card { Number: 11 }) == Card { Number: 11 }
+                  [Ev.Reading(1)] from Card { Number: 11 } == On
+                  [Ev.Reading(1)] from Card { Number: 1 } == Card { Number: 1 }
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Lamp.Ev.Reading.Card.0", VerificationState.Verified),
+                ("vc.arrow.Lamp.Ev.Reading.Card.1", VerificationState.Failed),
+                ("vc.arrow.Lamp.Ev.Reading.Card.2", VerificationState.Verified),
+            ],
+            Arrows(lamp));
+    }
 }

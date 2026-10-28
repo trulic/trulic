@@ -313,13 +313,17 @@ public sealed partial class TypeChecker
 
         // A command sees its parameters; a fact (#744) the name it binds its
         // variant to. Both write the fields the same way.
+        UnionDecl? UnionNamed(string union) => _symbols.ResolveType(union)?.Declaration as UnionDecl;
+        // A fact's whole binding holds the value its case holds
+        // (TransitionPatterns.HeldBy; Codex 4405584912).
         var members = transitions.Entries
             .Select(entry => (Entry: entry, Group: (HandlesGroup?)null, Names: entry.Params.Select(p => (p.Name, Type: p.Type.Name)).ToList()))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (
                 Entry: fact,
                 Group: (HandlesGroup?)group,
-                Names: fact.Binding is { } binding ? [(binding, group.Union.Name)] : new List<(string Name, string Type)>()))));
-        UnionDecl? UnionNamed(string union) => _symbols.ResolveType(union)?.Declaration as UnionDecl;
+                Names: fact.Binding is { } binding
+                    ? [(binding, TransitionPatterns.HeldBy(group.Union.Name, UnionNamed(group.Union.Name), fact.Name, group.Union).TypeName)]
+                    : new List<(string Name, string Type)>()))));
         IReadOnlyList<FieldDecl>? FieldsOf(string type) => _symbols.ResolveType(type)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,

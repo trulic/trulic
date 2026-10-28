@@ -574,7 +574,7 @@ public static class UndefinedReferenceAnalyzer
             if (includeValueBindings)
             {
                 heads.UnionWith(["self", "it", "value", "state", "_"]);
-                heads.UnionWith(Binding.BoundNames.OfModule(module));
+                heads.UnionWith(Binding.BoundNames.OfModule(module, moduleLookup.Values));
             }
 
             // Fields of every shape / entity / trait the symbol table can see.

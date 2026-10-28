@@ -833,6 +833,79 @@ public class TransitionHandlesExecutionTests
     }
 
     /// <summary>
+    /// A type case bound in a head and in a source, each way the grammar
+    /// spells it (#744 with #1241, D8 and D16; Codex 4405584912): a scalar
+    /// case whole (<c>Positive p</c>, whose check lets the arrow divide by
+    /// it), a record case by its field (<c>Card { Number: n }</c>) and a list
+    /// case whole. Each row folds through Apply, which reads each value.
+    /// </summary>
+    private const string TypeCaseBinders = """
+        module Probe.TypeCaseBinders
+
+        type Positive: Integer
+          check value > 0 rejects InvalidPositive("must be positive")
+
+        shape Card {
+          Number: Positive
+        }
+
+        union Ev(Positive, Card, List<Positive>) {
+          Tick
+        }
+
+        shape Tally {
+          Total: Decimal
+
+          transitions {
+            init { Total: 0.0 }
+            Ev {
+              Positive p: _ => with { Total: Total + 100 / p }
+              Card { Number: n }: _ => with { Total: Total + n }
+              List<Positive> xs: _ => with { Total: Total + xs.length() }
+              Tick: _ => unchanged
+            }
+
+            verify "tally" {
+              [Card { Number: 2 }, Ev.Tick, Card { Number: 3 }] is { Total: 5.0 }
+              [Positive(4)] is { Total: 25.0 }
+              [[Positive(1), Positive(2)]] is { Total: 2.0 }
+            }
+          }
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Start: Idle => Running
+            Park(c: Card): Running => c
+            Resume {
+              Card { Number: n } => Idle when n < 3
+              Card => Running
+            }
+
+            verify "moves" {
+              Start(Idle) == Running
+              Park(Running, Card { Number: 1 }) == Card { Number: 1 }
+              Resume(Card { Number: 2 }) == Idle
+              Resume(Card { Number: 3 }) == Running
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ATypeCaseBoundInAHeadOrASource_FoldsThroughWhatItHolds()
+    {
+        Assert.Equal(
+            [("tally", true), ("tally", true), ("tally", true),
+             ("moves", true), ("moves", true), ("moves", true), ("moves", true)],
+            RunRows(TypeCaseBinders));
+    }
+
+    /// <summary>
     /// Type cases whose values name no variant (#744 with #1241, D8; Codex
     /// on c90d0c02): a list and a primitive, written in a row as themselves
     /// (<c>[1, 2, 3]</c>, <c>2</c>). The row takes the case the value enters,

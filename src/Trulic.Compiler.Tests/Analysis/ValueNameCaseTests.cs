@@ -514,4 +514,49 @@ public class ValueNameCaseTests
         const string source = "module Probe.App\n\npure F(Amount: Integer): Integer {\n  return Amount\n";
         Assert.Same(source, ValueNameCaseRewriter.Rewrite(source).Output);
     }
+
+    /// <summary>
+    /// The rename reads each declaration's roots in the scope the whole
+    /// module gives them (#744; Codex 4405054657's sweep): a source pattern
+    /// over a union another declaration of the module declares binds its
+    /// name, typed by the case's field, as it does in the module's own roots.
+    /// Read one declaration at a time, the union was out of reach and the
+    /// binder dropped out of the root's scope. No rename went wrong for it:
+    /// a rename follows a PascalCase parameter, which a root always holds,
+    /// and a pattern binds lowercase names only.
+    /// </summary>
+    [Fact]
+    public void TheRenamesRoots_HaveTheScopeTheModuleGivesThem()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.Fix
+
+            union Phase {
+              Owing(Amount: Integer)
+              Settled
+            }
+
+            shape Account {
+              Status: Phase
+              Total: Integer
+
+              transitions on Status {
+                Settle(Extra: Integer): Owing(amt) => Settled with { Total: amt + Extra }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var rewritten = analysis.Modules[0];
+        var account = rewritten.Declarations.OfType<Trulic.Compiler.Ast.ShapeDecl>().Single();
+        var moduleWide = Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(rewritten, [rewritten]).ToList();
+        static string Spelled(IReadOnlyDictionary<string, string> scope) =>
+            string.Join(", ", scope.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}: {p.Value}"));
+
+        var roots = ValueNameCaseRewriter.DeclarationRoots(rewritten, account, [rewritten]).ToList();
+        Assert.NotEmpty(roots);
+        Assert.Contains(roots, root => root.Scope.ContainsKey("amt"));
+        foreach (var root in roots)
+            Assert.Contains(Spelled(root.Scope),
+                moduleWide.Where(wide => ReferenceEquals(wide.Node, root.Node)).Select(wide => Spelled(wide.Scope)));
+    }
 }

@@ -95,6 +95,30 @@ internal static class TransitionPatterns
     public static IEnumerable<IdentifierExpr> AllSourceBinders(TransitionArrow arrow) =>
         arrow.SourcePatterns?.SelectMany(Binders) ?? [];
     /// <summary>
+    /// What a whole binding of the case <paramref name="caseName"/> of
+    /// <paramref name="union"/> holds, as the declarations state it (#744;
+    /// Codex 4403268730, 4405584912): a type case's value, typed by its type
+    /// (<c>Positive n</c> over <c>union Ev(Positive)</c> is a
+    /// <c>Positive</c>, whose checks hold of it); an inline case, named
+    /// <c>Union.Variants.Case</c> (its payload record has no written type);
+    /// else, where the union is unknown or declares no such case, the union
+    /// itself (<paramref name="unionType"/>). The one reading for a fact's
+    /// whole binding and a source's, in every scope built from the
+    /// declarations; the typed table's twin is
+    /// <see cref="ModuleAnalysis.CaseTypeOf"/>, and
+    /// <c>WholeBindingConvergenceTests</c> holds the two to one answer.
+    /// </summary>
+    public static (string TypeName, TypeRef? Type) HeldBy(
+        string unionName, UnionDecl? union, string caseName, TypeRef? unionType = null)
+    {
+        if (union?.TypeCases.FirstOrDefault(t => string.Equals(UnionCases.NameOf(t), caseName, StringComparison.Ordinal)) is { } typeCase)
+            return (typeCase.Name, typeCase);
+        if (union?.Variants.Any(v => string.Equals(v.Name, caseName, StringComparison.Ordinal)) == true)
+            return ($"{unionName}.Variants.{caseName}", null);
+        return (unionType?.Name ?? unionName, unionType);
+    }
+
+    /// <summary>
     /// The names <paramref name="pattern"/> binds over a value of the union
     /// <paramref name="unionName"/>, each with the type it holds as the
     /// declarations state it, for a reader with no typed table (a string
@@ -130,10 +154,13 @@ internal static class TransitionPatterns
         {
             case BindingPattern binding:
                 scope.AddRange(BinderScope(binding.Case, unionName, union, fieldsOf));
-                if (typeCase is not null)
-                    scope.Add((binding.Name.Name, typeCase.Name, typeCase));
+                if (caseName is null)
+                    scope.Add((binding.Name.Name, null, null));
                 else
-                    scope.Add((binding.Name.Name, caseName is null ? null : $"{unionName}.Variants.{caseName}", null));
+                {
+                    var (heldName, held) = HeldBy(unionName, union, caseName);
+                    scope.Add((binding.Name.Name, heldName, held));
+                }
                 break;
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count; i++)

@@ -49,7 +49,7 @@ internal static class MutationVariantGenerator
             allModules,
             ModuleAnalysis.Build(module, allModules),
             VariantDomains.BuildIndex(module, allModules, moduleLookup),
-            BoundNames.OfModule(module),
+            BoundNames.OfModule(module, allModules),
             VisibleFunctionNames(module, allModules));
 
         foreach (var declaration in module.Declarations)
