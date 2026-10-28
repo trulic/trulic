@@ -961,6 +961,117 @@ public class TransitionHandlesExecutionTests
         Assert.Equal([("room", true), ("room", true), ("room", true)], RunRows(RecordLiteralTargets));
     }
 
+    /// <summary>
+    /// Each member of a fact group, and each arrow of a command, is its own
+    /// scope, so siblings may bind one name in different shapes (#744; Codex
+    /// 4397022536, recheck R4 of 7b3bf025, repros a2 and a2e): a whole
+    /// binding beside a positional head of the same variant, beside a
+    /// sibling's source binder, and a command's arrows binding one name by
+    /// position, by field and whole. Each name is the arm's own. The whole
+    /// binding was declared once for the variant's case, and the sibling's
+    /// pattern declared it again (CS0136).
+    /// </summary>
+    private const string SiblingScopes = """
+        module Probe.Siblings
+
+        union Ev {
+          Captured(Amount: Integer)
+        }
+
+        shape Ledger {
+          Total: Integer
+
+          transitions {
+            init { Total: 0 }
+            Ev {
+              Captured c: _ => with { Total: c.Amount + 100 } when c.Amount > 10
+              Captured(c): _ => with { Total: c }
+            }
+
+            verify "ledger" {
+              [Ev.Captured(20)] is { Total: 120 }
+              [Ev.Captured(5)] is { Total: 5 }
+            }
+          }
+        }
+
+        union Pay {
+          Open
+          Paid
+          Small
+
+          transitions {
+            init Open
+            Ev {
+              Captured c: Open => Paid when c.Amount > 5
+              Captured(c): Open => Small when c > 0
+              Captured: _ => unchanged
+            }
+
+            verify "pay" {
+              [Ev.Captured(9)] == Paid
+              [Ev.Captured(2)] == Small
+              [Ev.Captured(0)] == Open
+            }
+          }
+        }
+
+        union Lot {
+          Empty
+          Parked(Until: Integer)
+          Done
+
+          transitions {
+            init Empty
+            Ev {
+              Captured c: Empty => Done when c.Amount > 0
+              Captured(x): Parked(c) => Done when x > c
+              Captured: _ => unchanged
+            }
+
+            verify "lot" {
+              [Ev.Captured(1)] == Done
+              [Ev.Captured(0)] == Empty
+              [Ev.Captured(5)] from Parked(3) == Done
+              [Ev.Captured(2)] from Parked(3) == Parked(3)
+            }
+          }
+        }
+
+        union Room {
+          Free
+          Hold(Until: Integer)
+          Booked(Guest: Integer)
+          Staying(Guest: Integer)
+
+          transitions {
+            init Free
+            Settle(n: Integer) {
+              Hold(c) => Booked(c + n)
+              Booked { Guest: c } => Staying(c + n)
+              Staying c => Booked(c.Guest)
+            }
+
+            verify "room" {
+              Settle(Hold(1), 2) == Booked(3)
+              Settle(Booked(4), 1) == Staying(5)
+              Settle(Staying(6), 0) == Booked(6)
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void SiblingMembersAndArrows_MayBindOneNameInDifferentShapes()
+    {
+        Assert.Equal(
+            [("ledger", true), ("ledger", true),
+             ("pay", true), ("pay", true), ("pay", true),
+             ("lot", true), ("lot", true), ("lot", true), ("lot", true),
+             ("room", true), ("room", true), ("room", true)],
+            RunRows(SiblingScopes));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

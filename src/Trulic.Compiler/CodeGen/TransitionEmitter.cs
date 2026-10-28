@@ -215,26 +215,43 @@ public static class TransitionEmitter
         foreach (var variant in TransitionFacts.VariantsNamed(group))
         {
             var arrows = TransitionFacts.ArrowsOf(group, variant);
-            // Each member binds the variant under its own name (D2 A), so
-            // every name a member of this variant writes is declared here.
-            var bindings = arrows.Select(a => a.Fact.Binding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
             // A type case's member binds the value the union holds, a value
             // of its type (#1241, D8); a union with type cases is read
             // through its `Value`, as a match arm reads it.
             var backing = ExpressionEmitter.TypeCaseValueType(group.Union, variant)
                 ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
-            var casePattern = $"{backing} {(bindings.Count == 0 ? "_" : "__fact")}";
-            if (ExpressionEmitter.UnionDeclarationOf(group.Union) is { } eventUnion)
-                casePattern = ExpressionEmitter.TypeUnionValuePattern(eventUnion, casePattern);
-            sb.AppendLine($"            case {casePattern}:");
+            var eventUnion = ExpressionEmitter.UnionDeclarationOf(group.Union);
+            string FactPattern(string designation) =>
+                eventUnion is null
+                    ? $"{backing} {designation}"
+                    : ExpressionEmitter.TypeUnionValuePattern(eventUnion, $"{backing} {designation}");
+            // Each member is its own scope, so siblings may bind one name in
+            // different shapes (Codex 4397022536): `Captured c` beside
+            // `Captured(c)`, or beside a source `Hold(c)`. A whole binding
+            // (D2 A) no arm's pattern declares is declared once for the case;
+            // one an arm's pattern declares too is matched in its own arm.
+            var patternNames = new HashSet<string>(
+                arrows.SelectMany(pair => TransitionPatterns.Binders(BindingHead(pair.Fact))
+                        .Concat((pair.Arrow.SourcePatterns ?? []).SelectMany(TransitionPatterns.Binders)))
+                    .Select(binder => binder.Name),
+                StringComparer.Ordinal);
+            var hoisted = arrows.Select(a => a.Fact.Binding).OfType<string>()
+                .Where(name => !patternNames.Contains(name))
+                .Distinct(StringComparer.Ordinal).ToList();
+            sb.AppendLine($"            case {FactPattern(hoisted.Count == 0 ? "_" : "__fact")}:");
             sb.AppendLine("            {");
             // Typed, as every local the emitter writes is: the host infers no type.
-            foreach (var binding in bindings)
+            foreach (var binding in hoisted)
                 sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
-            // A head that binds by position or by field (#744, #1241 D16) is
-            // matched with the state, each arm declaring the names its own
-            // patterns bind: the switch reads the state and the fact together.
-            var tupled = arrows.Any(pair => BindingHead(pair.Fact) is not null);
+            // A head that binds by position or by field (#744, #1241 D16),
+            // and a whole binding an arm's pattern declares too, is matched
+            // with the state, each arm declaring the names its own patterns
+            // bind: the switch reads the state and the fact together.
+            string? HeadOf(TransitionEntry fact) =>
+                BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds)
+                : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CommonEmitter.EscapeCSharpIdentifier(whole))
+                : null;
+            var tupled = arrows.Any(pair => HeadOf(pair.Fact) is not null);
             sb.AppendLine(tupled
                 ? $"                return ({state.Read}, @event) switch"
                 : $"                return {state.Read} switch");
@@ -251,7 +268,7 @@ public static class TransitionEmitter
                     ? ["_"]
                     : arrow.SourceVariants.Where(source => !closed.Contains(source))
                         .Select(source => SourcePattern(state, arrow, source, stateUnion)).ToList();
-                var head = BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds) : "_";
+                var head = HeadOf(fact) ?? "_";
                 foreach (var pattern in patterns)
                 {
                     var arm = tupled ? $"({pattern}, {head})" : pattern;

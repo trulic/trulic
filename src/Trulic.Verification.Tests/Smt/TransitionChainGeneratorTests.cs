@@ -923,4 +923,96 @@ public class TransitionChainGeneratorTests
             ],
             Arrows(output));
     }
+
+    /// <summary>
+    /// A name each arrow binds is that arrow's (#744; Codex 4397022536,
+    /// recheck R4 of 7b3bf025, repros a2 and a2e): two members of one fact
+    /// that bind <c>c</c> whole and by position read the fact and its
+    /// amount, each in its own guard, so the positional arrow whose guard is
+    /// the whole one's is still never taken. A sibling's source binding
+    /// <c>c</c> reads the state's payload in its own guard, beside a whole
+    /// binding <c>c</c> of the fact in the arrow before it, and a third
+    /// arrow whose guard the second's covers is never taken. The chain merged
+    /// the names by name and dropped one bound at two paths, so a guard
+    /// that read it was refused.
+    /// </summary>
+    [Fact]
+    public void ANameSiblingArrowsBindInDifferentShapes_IsEachArrowsOwn()
+    {
+        var pay = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Captured(Amount: Integer)
+            }
+
+            union Pay {
+              Open
+              Paid
+
+              transitions {
+                init Open
+                Ev {
+                  Captured c: Open => Paid when c.Amount > 0
+                  Captured(c): Open => Paid when c > 0
+                  Captured: _ => unchanged
+                }
+
+                verify "payments" {
+                  [Ev.Captured(1)] == Paid
+                  [Ev.Captured(0)] == Open
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Pay.Ev.Captured.Open.0", VerificationState.Verified),
+                ("vc.arrow.Pay.Ev.Captured.Open.1", VerificationState.Failed),
+                ("vc.arrow.Pay.Ev.Captured.Open.2", VerificationState.Verified),
+            ],
+            Arrows(pay));
+
+        var lot = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Captured(Amount: Integer)
+            }
+
+            union Lot {
+              Empty
+              Parked(Until: Integer)
+              Done
+
+              transitions {
+                init Empty
+                Ev {
+                  Captured c: _ => Done when c.Amount > 5
+                  Captured(x): Parked(c) => Done when x > c
+                  Captured(x): Parked(c) => Done when x > c && x > 0
+                  Captured: _ => unchanged
+                }
+
+                verify "lot" {
+                  [Ev.Captured(9)] == Done
+                  [Ev.Captured(0)] == Empty
+                  [Ev.Captured(4)] from Parked(3) == Done
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Lot.Ev.Captured.Done.0", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Done.1", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Empty.0", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Empty.1", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Parked.0", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Parked.1", VerificationState.Verified),
+                ("vc.arrow.Lot.Ev.Captured.Parked.2", VerificationState.Failed),
+                ("vc.arrow.Lot.Ev.Captured.Parked.3", VerificationState.Verified),
+            ],
+            Arrows(lot));
+    }
 }
