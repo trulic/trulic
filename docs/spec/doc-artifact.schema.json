@@ -384,7 +384,8 @@
               "properties": {
                 "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
                 "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
-                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." }
+                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." },
+                "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." }
               }
             }
           },
@@ -582,6 +583,7 @@
               "to": { "type": "string", "description": "The target state, always a state of the union: a target that is a type case's value (`=> h`, `=> Hold { Until: u }`) names that case. Equal to `from` when `unchanged` is true." },
               "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "pattern": { "type": "string", "description": "The source `from` is written as where it is a pattern that binds (`Hold h`, `Booked(g)`, `Hold { Until: u }`), rendered as source: `when` and the checks read its names. Omitted when the source names its state alone." },
               "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
               "because": { "type": "string", "description": "The rationale the edge's arrow states with `because \"...\"` right after it (§3.6.3), a fact's arrow included. Omitted when it states none." },

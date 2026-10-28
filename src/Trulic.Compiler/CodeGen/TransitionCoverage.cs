@@ -25,8 +25,10 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 internal static class TransitionCoverage
 {
-    /// <summary>One arrow of a cell: its target, whether it keeps the state, and its rendered guard.</summary>
-    internal sealed record Step(string Target, bool Unchanged, string? When);
+    /// <summary>One arrow of a cell: its target, whether it keeps the state,
+    /// its rendered guard, and its source as written where it is a pattern
+    /// that binds (<c>Hold h</c>, #744 with #1241 D16), which the guard reads.</summary>
+    internal sealed record Step(string Target, bool Unchanged, string? When, string? Pattern = null);
 
     /// <summary>What <see cref="Command"/> does from <see cref="State"/>.</summary>
     internal sealed record Cell(
@@ -91,7 +93,8 @@ internal static class TransitionCoverage
                     // value it holds; the cell reads the state it enters.
                     arrow.EnteredCase ?? (arrow.TargetVariant is { } to ? CommonEmitter.ResolveVariantName(to) : state),
                     arrow.IsUnchanged,
-                    arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null));
+                    arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
+                    fromInit ? null : SourcePattern(arrow, state)));
                 uncertified |= verificationStatus is not null
                     && verificationStatus.TryGetValue(
                         DocVerificationStatus.KeyFor(
@@ -107,6 +110,15 @@ internal static class TransitionCoverage
         }
         return new Cell(state, command, steps, otherwise, uncertified);
     }
+
+    /// <summary>The source of <paramref name="arrow"/> that leaves
+    /// <paramref name="state"/>, as written, where it is a pattern that
+    /// binds a name (#744 with #1241, D16); null where the source names the
+    /// state alone.</summary>
+    internal static string? SourcePattern(TransitionArrow arrow, string state) =>
+        TransitionPatterns.SourceFor(arrow, state) is { } pattern && TransitionPatterns.Binds(pattern)
+            ? TrulicExpressionFormatter.Format(pattern)
+            : null;
 
     /// <summary>Every cell of the block over <paramref name="states"/>, row by row.</summary>
     internal static IEnumerable<Cell> Cells(

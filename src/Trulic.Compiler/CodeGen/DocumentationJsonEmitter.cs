@@ -872,7 +872,8 @@ public static class DocumentationJsonEmitter
     /// cell per state and command the command takes part in, row by row, read
     /// from <see cref="TransitionCoverage"/> as the Markdown table is. A cell
     /// carries <c>allowed</c>, its <c>arrows</c> top down (<c>to</c>,
-    /// <c>unchanged</c>, <c>when</c>), the <c>otherwise</c> its chain falls
+    /// <c>unchanged</c>, <c>when</c>, and <c>pattern</c>, the source as
+    /// written where it binds), the <c>otherwise</c> its chain falls
     /// through to, and <c>uncertified</c> when the solver could not state the
     /// chain. A sibling of <c>transitionGraph</c>; omitted when the block has
     /// no command or the governed union's states are not known here.
@@ -902,6 +903,8 @@ public static class DocumentationJsonEmitter
                     w.WriteString("to", step.Target);
                     if (step.Unchanged)
                         w.WriteBoolean("unchanged", true);
+                    if (step.Pattern is { } pattern)
+                        w.WriteString("pattern", pattern);
                     if (step.When is { } when)
                         w.WriteString("when", when);
                     w.WriteEndObject();
@@ -1218,6 +1221,10 @@ public static class DocumentationJsonEmitter
                     if (arrow.IsUnchanged)
                         w.WriteBoolean("unchanged", true);
                     w.WriteString("name", entry.Name);
+                    // The source as written where it binds (#744 with #1241,
+                    // D16): the guard and the checks read its names.
+                    if (TransitionCoverage.SourcePattern(arrow, source) is { } edgePattern)
+                        w.WriteString("pattern", edgePattern);
                     // A `when` guard (#744): the edge is taken only when it holds.
                     if (arrow.Guard is { } guard)
                         w.WriteString("when", TrulicExpressionFormatter.Format(guard));
@@ -1264,6 +1271,8 @@ public static class DocumentationJsonEmitter
                     w.WriteString("from", source);
                     w.WriteString("to", EnteredState(arrow, targetVariant));
                     w.WriteString("name", fact.Name);
+                    if (TransitionCoverage.SourcePattern(arrow, source) is { } factPattern)
+                        w.WriteString("pattern", factPattern);
                     if (arrow.Guard is { } guard)
                         w.WriteString("when", TrulicExpressionFormatter.Format(guard));
                     if (arrow.StatedRationale is { } why)

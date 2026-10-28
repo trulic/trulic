@@ -138,7 +138,7 @@ public static class MermaidEmitter
                     if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    var edge = $"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}";
+                    var edge = $"    {source} -->|{EdgeLabel(Labelled(entry.Name, arrow, source), arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
                     sb.AppendLine(edge);
@@ -162,7 +162,7 @@ public static class MermaidEmitter
                 var sources = Analysis.TransitionChains.FactArmSources(group, fact.Name, arrow, states);
                 foreach (var source in sources)
                 {
-                    var edge = $"    {source} -->|{EdgeLabel(fact.Name, arrow.Guard)}| {targetName}";
+                    var edge = $"    {source} -->|{EdgeLabel(Labelled(fact.Name, arrow, source), arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
                     sb.AppendLine(edge);
@@ -202,6 +202,10 @@ public static class MermaidEmitter
         // cannot end the string. `|` becomes `#124;`: the edge's `|…|`
         // delimiters close on it even inside the quotes, so a guard's
         // `a || b` or a `because` text with a pipe would end the label early.
+        // A source pattern (#744 with #1241, D16) names what the guard reads.
+        static string Labelled(string name, TransitionArrow arrow, string source) =>
+            TransitionCoverage.SourcePattern(arrow, source) is { } pattern ? $"{name} from {pattern}" : name;
+
         static string Label(string text) =>
             "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
 

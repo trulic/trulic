@@ -61,6 +61,12 @@ the name of their type, with no new field: as states in
 `to` and a fact arrow's `from`, and as members of a `handles` group in its
 `facts` and `members`. An edge into a type case names the type case, not
 the value the arrow writes.
+A source written as a pattern that binds (#744, #1241 D16: `Hold h`,
+`Booked(g)`, `Hold { Until: u }`) reaches the artifact as written, since
+the guard and the checks read its names: a fact member's arrow gains
+`patterns`, keyed by state; a `transitions` edge, of a command or of a
+fact, gains `pattern` for the source its `from` names; and a
+`transitionCoverage` arrow gains `pattern` for its cell's state.
 
 ## 0.26 — 2026-10
 

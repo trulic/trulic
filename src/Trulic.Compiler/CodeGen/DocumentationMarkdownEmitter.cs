@@ -1307,8 +1307,11 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("not allowed");
                 else
                 {
+                    // A source pattern (#744 with #1241, D16) is written
+                    // before its arrow: the guard reads the names it binds.
                     var parts = cell.Steps.Select(step =>
-                        (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
+                        (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
+                        + (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
                     if (cell.Otherwise is { } rejects)
                         parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");

@@ -326,4 +326,90 @@ public class TransitionFactsDocsTests
         Assert.NotEmpty(factArrows);
         Assert.All(factArrows, to => Assert.Contains(to, states));
     }
+
+    private const string CommandSourcePatterns = """
+        module Exp.TypeCases
+
+        shape PaymentCaptured {
+          Amount: Integer
+        }
+
+        shape Hold {
+          Until: Integer
+        }
+
+        union PaymentEvent(PaymentCaptured) {
+          Voided
+        }
+
+        union Order(Hold) {
+          Submitted
+          Paid
+          Cancelled
+
+          transitions {
+            init Submitted
+            Park(h: Hold): Submitted => h
+            Resume {
+              Hold h => Submitted when h.Until < 10
+              Hold => Cancelled
+            }
+            never Paid => Hold
+
+            PaymentEvent {
+              PaymentCaptured c: Submitted => Paid when c.Amount > 0
+              PaymentCaptured: _ => unchanged
+              Voided: [Submitted, Hold] => Cancelled
+              Voided: _ => unchanged
+            }
+
+            verify "holds" {
+              Park(Submitted, Hold { Until: 3 }) == Hold { Until: 3 }
+              Resume(Hold { Until: 3 }) == Submitted
+              Resume(Hold { Until: 30 }) == Cancelled
+              Resume(Submitted) rejects NotAllowed
+            }
+            verify "payments" {
+              [PaymentCaptured { Amount: 10 }] == Paid
+              [PaymentCaptured { Amount: 0 }] == Submitted
+              [PaymentEvent.Voided] from Hold { Until: 3 } == Cancelled
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A command arrow's source pattern reaches the docs (#744 with #1241,
+    /// D16; local review B4 of c90d0c02), as a fact member's does: the
+    /// guard <c>h.Until &lt; 10</c> reads the <c>h</c> that
+    /// <c>Hold h</c> binds, so the docs.json edge and coverage arrow carry
+    /// the source as written in <c>pattern</c>, the "Commands by state"
+    /// cell writes it before the arrow, and the diagram's edge label names
+    /// it. A source that binds nothing carries none.
+    /// </summary>
+    [Fact]
+    public void ACommandArrowsSourcePattern_ReachesTheGraphTheMatrixAndTheDiagram()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(CommandSourcePatterns)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var text = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        DocArtifactSchemaTests.AssertConformsToSchema(text);
+        using var json = JsonDocument.Parse(text);
+        var order = Declaration(json, "unions", "Order");
+
+        static string? Pattern(JsonElement e) => e.TryGetProperty("pattern", out var p) ? p.GetString() : null;
+        var edges = order.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray()
+            .Where(e => e.GetProperty("name").GetString() == "Resume")
+            .ToDictionary(e => e.GetProperty("to").GetString()!, Pattern);
+        Assert.Equal("Hold h", edges["Submitted"]);
+        Assert.Null(edges["Cancelled"]);
+
+        var cell = order.GetProperty("transitionCoverage").EnumerateArray()
+            .Single(c => c.GetProperty("state").GetString() == "Hold" && c.GetProperty("command").GetString() == "Resume");
+        Assert.Equal(["Hold h", null], cell.GetProperty("arrows").EnumerateArray().Select(Pattern));
+
+        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        Assert.Contains("`Hold h` → `Submitted` when `h.Until < 10`; → `Cancelled`", md, StringComparison.Ordinal);
+        Assert.Contains("Hold -->|\"Resume from Hold h when h.Until #lt; 10\"| Submitted", md, StringComparison.Ordinal);
+    }
 }
