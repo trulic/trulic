@@ -178,6 +178,7 @@ internal sealed class SmtEncoder : IDisposable
             ReadsAliasValue = AliasValueReadsOf(analysis),
             NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
             TableCase = TableCaseOf(analysis),
+            BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
         };
     }
 
@@ -271,6 +272,7 @@ internal sealed class SmtEncoder : IDisposable
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
             TableCase = TableCaseOf(analysis),
+            BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
         };
     }
 

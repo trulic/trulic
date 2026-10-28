@@ -307,39 +307,13 @@ internal static class TransitionClaimFunctions
     /// <c>Union.Variants.Case(…)</c>, its arguments in the case's field order.
     /// Null for anything else, or a literal that does not name each field once.
     /// </summary>
-    private static CallExpr? PayloadVariant(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants)
-    {
-        string? CaseOf(string spelled)
-        {
-            var parts = spelled.Split('.');
-            if (parts.Length >= 2 && parts[^2] != union && !(parts.Length >= 3 && parts[^2] == "Variants" && parts[^3] == union))
-                return null;
-            return parts[^1];
-        }
-        var (name, arguments) = written switch
-        {
-            CallExpr { Target: IdentifierExpr id } call => (CaseOf(id.Name), call.Arguments),
-            CallExpr { Target: QualifiedIdentifierExpr q } call => (CaseOf(string.Join(".", q.Parts)), call.Arguments),
-            ConstructExpr { Type.TypeArgs.Count: 0 } construct => (CaseOf(construct.Type.Name), (IReadOnlyList<AstNode>?)null),
-            _ => (null, null),
-        };
-        if (name is null || variants.FirstOrDefault(v => v.Name == name) is not { Holds: null, PayloadFields.Count: > 0 } variant)
-            return null;
-        if (written is ConstructExpr literal)
-        {
-            if (literal.Assignments.Count != variant.PayloadFields.Count
-                || literal.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry)
-                || literal.Assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != literal.Assignments.Count)
-                return null;
-            var byField = literal.Assignments.ToDictionary(a => a.Path[0], a => a.Value, StringComparer.Ordinal);
-            if (!variant.PayloadFields.All(byField.ContainsKey))
-                return null;
-            arguments = [.. variant.PayloadFields.Select(field => byField[field])];
-        }
-        if (arguments!.Count != variant.PayloadFields.Count || arguments.Any(a => a is FieldAssignment))
-            return null;
-        return new CallExpr(new QualifiedIdentifierExpr([union, "Variants", name], written.Location), arguments, written.Location);
-    }
+    private static CallExpr? PayloadVariant(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants) =>
+        PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union) is { } built
+            ? new CallExpr(
+                new QualifiedIdentifierExpr([union, "Variants", built.Case.Name], written.Location),
+                built.Values,
+                written.Location)
+            : null;
 
     /// <summary>
     /// A row value in a slot of a union type, written as a bare variant of

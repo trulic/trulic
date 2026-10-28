@@ -214,8 +214,14 @@ public class TransitionClaimTests
         Assert.Equal(VerificationState.Failed, Claim(output, "forall_Light_two_arguments_turn_on").State);
     }
 
+    /// <summary>
+    /// An arrow into a state with a payload is built, and Z3 reads the case
+    /// it enters (#744): a claim over a `String` input is proven. A `String`
+    /// literal is a value this tier cannot state (ADR-0028), so a claim that
+    /// writes one is refused with that reason, never proven.
+    /// </summary>
     [Fact]
-    public void AnArrowIntoAPayloadState_IsRefusedWithItsReason_NotProven()
+    public void AnArrowIntoAPayloadState_IsProven_AndAStringLiteralIsRefusedWithItsReason()
     {
         var output = Run("""
             module Test.Claims
@@ -235,32 +241,33 @@ public class TransitionClaimTests
                 verify "fail records the reason" forall (state, reason) {
                   Fail(state, reason) == Failed(reason)
                 }
+                verify "fail records a fixed reason" forall (state) {
+                  Fail(state, "x") == Failed("x")
+                }
               }
             }
             """);
 
-        var refused = Claim(output, "forall_Job_fail_records_the_reason");
+        var proven = Claim(output, "forall_Job_fail_records_the_reason");
+        Assert.True(proven.State == VerificationState.Verified && proven.SampledCases is null or 0,
+            $"{proven.State}: {proven.Message}");
+        var refused = Claim(output, "forall_Job_fail_records_a_fixed_reason");
         Assert.Equal(VerificationState.Refused, refused.State);
-        // The tier builds the claim's function now, and the sampler cannot
-        // draw a String payload, so both tiers' words stand.
-        Assert.Contains(
-            "`Failed` is a case of `Job` with a payload, which this tier does not encode",
-            refused.Message,
-            StringComparison.Ordinal);
+        Assert.Contains("the literal `\"x\"` is refused", refused.Message, StringComparison.Ordinal);
         Assert.Contains("the sampler did not answer either", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// A claim through an arrow into a payload state (#744; local recheck R3
-    /// of 5d25a5ed, repros e18e and e18f): Z3 does not build a value with a
-    /// payload, so the sampler answers, as it does for a function's claim Z3
-    /// refuses. A false claim is Failed with the counterexample, a true one
-    /// held on its samples, whether the target is written as a call or as a
-    /// record literal. The claim used to be refused before either tier ran,
-    /// so a false one reported only "sampled, not proven".
+    /// of 5d25a5ed, repros e18e and e18f): Z3 builds the case the arrow
+    /// enters, as its constructor over the field values, and compares two
+    /// cases field by field. A false claim is Failed with the counterexample
+    /// and a true one is proven, whether the target is written as a call or
+    /// as a record literal. The claim used to be refused before either tier
+    /// ran, so a false one reported only "sampled, not proven".
     /// </summary>
     [Fact]
-    public void AClaimThroughAnArrowIntoAPayloadState_IsAnsweredByTheSampler()
+    public void AClaimThroughAnArrowIntoAPayloadState_IsAnsweredByZ3()
     {
         var output = Run("""
             module Test.Claims
@@ -308,12 +315,12 @@ public class TransitionClaimTests
         foreach (var held in new[] { "forall_Room_parks", "forall_Room_checks_in" })
         {
             var claim = Claim(output, held);
-            Assert.True(claim.State == VerificationState.Verified && claim.SampledCases > 0, $"{held}: {claim.State}: {claim.Message}");
+            Assert.True(claim.State == VerificationState.Verified && claim.SampledCases is null or 0, $"{held}: {claim.State}: {claim.Message}");
         }
         foreach (var wrong in new[] { "forall_Room_parks_one_late", "forall_Room_checks_in_as_another" })
         {
             var claim = Claim(output, wrong);
-            Assert.True(claim.State == VerificationState.Failed, $"{wrong}: {claim.State}: {claim.Message}");
+            Assert.True(claim.State == VerificationState.Failed && claim.SampledCases is null or 0, $"{wrong}: {claim.State}: {claim.Message}");
             Assert.Contains("n = ", claim.Message, StringComparison.Ordinal);
         }
     }

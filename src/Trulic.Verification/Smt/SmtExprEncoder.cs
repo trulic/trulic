@@ -505,6 +505,11 @@ internal sealed class SmtExprEncoder
     /// case's constructor of the union's sort.</summary>
     public Func<AstNode, (string Union, string Case)?>? TableCase { get; init; }
 
+    /// <summary>The union a bare case spelling (<c>Hold(n)</c>,
+    /// <c>Checking { … }</c>) builds, by the typed table (#744); null where
+    /// it records none, and the spelling is then no case this encoder builds.</summary>
+    public Func<AstNode, string?>? BareUnion { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -656,6 +661,10 @@ internal sealed class SmtExprEncoder
                 return EncodeMatch(m, env);
             case WithExpr w:
                 return EncodeWith(w, env);
+            case CallExpr or ConstructExpr when _variants is not null
+                && PayloadCaseConstruction.Of(
+                    node, _variants.VariantsOf, BareUnion ?? (_ => null), env.ContainsKey) is { } built:
+                return EncodePayloadCase(built, env);
             default:
                 if (_fallback is not null)
                 {
@@ -1875,11 +1884,10 @@ internal sealed class SmtExprEncoder
     /// earlier arm matched, exactly as the emitted <c>switch</c> runs.</para>
     /// <para>A union subject stays on the UNINTERPRETED family: this widens
     /// what the encoder can READ off a union, not how it compares two of them
-    /// (ADR-0028's warning applied to datatypes). Equality is expressible only
-    /// over a union whose variants all carry no payload, where two values are
-    /// equal exactly when the same recogniser holds of both
-    /// (<see cref="VariantEquality"/>, #744); a payload-bearing union's stays
-    /// refused. Each variant gets an uninterpreted recogniser
+    /// (ADR-0028's warning applied to datatypes). Equality reads the same
+    /// functions: two values are equal exactly when the same recogniser holds
+    /// of both and each payload field is equal by its declared equality
+    /// (<see cref="VariantEquality"/>, #744). Each variant gets an uninterpreted recogniser
     /// <c>is_U_V(subject)</c>, and each payload field an uninterpreted accessor
     /// <c>U_V_Field(subject)</c>. Two axioms are recorded for the subject:
     /// EXCLUSIVITY (no two recognisers hold) and EXHAUSTIVENESS (some recogniser
@@ -2508,6 +2516,67 @@ internal sealed class SmtExprEncoder
 
     private readonly Dictionary<(uint, string, string), FuncDecl> _caseConstructors = new();
 
+    /// <summary>
+    /// A value of an inline case with a payload (#744), in either spelling
+    /// (<see cref="PayloadCaseConstruction"/>): the case's constructor of the
+    /// union's sort over the field values in field order. As a type case's
+    /// (<see cref="ConstructCase"/>), the term is that case, and is no other
+    /// case: its recogniser holds, each payload accessor gives its value back,
+    /// and the union's exhaustiveness and exclusivity axioms cover it. Each
+    /// value is encoded at its field's declared type, and an arithmetic one
+    /// must fit that type, as a <c>with</c> update must. A field this tier
+    /// cannot give a sort refuses, so the sampler answers the claim.
+    /// </summary>
+    private Expr EncodePayloadCase(PayloadCaseConstruction.Built built, IReadOnlyDictionary<string, Expr> env)
+    {
+        var (union, variant, arguments) = (built.Union, built.Case.Name, built.Values);
+        var fields = built.Case.PayloadFields;
+        var values = new Expr[fields.Count];
+        var sorts = new Sort[fields.Count];
+        var bases = new string[fields.Count];
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (_variants!.PayloadBaseType(union, variant, fields[i]) is not { } baseType)
+            {
+                throw new EncoderRefusalException(
+                    $"the case `{union}.{variant}` is built with a field `{fields[i]}` whose declared type has no "
+                    + "sort here, so the case is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            var sort = SmtTypeMapping.SortFor(_ctx, baseType);
+            var value = Encode(arguments[i], env, baseType);
+            if (sort is RealSort && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (!value.Sort.Equals(sort))
+            {
+                throw new EncoderRefusalException(
+                    $"the field `{fields[i]}` of the case `{union}.{variant}` takes a value of sort `{value.Sort}` "
+                    + $"where its type has the sort `{sort}`, so the case is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            (values[i], sorts[i], bases[i]) = (value, sort, baseType);
+        }
+
+        var unionSort = SmtTypeMapping.SortFor(_ctx, union);
+        var key = (unionSort.Id, union, variant);
+        if (!_caseConstructors.TryGetValue(key, out var constructor))
+        {
+            constructor = _ctx.MkFuncDecl($"mk_{union}_{variant}", sorts, unionSort);
+            _caseConstructors[key] = constructor;
+        }
+        var term = _ctx.MkApp(constructor, values);
+        SeedBaseType(term, union);
+        _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term));
+        for (var i = 0; i < fields.Count; i++)
+        {
+            _domainAxioms.Add(_ctx.MkEq(
+                _ctx.MkApp(PayloadAccessorFor(term, union, variant, fields[i], bases[i]), term), values[i]));
+            if (values[i] is ArithExpr computed && FieldRange(computed, bases[i]) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+        }
+        RecordVariantAxioms(term, union, _variants!.VariantsOf(union)!);
+        return term;
+    }
+
     internal FuncDecl RecogniserFor(Expr subject, string union, string variant)
     {
         var key = (subject.Sort.Id, union, variant);
@@ -2762,19 +2831,19 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Equality over a union whose effective variants carry no payload
-    /// fields: the two values are the same variant (§3.7.5), one recogniser
-    /// holding over both, and where that variant is a type case (#1241, D8)
-    /// the values it holds are equal under their own type's declared
-    /// equality. A type case is not payload-free, so reading only the
+    /// Equality over a union (§3.7.5): the two values are the same variant,
+    /// one recogniser holding over both, each payload field of that variant
+    /// equal under its declared equality (#744), and where that variant is a
+    /// type case (#1241, D8) the values it holds are equal under their own
+    /// type's declared equality. A type case is not payload-free, so reading only the
     /// recognisers would make any two values of <c>union U(Integer)</c>
     /// equal. A held type whose equality this tier cannot state refuses
     /// through <see cref="Equate"/>. Over a union with a payload-bearing
     /// variant, a comparison with a payload-free variant named as a value
     /// (<c>== Paid</c>) is that variant's recogniser over the other side,
-    /// since every value of the variant is that value (#744). Any other
-    /// equality there answers null, and stays refused, since its payloads
-    /// would need a sort each.
+    /// since every value of the variant is that value (#744). A field whose
+    /// type this tier cannot pin, a union that holds itself, and a field
+    /// whose equality it cannot state refuse with the reason.
     /// </summary>
     private BoolExpr? VariantEquality(
         Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
@@ -2783,18 +2852,16 @@ internal sealed class SmtExprEncoder
         {
             return null;
         }
-        // Over a union with a payload state, only a side that names a
-        // payload-free variant gives a reading: that variant's recogniser.
+        // Over a union with a payload state, a side that names a payload-free
+        // variant reads as that variant's recogniser over the other side.
+        // Any other pair compares case by case, each payload field by its
+        // declared equality, as a held value is (#744).
         (Expr Other, string Variant)? named = null;
         if (variants.Any(v => v.PayloadFields.Count > 0))
         {
             named = PayloadFreeVariantValue(right, union, variants) is { } onRight ? (left, onRight)
                 : PayloadFreeVariantValue(left, union, variants) is { } onLeft ? (right, onLeft)
                 : null;
-            if (named is null)
-            {
-                return null;
-            }
         }
         if (--budget < 0)
         {
@@ -2811,7 +2878,7 @@ internal sealed class SmtExprEncoder
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);
         visiting ??= new HashSet<string>(StringComparer.Ordinal);
-        var holds = variants.Any(v => v.Holds is not null);
+        var holds = variants.Any(v => v.Holds is not null || v.PayloadFields.Count > 0);
         if (holds && !visiting.Add(union))
         {
             throw new EncoderRefusalException(
@@ -2844,6 +2911,24 @@ internal sealed class SmtExprEncoder
                         visiting,
                         ref budget,
                         caseBase));
+                }
+                foreach (var field in v.PayloadFields)
+                {
+                    if (_variants.PayloadBaseType(union, v.Name, field) is not { } fieldBase)
+                    {
+                        throw new EncoderRefusalException(
+                            $"equality at `{path}` is refused: the declared type of the payload field "
+                            + $"`{union}.{v.Name}.{field}` does not resolve to a single visible declaration, "
+                            + "so its equality is unpinned",
+                            VerificationFailureReason.EqualityInexpressible);
+                    }
+                    both = _ctx.MkAnd(both, Equate(
+                        BindPayloadField(left, union, v.Name, field),
+                        BindPayloadField(right, union, v.Name, field),
+                        $"{path}.{v.Name}.{field}",
+                        visiting,
+                        ref budget,
+                        fieldBase));
                 }
                 same[i] = both;
             }

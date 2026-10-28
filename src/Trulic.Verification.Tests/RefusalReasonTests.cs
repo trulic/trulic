@@ -423,8 +423,13 @@ public class RefusalReasonTests : IDisposable
         Assert.Equal(
             new (string Reason, int Sites)[]
             {
-                ("EqualityInexpressible", 9),
-                ("RefusedOperator", 13), // 12 -> 13: an assumed inexact Decimal product (#910)
+                // 9 -> 10: a payload field whose type does not resolve, in a
+                // union's equality (#744).
+                ("EqualityInexpressible", 10),
+                // 12 -> 13: an assumed inexact Decimal product (#910); 13 -> 15:
+                // a payload case's field with no sort, or a value of another
+                // sort (#744).
+                ("RefusedOperator", 15),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

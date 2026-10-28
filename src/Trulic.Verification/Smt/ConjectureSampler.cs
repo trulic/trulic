@@ -1252,6 +1252,8 @@ public sealed class ConjectureSampler
                     var c = Eval(ife.Condition, env);
                     if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
+                case CallExpr or ConstructExpr when PayloadCaseOf(node, env) is { } built:
+                    return new VariantValue(built.Union, built.Case.Name, [.. built.Values.Select(value => Eval(value, env))]);
                 case CallExpr call:
                     return EvalCall(call, env);
                 case MatchExpr match:
@@ -1286,21 +1288,17 @@ public sealed class ConjectureSampler
         }
 
         /// <summary>
-        /// A case with a payload built by a call (<c>Room.Variants.Hold(n)</c>,
-        /// the spelling a transition's claim writes, #744; local recheck R3):
-        /// the case, whose payload the caller evaluates. Null for any other
-        /// name.
+        /// A case with a payload built by a call (<c>Hold(n)</c>,
+        /// <c>Room.Variants.Hold(n)</c>) or a record literal
+        /// (<c>Checking { Rid: 1, Nights: n }</c>), #744: the case, whose
+        /// field values in field order the caller evaluates. Null for any
+        /// other node, and without an analysis.
         /// </summary>
-        private VariantValue? PayloadVariantOf(QualifiedIdentifierExpr q, int arity, Dictionary<string, object> env)
-        {
-            if (q.Parts.Count < 2 || env.ContainsKey(q.Parts[0])) return null;
-            var variant = q.Parts[^1];
-            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
-            return _analysis?.EffectiveVariantsOf(union) is { } variants
-                && variants.Any(v => v.Name == variant && v.Holds is null && v.PayloadFields.Count == arity && arity > 0)
-                ? new VariantValue(union, variant)
-                : null;
-        }
+        private PayloadCaseConstruction.Built? PayloadCaseOf(AstNode node, Dictionary<string, object> env) =>
+            _analysis is null
+                ? null
+                : PayloadCaseConstruction.Of(
+                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_analysis), env.ContainsKey);
 
         /// <summary>A field of a record value, which only a mutation witness
         /// binds (#922); null for anything else, which stays outside this
@@ -1603,8 +1601,6 @@ public sealed class ConjectureSampler
                 QualifiedIdentifierExpr q => q.Parts[^1],
                 _ => throw new InterpreterUnknownException("call target not name"),
             };
-            if (call.Target is QualifiedIdentifierExpr qualified && PayloadVariantOf(qualified, call.Arguments.Count, env) is { } built)
-                return built with { Payload = [.. call.Arguments.Select(argument => Eval(argument, env))] };
             if (!_functionsByName.TryGetValue(name, out var callee))
             {
                 throw new InterpreterUnknownException($"call to `{name}` not in module");
