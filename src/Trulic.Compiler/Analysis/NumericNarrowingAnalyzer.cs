@@ -1258,7 +1258,9 @@ public static class NumericNarrowingAnalyzer
 
         if (transitions is not null)
         {
+            // A fact's arrows (#744) write the fields as a command's do.
             foreach (var update in transitions.Entries
+                         .Concat(transitions.Handles.SelectMany(group => group.Facts))
                          .SelectMany(e => e.Arrows)
                          .SelectMany(a => a.WithUpdates))
             {

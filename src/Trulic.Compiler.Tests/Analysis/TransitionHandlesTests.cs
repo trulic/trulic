@@ -1180,4 +1180,64 @@ public class TransitionHandlesTests
             }
             """), d => d.Severity == DiagnosticSeverity.Error);
     }
+
+    /// <summary>
+    /// A fact arrow's <c>with</c> value fills its field as a command's does
+    /// (#744; local review B3 of c90d0c02): a value of another type is
+    /// TRULIC2147 at the value, not a host compile failure. Each binding
+    /// form reads the same check: no binding, the whole value, a positional
+    /// head.
+    /// </summary>
+    [Theory]
+    [InlineData("Captured c", "5", "Integer")]
+    [InlineData("Captured", "5", "Integer")]
+    [InlineData("Captured(p)", "p.Amount", "Integer")]
+    [InlineData("Captured c", "c", "Ev")]
+    public void AFactArrowsWithValue_OfAnotherTypeThanItsField_IsRefusedAtTheValue(string head, string value, string written)
+    {
+        var source = $$"""
+            module Test.FactWith
+
+            shape Payload {
+              Amount: Integer
+            }
+
+            union Ev {
+              Captured(Amount: Payload)
+              Shipped
+            }
+
+            union Status {
+              Draft
+              Paid
+            }
+
+            shape Order {
+              Status: Status
+              Last: Payload
+
+              transitions on Status {
+                init { Status: Draft, Last: Payload { Amount: 0 } }
+
+                Ev {
+                  {{head}} {
+                    Draft => Paid
+                      with { Last: {{value}} }
+                    _ => unchanged
+                  }
+                  Shipped: _ => unchanged
+                }
+
+                verify "rows" {
+                  [Ev.Captured(Payload { Amount: 5 })] is { Status: Paid }
+                }
+              }
+            }
+            """;
+
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Contains($"A value of type `{written}` cannot fill the `Payload` slot", error.Message, StringComparison.Ordinal);
+        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.Contains("with { Last:", StringComparison.Ordinal)) + 1, error.Location.Line);
+    }
 }
