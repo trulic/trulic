@@ -383,9 +383,9 @@ public record TransitionsBlock(
     /// Analysis writes it on the modules it returns, as it writes
     /// <see cref="TransitionArrow.EnteredCase"/>; null before analysis and
     /// for a seed whose spelling names its case. Derived from the seed, so no
-    /// part of the Logic Hash.
+    /// part of the Logic Hash nor of the parsed tree's dump: internal.
     /// </summary>
-    public string? SeededCase { get; init; }
+    internal string? SeededCase { get; init; }
 
     /// <summary>
     /// The state the block starts in, with <paramref name="entered"/>
