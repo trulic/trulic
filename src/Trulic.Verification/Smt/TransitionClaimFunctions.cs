@@ -181,9 +181,16 @@ internal static class TransitionClaimFunctions
             AstNode? target = null;
             if (arrow.TargetVariant is { } written)
             {
-                if (union is null || VariantName(written, union, variants) is not { } name)
+                if (union is not null && VariantName(written, union, variants) is { } name)
+                    target = Variant(name);
+                // A case with a payload (#744; local recheck R3), written as
+                // a call or as a record literal: its value, in the call form
+                // the sampler reads (Z3 builds no payload, so it refuses and
+                // the sampler answers).
+                else if (union is not null && PayloadVariant(written, union, variants) is { } built)
+                    target = built;
+                else
                     return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
-                target = Variant(name);
             }
             AstNode yields;
             if (transitions.TargetField is { } || transitions.WholeRecord)
@@ -294,6 +301,47 @@ internal static class TransitionClaimFunctions
     }
 
     /// <summary>
+    /// The value of a case with a payload of <paramref name="union"/> a target
+    /// or a row writes, bare or qualified, as a call (<c>Hold(n)</c>) or as a
+    /// record literal (<c>Checking { Rid: 1, Nights: n }</c>): the call
+    /// <c>Union.Variants.Case(…)</c>, its arguments in the case's field order.
+    /// Null for anything else, or a literal that does not name each field once.
+    /// </summary>
+    private static CallExpr? PayloadVariant(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        string? CaseOf(string spelled)
+        {
+            var parts = spelled.Split('.');
+            if (parts.Length >= 2 && parts[^2] != union && !(parts.Length >= 3 && parts[^2] == "Variants" && parts[^3] == union))
+                return null;
+            return parts[^1];
+        }
+        var (name, arguments) = written switch
+        {
+            CallExpr { Target: IdentifierExpr id } call => (CaseOf(id.Name), call.Arguments),
+            CallExpr { Target: QualifiedIdentifierExpr q } call => (CaseOf(string.Join(".", q.Parts)), call.Arguments),
+            ConstructExpr { Type.TypeArgs.Count: 0 } construct => (CaseOf(construct.Type.Name), (IReadOnlyList<AstNode>?)null),
+            _ => (null, null),
+        };
+        if (name is null || variants.FirstOrDefault(v => v.Name == name) is not { Holds: null, PayloadFields.Count: > 0 } variant)
+            return null;
+        if (written is ConstructExpr literal)
+        {
+            if (literal.Assignments.Count != variant.PayloadFields.Count
+                || literal.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry)
+                || literal.Assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != literal.Assignments.Count)
+                return null;
+            var byField = literal.Assignments.ToDictionary(a => a.Path[0], a => a.Value, StringComparer.Ordinal);
+            if (!variant.PayloadFields.All(byField.ContainsKey))
+                return null;
+            arguments = [.. variant.PayloadFields.Select(field => byField[field])];
+        }
+        if (arguments!.Count != variant.PayloadFields.Count || arguments.Any(a => a is FieldAssignment))
+            return null;
+        return new CallExpr(new QualifiedIdentifierExpr([union, "Variants", name], written.Location), arguments, written.Location);
+    }
+
+    /// <summary>
     /// A row value in a slot of a union type, written as a bare variant of
     /// that union (the rows of a block may name its own union's variants
     /// bare), in the spelling the encoder reads a variant value in. Any other
@@ -301,6 +349,12 @@ internal static class TransitionClaimFunctions
     /// </summary>
     private static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
     {
+        // A case with a payload (#744; local recheck R3) in the call form the
+        // target takes.
+        if (value is CallExpr or ConstructExpr
+            && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
+            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants) is { } payload)
+            return payload;
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);
         if (analysis.EffectiveVariantsOf(union) is not { } variants

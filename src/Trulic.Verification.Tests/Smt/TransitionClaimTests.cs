@@ -241,10 +241,81 @@ public class TransitionClaimTests
 
         var refused = Claim(output, "forall_Job_fail_records_the_reason");
         Assert.Equal(VerificationState.Refused, refused.State);
+        // The tier builds the claim's function now, and the sampler cannot
+        // draw a String payload, so both tiers' words stand.
         Assert.Contains(
-            "an arrow of `Fail` enters a state with a payload",
+            "`Failed` is a case of `Job` with a payload, which this tier does not encode",
             refused.Message,
             StringComparison.Ordinal);
+        Assert.Contains("the sampler did not answer either", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A claim through an arrow into a payload state (#744; local recheck R3
+    /// of 5d25a5ed, repros e18e and e18f): Z3 does not build a value with a
+    /// payload, so the sampler answers, as it does for a function's claim Z3
+    /// refuses. A false claim is Failed with the counterexample, a true one
+    /// held on its samples, whether the target is written as a call or as a
+    /// record literal. The claim used to be refused before either tier ran,
+    /// so a false one reported only "sampled, not proven".
+    /// </summary>
+    [Fact]
+    public void AClaimThroughAnArrowIntoAPayloadState_IsAnsweredByTheSampler()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            union Room {
+              Free
+              Hold(Until: Integer)
+              Checking(Rid: Integer, Nights: Integer)
+
+              transitions {
+                init Free
+                Park(n: Integer) {
+                  Free => Hold(n) when n > 0
+                  Free => Hold(1)
+                }
+                Check(n: Integer) {
+                  Free => Checking { Rid: 1, Nights: n } when n > 0
+                  Free => Checking { Rid: 1, Nights: 1 }
+                }
+                Leave: [Hold, Checking] => Free
+
+                verify "v" {
+                  Park(Free, 2) == Hold(2)
+                  Park(Free, 0) == Hold(1)
+                  Check(Free, 2) == Checking { Rid: 1, Nights: 2 }
+                  Check(Free, 0) == Checking { Rid: 1, Nights: 1 }
+                  Leave(Hold(2)) == Free
+                }
+                verify "parks" forall (n: Integer) where n > 0 {
+                  Park(Free, n) == Hold(n)
+                }
+                verify "parks one late" forall (n: Integer) where n > 0 {
+                  Park(Free, n) == Hold(n + 1)
+                }
+                verify "checks in" forall (n: Integer) where n > 0 {
+                  Check(Free, n) == Checking { Rid: 1, Nights: n }
+                }
+                verify "checks in as another" forall (n: Integer) where n > 0 {
+                  Check(Free, n) == Checking { Rid: 2, Nights: n }
+                }
+              }
+            }
+            """);
+
+        foreach (var held in new[] { "forall_Room_parks", "forall_Room_checks_in" })
+        {
+            var claim = Claim(output, held);
+            Assert.True(claim.State == VerificationState.Verified && claim.SampledCases > 0, $"{held}: {claim.State}: {claim.Message}");
+        }
+        foreach (var wrong in new[] { "forall_Room_parks_one_late", "forall_Room_checks_in_as_another" })
+        {
+            var claim = Claim(output, wrong);
+            Assert.True(claim.State == VerificationState.Failed, $"{wrong}: {claim.State}: {claim.Message}");
+            Assert.Contains("n = ", claim.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

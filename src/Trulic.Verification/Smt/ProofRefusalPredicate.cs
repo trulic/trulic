@@ -680,6 +680,16 @@ public static class ProofRefusalPredicate
                 // Real encoding. Not a taint — the extern-aware check above
                 // already ruled that out.
                 if (_taintOnly) return null;
+                // `Union.Variants.Case(…)` builds a case with a payload, the
+                // spelling a transition target or claim takes once lowered.
+                // It is no function at all, so name what it is.
+                if (call.Target is QualifiedIdentifierExpr { Parts: [.., var owner, "Variants", _] })
+                {
+                    return new Refusal(
+                        $"`{name}` is a case of `{owner}` with a payload, which this tier does not encode",
+                        call.Location,
+                        Kind.OutOfModule);
+                }
                 return new Refusal(
                     $"call to `{name}` reaches a function whose body is not visible in this module",
                     call.Location,

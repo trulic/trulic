@@ -703,7 +703,10 @@ public sealed class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
-        if (a is VariantValue av && b is VariantValue bv) return av == bv;
+        if (a is VariantValue av && b is VariantValue bv)
+            return av.Union == bv.Union && av.Variant == bv.Variant
+                && (av.Payload ?? []).Count == (bv.Payload ?? []).Count
+                && (av.Payload ?? []).Zip(bv.Payload ?? [], ValueEquals).All(same => same);
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
@@ -1110,10 +1113,14 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
-    /// <summary>A payload-free variant of a union, as a value (#744).</summary>
-    internal sealed record VariantValue(string Union, string Variant)
+    /// <summary>A variant of a union, as a value (#744): payload-free, or
+    /// with its payload in field order (local recheck R3).</summary>
+    internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null)
     {
-        public override string ToString() => Variant;
+        public override string ToString() =>
+            Payload is { Count: > 0 } payload
+                ? $"{Variant}({string.Join(", ", payload.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))})"
+                : Variant;
     }
 
     /// <summary>A shape or entity value: its type and its fields by name.</summary>
@@ -1274,6 +1281,23 @@ public sealed class ConjectureSampler
             var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
             return _analysis?.EffectiveVariantsOf(union) is { } variants
                 && variants.Any(v => v.Name == variant && v.IsPayloadFree)
+                ? new VariantValue(union, variant)
+                : null;
+        }
+
+        /// <summary>
+        /// A case with a payload built by a call (<c>Room.Variants.Hold(n)</c>,
+        /// the spelling a transition's claim writes, #744; local recheck R3):
+        /// the case, whose payload the caller evaluates. Null for any other
+        /// name.
+        /// </summary>
+        private VariantValue? PayloadVariantOf(QualifiedIdentifierExpr q, int arity, Dictionary<string, object> env)
+        {
+            if (q.Parts.Count < 2 || env.ContainsKey(q.Parts[0])) return null;
+            var variant = q.Parts[^1];
+            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            return _analysis?.EffectiveVariantsOf(union) is { } variants
+                && variants.Any(v => v.Name == variant && v.Holds is null && v.PayloadFields.Count == arity && arity > 0)
                 ? new VariantValue(union, variant)
                 : null;
         }
@@ -1579,6 +1603,8 @@ public sealed class ConjectureSampler
                 QualifiedIdentifierExpr q => q.Parts[^1],
                 _ => throw new InterpreterUnknownException("call target not name"),
             };
+            if (call.Target is QualifiedIdentifierExpr qualified && PayloadVariantOf(qualified, call.Arguments.Count, env) is { } built)
+                return built with { Payload = [.. call.Arguments.Select(argument => Eval(argument, env))] };
             if (!_functionsByName.TryGetValue(name, out var callee))
             {
                 throw new InterpreterUnknownException($"call to `{name}` not in module");
