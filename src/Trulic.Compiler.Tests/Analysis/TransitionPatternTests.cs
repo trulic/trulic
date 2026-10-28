@@ -449,6 +449,75 @@ public class TransitionPatternTests
     }
 
     /// <summary>
+    /// A one-field head whose positional reading is ill-typed where the
+    /// whole-value reading fits is the retired spelling (#744 with #1241,
+    /// D16; local review B3 and N3 of c90d0c02): before D16 it bound the
+    /// event, and the program compiled. <c>c.Amount</c> at a <c>Payload</c>
+    /// field reads the payload's <c>Amount</c>, an <c>Integer</c>, by
+    /// position; <c>Big(c)</c> and <c>Last: c</c> read an <c>Integer</c>
+    /// where an <c>Ev</c> is required. Each is TRULIC2160 alone, and
+    /// <c>compile fix</c> writes the whole-value head, which compiles.
+    /// </summary>
+    [Theory]
+    [InlineData("Payload", "Captured(Amount: Payload)", "", "with { Last: c.Amount }", "Payload { Amount: 0 }", "Ev.Captured(Payload { Amount: 5 })")]
+    [InlineData("Ev", "Captured(Amount: Integer)", "when Big(c)", "with { Last: c }", "Ev.Shipped", "Ev.Captured(50)")]
+    public void AOneFieldHead_WhosePositionalReadingIsIllTyped_IsTheRetiredSpelling(
+        string last, string captured, string guard, string with, string seed, string fact)
+    {
+        var source = $$"""
+            module Test.Migrate
+
+            shape Payload {
+              Amount: Integer
+            }
+
+            union Ev {
+              {{captured}}
+              Shipped
+            }
+
+            union Status {
+              Draft
+              Paid
+            }
+
+            pure Big(e: Ev): Boolean {
+              return match e {
+                Ev.Shipped => false
+                _ => true
+              };
+            }
+
+            shape Order {
+              Status: Status
+              Last: {{last}}
+
+              transitions on Status {
+                init { Status: Draft, Last: {{seed}} }
+                Ev {
+                  Captured(c) {
+                    Draft => Paid {{guard}}
+                      {{with}}
+                    _ => unchanged
+                  }
+                  Shipped: _ => unchanged
+                }
+
+                verify "rows" {
+                  [{{fact}}] is { Status: Paid }
+                }
+              }
+            }
+            """;
+
+        Assert.StartsWith(DiagnosticCodes.RetiredTransitionSpelling, Assert.Single(Errors(source)), StringComparison.Ordinal);
+        var rewritten = RetiredFactBindings.Rewrite([source]).Single();
+        Assert.Equal(1, rewritten.Applied);
+        Assert.Contains("Captured c {", rewritten.Output, StringComparison.Ordinal);
+        Assert.Empty(Errors(rewritten.Output));
+    }
+
+    /// <summary>
     /// The docs show a head and a source as written (#744 with #1241, D16):
     /// the page's row of a fact names its head pattern and the arrow's
     /// source patterns, and docs.json carries them as <c>head</c> and

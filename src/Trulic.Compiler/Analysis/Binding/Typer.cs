@@ -1421,7 +1421,14 @@ internal sealed partial class Typer
                     && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
                     _typed.RecordConversion(node, conversion, expected);
                 else
+                {
                     _typed.RecordConversion(node, Conversion.None.Instance);
+                    // A value its slot's type does not take (#744 with
+                    // #1241, D16): a reader that weighs two readings of a
+                    // name asks where one of them does not fit.
+                    if (expected is not null && type is not null)
+                        _typed.RecordMisfit(node, expected);
+                }
                 if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
                 if (node is BinaryExpr binary)
                     OperandReads(binary);

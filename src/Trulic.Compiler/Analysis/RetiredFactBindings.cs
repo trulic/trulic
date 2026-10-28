@@ -39,17 +39,29 @@ namespace Trulic.Compiler.Analysis;
 /// (<c>Items.map(c =&gt; c.Amount)</c>), the read is that binder's, as the
 /// shared binder (<see cref="BoundSites"/>) scopes it.
 /// </para>
+/// <para>
+/// A head of one payload field whose positional reading is ill-typed where
+/// the whole-value reading fits is retired too: a read of the name, or of a
+/// field of it, at a slot its positional type does not convert to and its
+/// whole-value type does (<c>Last: c.Amount</c> at a <c>Payload</c> field,
+/// <c>Big(c)</c> of an <c>Ev</c> parameter). It compiled before D16, so
+/// the whole value is what it meant. The typed tables of the two readings
+/// decide it, built only for a head whose arrows read its name.
+/// </para>
 /// </summary>
 public static class RetiredFactBindings
 {
     /// <summary>The retired head of <paramref name="fact"/>, its case and
     /// the name it binds, or null when the head is not the retired
     /// spelling. <paramref name="analysisOf"/> gives the analysis of the
-    /// fact's module, which the binder scopes a read against; it is built
-    /// only for a head whose arrows read a field of its name.</summary>
+    /// fact's module as written, which the binder scopes a read against and
+    /// which types the positional reading; <paramref name="wholeAnalysisOf"/>
+    /// the analysis of the module with this head read as the whole value.
+    /// Each is built only for a head whose arrows read its name.</summary>
     internal static (CallExpr Head, string Case, IdentifierExpr Name)? Of(
         TransitionEntry fact, HandlesGroup group, Func<string, UnionDecl?> unionNamed,
-        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf, Func<ModuleAnalysis> analysisOf)
+        Func<string, IReadOnlyList<FieldDecl>?> fieldsOf, Func<ModuleAnalysis> analysisOf,
+        Func<CallExpr, IdentifierExpr, ModuleAnalysis> wholeAnalysisOf)
     {
         if (fact.HeadPattern is not CallExpr { Arguments.Count: 1 } call
             || call.Arguments[0] is not IdentifierExpr binder
@@ -68,9 +80,73 @@ public static class RetiredFactBindings
         var held = fieldsOf(variant.Fields[0].Type.Name)?.Select(f => f.Name) ?? [];
         var fields = new HashSet<string>(variant.Fields.Select(f => f.Name), StringComparer.Ordinal);
         fields.ExceptWith(held);
-        return fields.Count > 0 && fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields, analysisOf))
+        if (fields.Count > 0 && fact.Arrows.SelectMany(Roots).Any(root => ReadsPayloadField(root, binder.Name, fields, analysisOf)))
+            return (call, caseName, binder);
+        return PositionalReadingIllTyped(fact, binder.Name, analysisOf, () => wholeAnalysisOf(call, binder))
             ? (call, caseName, binder)
             : null;
+    }
+
+    /// <summary>
+    /// Whether a read of the head's binding <paramref name="name"/>, or of a
+    /// field of it, fills a slot its positional type does not convert to,
+    /// while under the whole-value reading every such read fits its slot.
+    /// The reads are the name and each member access over it, outside a
+    /// binder that rebinds the name.
+    /// </summary>
+    private static bool PositionalReadingIllTyped(
+        TransitionEntry fact, string name, Func<ModuleAnalysis> positional, Func<ModuleAnalysis> whole)
+    {
+        var reads = fact.Arrows.SelectMany(Roots).SelectMany(root => ReadChains(root, name, positional)).ToList();
+        if (reads.Count == 0)
+            return false;
+        var asWritten = positional();
+        if (!reads.Any(read => asWritten.Typed.MisfitSlotAt(read) is not null))
+            return false;
+        var asWhole = whole();
+        return reads.All(read => asWhole.Typed.MisfitSlotAt(read) is null);
+    }
+
+    /// <summary>Each read of <paramref name="name"/> under
+    /// <paramref name="root"/> that is the head's binding, with every member
+    /// access over it (<c>c</c>, <c>c.Amount</c>, <c>c.Amount.Amount</c>).</summary>
+    private static List<AstNode> ReadChains(AstNode root, string name, Func<ModuleAnalysis> analysisOf)
+    {
+        bool Names(AstNode node) => node switch
+        {
+            IdentifierExpr id => id.Name == name,
+            QualifiedIdentifierExpr path => path.Parts.Count >= 2 && path.Parts[0] == name,
+            _ => false,
+        };
+        var found = new List<(AstNode Read, List<AstNode> Chain)>();
+        void Walk(AstNode node, List<AstNode> ancestors)
+        {
+            if (Names(node))
+            {
+                var chain = new List<AstNode> { node };
+                var inner = node;
+                for (var i = ancestors.Count - 1; i >= 0 && ancestors[i] is MemberAccessExpr access && ReferenceEquals(access.Object, inner); i--)
+                {
+                    chain.Add(access);
+                    inner = access;
+                }
+                found.Add((node, chain));
+                return;
+            }
+            ancestors.Add(node);
+            foreach (var child in AstWalk.EvaluatedChildren(node))
+                Walk(child, ancestors);
+            ancestors.RemoveAt(ancestors.Count - 1);
+        }
+        Walk(root, []);
+        if (found.Count == 0)
+            return [];
+        var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sites = BoundSites.Collect(root, noScope, analysisOf(), Array.Empty<PathGuard>(), Names);
+        return found
+            .Where(read => !sites.Any(site => ReferenceEquals(site.Node, read.Read) && site.Binders.Contains(name)))
+            .SelectMany(read => read.Chain)
+            .ToList();
     }
 
     private static IEnumerable<AstNode> Roots(TransitionArrow arrow)
@@ -128,6 +204,34 @@ public static class RetiredFactBindings
         var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules);
         var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
         var diagnostics = new List<Diagnostic>();
+        var normalized = WithWholeBindings(module, (fact, group) =>
+        {
+            if (Of(fact, group, unionNamed, fieldsOf, () => analysis.Value,
+                    (head, name) => WholeAnalysis(module, modules, head, name)) is not { } retired)
+                return null;
+            diagnostics.Add(Diagnostic(retired.Head, retired.Case, retired.Name, unionNamed(group.Union.Name)!));
+            return retired.Name;
+        });
+        return (normalized, diagnostics);
+    }
+
+    /// <summary>The analysis of <paramref name="module"/> with
+    /// <paramref name="head"/> read as the whole-value binding
+    /// <paramref name="name"/>.</summary>
+    private static ModuleAnalysis WholeAnalysis(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, CallExpr head, IdentifierExpr name) =>
+        ModuleAnalysis.Build(
+            WithWholeBindings(module, (fact, _) => ReferenceEquals(fact.HeadPattern, head) ? name : null),
+            modules);
+
+    /// <summary><paramref name="module"/> with each fact whose head
+    /// <paramref name="retire"/> names a binding for read as that whole-value
+    /// binding; the module as it is when it names none. The arrows are kept
+    /// as they are, so a node of them is the same in both.</summary>
+    private static ModuleDecl WithWholeBindings(
+        ModuleDecl module, Func<TransitionEntry, HandlesGroup, IdentifierExpr?> retire)
+    {
+        var any = false;
         TransitionsBlock? Rewrite(TransitionsBlock? block)
         {
             if (block is null || block.Handles.Count == 0)
@@ -137,18 +241,18 @@ public static class RetiredFactBindings
             {
                 var facts = group.Facts.Select(fact =>
                 {
-                    if (Of(fact, group, unionNamed, fieldsOf, () => analysis.Value) is not { } retired)
+                    if (fact.HeadPattern is not CallExpr head || retire(fact, group) is not { } name)
                         return fact;
                     changed = true;
-                    diagnostics.Add(Diagnostic(retired.Head, retired.Case, retired.Name, unionNamed(group.Union.Name)!));
                     return fact with
                     {
-                        Binding = retired.Name.Name,
-                        HeadPattern = new BindingPattern(retired.Head.Target, retired.Name, retired.Head.Location),
+                        Binding = name.Name,
+                        HeadPattern = new BindingPattern(head.Target, name, head.Location),
                     };
                 }).ToList();
                 return group with { Facts = facts };
             }).ToList();
+            any |= changed;
             return changed ? block with { Handles = groups } : block;
         }
         var declarations = module.Declarations.Select(declaration => declaration switch
@@ -161,9 +265,7 @@ public static class RetiredFactBindings
                 union with { Transitions = t },
             _ => declaration,
         }).ToList();
-        return diagnostics.Count == 0
-            ? (module, diagnostics)
-            : (module with { Declarations = declarations }, diagnostics);
+        return any ? module with { Declarations = declarations } : module;
     }
 
     private static Diagnostic Diagnostic(CallExpr head, string caseName, IdentifierExpr name, UnionDecl union)
@@ -219,7 +321,8 @@ public static class RetiredFactBindings
             var module = modules[i];
             var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.Build(module, modules));
             var heads = TransitionPatterns.Facts(modules[i])
-                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf, () => analysis.Value))
+                .Select(pair => Of(pair.Fact, pair.Group, unionNamed, fieldsOf, () => analysis.Value,
+                    (head, name) => WholeAnalysis(module, modules, head, name)))
                 .OfType<(CallExpr Head, string Case, IdentifierExpr Name)>()
                 .ToList();
             results.Add(heads.Count == 0 ? unchanged[i] : Apply(sources[i], heads));

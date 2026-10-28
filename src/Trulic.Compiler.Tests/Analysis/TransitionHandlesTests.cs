@@ -1191,7 +1191,7 @@ public class TransitionHandlesTests
     [Theory]
     [InlineData("Captured c", "5", "Integer")]
     [InlineData("Captured", "5", "Integer")]
-    [InlineData("Captured(p)", "p.Amount", "Integer")]
+    [InlineData("Captured(p)", "p.Amount + 1", "Integer")]
     [InlineData("Captured c", "c", "Ev")]
     public void AFactArrowsWithValue_OfAnotherTypeThanItsField_IsRefusedAtTheValue(string head, string value, string written)
     {
