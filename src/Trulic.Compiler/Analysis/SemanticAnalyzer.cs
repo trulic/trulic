@@ -413,12 +413,16 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 7: transition graph analysis (v0.4)
-        foreach (var module in rewrittenModules)
+        // A target that enters a type case is a value of its type, and the
+        // typed table reads which case (#744 with #1241, D8). An arrow a
+        // decorating block inherits from a union of another module is typed
+        // in that module's table, so its target is read there too, as
+        // TransitionTargets.Annotate reads it.
+        var enteredReaders = rewrittenModules.Select(module => TransitionTargets.EnteredBy(analyses.For(module))).ToList();
+        foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
-            // A target that enters a type case is a value of its type, and
-            // the typed table reads which case (#744 with #1241, D8).
-            var entered = TransitionTargets.EnteredBy(analyses.For(module));
+            var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)

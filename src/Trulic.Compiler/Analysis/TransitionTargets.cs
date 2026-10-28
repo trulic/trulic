@@ -19,6 +19,15 @@ internal static class TransitionTargets
     public static Func<AstNode, string?> EnteredBy(ModuleAnalysis analysis) =>
         target => CaseOf(analysis.Typed.ConversionAt(target));
 
+    /// <summary>The reader of entered states for one module: its own typed
+    /// table first, then the others', for a target its module does not type
+    /// (an arrow a decorating block inherits from a union of another module
+    /// is typed where the union is declared). A node is typed in one table
+    /// only, so the order decides nothing else.</summary>
+    public static Func<AstNode, string?> EnteredByAny(
+        Func<AstNode, string?> own, IReadOnlyList<Func<AstNode, string?>> all) =>
+        target => own(target) ?? all.Select(reader => reader(target)).FirstOrDefault(found => found is not null);
+
     /// <summary>
     /// <paramref name="modules"/> with <see cref="TransitionArrow.EnteredCase"/>
     /// written on each arrow whose target enters a type case, read from the
@@ -32,11 +41,10 @@ internal static class TransitionTargets
         if (!modules.SelectMany(m => m.Declarations).OfType<UnionDecl>().Any(u => u.TypeCases.Count > 0))
             return modules;
         var readers = analyzed.Select(m => EnteredBy(analyses.For(m))).ToList();
+        // An inherited arrow's target is its union's, typed in the union's
+        // module.
         string? Read(int index, TransitionArrow arrow, AstNode target) =>
-            readers[index](target)
-            // An inherited arrow's target is its union's, typed in the
-            // union's module.
-            ?? (arrow.Inherited ? readers.Select(reader => reader(target)).FirstOrDefault(found => found is not null) : null);
+            (arrow.Inherited ? EnteredByAny(readers[index], readers) : readers[index])(target);
         var result = new List<ModuleDecl>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
         {
