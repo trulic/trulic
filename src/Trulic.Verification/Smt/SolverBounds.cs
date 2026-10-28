@@ -101,13 +101,16 @@ internal static class SolverBounds
                 : DefaultRlimit;
     }
 
-    /// <summary>A <see cref="Solver"/> that is bounded before any caller sees it.</summary>
-    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0)
+    /// <summary>A <see cref="Solver"/> that is bounded before any caller sees it.
+    /// With <paramref name="coreFallback"/>, a check the default strategy
+    /// spends the whole resource limit on is asked once more of the SMT core
+    /// (<see cref="SmtWorkerRequest.CoreFallback"/>).</summary>
+    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0, bool coreFallback = false)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 
         return new BoundedSolver(
-            ctx, ctx.MkSolver(), EffectiveRlimit(rlimitOverride), Experiment.Value);
+            ctx, ctx.MkSolver(), EffectiveRlimit(rlimitOverride), Experiment.Value, coreFallback);
     }
 
     /// <summary>Replaces solver construction within one benchmark or test scope.</summary>

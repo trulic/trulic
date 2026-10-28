@@ -16,7 +16,8 @@ internal sealed record SmtWorkerRequest(
     IReadOnlyList<SmtEvaluationRequest> Evaluations,
     IReadOnlyList<SmtObjectiveRequest> Objectives,
     SolverExperiment? Experiment,
-    int TestDelayMs);
+    int TestDelayMs,
+    bool CoreFallback = false);
 
 internal sealed record SmtEvaluationRequest(string Key, string Symbol, string Expression, string Sort);
 
@@ -85,13 +86,14 @@ internal static class SmtWorkerProtocol
         IReadOnlyList<SmtEvaluationRequest> evaluations,
         IReadOnlyList<SmtObjectiveRequest>? objectives = null,
         SolverExperiment? experiment = null,
+        bool coreFallback = false,
         CancellationToken cancellationToken = default)
     {
         var request = new SmtWorkerRequest(
             query, rlimit, SolverBounds.BackstopTimeoutMs,
             assertions, trackedAssertions,
             evaluations, objectives ?? Array.Empty<SmtObjectiveRequest>(), experiment,
-            SolverBounds.WorkerDelayForTests);
+            SolverBounds.WorkerDelayForTests, coreFallback);
         var directory = Path.Combine(Path.GetTempPath(), $"trulic-smt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         var requestPath = Path.Combine(directory, "request.json");
@@ -190,13 +192,25 @@ internal static class SmtWorkerProtocol
         declarationSolver.FromString(request.Query);
         var declarations = Declarations(declarationSolver.Assertions);
         using var solver = NewSolver(context, request, declarations);
-        foreach (var assertion in request.Assertions)
-            solver.Assert((BoolExpr)ParseExpression(context, assertion, declarations));
-        foreach (var tracked in request.TrackedAssertions)
-            solver.AssertAndTrack(
-                (BoolExpr)ParseExpression(context, tracked.Constraint, declarations),
-                (BoolExpr)ParseExpression(context, tracked.Literal, declarations));
-        var status = solver.Check();
+        // A check the default strategy spent the whole limit on is asked
+        // once more of the SMT core, where the caller asked for it: the
+        // solver starts over, and a scope opened before its assertions puts
+        // Z3's combined solver on its incremental core, with a limit of its
+        // own for the check. An answer it gives is Z3's, and an unknown stays
+        // unknown. One check site, so the worker's checks stay countable.
+        Status status;
+        for (var core = false; ; core = true)
+        {
+            if (core)
+            {
+                solver.Reset();
+                solver.Push();
+            }
+            AssertRequest(context, solver, request, declarations);
+            status = solver.Check();
+            if (core || status != Status.UNKNOWN || !request.CoreFallback || !SpentItsLimit(solver, request.Rlimit))
+                break;
+        }
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var bindings = new List<SmtModelBinding>();
         if (status == Status.SATISFIABLE)
@@ -229,6 +243,32 @@ internal static class SmtWorkerProtocol
             bindings,
             solver.UnsatCore.Select(expression => expression.ToString()).ToArray(),
             Array.Empty<string>());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="solver"/>'s unknown is the resource limit
+    /// spent, not a question it cannot decide. Z3's default strategy for a
+    /// linear integer query whose every variable is bounded (a 64-bit
+    /// <c>Integer</c> is) takes a bounded path that can spend the whole
+    /// limit on a query the SMT core answers in a few hundred steps, and
+    /// reports it canceled (#751; Fable recheck of 3c07532b, probe l6e).
+    /// </summary>
+    private static bool SpentItsLimit(Solver solver, uint rlimit)
+    {
+        using var statistics = solver.Statistics;
+        return statistics.Entries.FirstOrDefault(entry => entry.Key == "rlimit count") is { } spent
+            && spent.UIntValue >= rlimit;
+    }
+
+    private static void AssertRequest(
+        Context context, Solver solver, SmtWorkerRequest request, List<FuncDecl> declarations)
+    {
+        foreach (var assertion in request.Assertions)
+            solver.Assert((BoolExpr)ParseExpression(context, assertion, declarations));
+        foreach (var tracked in request.TrackedAssertions)
+            solver.AssertAndTrack(
+                (BoolExpr)ParseExpression(context, tracked.Constraint, declarations),
+                (BoolExpr)ParseExpression(context, tracked.Literal, declarations));
     }
 
     private static Solver NewSolver(
