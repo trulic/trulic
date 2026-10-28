@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -154,29 +155,17 @@ public class DecimalContractPinTests : IDisposable
 
     /// <summary>
     /// A function whose declared RETURN is a refined alias can produce a value
-    /// the alias rejects, and no tier raises an obligation for it. Three
-    /// answers on one body, all asserted here as measured: the quantified proof
-    /// says <c>Verified</c>, the runtime rejects the return, and the same
-    /// bound written as a claim of its own is disproven.
+    /// the alias rejects.
     ///
-    /// <para>The engine assumes a refined alias's `check` clauses for every
-    /// binding OF that type (#458b), so the inputs are constrained and the
-    /// result is not. `Sum` over two values the alias admits can leave the
-    /// range it declares, and the row that reaches that pair is rejected at the
-    /// alias boundary while the proof above it reads green.</para>
-    ///
-    /// <para>Pre-existing and reachable from every function returning a refined
-    /// alias; the corpus still declares the shape at
-    /// <c>examples/Orders.trulic</c> and <c>patterns/money.trulic</c>, where no
-    /// quantified claim reaches the pair. Retiring it is an owner's choice
-    /// between two doors — the tier records an obligation for the result's
-    /// alias check, or analysis requires such a function to declare the
-    /// alias's rejection — and this pin reddens on either, which is why it
-    /// prescribes neither. It cites #979 until the decision has an issue of its
-    /// own.</para>
+    /// <para>RETIRED (#751). No tier raised an obligation for the result's
+    /// alias check: the quantified proof said <c>Verified</c>, the runtime
+    /// rejected the return, and the same bound written as a claim of its own
+    /// was disproven. The landing gate now owns the obligation, through the
+    /// door the pin named first: the tier records it. A return Z3 cannot
+    /// prove valid is a build error (TRULIC3020) with the counterexample.</para>
     /// </summary>
     [Fact]
-    public void AResultLeavingItsAliasRange_IsProvedVerified_AndRejectedAtRunTime()
+    public void AResultLeavingItsAliasRange_IsALandingTheBuildRejects()
     {
         WriteSource("result-alias.trulic", """
             module Audit.ResultAlias
@@ -190,14 +179,8 @@ public class DecimalContractPinTests : IDisposable
 
             pure Sum(a: Amount, b: Amount): Amount
               verify "ordinary" { (1.0, 2.0) == 3.0 }
-              verify "the sum leaves the Amount range" {
-                (1000000.0, 1000000.0) == 2000000.0
-              }
               verify "addition commutes" forall (a, b) {
                 (a, b) == it(b, a)
-              }
-              verify "the result is inside Amount" forall (a, b) {
-                (a, b) <= 1000000.0
               }
             {
               return a + b;
@@ -206,21 +189,10 @@ public class DecimalContractPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The quantified claim over a body whose result the alias rejects.
-        var commutes = Assert.Single(
-            run.Results, r => r.EntryName.Contains("addition_commutes", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, commutes.State);
-
-        // The runtime disagrees, at the alias boundary rather than in the body.
-        var row = Assert.Single(
-            run.Results, r => r.EntryName.Contains("leaves_the_Amount_range", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Contains("is not a valid Amount", row.Message, StringComparison.Ordinal);
-
-        // And the tier CAN state the bound; it is never asked to.
-        var bound = Assert.Single(
-            run.Results, r => r.EntryName.Contains("result_is_inside_Amount", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Failed, bound.State);
+        var landing = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.True(landing.State == VerificationState.Failed, landing.Message);
+        var error = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.UnprovenLanding);
+        Assert.Contains("may not be a valid Amount", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

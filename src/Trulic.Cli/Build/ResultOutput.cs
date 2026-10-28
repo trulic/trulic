@@ -111,7 +111,9 @@ internal static class ResultOutput
         if (result.Message is not null
             && (result.State != VerificationState.Verified || CarriesADomainNote(result) || result.Witness is not null))
         {
-            AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
+            // A landing row carries its remedies on the lines after the
+            // first; each keeps the indent.
+            AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         }
 
         // #344: the parameter and let values a failed row ran with.

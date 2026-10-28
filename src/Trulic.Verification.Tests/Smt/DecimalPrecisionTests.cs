@@ -15,7 +15,8 @@ namespace Trulic.Verification.Tests.Smt;
 /// and 30 significant digits is not one. The host rounds a sum, a difference
 /// or a product whose exact value it cannot hold, and the solver states the
 /// exact real, so a claim over such a result is refused unless the solver
-/// proves it exact (#751). The places alone were the bound before, and
+/// proves it exact, or proves it from how near the host keeps the rounded
+/// value (#751, R2.11). The places alone were the bound before, and
 /// <c>x + 0.0000000000000000000000000001 &gt; x</c> at <c>x = 10.0</c> was
 /// proved although the host computes <c>false</c>.
 /// </summary>
@@ -51,17 +52,27 @@ pure Grows(x: Decimal): Boolean
     // rounds it to 10.0, so `> x` is false at run time.
     [InlineData("x + 0.0000000000000000000000000001", "where x == 10.0")]
     [InlineData("x - -0.0000000000000000000000000001", "where x == 10.0")]
-    // An input with 28 places doubles past the mantissa.
-    [InlineData("x + x", "where x > 0.0 && x < 10.0")]
-    // 9.9000000000000000000000000011 has 28 places, which the scale bound
-    // admits, and 29 digits past the mantissa.
-    [InlineData("x * 1.1", "where x == 9.000000000000000000000000001")]
     public void AResultPastTheMantissa_IsRefused(string sum, string where)
     {
         var r = Discharge(Growing(sum, where));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
         Assert.Contains("more digits than a Decimal holds", r.Detail, System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // An input with 28 places doubles past the mantissa, and the host rounds
+    // it. It moves `2x` by at most `2x·10^-28` (HostRoundingBoundTests), so
+    // the result stays above `x`, and the claim proves.
+    [InlineData("x + x", "where x > 0.0 && x < 10.0")]
+    // 9.9000000000000000000000000011 has 28 places, which the scale bound
+    // admits, and 29 digits past the mantissa. The host rounds it by far less
+    // than its distance from `x`.
+    [InlineData("x * 1.1", "where x == 9.000000000000000000000000001")]
+    public void AResultTheHostRoundsByLessThanTheMargin_Discharges(string sum, string where)
+    {
+        var r = Discharge(Growing(sum, where));
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     [Theory]

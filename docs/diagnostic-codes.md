@@ -194,6 +194,7 @@
 | TRULIC2170 | AmbiguousRejection |
 | TRULIC2171 | UnknownRejectionChannel |
 | TRULIC2172 | RejectionMessageAsPayload |
+| TRULIC2173 | SureLandingFailure |
 | TRULIC2174 | SourcePatternBindingsDiffer |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
@@ -219,6 +220,8 @@
 | TRULIC3017 | IndistinguishableMutationVariant |
 | TRULIC3018 | ProofAssumptionEvidence |
 | TRULIC3019 | ExternMissingJustification |
+| TRULIC3020 | UnprovenLanding |
+| TRULIC3021 | LandingSoundnessAlarm |
 
 ## 4xxx — Configuration (trulic.json)
 

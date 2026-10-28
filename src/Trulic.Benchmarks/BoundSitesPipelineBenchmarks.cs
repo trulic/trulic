@@ -44,7 +44,8 @@ public class BoundSitesPipelineBenchmarks
         AssertHints(ParseAnalyzeEmit_ParserSnapshot(),
             ["Basket.g.cs", "Code.g.cs", "Line.g.cs", "Method.g.cs", "PIIAttribute.g.cs", "__TrulicParseSupport.g.cs"]);
         AssertHints(ParseAnalyzeEmit_OrderTransitions(), ["Commerce.Orders.__TrulicVerificationManifest.g.cs",
-            "Money.g.cs", "Order.g.cs", "OrderError.g.cs", "OrderStatus.g.cs", "OrdersFunctions.g.cs", "__TrulicParseSupport.g.cs"]);
+            "Money.g.cs", "Order.g.cs", "OrderError.g.cs", "OrderStatus.g.cs", "OrdersFunctions.g.cs",
+            "OrdersFunctionsFacade.g.cs", "Rate.g.cs", "__TrulicParseSupport.g.cs"]);
     }
 
     [Benchmark]
@@ -103,6 +104,8 @@ public class BoundSitesPipelineBenchmarks
     {
         if (!output.Select(file => file.HintName).Order(StringComparer.Ordinal)
                 .SequenceEqual(expected.Order(StringComparer.Ordinal), StringComparer.Ordinal))
-            throw new InvalidOperationException("The complete binding pipeline generated-file population changed.");
+            throw new InvalidOperationException(
+                "The complete binding pipeline generated-file population changed: "
+                + string.Join(", ", output.Select(file => file.HintName).Order(StringComparer.Ordinal)));
     }
 }

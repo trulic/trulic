@@ -197,6 +197,24 @@ Duration / Integer would round with no rounding mode named.
   - `("/", "Duration", "Integer")` == ArithmeticResult.Refused
   - `("-", "Time", "Time")` == ArithmeticResult.Refused
 
+### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
+
+Boolean for an ordering of two values of one timeline, refused for every
+other operator. No row of TemporalResult's table names an ordering
+operator, so the table's last row is the only way here. The table does not
+sit under `if (IsOrderingOperator(op))`: a table below a guard the
+decision-table encoder cannot read refuses its reachability claims (#751).
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **timeline order result** _[verified]_
+  - `("<", "Instant", "Instant")` == ArithmeticResult.Denotes("Boolean")
+  - `("<", "Date", "Time")` == ArithmeticResult.Refused
+  - `("<", "CalendarDuration", "CalendarDuration")` == ArithmeticResult.Refused
+  - `("%", "Instant", "Instant")` == ArithmeticResult.Refused
+
 ### `pure ScaledDuration(factor: String): ArithmeticResult`
 
 A Duration scaled by a whole number is a Duration. A Decimal factor would

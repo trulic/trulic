@@ -297,6 +297,24 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ExternMissingJustification = "TRULIC3019";
 
+    /// <summary>
+    /// A landing can fail its alias's check, and the function neither declares
+    /// that rejection nor handles it (#751). The proof gate in
+    /// <c>trulic compile</c> and the editor asks Z3 to prove the check from the
+    /// facts a landing may assume; the message gives Z3's counterexample, or
+    /// says which construct Z3 does not read. Locked: a project config cannot
+    /// lower it, because a landing it lets through throws at run time.
+    /// </summary>
+    public const string UnprovenLanding = "TRULIC3020";
+
+    /// <summary>
+    /// A landing the proof gate proved threw its alias's validation exception
+    /// in a verify row or in the sampler (#751). The run-time check stays at
+    /// every proven landing, so a throw means the proof was wrong: a soundness
+    /// alarm in the toolchain, not a finding about the program. Locked.
+    /// </summary>
+    public const string LandingSoundnessAlarm = "TRULIC3021";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
@@ -2200,6 +2218,15 @@ public static class DiagnosticCodes
     /// so a use names the rejection alone.
     /// </summary>
     public const string RejectionMessageAsPayload = "TRULIC2172";
+
+    /// <summary>
+    /// A landing fails its alias's check on every path that reaches it (#751):
+    /// a numeric constant the check refuses, such as <c>let w: WireId = -1;</c>.
+    /// A declared rejection does not make it valid, because the value never
+    /// enters the alias; the author writes <c>reject WireId.OutOfRange</c>.
+    /// The build and the editor judge it without Z3.
+    /// </summary>
+    public const string SureLandingFailure = "TRULIC2173";
 
     /// <summary>
     /// The patterns of an arrow's source list bind different names, or one

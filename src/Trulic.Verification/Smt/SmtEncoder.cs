@@ -62,7 +62,8 @@ internal sealed class SmtEncoder : IDisposable
     private readonly List<ChannelSet> _channelFrames = new();
 
     // The nodes whose landing the encoder modelled, so a landing it did not
-    // reach (an argument, a field) refuses the row rather than proving it.
+    // reach (one in a `check`, or under a construct it does not encode)
+    // refuses the row rather than proving it.
     private readonly HashSet<object> _modelledLandings = new(ReferenceEqualityComparer.Instance);
     // The shared expression substrate owns the operator / projection /
     // `/ 1` short-circuit logic. SmtEncoder layers proof-only constructs
@@ -177,9 +178,13 @@ internal sealed class SmtEncoder : IDisposable
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
             NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
+            // R2.11: an inexact Decimal `+ - *` is the host's rounding of its
+            // exact result, and a model leaning on a rounding is refused.
+            RoundsInexactArithmetic = true,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
         };
+        _exprEncoder.Encoded = RecordLandingRejections;
     }
 
 
@@ -242,7 +247,8 @@ internal sealed class SmtEncoder : IDisposable
         ModuleAnalysis analysis,
         Func<string, string, string?>? memberType = null,
         Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
-        bool withMemberChecks = true)
+        bool withMemberChecks = true,
+        ModuleDecl? roundingIn = null)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(analysis);
@@ -250,14 +256,16 @@ internal sealed class SmtEncoder : IDisposable
             ctx,
             analysis,
             memberType ?? analysis.MemberBaseTypeName,
-            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null)._exprEncoder;
+            withMemberChecks ? memberChecks ?? analysis.MemberAliasChecks : null,
+            roundingIn)._exprEncoder;
     }
 
     private SmtEncoder(
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?> memberType,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks)
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
+        ModuleDecl? roundingIn)
     {
         _function = null;
         _ctx = ctx;
@@ -271,9 +279,16 @@ internal sealed class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            // The landing proof gate (#751) reads the host's rounding: an
+            // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values
+            // (R2.11). Every other module-VC family keeps exact arithmetic.
+            NeedsPrecisionProof = roundingIn is null ? null : ProofRefusalPredicate.ArithmeticPastPrecision(roundingIn, analysis),
+            RoundsInexactArithmetic = roundingIn is not null,
+            ReadsRoundedDivision = roundingIn is not null,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
         };
+        _exprEncoder.Encoded = RecordLandingRejections;
     }
 
     /// <summary>Whether a member read takes <c>Value</c> off an alias, by the
@@ -281,7 +296,7 @@ internal sealed class SmtEncoder : IDisposable
     /// object, and a dotted path by the type of the receiver its first
     /// <c>parts</c> span. A receiver the table does not type reads as a
     /// field.</summary>
-    private static Func<AstNode, int, bool> AliasValueReadsOf(ModuleAnalysis analysis) => (node, parts) =>
+    internal static Func<AstNode, int, bool> AliasValueReadsOf(ModuleAnalysis analysis) => (node, parts) =>
     {
         var receiver = node switch
         {
@@ -591,12 +606,22 @@ internal sealed class SmtEncoder : IDisposable
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
-        var status = solver.Check(goals.Cast<Expr>()
+        // R2.11: a model is read against the host's rounding, and one that
+        // leans on a value the host rounds is no counterexample.
+        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, goals.Cast<Expr>()
             .Concat(recordFields.Select(f => f.Value))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
             .Concat(recordInputs.SelectMany(r => Leaves(r.Fields)))
             .ToArray());
+        var status = answer.Status;
+        if (status == Status.SATISFIABLE && answer.Leans)
+        {
+            return new DischargeResult(
+                DischargeStatus.Refused,
+                SmtExprEncoder.InexactArithmeticRefusal,
+                VerificationFailureReason.RefusedOperator);
+        }
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;
@@ -1815,6 +1840,9 @@ internal sealed class SmtEncoder : IDisposable
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);
+        // A claim's comparison gives the same monotone facts an in-body one
+        // does (R2.11): `t ≤ s ⇒ rnd(t) ≤ s` for a value `s` the host keeps.
+        _exprEncoder.RecordMonotoneFacts(la, ra);
 
         return op switch
         {
@@ -1871,10 +1899,11 @@ internal sealed class SmtEncoder : IDisposable
 
     /// <summary>
     /// Refuses the claim when <paramref name="fn"/>, a body the encoder
-    /// inlined, lands a value whose rejection its clause carries at a position
-    /// the tier does not model: an argument, a record field, or any landing in
-    /// one of its <c>check</c>s. Such a landing rejects at run time, and the
-    /// tier would read it as an identity.
+    /// inlined, lands a value whose rejection its clause carries where the
+    /// tier did not encode it: in one of its <c>check</c>s. Every other
+    /// position reaches <see cref="RecordLandingRejections"/> through the
+    /// expression encoder. Such a landing rejects at run time, and the tier
+    /// would read it as an identity.
     /// </summary>
     private void RefuseUnmodelledLandings(FunctionDecl fn, ChannelSet channels)
     {
@@ -1913,10 +1942,12 @@ internal sealed class SmtEncoder : IDisposable
 
     /// <summary>
     /// The rejections a landing of <paramref name="value"/> (encoded as
-    /// <paramref name="encoded"/>) adds (#751): for each alias the slot lands
-    /// it at, each check whose rejection the innermost clause carries rejects
+    /// <paramref name="encoded"/>) adds (#751): for each alias the node lands
+    /// at, each check whose rejection the innermost clause carries rejects
     /// where it fails and every check before it passed. A check the clause does
-    /// not carry throws, which a row does not model; it adds nothing.
+    /// not carry throws, which a row does not model; it adds nothing. The
+    /// expression encoder calls it for every node it encodes, so a `let`, a
+    /// return, an argument and a `with` field are read the same way.
     /// </summary>
     private void RecordLandingRejections(AstNode value, Expr encoded)
     {
@@ -1924,7 +1955,7 @@ internal sealed class SmtEncoder : IDisposable
             return;
         var channels = _channelFrames[^1];
         var guard = _exprEncoder.CurrentPathGuard();
-        foreach (var (alias, declaring) in LandingSites.ConversionLandingsAt(value, _analysis))
+        foreach (var (alias, declaring) in LandingSites.LandingsAt(value, _analysis))
         {
             var accepted = RejectionChannels.AcceptedAt(channels, alias, declaring, _analysis);
             if (accepted.Count == 0)
@@ -1970,14 +2001,11 @@ internal sealed class SmtEncoder : IDisposable
                         let.TypeAnnotation is { } annotated
                             ? _analysis.BaseTypeName(annotated)
                             : null);
-                    RecordLandingRejections(let.Value, bound);
                     localEnv.Bind(let.Name, bound);
                     break;
                 case ReturnStatement ret:
                 {
-                    var returned = Encode(ret.Value, localEnv, resultBaseType);
-                    RecordLandingRejections(ret.Value, returned);
-                    return returned;
+                    return Encode(ret.Value, localEnv, resultBaseType);
                 }
                 case RejectStatement reject when _rejectionArms is not null && _channelFrames.Count > 0:
                     // The path leaves as the rejection; its value is never read.
@@ -2031,9 +2059,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
-        var trailing = Encode(block.TrailingExpr, localEnv, resultBaseType);
-        RecordLandingRejections(block.TrailingExpr, trailing);
-        return trailing;
+        return Encode(block.TrailingExpr, localEnv, resultBaseType);
     }
 
     private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)
@@ -2207,6 +2233,11 @@ internal sealed class SmtEncoder : IDisposable
             QualifiedIdentifierExpr q => q.Parts[^1],
             _ => throw new EncoderUnknownException("call target is not a name"),
         };
+
+        // An explicit alias call `WireId(i)` is the value of its argument; the
+        // landing it makes is read off the encoded node (#751).
+        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan)
+            return Encode(call.Arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
 
         if (!_functionsByName.TryGetValue(name, out var callee))
         {
@@ -2430,7 +2461,8 @@ internal sealed class SmtEncoder : IDisposable
     // breaks the rule, and only the inputs can keep that promise. The claim is
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
-        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
+        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal)
+        || name.StartsWith(SmtExprEncoder.RoundingPrefix, StringComparison.Ordinal);
 
     // Structured counter-example: a Shape whose fields are the (capped) named
     // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can

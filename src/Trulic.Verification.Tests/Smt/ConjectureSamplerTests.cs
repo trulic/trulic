@@ -1524,13 +1524,13 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     // excludes those inputs empties the domain. The discriminator this change
     // turned on, crossed here rather than left to a reader.
     // A Decimal filter's sum or product can need more digits than a Decimal
-    // holds, and the host reads the filter rounded, so the proof cannot
-    // assume it and refuses (#751); the sampler reads the host's value.
-    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true, false)]
+    // holds; the proof reads it as the host's rounding (R2.11, #751), so it
+    // decides the Decimal rows as it decides the Integer ones.
+    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true, true)]
     [InlineData("Integer", "n * n >= 0", "10000000000", false, true)]
     [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false, true)]
-    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false, false)]
-    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false, false)]
+    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false, true)]
+    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false, true)]
     public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
         string typeName, string filter, string bound, bool vacuous, bool proved)
     {

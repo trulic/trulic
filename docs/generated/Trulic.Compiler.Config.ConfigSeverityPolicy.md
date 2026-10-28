@@ -106,11 +106,14 @@ TRULIC2086 (redundant duplicate-variant match arm, #377) is a
 reachability warning strict teams may escalate, and TRULIC2102
 (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
 and carries the same advisory shape: the catch-all it asks for may be
-dead code under a narrowing the language cannot express. Two band-3
+dead code under a narrowing the language cannot express. Four band-3
 codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
-floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
+floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
 gate the language reference states unconditionally — an obligation a
-project config can switch off is a report, not a gate.
+project config can switch off is a report, not a gate; TRULIC3020 (an
+unproven alias landing, #751) is the gate that keeps a landing from
+throwing at run time, so lowering it brings the throw back; and
+TRULIC3021 (a proven landing that threw) reports a wrong proof.
 
 **Obligations:** Happy paths 2/2
 
@@ -137,7 +140,10 @@ project config can switch off is a report, not a gate.
   - `(2, "TRULIC2122")` == false
   - `(3, "TRULIC3002")` == false
   - `(3, "TRULIC3011")` == false
+  - `(3, "TRULIC3020")` == false
+  - `(3, "TRULIC3021")` == false
   - `(3, "TRULIC3001")` == true
+  - `(3, "TRULIC3019")` == true
   - `(3, "TRULIC3005")` == true
   - `(3, "TRULIC3018")` == true
   - `(9, "TRULIC9001")` == true

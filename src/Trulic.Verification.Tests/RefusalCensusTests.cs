@@ -394,10 +394,12 @@ public class RefusalCensusTests
         },
         {
             "Product",
-            "module CensusFixture.Product\n\npure Scale(a: Decimal, b: Decimal): Decimal\n"
-            + "  verify \"concrete\" { (2.0, 3.0) == 6.0 }\n"
-            + "  verify \"commutes\" forall (a, b) where a >= 0.0 && a <= 10.0 && b >= 0.0 && b <= 10.0 {\n"
-            + "    (a, b) == b * a\n  }\n{\n  return a * b;\n}\n",
+            // 1.5 × 0.666…7 needs a 29th place, which the host rounds away; a
+            // model that leans on that rounding is refused (R2.11, #751).
+            "module CensusFixture.Product\n\npure Scale(x: Decimal): Boolean\n"
+            + "  verify \"concrete\" { (1.5) == false }\n"
+            + "  verify \"scaled\" forall (x) where x == 1.5 {\n"
+            + "    (x) == true\n  }\n{\n  return x * 0.6666666666666666666666666667 > 1.0;\n}\n",
             "InexactDecimalArithmetic", "LanguageIntended", "Refused"
         },
         {
@@ -602,13 +604,14 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("UnencodedCollectionMember", 3, 0, 3),
-            // ApplyDiscount's product and Sum's sum, one module (#751).
-            ("InexactDecimalArithmetic", 2, 0, 1),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
             ("DefectFreedomUnproven", 1, 0, 1),
             ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
+            // ApplyDiscount's product and Sum's sum left it: the solver reads
+            // each as the host's rounding (R2.11, #751), and both prove.
+            ("InexactDecimalArithmetic", 0, 0, 0),
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
             ("UnencodedExpressionForm", 0, 0, 0),
@@ -703,7 +706,7 @@ public class RefusalCensusTests
 
         Assert.Equal(2, byOwnership.Count);
         Assert.Equal(5, byOwnership["EncoderOwned"]);
-        Assert.Equal(6, byOwnership["LanguageIntended"]);
+        Assert.Equal(4, byOwnership["LanguageIntended"]);
     }
 
     /// <summary>
@@ -834,20 +837,22 @@ public class RefusalCensusTests
         // -1 verified and 6 -> 5 refused in #1246: IntegerRangePolicy keeps
         // one range, which drops one verified VC, and probe 1150 is refused
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
-        // refused collection-member VC is never reached. +4 verified with
-        // #744's guarded arrows: DeletionStatus in examples/Core.trulic adds
-        // three arrow claims and one fallthrough. +2 verified in #744 PR3:
-        // the AC1 lifecycle probe's guarded `Fail` adds two
-        // arrow-reachability VCs. +2 in #1241 (D16): probe 1109 is
-        // analysis-clean now that a lowercase name binds, so its two
-        // table-reach VCs run, and verify. -2 in #744 PR4: probe
+        // refused collection-member VC is never reached.
+        // 187 -> 189 in #1241 (D16): probe 1109 is analysis-clean now that a
+        // lowercase name binds, so its two table-reach VCs run, and verify.
+        // +4 verified with #744's guarded arrows: DeletionStatus in
+        // examples/Core.trulic adds three arrow claims and one fallthrough.
+        // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
+        // adds two arrow-reachability VCs. +8 verified with the landing gate
+        // (#751): the measured corpus holds eight landings that owe a proof,
+        // and each is a verified `AliasLanding` VC. -2 in #744 PR4: probe
         // 619-state-outside-init is retired with the projection handler's
         // implicit `state` (D5), and its two verified table-reach VCs on
         // `Box` go with it.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 192),
+                ("Verified", 200),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -886,16 +891,14 @@ public class RefusalCensusTests
     {
         var census = Taken.Value;
 
-        // The corpus holds two sampled Verified rows: ApplyDiscount's product
-        // the solver cannot prove exact (#910), and Sum's commuted sum, which
-        // can need more digits than a Decimal holds (#751).
-        // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives that
-        // arm from a fixture as well.
+        // The corpus held two sampled Verified rows, ApplyDiscount's product
+        // (#910) and Sum's commuted sum (#751); both prove now that the
+        // solver reads the host's rounding (R2.11).
+        // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives the
+        // sampled Verified arm from a fixture.
         Assert.Equal(
             new[]
             {
-                "examples/PropertyVerification.trulic forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount Verified RefusedOperator Refused",
-                "examples/PropertyVerification.trulic forall_Sum_addition_commutes Verified RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",
@@ -910,36 +913,26 @@ public class RefusalCensusTests
 
     /// <summary>
     /// The finding about the example corpus, not about the engine (#897): the
-    /// shipped examples reach three refusals. One is a whole-module VC, and it
-    /// is the reason the render did not move when the examples' decision
-    /// tables started discharging: the file records documented claims, and a
-    /// module VC is not one.
-    /// <para>The others are <c>forall</c> claims Z3 refuses and the sampler
-    /// then holds: ApplyDiscount's <c>amount * (1.0 - rate)</c> can need more
-    /// places than the host holds (#910), and Sum's <c>a + b</c> more digits
-    /// (#751), and the solver finds such inputs. Each row reports
-    /// <c>Verified</c> with a case count, so the documented claim is sampled
-    /// rather than refused.</para>
+    /// shipped examples reach one refusal, a whole-module VC, and it is the
+    /// reason the render did not move when the examples' decision tables
+    /// started discharging: the file records documented claims, and a module
+    /// VC is not one.
+    /// <para>Two <c>forall</c> claims were refused and sampled here:
+    /// ApplyDiscount's <c>amount * (1.0 - rate)</c>, which can need more
+    /// places than the host holds (#910), and Sum's <c>a + b</c>, more digits
+    /// (#751). The solver reads each as the host's rounding of the exact value
+    /// (R2.11), and both prove.</para>
     /// </summary>
     [Fact]
-    public void TheExampleCorpus_RefusesOneModuleVc_AndSamplesTwoClaims()
+    public void TheExampleCorpus_RefusesOneModuleVc()
     {
         var census = Taken.Value;
         var fromExamples = census.AllRows
             .Where(r => r.Module.StartsWith("examples/", StringComparison.Ordinal))
-            .OrderBy(r => r.Entry, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(3, fromExamples.Count);
-        Assert.Equal(
-            "forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount", fromExamples[0].Entry);
-        Assert.Equal("forall_Sum_addition_commutes", fromExamples[1].Entry);
-        foreach (var sampled in fromExamples.Take(2))
-        {
-            Assert.Equal("InexactDecimalArithmetic", NameOf(Assert.Single(CausesMatching(sampled.Reason, sampled.Message))));
-            Assert.Contains("sampled", sampled.Message, StringComparison.Ordinal);
-        }
-        Assert.StartsWith("vc.", fromExamples[2].Entry, StringComparison.Ordinal);
+        var refused = Assert.Single(fromExamples);
+        Assert.StartsWith("vc.", refused.Entry, StringComparison.Ordinal);
     }
 
     // ---- the instrument ----------------------------------------------------

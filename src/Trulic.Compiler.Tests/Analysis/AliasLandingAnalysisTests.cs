@@ -97,6 +97,41 @@ public class AliasLandingAnalysisTests
         Assert.Contains("WireId.OutOfRange", dead.Message, System.StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""
+        return match w {
+          -1 => 5
+          _ => w.Value
+        };
+        """)]
+    [InlineData("""
+        return table (w) {
+          (-1) => 5
+          (_) => w.Value
+        };
+        """)]
+    public void ALiteralPatternOverAnAliasSubject_RaisesNothing_SoTheClauseIsDead(string body)
+    {
+        // A pattern binds; it builds no WireId, so it is no landing in the
+        // contract obligations either (#751): the declared rejection is one
+        // nothing raises, not one that is raised and owes a row.
+        var diagnostics = Analyze($$"""
+            pure Pick(w: WireId): Integer
+              rejects WireId.OutOfRange
+              verify "picks" {
+                (1) == 1
+                (0) == 0
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.MissingRejectionVerification));
+        var dead = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.Contains("WireId.OutOfRange", dead.Message, System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ARejectOutsideTheChannels_IsAClosedRejectionSetViolation()
     {

@@ -314,16 +314,25 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // surfaced through the run-diagnostics channel, not per target.
         void DischargeRequestedModuleVcs(
             IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
-            IReadOnlySet<string>? witnessedVariants = null)
+            IReadOnlySet<string>? witnessedVariants = null,
+            ProofCache? proofCache = null)
         {
+            // The landing proof gate (#751) replays from the per-function
+            // proof cache while a root's Logic Hash is unchanged.
+            var landingCache = proofCache is not null ? new LandingProofCache(proofCache, _targetHashes) : null;
             var subjects = ModuleVcGenerator
-                .CollectSubjects(moduleList, pathList, requestedVcModules, cancellationToken)
+                .CollectSubjects(moduleList, pathList, requestedVcModules, landingCache, cancellationToken)
                 .Where(s => requestedModuleVcKeys.Contains((s.EntryName, s.TargetFunction)))
                 .ToList();
             if (subjects.Count == 0) return;
             var output = ModuleVcGenerator.Discharge(
                 subjects, verifiedProofs, witnessedVariants,
                 maxParallelSmt: 1, cancellationToken);
+            if (landingCache is not null)
+            {
+                landingCache.Commit();
+                proofCache!.Flush();
+            }
             diagnostics.AddRange(output.Diagnostics);
             results.AddRange(output.Results);
         }
@@ -392,7 +401,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     witnessResults.AddRange(_stage.Execute(witnessEntries, cancellationToken));
                 }
                 var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
-                DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants);
+                DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants, cache);
             }
         }
         else if (requestedModuleVcKeys.Count > 0)

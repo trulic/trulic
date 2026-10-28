@@ -16,6 +16,20 @@
   - `-0.01` rejects OrderError.InvalidMoney
   - `0.00` == 0.00
 
+### `Rate`
+
+**Base type:** `Decimal`
+
+**Constraints:**
+
+- `value >= 0.0 && value <= 1.0` rejects `OrderError.InvalidRate`
+
+**Verified construction:**
+
+- **a rate is a share of the whole** _[verified]_
+  - `1.01` rejects OrderError.InvalidRate
+  - `1.00` == 1.00
+
 ## Unions
 
 ### `OrderStatus`
@@ -30,6 +44,7 @@
 ### `OrderError`
 
 - **`InvalidMoney`**
+- **`InvalidRate`**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
 
 ## Entities
@@ -95,7 +110,7 @@ flowchart LR
 
 ## Functions
 
-### `pure AmountDue(order: Order, discount: Decimal): Money`
+### `pure AmountDue(order: Order, discount: Rate): Money`
 
 **Obligations:** Happy paths 1/1
 

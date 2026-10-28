@@ -375,6 +375,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, validator.Validate(module, analyses.For(module)));
         }
 
+        // Phase 4.1: a numeric constant that fails its alias's check fails on
+        // every path (#751, TRULIC2173). Judged here, without Z3, so the build
+        // and the editor report it.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, LandingConstantJudge.Analyze(module, analyses.For(module)));
+
         // Phase 5: transition exhaustiveness
         foreach (var module in rewrittenModules)
         {

@@ -72,16 +72,28 @@ internal static class MatchArmSubsumption
     /// Why the guard-cover claim declines a match whose subject it models, or
     /// null when it answers. Each reason is context that narrows a value the
     /// guards read and that the claim does not encode: a path guard or entry
-    /// precondition in <paramref name="site"/>, a <c>let</c>-bound subject or
-    /// guard name, or another mention of one in the root, which control flow
-    /// the binder does not record may have narrowed.
+    /// precondition in <paramref name="site"/> that mentions the subject or a
+    /// guard name, a <c>let</c>-bound subject or guard name, or another
+    /// mention of one in the root, which control flow the binder does not
+    /// record may have narrowed.
+    /// <para>
+    /// A path guard over other names only is no reason (#751): the claim
+    /// reads the subject and each guard name as a free value of its type, and
+    /// a condition over other free values constrains none of them, so the
+    /// answer is the same with the condition as without it. A name that
+    /// links them, a <c>let</c> over the subject or a guard name, is another
+    /// mention of that name in the root, which the loop below declines. A
+    /// guard that reads <c>self</c> may read a field the subject names, so it
+    /// counts as a mention.
+    /// </para>
     /// </summary>
     public static string? GuardCoverContextDecline(
         MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName)
     {
-        if (site.Guards.Count > 0)
+        var names = GuardCoverOtherNames(match, subject, site).Prepend(subject.Name).ToList();
+        if (site.Guards.Any(guard => Mentions(guard, names)))
             return "the site is under a path guard this tier does not encode";
-        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        foreach (var name in names)
         {
             var role = name == subject.Name ? "the subject" : "the guard name";
             if (site.Lets.ContainsKey(name))
@@ -91,6 +103,17 @@ internal static class MatchArmSubsumption
                     + "so it may be narrowed by control flow this tier cannot see";
         }
         return null;
+    }
+
+    /// <summary>Whether <paramref name="guard"/> reads one of
+    /// <paramref name="names"/>, or <c>self</c>, in any of its parts.</summary>
+    private static bool Mentions(PathGuard guard, IReadOnlyList<string> names)
+    {
+        bool Named(string name) => name == "self" || names.Contains(name, System.StringComparer.Ordinal);
+        return FreeIdentifiers.ReferencesAny(guard.Node, Named)
+            || FreeIdentifiers.ReferencesAny(guard.CompanionGuard, Named)
+            || (guard.SubjectVar is { } subjectVar && Named(subjectVar))
+            || (guard.RowPatterns?.Any(row => Named(row.Var) || FreeIdentifiers.ReferencesAny(row.Pattern, Named)) ?? false);
     }
 
     /// <summary>

@@ -1643,6 +1643,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         actions.AddRange(AddVerifyRowActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
@@ -1739,6 +1740,72 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 },
             });
         }
+    }
+
+    /// <summary>
+    /// The two quick fixes on an unproven landing, TRULIC3020 (#751): declare
+    /// the rejection with a witness row from Z3's counterexample, and handle
+    /// it with <c>match Alias(value)</c> (<see cref="LandingQuickFixes"/>).
+    /// The rejection is declared on the function whose body holds the
+    /// landing, and only where the gate lists that remedy: a landing in a
+    /// lambda, which does not raise through the clause, gets none.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> LandingActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null) yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.UnprovenLanding) continue;
+            if (LandingQuickFixes.Read(diagnostic.Message) is not { } reading) continue;
+            var line = diagnostic.Range.Start.Line + 1;
+            var column = diagnostic.Range.Start.Character + 1;
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .FirstOrDefault(f => f.Body is not null && HoldsNodeAt(f.Body, line, column));
+            var declarable = diagnostic.Message.Contains("declare the rejection", StringComparison.Ordinal);
+            var fixes = new List<LandingQuickFixes.Fix>();
+            if (function is not null && declarable
+                && LandingQuickFixes.DeclareRejection(source, _workspace.GetTokens(uri), function, reading) is { } declared)
+                fixes.Add(declared);
+            if (LandingQuickFixes.WrapInMatch(source, module, line, column, reading) is { } wrapped)
+                fixes.Add(wrapped);
+            foreach (var fix in fixes)
+            {
+                yield return new CommandOrCodeAction(new CodeAction
+                {
+                    Title = fix.Title,
+                    Kind = CodeActionKind.QuickFix,
+                    Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                    Edit = new WorkspaceEdit
+                    {
+                        Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                        {
+                            [DocumentUri.From(uri)] = fix.Edits.Select(edit => new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+                                NewText = edit.Text,
+                            }).ToList(),
+                        },
+                    },
+                });
+            }
+        }
+    }
+
+    /// <summary>Whether a node of <paramref name="root"/>'s tree starts at
+    /// (<paramref name="line"/>, <paramref name="column"/>): the landing the
+    /// diagnostic names lies inside that root.</summary>
+    private static bool HoldsNodeAt(AstNode root, int line, int column)
+    {
+        if (root.Location.Line == line && root.Location.Column == column)
+            return true;
+        foreach (var child in Trulic.Compiler.Analysis.AstWalk.Children(root))
+            if (HoldsNodeAt(child, line, column))
+                return true;
+        return false;
     }
 
     /// <summary>

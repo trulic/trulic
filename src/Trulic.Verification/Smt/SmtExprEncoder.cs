@@ -67,7 +67,214 @@ internal sealed class SmtExprEncoder
     internal void RecordCalleeFact(BoolExpr fact)
     {
         ArgumentNullException.ThrowIfNull(fact);
-        if (_domainAxiomSeen.Add(("callee", fact.Id))) _domainAxioms.Add(fact);
+        PathFactRecorded?.Invoke(fact);
+        if (_domainAxiomSeen.Add(("callee", fact.Id)))
+        {
+            _domainAxioms.Add(fact);
+            _guardedFacts.Add(fact.Id);
+        }
+    }
+
+    // The domain axioms that hold only where the code that recorded them ran
+    // (a callee's check, a divisor that did not throw), by term id. Every
+    // other axiom is true of the values it names everywhere.
+    private readonly HashSet<uint> _guardedFacts = new();
+
+    /// <summary>Whether a domain axiom holds only on the path that recorded
+    /// it, so a reader that walked that code without its path condition must
+    /// not assume it (the landing proof gate).</summary>
+    internal bool IsGuardedFact(BoolExpr fact) => _guardedFacts.Contains(fact.Id);
+
+    /// <summary>Called with every fact that holds only where the code that
+    /// states it ran, each time it is stated, before the axiom list drops a
+    /// repeat. The landing proof gate (#751) reads which code stated which
+    /// fact, so a fact stated where a landing runs is used only where that
+    /// code is known to have run.</summary>
+    internal Action<BoolExpr>? PathFactRecorded { get; set; }
+
+    // ---------------------------------------------------------------------
+    // Host rounding (R2.11, #751)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// One value the host rounds: the exact result Z3 reads and the rounded
+    /// one the program holds. <see cref="Places"/> is null for the host's own
+    /// rounding of a <c>Decimal</c> result past 28 places or 96 bits, and the
+    /// decimal places of a <c>rounded … to N</c>.
+    /// </summary>
+    public readonly record struct Rounding(ArithExpr Exact, ArithExpr Rounded, int? Places, string? Mode);
+
+    private readonly List<Rounding> _roundings = new();
+    private readonly Dictionary<uint, Rounding> _roundingByApp = new();
+    private readonly Dictionary<string, FuncDecl> _roundingFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>Every rounded value encoded so far, in encoding order.</summary>
+    public IReadOnlyList<Rounding> Roundings => _roundings;
+
+    /// <summary>
+    /// Encode an inexact <c>Decimal</c> <c>+ - *</c> as the host's rounding
+    /// <c>rnd(t)</c> of its exact result <c>t</c> (R2.11) instead of refusing
+    /// it. <c>rnd</c> is uninterpreted: Z3 knows it keeps a value the host holds
+    /// exactly, keeps the sign, and is monotone against each constant a
+    /// comparison names. A law that survives rounding (<c>a + b == b + a</c>)
+    /// then proves; a model that leans on a value the host would round is
+    /// refused by the caller (<see cref="RoundingRefinement"/>).
+    /// </summary>
+    public bool RoundsInexactArithmetic { get; init; }
+
+    /// <summary>
+    /// Encode <c>/</c> and <c>rounded … to N</c> as rounded values (the
+    /// landing proof gate only). A zero divisor throws before the quotient is
+    /// read, so the quotient's path carries a nonzero divisor. The proof tier
+    /// keeps its #268 refusal, because a claim must answer for the inputs on
+    /// which the division throws.
+    /// </summary>
+    public bool ReadsRoundedDivision { get; init; }
+
+    private ArithExpr Round(ArithExpr exact, int? places = null, string? mode = null)
+    {
+        var name = places is null ? RoundingPrefix : $"{RoundingPrefix}{mode}!{places}";
+        if (!_roundingFunctions.TryGetValue(name, out var function))
+        {
+            function = _ctx.MkFuncDecl(name, _ctx.RealSort, _ctx.RealSort);
+            _roundingFunctions[name] = function;
+        }
+        var real = exact is IntExpr whole ? _ctx.MkInt2Real(whole) : exact;
+        // A constant result the rounding keeps is its own rounding.
+        if (real.Simplify() is ArithExpr { IsNumeral: true } folded
+            && RoundingRefinement.Keeps(folded.ToString(), places))
+            return folded;
+        var app = (ArithExpr)_ctx.MkApp(function, real);
+        if (_roundingByApp.ContainsKey(app.Id))
+            return app;
+        var rounding = new Rounding(real, app, places, mode);
+        _roundings.Add(rounding);
+        _roundingByApp[app.Id] = rounding;
+        SeedBaseType(app, "Decimal");
+        // Every host rounding is monotone and keeps zero, so it keeps the
+        // sign; and it keeps each constant the exact result is built from.
+        RecordMonotone(rounding, _ctx.MkReal(0));
+        // The rounding stays near the exact value: the host keeps a result
+        // that fits the Decimal range to at least whole units, so it moves it
+        // by less than one unit; `rounded … to N` moves it by less than one
+        // step of 10^-N. (An exact value past the range throws, and its
+        // overflow is a defect the caller reads from `t` itself.)
+        var step = places is null ? _ctx.MkReal(1) : _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, places.Value).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(app, real), step));
+        _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(real, app), step));
+        if (places is null)
+        {
+            // The host's own rounding is also relative: |rnd(t) − t| ≤
+            // max(|t|·10^-28, 10^-28). A result rounded at scale 28 moves by
+            // at most half of 10^-28; one rounded to fit the 96-bit mantissa
+            // keeps a mantissa of at least about 7.9·10^27, so it moves by at
+            // most about 6.3·10^-29·|t|. HostRoundingBoundTests checks the
+            // bound against the host.
+            var ulp = _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, 28).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // Three cases, so each is linear: t ≥ 1, t ≤ −1, and between.
+            BoolExpr Within(ArithExpr near) =>
+                _ctx.MkAnd(_ctx.MkLe(_ctx.MkSub(app, real), near), _ctx.MkLe(_ctx.MkSub(real, app), near));
+            var one = _ctx.MkReal(1);
+            var minusOne = _ctx.MkReal(-1);
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(real, one), Within((ArithExpr)_ctx.MkMul(real, ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(real, minusOne), Within((ArithExpr)_ctx.MkMul(_ctx.MkUnaryMinus(real), ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(
+                _ctx.MkAnd(_ctx.MkGt(real, minusOne), _ctx.MkLt(real, one)), Within(ulp)));
+        }
+        foreach (var operand in OperandsUnder(real))
+            if (Kept(operand, places))
+                RecordMonotone(rounding, operand);
+        return app;
+    }
+
+    /// <summary>The constants and values the exact result is built from:
+    /// <c>a + b ≥ a</c> gives <c>rnd(a + b) ≥ a</c> for a value <c>a</c> the
+    /// host holds.</summary>
+    private static IEnumerable<ArithExpr> OperandsUnder(Expr term)
+    {
+        if (term.IsAdd || term.IsSub || term.IsMul || term.IsUMinus || term.IsDiv)
+        {
+            foreach (var arg in term.Args)
+                foreach (var operand in OperandsUnder(arg))
+                    yield return operand;
+            yield break;
+        }
+        if (term is ArithExpr operandTerm)
+            yield return operandTerm;
+    }
+
+    /// <summary>The monotone facts against a value <paramref name="bound"/>
+    /// the rounding keeps: <c>t ≥ s ⇒ r ≥ s</c> and <c>t ≤ s ⇒ r ≤ s</c>.</summary>
+    private void RecordMonotone(Rounding rounding, ArithExpr bound)
+    {
+        var real = bound is IntExpr whole ? _ctx.MkInt2Real(whole) : bound;
+        if (!_domainAxiomSeen.Add(("monotone", _ctx.MkEq(rounding.Rounded, real).Id)))
+            return;
+        _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(rounding.Exact, real), _ctx.MkGe(rounding.Rounded, real)));
+        _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(rounding.Exact, real), _ctx.MkLe(rounding.Rounded, real)));
+    }
+
+    /// <summary>Whether <paramref name="value"/> is one the rounding keeps:
+    /// a constant it holds, or, for the host's own rounding, any value the
+    /// program holds (an input, a field, a call's result, another rounded
+    /// value, a whole number). A model that gives such a value one the host
+    /// cannot hold is excluded by <see cref="RoundingRefinement"/>, so the
+    /// fact never holds of a value no run computes.</summary>
+    private static bool Kept(Expr value, int? places)
+    {
+        if (value is not ArithExpr)
+            return false;
+        if (value.IsNumeral)
+            return RoundingRefinement.Keeps(value.ToString(), places);
+        return places is null
+            && (value.IsIntToReal
+                || value is IntExpr
+                || (value.IsApp && value.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED));
+    }
+
+    /// <summary>
+    /// The facts a comparison of a rounded value with a value the rounding
+    /// keeps gives: the rounding is monotone, and keeps such a value, so
+    /// <c>t ≥ s ⇒ rnd(t) ≥ s</c> and <c>t ≤ s ⇒ rnd(t) ≤ s</c>.
+    /// </summary>
+    internal void RecordMonotoneFacts(Expr left, Expr right)
+    {
+        Record(left, right);
+        Record(right, left);
+
+        void Record(Expr rounded, Expr other)
+        {
+            if (_roundingByApp.TryGetValue(rounded.Id, out var rounding)
+                && other is ArithExpr bound
+                && Kept(other, rounding.Places))
+                RecordMonotone(rounding, bound);
+        }
+    }
+
+    private ArithExpr Divide(Expr left, Expr right)
+    {
+        var numerator = ToArith(left);
+        var divisor = ToArith(right);
+        var realNumerator = numerator is IntExpr wn ? _ctx.MkInt2Real(wn) : numerator;
+        var realDivisor = divisor is IntExpr wd ? _ctx.MkInt2Real(wd) : divisor;
+        var nonzero = _ctx.MkNot(_ctx.MkEq(realDivisor, _ctx.MkReal(0)));
+        var guard = CurrentPathGuard();
+        var fact = guard is null ? nonzero : _ctx.MkImplies(guard, nonzero);
+        PathFactRecorded?.Invoke(fact);
+        if (_domainAxiomSeen.Add(("divisor", fact.Id)))
+        {
+            _domainAxioms.Add(fact);
+            _guardedFacts.Add(fact.Id);
+        }
+        return Round((ArithExpr)_ctx.MkDiv(realNumerator, realDivisor));
+    }
+
+    private ArithExpr EncodeRounded(RoundedExpr rounded, IReadOnlyDictionary<string, Expr> env)
+    {
+        if (rounded.Increment is not null)
+            throw new EncoderUnknownException($"`rounded {rounded.RoundingMode} by …` is not encoded");
+        var operand = ToArith(Encode(rounded.Operand, env));
+        return Round(operand, rounded.DecimalPlaces, rounded.RoundingMode);
     }
 
     // ADR-0009 defect-freedom: every integer `+ - *` (and unary `-`) result is
@@ -337,7 +544,11 @@ internal sealed class SmtExprEncoder
     private Expr TrackPrecision(BinaryExpr node, Expr result)
     {
         if (result is ArithExpr { IsReal: true } real && NeedsPrecisionProof?.Invoke(node) == true)
+        {
+            if (RoundsInexactArithmetic)
+                return Round(real);
             _overflowObligations.Add(new OverflowObligation(real, DecimalRange, CurrentPathGuard(), Scale: true));
+        }
         return result;
     }
 
@@ -614,8 +825,29 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(env);
 
         var term = EncodeTerm(node, env, expectedBaseType);
-        term = term is IntExpr whole && TableWidens?.Invoke(node) == true ? _ctx.MkInt2Real(whole) : term;
+        if (term is IntExpr whole && TableWidens?.Invoke(node) == true)
+            term = _ctx.MkInt2Real(whole);
+        // A landing reads the value itself, before a conversion to a union
+        // case wraps it (#1241, D8).
+        Encoded?.Invoke(node, term);
         return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
+    }
+
+    /// <summary>Called with every node this encoder encodes and its term,
+    /// innermost first, under the path guard that reaches it. The proof tier
+    /// reads the landings a body makes off it (#751), at every position an
+    /// expression can land a value: an argument, a field, a `let`, a return.</summary>
+    internal Action<AstNode, Expr>? Encoded { get; set; }
+
+    /// <summary>How many path guards are pushed now. A caller that catches an
+    /// encoder exception trims back to the depth it saw before the call.</summary>
+    internal int PathDepth => _pathStack.Count;
+
+    /// <summary>Pop the path guards pushed past <paramref name="depth"/>.</summary>
+    internal void TrimPath(int depth)
+    {
+        if (depth >= 0 && depth < _pathStack.Count)
+            _pathStack.RemoveRange(depth, _pathStack.Count - depth);
     }
 
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
@@ -668,6 +900,8 @@ internal sealed class SmtExprEncoder
             case ConstructExpr { Type.TypeArgs.Count: 0 } record
                 when _equality?.DeclaredFieldsOf(record.Type.Name) is { Count: > 0 } declared:
                 return EncodeRecordLiteral(record, declared, env);
+            case RoundedExpr rounded when ReadsRoundedDivision:
+                return EncodeRounded(rounded, env);
             default:
                 if (_fallback is not null)
                 {
@@ -778,6 +1012,11 @@ internal sealed class SmtExprEncoder
     /// </summary>
     public const string TimeLiteralPrefix = "lit!";
 
+    /// <summary>The prefix of the host rounding functions (R2.11): no Trulic
+    /// name holds a <c>!</c>, so a model never confuses one with an
+    /// input.</summary>
+    public const string RoundingPrefix = "rnd!";
+
     // One name per (type, count) makes the term stable across every position
     // that spells the same value.
     private ArithExpr TimeLiteralTerm(string baseTypeName, long count)
@@ -884,6 +1123,7 @@ internal sealed class SmtExprEncoder
             // operator, so the two tiers report one boundary rather than two:
             // read as "no case", this arm made a language decision look like an
             // encoder gap (#897).
+            "/" when ReadsRoundedDivision => Divide(left, right),
             "/" => throw new EncoderUnknownException(
                 "`/` is refused unless the operands are statically exact: under the "
                 + "Decimal-as-Real encoding the solver would accept a model the runtime "
@@ -933,6 +1173,7 @@ internal sealed class SmtExprEncoder
     {
         SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
         var (orderableLeft, orderableRight) = OrderableOperands(op, left, right);
+        RecordMonotoneFacts(orderableLeft, orderableRight);
         return build(orderableLeft, orderableRight);
     }
 
@@ -1962,18 +2203,28 @@ internal sealed class SmtExprEncoder
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
 
             // The arm is reached only where no earlier arm matched. Its guard
-            // and body run only where the pattern also holds, so both are
-            // encoded under that conjunction — an overflow in an arm the
-            // subject never reaches cannot refuse a real proof (ADR-0009).
+            // runs only where the pattern also holds, and its body only where
+            // the guard holds too, so each is encoded under its own condition:
+            // an overflow in an arm the subject never reaches cannot refuse a
+            // real proof (ADR-0009), and a callee's check or a landing in the
+            // body is a fact only where the body runs.
             var reached = Conjoin(unmatchedSoFar, pattern);
             PushPathGuard(reached);
-            BoolExpr condition;
+            BoolExpr? guard = null;
+            try
+            {
+                if (arm.Guard is not null)
+                    guard = EncodeBool(arm.Guard, armEnv);
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+            var condition = guard is null ? pattern : (BoolExpr)_ctx.MkAnd(pattern, guard);
+            PushPathGuard(guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard));
             Expr body;
             try
             {
-                condition = arm.Guard is null
-                    ? pattern
-                    : (BoolExpr)_ctx.MkAnd(pattern, EncodeBool(arm.Guard, armEnv));
                 body = Encode(ArmValue(arm), armEnv);
             }
             finally
@@ -2271,6 +2522,15 @@ internal sealed class SmtExprEncoder
         payload = arguments;
         return true;
     }
+
+    /// <summary>Whether <paramref name="subject"/> matches
+    /// <paramref name="pattern"/>, as a <c>match</c> arm reads it; the names the
+    /// pattern binds are not returned. Throws
+    /// <see cref="EncoderUnknownException"/> for a pattern this tier does not
+    /// state. The landing proof gate (#751) reads an arm's recorded pattern
+    /// through it, so the gate and the arm agree on what the arm covers.</summary>
+    internal BoolExpr SubjectMatches(AstNode pattern, Expr subject) =>
+        PatternPredicate(pattern, subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
 
     /// <summary>
     /// The condition under which an arm's pattern matches, binding any payload
