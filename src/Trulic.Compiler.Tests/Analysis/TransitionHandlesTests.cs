@@ -1339,4 +1339,298 @@ public class TransitionHandlesTests
         var error = Assert.Single(AllErrors(source));
         Assert.StartsWith($"{DiagnosticCodes.InvalidTransitionState} a row of facts in shape 'Counter' starts `from` a state", error, StringComparison.Ordinal);
     }
+
+    private const string TwoGroupsEvent = """
+        union Ev {
+          Captured
+          Refunded
+        }
+        """;
+
+    /// <summary>
+    /// The block of each host a group of facts stands on, holding two groups
+    /// of <c>Ev</c>: a union's own block, a shape's and an entity's whole
+    /// record, and a shape's block that decorates a union with a graph of its
+    /// own (#744, Q5).
+    /// </summary>
+    private static (string Source, string Owner) TwoGroups(string host) => host switch
+    {
+        "union" => ($$"""
+            module Test.TwoGroups
+
+            {{TwoGroupsEvent}}
+
+            union Status {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+                Ev {
+                  Captured: _ => Paid
+                  Refunded: _ => unchanged
+                }
+                Ev {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [Ev.Captured] is Paid
+                }
+              }
+            }
+            """, "union 'Status'"),
+        "shape" => ($$"""
+            module Test.TwoGroups
+
+            {{TwoGroupsEvent}}
+
+            shape Ledger {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Ev {
+                  Captured: _ => with { Total: Total + 1 }
+                  Refunded: _ => unchanged
+                }
+                Ev {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [Ev.Captured] is { Total: 1 }
+                }
+              }
+            }
+            """, "shape 'Ledger'"),
+        "entity" => ($$"""
+            module Test.TwoGroups
+
+            {{TwoGroupsEvent}}
+
+            entity Account {
+              Id: Integer
+              Total: Integer
+
+              transitions {
+                init { Id: 0, Total: 0 }
+                Ev {
+                  Captured: _ => with { Total: Total + 1 }
+                  Refunded: _ => unchanged
+                }
+                Ev {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [Ev.Captured] is { Total: 1 }
+                }
+              }
+            }
+            """, "entity 'Account'"),
+        _ => ($$"""
+            module Test.TwoGroups
+
+            {{TwoGroupsEvent}}
+
+            union Status {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+              }
+            }
+
+            shape Order {
+              St: Status
+              Total: Integer
+
+              transitions on St {
+                init { St: Draft, Total: 0 }
+                Ev {
+                  Captured: _ => with { Total: Total + 1 }
+                  Refunded: _ => unchanged
+                }
+                Ev {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [Ev.Captured] is { Total: 1 }
+                }
+              }
+            }
+            """, "shape 'Order'"),
+    };
+
+    /// <summary>The 1-based line and column of each group headed <c>Ev</c>.</summary>
+    private static List<(int Line, int Column)> EvGroups(string source) =>
+        [.. source.Split('\n')
+            .Select((line, at) => (Text: line, Line: at + 1))
+            .Where(line => line.Text.TrimStart() == "Ev {")
+            .Select(line => (line.Line, line.Text.Length - line.Text.TrimStart().Length + 1))];
+
+    /// <summary>
+    /// A block names a union's group once (#744; Codex 4406176836): a second
+    /// group of the same union emitted a second <c>Apply</c> and
+    /// <c>Replay</c> over the same fact type, and the host compiler refused
+    /// the C# (TRULIC0001). It is TRULIC2003 at the second group, naming
+    /// where the first stands, on every host a group of facts stands on.
+    /// </summary>
+    [Theory]
+    [InlineData("union")]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    [InlineData("decorating")]
+    public void ASecondGroupOfAUnion_InOneBlock_IsTRULIC2003_AtTheSecond_NamingTheFirst(string host)
+    {
+        var (source, owner) = TwoGroups(host);
+        var groups = EvGroups(source);
+        Assert.Equal(2, groups.Count);
+
+        var error = Assert.Single(Errors(source));
+
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.Equal(
+            $"a second group of union 'Ev' in {owner}, whose first is at {groups[0].Line}:{groups[0].Column}; "
+                + "a block names a union's group once",
+            error.Message);
+        Assert.Equal("merge its members into the first group", error.Help);
+        Assert.Equal(groups[1], (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>
+    /// The groups are one union's when their heads resolve to one
+    /// declaration: the union imported by name from another module is the
+    /// same union under both heads.
+    /// </summary>
+    [Theory]
+    [InlineData("import Test.Lib { Ev }")]
+    [InlineData("import Test.Lib")]
+    [InlineData("import Test.Lib as L { Ev }")]
+    public void TwoGroupsOfAnImportedUnion_AreOneUnionsGroups(string import)
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+
+            union Ev {
+              Captured
+              Refunded
+            }
+            """);
+        var source = $$"""
+            module Test.App
+
+            {{import}}
+
+            shape Ledger {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Ev {
+                  Captured: _ => with { Total: Total + 1 }
+                  Refunded: _ => unchanged
+                }
+                Ev {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [Ev.Captured] is { Total: 1 }
+                }
+              }
+            }
+            """;
+        var groups = EvGroups(source);
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && !IsOwedRow(d));
+
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.Equal(
+            $"a second group of union 'Ev' in shape 'Ledger', whose first is at {groups[0].Line}:{groups[0].Column}; "
+                + "a block names a union's group once",
+            error.Message);
+        Assert.Equal(groups[1], (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>
+    /// A union's own block and the shape's block that decorates it are two
+    /// blocks, each with its own <c>Apply</c> and <c>Replay</c> (#744, Q5):
+    /// each names the union's group once, so the two groups are not one
+    /// block's. An alias head is refused as such (TRULIC2004), so it never
+    /// stands beside the union's own head as a second group.
+    /// </summary>
+    [Fact]
+    public void AUnionsGroup_AndTheDecoratingShapesGroup_AreTwoBlocks_AndAnalyseClean()
+    {
+        Assert.Empty(Errors("""
+            module Test.TwoBlocks
+
+            union Ev {
+              Captured
+              Refunded
+            }
+
+            union Status {
+              Draft
+              Paid
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Ev {
+                  Captured: _ => Paid
+                  Refunded: _ => unchanged
+                }
+
+                verify "union facts" {
+                  [Ev.Captured] is Paid
+                }
+              }
+            }
+
+            shape Order {
+              St: Status
+              Total: Integer
+
+              transitions on St {
+                init { St: Draft, Total: 0 }
+                Ev {
+                  Captured: _ => with { Total: Total + 1 }
+                  Refunded: _ => unchanged
+                }
+
+                verify "shape facts" {
+                  [Ev.Captured] is { Total: 1 }
+                }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void AnAliasHead_BesideTheUnionsHead_IsRefusedAsAnAlias_NotAsASecondGroup()
+    {
+        var source = Tally("SA", "type SA: Status").Replace(
+            "\n    SA {",
+            "\n    Status {\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }\n    SA {",
+            StringComparison.Ordinal);
+        Assert.Contains("\n    Status {\n", source, StringComparison.Ordinal);
+
+        var error = Assert.Single(Errors(source));
+
+        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
+        Assert.StartsWith("the fact group `SA` names an alias of union 'Status'", error.Message, StringComparison.Ordinal);
+    }
 }

@@ -153,4 +153,31 @@ public class FactGroupTests
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
         Assert.StartsWith("transition 'PaymentEvent' in union 'Order' is named after union 'PaymentEvent'", error.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A group is headed by its union's bare name, so a qualified head
+    /// (<c>Test.Facts.PaymentEvent { … }</c>, <c>F.PaymentEvent { … }</c>)
+    /// is a parse error that says so and names the head to write, not the
+    /// bare "expected `{`" it gave at the first dot. Two spellings of one
+    /// union therefore never head two groups of a block.
+    /// </summary>
+    [Theory]
+    [InlineData("Test.Facts.PaymentEvent")]
+    [InlineData("F.PaymentEvent")]
+    public void AQualifiedGroupHead_IsAParseError_NamingTheBareHead(string head)
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(Order($$"""
+                {{head}} {
+                  Captured: _ => unchanged
+                  Refunded: _ => unchanged
+                }
+            """));
+
+        var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal($"a fact group is headed by its union's bare name, and `{head}` is qualified", error.Message);
+        Assert.Equal(
+            "write `PaymentEvent { ... }`; where the module does not see the union by that name, import it: `import Module.Path { PaymentEvent }`",
+            error.Help);
+        Assert.Equal((20, 5), (error.Location.Line, error.Location.Column));
+    }
 }

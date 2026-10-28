@@ -315,6 +315,36 @@ internal static class TransitionFacts
                 {
                     Help = $"rename the transition, or write the facts it takes as `{entry.Name} {{ Variant: From => To }}`",
                 };
+        // A block names a union's group once (Codex 4406176836): a second
+        // group would emit a second `Apply` and `Replay` over the same fact
+        // type, which the host compiler refuses. Two heads name one union
+        // when they resolve to one declaration; a head that resolves to no
+        // union is one union's with a head that reads alike.
+        object UnionOf(HandlesGroup group) =>
+            symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl as object ?? group.Union.Name;
+        static bool Same(object a, object b) =>
+            ReferenceEquals(a, b) || (a is string x && b is string y && string.Equals(x, y, StringComparison.Ordinal));
+        var heads = new List<(object Union, HandlesGroup First)>();
+        foreach (var group in transitions.Handles)
+        {
+            var union = UnionOf(group);
+            var earlier = heads.FindIndex(seen => Same(seen.Union, union));
+            if (earlier < 0)
+            {
+                heads.Add((union, group));
+                continue;
+            }
+            var first = heads[earlier].First.Location;
+            yield return new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"a second group of union '{(union as UnionDecl)?.Name ?? group.Union.Name}' in {declKind} '{declName}', " +
+                    $"whose first is at {first.Line}:{first.Column}; a block names a union's group once",
+                DiagnosticSeverity.Error,
+                group.Location)
+            {
+                Help = "merge its members into the first group",
+            };
+        }
         foreach (var group in transitions.Handles)
         {
             var union = symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl;

@@ -3021,7 +3021,8 @@ public sealed partial class Parser
     /// Whether the member at the cursor is a group of facts (#744),
     /// <c>Union { Variant[(binding)]: … }</c>, rather than a transition's
     /// block of arrows, <c>Name { Source =&gt; Target }</c>. A qualified head
-    /// names a union, since a transition's name is one word. Otherwise the
+    /// can only mean a union, since a transition's name is one word, and
+    /// <see cref="ParseFactGroup"/> refuses it naming the bare head. Otherwise the
     /// first member inside tells: a fact names a variant followed by its
     /// binding, a colon or a brace, and an arrow starts from a source
     /// followed by <c>=&gt;</c> or a comma. A block with nothing inside is a
@@ -3106,6 +3107,20 @@ public sealed partial class Parser
     private HandlesGroup ParseFactGroup()
     {
         var loc = Loc;
+        if (Peek().Kind == TokenKind.Dot)
+        {
+            // A group is headed by its union's bare name (#744), so two
+            // spellings of one union never head two groups of a block.
+            var head = Current;
+            var parts = new List<string> { head.Value };
+            for (var i = _pos + 1; TokenAt(i).Kind == TokenKind.Dot && TokenAt(i + 1).Kind == TokenKind.TypeIdentifier; i += 2)
+                parts.Add(TokenAt(i + 1).Value);
+            var bare = parts[parts.Count - 1];
+            throw Error(
+                $"a fact group is headed by its union's bare name, and `{string.Join(".", parts)}` is qualified",
+                head,
+                help: $"write `{bare} {{ ... }}`; where the module does not see the union by that name, import it: `import Module.Path {{ {bare} }}`");
+        }
         var union = ParseTypeRefInternal();
         Expect(TokenKind.LBrace, $"to open the facts of `{union.Format()}`");
         SkipNewlines();
