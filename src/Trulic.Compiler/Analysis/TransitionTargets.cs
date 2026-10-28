@@ -30,7 +30,9 @@ internal static class TransitionTargets
 
     /// <summary>
     /// <paramref name="modules"/> with <see cref="TransitionArrow.EnteredCase"/>
-    /// written on each arrow whose target enters a type case, read from the
+    /// written on each arrow whose target enters a type case, and
+    /// <see cref="TransitionsBlock.SeededCase"/> on each field machine whose
+    /// seed is a type case's value, read from the
     /// typed table of its module's analysis (<paramref name="analyzed"/>,
     /// positionally aligned). A module with no such arrow is returned as it
     /// is, so a program whose unions list no types is untouched.
@@ -71,7 +73,14 @@ internal static class TransitionTargets
                 }
                 var entries = block.Entries.Select(Entry).ToList();
                 var handles = block.Handles.Select(group => group with { Facts = group.Facts.Select(Entry).ToList() }).ToList();
-                return changed ? block with { Entries = entries, Handles = handles } : block;
+                // A field machine's seed that is a type case's value starts
+                // the block in the case it enters (Codex 4404134725).
+                var seeded = readers is null || block.InitState is not null || block.SeedValue is not { } seed
+                    ? null
+                    : readers[index](seed);
+                if (seeded is not null)
+                    changed = true;
+                return changed ? block with { Entries = entries, Handles = handles, SeededCase = seeded ?? block.SeededCase } : block;
             }
             var declarations = modules[i].Declarations.Select(declaration => declaration switch
             {

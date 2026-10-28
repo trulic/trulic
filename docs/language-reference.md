@@ -2903,7 +2903,7 @@ shape CustomerDashboard {
 
 **The record seed**
 
-`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine its governed field is the start node and must be a state of the field's union (`TRULIC2006`); `init State` there names the start node only, and seeds nothing. Facts fold from a record, so a field machine that takes facts is seeded by `init { … }`: `init State` there, or no `init` at all, is `TRULIC2006`, which names the record to write (`init { Status: Draft, ... }`). A union's block starts in a state, so its `init` names one.
+`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine the case its governed field's value enters is the start node, for the graph, the diagram, the docs and the rows of facts: a state's name (`Draft`, `Status.Draft`), a case with its payload (`Status.Held(1)`, `Held { Amount: 1 }`), or a type case's value (`Card { Number: 1 }`). A value that enters no case of the field's union, such as a function's result, is `TRULIC2006`; `init State` there names the start node only, and seeds nothing. Facts fold from a record, so a field machine that takes facts is seeded by `init { … }`: `init State` there, or no `init` at all, is `TRULIC2006`, which names the record to write (`init { Status: Draft, ... }`). A union's block starts in a state, so its `init` names one.
 
 **Guarded arrows**
 
@@ -3003,7 +3003,7 @@ and, for the block as a whole:
 - `IsTerminal(state)`, true for the final states;
 - `Apply(state, command)`, which runs the transition the command names and returns what that entry returns, and a rejection that is `NotAllowed` for a creation command, which takes no state;
 - `Replay(commands)`, on a union block, and on a shape's or entity's block seeded by `init { … }`. With a declared `init State` (a union's) or a record seed, it applies the commands in order from the seed. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. Either way it stops at the first rejection. A union block with neither has no `Replay` and no start node, and a field machine with only `init State` has none;
-- `Initial`, the record a shape's or entity's `init { … }` seeds;
+- `Initial`, the record a shape's or entity's `init { … }` seeds, so such a block's transition named `Initial` is `TRULIC2104`, as one named `Apply`, `Replay`, `IsTerminal` or `Command` is;
 - for each group of facts over `E`, `Apply(state, E)`, which takes one fact and returns the new state (or, when a fact's `check` rejects into `Err`, a `Result` whose error is `Err`), and `Replay(state, facts)` and, with a seed, `Replay(facts)`, which fold a sequence and stop at the first rejection.
 
 A whole-record block has no `IsTerminal`: its one state is never final.

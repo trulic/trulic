@@ -103,15 +103,19 @@ public static class MermaidEmitter
         var edgeIndex = 0;
         var neverEdges = new List<int>();
 
-        var hasEntry = transitions.InitState is not null
+        // The start: `init State`, or the case a field machine's `init { … }`
+        // seed enters (Codex 4404134725), as the graph reads it. Analysis
+        // checks a seed; `init State` is checked here too.
+        var start = transitions.StartState;
+        var hasEntry = start is not null
             || transitions.Entries.Any(e => e.Arrows.Any(a => a.FromInit));
         if (hasEntry)
             sb.AppendLine($"    {StartNode}((\" \"))");
-        if (transitions.InitState is { } init)
+        if (start is not null)
         {
-            if (validate)
+            if (validate && transitions.InitState is { } init)
                 ValidateState(init, "start", statusUnion.Name, transitions.InitLocation ?? transitions.Location, diagnostics);
-            sb.AppendLine($"    {StartNode} --> {init}");
+            sb.AppendLine($"    {StartNode} --> {start}");
             edgeIndex++;
         }
 

@@ -189,8 +189,12 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        if (block.StartState is { } init)
-            Add(Entry, init);
+        // The start: `init State`, or the case a field machine's seed enters,
+        // read off the typed table where its spelling does not name it
+        // (Codex 4404134725).
+        var start = block.StartStateOf(entered);
+        if (start is not null)
+            Add(Entry, start);
 
         var creationTargets = new List<string>();
         var unplaced = new List<TransitionArrow>();
@@ -243,7 +247,7 @@ public sealed class TransitionGraph
                 Add(source, targetName);
         }
 
-        return new TransitionGraph(states, edges, block.StartState, creationTargets, unplaced, kept);
+        return new TransitionGraph(states, edges, start, creationTargets, unplaced, kept);
     }
 
     /// <summary>

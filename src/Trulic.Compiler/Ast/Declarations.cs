@@ -359,20 +359,58 @@ public record TransitionsBlock(
 
     /// <summary>
     /// The state the block starts in (#744): the <see cref="InitState"/> an
-    /// <c>init State</c> member names, or, on a field machine, the variant
-    /// its <see cref="InitRecord"/> gives the governed field. Null when the
-    /// block declares neither.
+    /// <c>init State</c> member names, or, on a field machine, the case the
+    /// value its <see cref="InitRecord"/> gives the governed field enters
+    /// (<see cref="StartStateOf"/>). Null when the block declares neither.
+    /// After analysis a seed that enters a type case reads its case off
+    /// <see cref="SeededCase"/>.
     /// </summary>
-    public string? StartState =>
-        InitState ?? (TargetField is { } governed
-            && InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value is { } value
-                ? value switch
-                {
-                    IdentifierExpr id => id.Name,
-                    QualifiedIdentifierExpr qualified => qualified.Parts[^1],
-                    _ => null,
-                }
-                : null);
+    public string? StartState => StartStateOf(null);
+
+    /// <summary>
+    /// The value a field machine's <see cref="InitRecord"/> gives the
+    /// governed field, or null.
+    /// </summary>
+    internal AstNode? SeedValue =>
+        TargetField is { } governed
+            ? InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value
+            : null;
+
+    /// <summary>
+    /// The case the governed field's seed enters when it is a value of a
+    /// type case's type (<c>Spot: Card { Number: 1 }</c>, <c>Spot: [1, 2]</c>;
+    /// #744 with #1241, D8), as the typed table reads it at the union slot.
+    /// Analysis writes it on the modules it returns, as it writes
+    /// <see cref="TransitionArrow.EnteredCase"/>; null before analysis and
+    /// for a seed whose spelling names its case. Derived from the seed, so no
+    /// part of the Logic Hash.
+    /// </summary>
+    public string? SeededCase { get; init; }
+
+    /// <summary>
+    /// The state the block starts in, with <paramref name="entered"/>
+    /// reading the case a type case's value enters off the typed table
+    /// before analysis has written <see cref="SeededCase"/> (Codex
+    /// 4404134725). A seed names its case as a target does: a name
+    /// (<c>Draft</c>, <c>Status.Draft</c>), a case's payload
+    /// (<c>Held(1)</c>, <c>Status.Held(1)</c>, <c>Held { Amount: 1 }</c>), or
+    /// a type case's value, whose case the typed table reads. A seed that
+    /// names no case reads as the name it spells, which analysis refuses
+    /// where it is no case of the union (TRULIC2006).
+    /// </summary>
+    public string? StartStateOf(Func<AstNode, string?>? entered) =>
+        InitState ?? SeededCase ?? (SeedValue is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
+
+    /// <summary>The case a value's spelling names: a name, a call's callee,
+    /// a record literal's type; the last segment of a qualified one.</summary>
+    internal static string? SpelledCase(AstNode value) => value switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qualified => qualified.Parts[^1],
+        CallExpr { Target: var callee and (IdentifierExpr or QualifiedIdentifierExpr) } => SpelledCase(callee),
+        ConstructExpr { Type.Name: var name } => name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
 
     /// <summary>
     /// True on a shape's or an entity's block that names no field

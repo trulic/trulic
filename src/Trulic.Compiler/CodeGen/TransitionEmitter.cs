@@ -143,7 +143,7 @@ public static class TransitionEmitter
         // union block, or a shape's `init { … }` record as `Initial`. A field
         // machine's `init State` is its start node only.
         string? seed = null;
-        if (typeParams.Count == 0 && trans.InitRecord is { } record)
+        if (TransitionOwnership.GeneratesInitial(trans, typeParams) && trans.InitRecord is { } record)
         {
             seed = "Initial";
             EmitInitial(sb, declName, fields, record);

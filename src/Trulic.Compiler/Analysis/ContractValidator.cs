@@ -496,7 +496,7 @@ public sealed class ContractValidator
         if (!TransitionFacts.HasSeed(transitions))
             return null;
         string? start = null;
-        if (!transitions.WholeRecord && (start = transitions.StartState) is null)
+        if (!transitions.WholeRecord && (start = transitions.StartStateOf(_entered)) is null)
             return null;
         var reached = new HashSet<string?> { start };
         var pending = new Queue<string?>(reached);

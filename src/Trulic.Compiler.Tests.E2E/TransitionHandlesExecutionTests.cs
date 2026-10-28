@@ -340,6 +340,101 @@ public class TransitionHandlesExecutionTests
         Assert.Equal([("dashboard", true), ("dashboard", true), ("dashboard", true)], RunRows(Dashboard));
     }
 
+    private static string Seeded(string seed) => $$"""
+        module Probe.Seeded
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Spot(Card) {
+          Free
+          Held(Amount: Integer)
+          Done
+        }
+
+        union Ev {
+          Tick
+          Finish
+        }
+
+        shape Meter {
+          Spot: Spot
+          Count: Integer
+
+          transitions on Spot {
+            init { Spot: {{seed}}, Count: 0 }
+            Ev {
+              Tick: _ => with { Count: Count + 1 }
+              Finish: [Card, Held] => Done
+              Finish: _ => unchanged
+            }
+
+            verify "meter" {
+              [Ev.Tick] is { Count: 1 }
+              [Ev.Tick, Ev.Finish] is { Spot: Spot.Done, Count: 1 }
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A field machine seeded with a case that carries a payload, or with a
+    /// type case's value, starts in that case (Codex 4404134725): `Initial`
+    /// holds the value, and a row of facts folds from it (from `Free`,
+    /// `Finish` would keep the state).
+    /// </summary>
+    [Theory]
+    [InlineData("Spot.Held(2)")]
+    [InlineData("Held { Amount: 2 }")]
+    [InlineData("Card { Number: 2 }")]
+    public void AFieldMachineSeededWithAValue_FoldsFromIt(string seed)
+    {
+        var host = new Host(Compile(Seeded(seed)), "Probe.Seeded", "Meter");
+
+        Assert.Equal(0L, Property(host.Initial, "Count"));
+        var done = host.Call("Replay", host.Events("Ev", "Tick", "Finish"));
+        Assert.Equal(host.Variant("Spot", "Done"), Property(done, "Spot"));
+        Assert.Equal(1L, Property(done, "Count"));
+        Assert.Equal([("meter", true), ("meter", true)], RunRows(Seeded(seed)));
+    }
+
+    /// <summary>A transition named <c>Initial</c> compiles where its block
+    /// generates no <c>Initial</c> (Codex 4404134736): a union's block, and
+    /// a record block with no record seed.</summary>
+    [Fact]
+    public void ATransitionNamedInitial_Compiles_WhereNoInitialIsGenerated()
+    {
+        var assembly = Compile("""
+            module Probe.Initial
+
+            union Light {
+              Red
+              Green
+
+              transitions {
+                init Red
+                Go: Red => Green
+                Initial: Green => Red
+              }
+            }
+
+            shape Job {
+              Id: Integer
+
+              transitions {
+                Initial: _ => with { Id: 1 }
+
+                verify "job" {
+                  Initial(Job { Id: 0 }) is { Id: 1 }
+                }
+              }
+            }
+            """);
+        Assert.NotNull(assembly.GetType("Probe.Initial.JobTransitions")!.GetMethod("Initial"));
+        Assert.NotNull(assembly.GetType("Probe.Initial.LightTransitions")!.GetMethod("Initial"));
+    }
+
     private const string Booking = """
         module Probe.Booking
 

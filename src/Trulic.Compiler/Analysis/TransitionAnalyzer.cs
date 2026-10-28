@@ -318,7 +318,7 @@ public static class TransitionAnalyzer
             return diagnostics;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
-        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, transitions));
+        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
         diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
         diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
@@ -408,7 +408,7 @@ public static class TransitionAnalyzer
                         "so there is no other state to rule out",
                     DiagnosticSeverity.Error,
                     claim.Location));
-            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null));
+            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
             diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions, null, symbols));
             return diagnostics;
         }
@@ -571,7 +571,7 @@ public static class TransitionAnalyzer
                     Help = $"start in an inline case, or enter '{init}' with a creation arrow that gives its value: `Start(v: {init}): init => v`",
                 });
         }
-        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl));
+        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl, entered));
         diagnostics.AddRange(TransitionFacts.Diagnose(
             declKind, declName, typeParams, transitions, TransitionFacts.StatesOf(unionDecl), symbols));
 
@@ -585,7 +585,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static IEnumerable<Diagnostic> InitRecordFields(
         string declKind, string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
-        UnionDecl? stateUnion)
+        UnionDecl? stateUnion, Func<AstNode, string?>? entered)
     {
         if (transitions.InitRecord is not { } record)
             yield break;
@@ -616,10 +616,19 @@ public static class TransitionAnalyzer
                     "the record it seeds is the first state, so it sets every field",
                 DiagnosticSeverity.Error,
                 location);
-        if (stateUnion is null || transitions.TargetField is not { } governed)
+        if (stateUnion is null || transitions.TargetField is not { } governed
+            || record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed) is not { } start)
             yield break;
-        if (record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed) is { } start
-            && transitions.StartState is not { } state)
+        // The seed starts the block in the case its value enters, read as a
+        // target's is (Codex 4404134725): a name, a case's payload
+        // (`Held(1)`, `Held { Amount: 1 }`), or a type case's value, whose
+        // case the typed table reads. A name is checked against the union's
+        // inline cases, as `init State` is; a value that spells no case of
+        // the union (a function's result) names no state.
+        var state = transitions.StartStateOf(entered);
+        var named = start.Value is IdentifierExpr or QualifiedIdentifierExpr;
+        var cases = named ? stateUnion.Variants.Select(v => v.Name) : TransitionFacts.StatesOf(stateUnion);
+        if (state is null || (!named && !cases.Contains(state, StringComparer.Ordinal)))
             yield return new Diagnostic(
                 DiagnosticCodes.InvalidTransitionState,
                 $"`init` of the `transitions on {governed}` block of {declKind} '{declName}' sets '{governed}' to a value " +
@@ -629,13 +638,13 @@ public static class TransitionAnalyzer
             {
                 Help = $"name a state: `{governed}: {(stateUnion.Variants is [var first, ..] ? first.Name : "State")}`",
             };
-        else if (transitions.StartState is { } named && !stateUnion.Variants.Any(v => v.Name == named))
+        else if (!cases.Contains(state, StringComparer.Ordinal))
             yield return new Diagnostic(
                 DiagnosticCodes.InvalidTransitionState,
-                $"Transition in {declKind} '{declName}' references variant '{named}', " +
+                $"Transition in {declKind} '{declName}' references variant '{state}', " +
                     $"which is not declared on union '{stateUnion.Name}'",
                 DiagnosticSeverity.Error,
-                record.First(a => a.Path.Count == 1 && a.Path[0] == governed).Value.Location);
+                start.Value.Location);
     }
 
     /// <summary>
@@ -831,11 +840,13 @@ public static class TransitionAnalyzer
     /// A transition named after a member the block generates beside its
     /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
     /// nested <c>Command</c> union, another transition's <c>Can</c>
-    /// question, or the generated <c>{Name}Transitions</c> class itself. The
-    /// two would share one name in the generated class.
+    /// question, the generated <c>{Name}Transitions</c> class itself, or
+    /// <c>Initial</c> where the block seeds a record
+    /// (<see cref="TransitionOwnership.GeneratesInitial"/>). The two would
+    /// share one name in the generated class.
     /// </summary>
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
-        string declKind, string declName, TransitionsBlock transitions)
+        string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
         var generated = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -847,6 +858,10 @@ public static class TransitionAnalyzer
             // as its class is CS0542.
             [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
         };
+        // `Initial`, the record an `init { … }` seeds, where the block
+        // generates it (Codex 4404134736): an entry of its name is CS0102.
+        if (TransitionOwnership.GeneratesInitial(transitions, typeParams))
+            generated["Initial"] = "`Initial`, the record its `init` seeds";
         foreach (var entry in transitions.Entries)
         {
             var question = TransitionOwnership.CanName(entry.Name);
