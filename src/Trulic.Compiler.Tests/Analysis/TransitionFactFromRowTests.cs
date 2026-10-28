@@ -233,4 +233,157 @@ public class TransitionFactFromRowTests
         Assert.Equal(DiagnosticCodes.UndefinedSymbol, error.Code);
         Assert.Contains("Lost", error.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>A union block (Lot, which holds the type case Chargeback), a
+    /// field machine (Door on DoorState) and a block that decorates Lot's
+    /// own graph (Desk on Spot), each with a row that names its state.</summary>
+    private static string Kinds(string lot = "", string door = "", string desk = "") => $$"""
+        module Test.FromKinds
+
+        shape Chargeback {
+          Amount: Integer
+        }
+
+        shape Ticket {
+          Id: Integer
+        }
+
+        union Ev(Chargeback) {
+          Captured(Amount: Integer)
+          Tick
+        }
+
+        union Lot(Chargeback) {
+          Empty
+          Parked(Until: Integer)
+          Done
+
+          transitions {
+            init Empty
+            Park(n: Integer): Empty => Parked(n)
+            Ev {
+              Captured { Amount: a }: Parked { Until: u } => Parked(u + a)
+              Captured: _ => unchanged
+              Chargeback c: _ => Done
+              Tick: _ => unchanged
+            }
+
+            verify "lots" {
+              Park(Empty, 3) == Parked(3)
+              [Ev.Captured(2)] from Parked(1) == Parked(3)
+              [Chargeback { Amount: 5 }] == Done
+        {{lot}}
+            }
+          }
+        }
+
+        union DoorState {
+          Shut
+          Open(Width: Integer)
+        }
+
+        shape Door {
+          Status: DoorState
+          Seen: Integer
+
+          transitions on Status {
+            init { Status: DoorState.Shut, Seen: 0 }
+            Ev {
+              Captured { Amount: a }: _ => with { Seen: Seen + a }
+              Chargeback c: _ => with { Seen: Seen + c.Amount }
+              Tick: Shut => DoorState.Open(1)
+              Tick: Open => unchanged
+            }
+
+            verify "door" {
+              [Ev.Captured(2)] is { Seen: 2 }
+              [Chargeback { Amount: 1 }] is { Seen: 1 }
+              [Ev.Tick] from DoorState.Open(3) is { Status: DoorState.Open(3) }
+              [Ev.Tick] is { Status: DoorState.Open(1) }
+        {{door}}
+            }
+          }
+        }
+
+        shape Desk {
+          Spot: Lot
+          Seen: Integer
+
+          transitions on Spot {
+            init { Spot: Lot.Empty, Seen: 0 }
+            Ev {
+              Captured { Amount: a }: _ => with { Seen: Seen + a }
+              Chargeback c: _ => with { Seen: Seen + c.Amount }
+              Tick: _ => unchanged
+            }
+
+            verify "desk" {
+              Park(Desk { Spot: Lot.Empty, Seen: 0 }, 3) is { Spot: Lot.Parked(3), Seen: 0 }
+              [Ev.Captured(2)] from Lot.Parked(1) is { Spot: Lot.Parked(1), Seen: 2 }
+              [Chargeback { Amount: 1 }] is { Seen: 1 }
+        {{desk}}
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// The state a row of facts folds from is a value of the block's state
+    /// union, as a transition row's state is (#744; Codex-round side finding
+    /// on 1b0e7217): a record of the host, of another type or of no case of
+    /// the union, a variant of another union and a literal are each refused
+    /// by analysis, on a union's block, a field machine and a decorating
+    /// block alike, never by the host compiler (TRULIC0001 over the verify
+    /// manifest: "Cannot implicitly convert type 'Desk' to 'Lot'").
+    /// </summary>
+    [Theory]
+    [InlineData("lot", "[Ev.Tick] from Ticket { Id: 1 } == Empty", DiagnosticCodes.DeclaredTypeMismatch, "Lot")]
+    [InlineData("lot", "[Ev.Tick] from Ev.Tick == Empty", DiagnosticCodes.ForeignUnionVariantValue, "Lot")]
+    [InlineData("lot", "[Ev.Tick] from 3 == Empty", DiagnosticCodes.DeclaredTypeMismatch, "Lot")]
+    [InlineData("door", "[Ev.Tick] from Door { Status: DoorState.Shut, Seen: 0 } is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "DoorState")]
+    [InlineData("door", "[Ev.Tick] from Ticket { Id: 1 } is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "DoorState")]
+    [InlineData("door", "[Ev.Tick] from Chargeback { Amount: 1 } is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "DoorState")]
+    [InlineData("door", "[Ev.Tick] from Ev.Tick is { Seen: 0 }", DiagnosticCodes.ForeignUnionVariantValue, "DoorState")]
+    [InlineData("desk", "[Ev.Tick] from Desk { Spot: Lot.Parked(1), Seen: 0 } is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "Lot")]
+    [InlineData("desk", "[Ev.Tick] from Ticket { Id: 1 } is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "Lot")]
+    [InlineData("desk", "[Ev.Tick] from Ev.Tick is { Seen: 0 }", DiagnosticCodes.ForeignUnionVariantValue, "Lot")]
+    [InlineData("desk", "[Ev.Tick] from 3 is { Seen: 0 }", DiagnosticCodes.DeclaredTypeMismatch, "Lot")]
+    public void ARowFromAValueOfAnotherType_IsRefusedByAnalysis(string block, string row, string code, string state)
+    {
+        var line = "      " + row;
+        var source = block switch
+        {
+            "lot" => Kinds(lot: line),
+            "door" => Kinds(door: line),
+            _ => Kinds(desk: line),
+        };
+        Assert.Equal([], Errors(Kinds()).Select(d => $"{d.Code} {d.Message}"));
+
+        var error = Assert.Single(Errors(source));
+        Assert.True(error.Code == code, $"{error.Code} {error.Message}");
+        Assert.Contains($"`{state}`", error.Message.Replace($"'{state}'", $"`{state}`", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("folds from", error.Message, StringComparison.Ordinal);
+        Assert.Equal(source.Split('\n').ToList().FindIndex(l => l == line) + 1, error.Location.Line);
+    }
+
+    /// <summary>The values a state slot takes stay legal: a variant, bare or
+    /// qualified, with its payload, and a type case's value on the union
+    /// that holds it, whichever block the row is in.</summary>
+    [Theory]
+    [InlineData("lot", "[Ev.Tick] from Chargeback { Amount: 1 } == Chargeback { Amount: 1 }")]
+    [InlineData("lot", "[Ev.Tick] from Lot.Parked(2) == Parked(2)")]
+    [InlineData("door", "[Ev.Tick] from Shut is { Status: DoorState.Open(1) }")]
+    [InlineData("desk", "[Ev.Tick] from Chargeback { Amount: 1 } is { Seen: 0 }")]
+    [InlineData("desk", "[Ev.Tick] from Lot.Done is { Spot: Lot.Done, Seen: 0 }")]
+    public void ARowFromAStateOfTheBlocksUnion_StaysLegal(string block, string row)
+    {
+        var line = "      " + row;
+        var source = block switch
+        {
+            "lot" => Kinds(lot: line),
+            "door" => Kinds(door: line),
+            _ => Kinds(desk: line),
+        };
+        Assert.Equal([], Errors(source).Select(d => $"{d.Code} {d.Message}"));
+    }
 }

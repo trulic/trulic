@@ -63,6 +63,19 @@ internal static class TransitionFacts
     internal static AstNode? FromStateOf(VerifyAssertion assertion) =>
         assertion.StartsFromState && SequenceOf(assertion) is not null ? assertion.Inputs[1] : null;
 
+    /// <summary>The type the state a row of facts folds from is a value of
+    /// (<see cref="FromStateOf"/>): a union block's own union, or the declared
+    /// type of the field a field machine governs, a decorating block's among
+    /// them. Null on a whole record, which has no state to name.</summary>
+    internal static TypeRef? FromStateType(string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions) =>
+        transitions.WholeRecord ? null
+        : transitions.TargetField is { } governed ? fields.FirstOrDefault(field => field.Name == governed)?.Type
+        : TypeRef.Simple(declName);
+
+    /// <summary>How a refusal names the slot <see cref="FromStateOf"/> fills.</summary>
+    internal static string FromStatePosition(string declName) =>
+        $"the state a row of facts of '{declName}' folds from";
+
     /// <summary>
     /// The group a fact sequence folds through: the block's one group, or the
     /// group whose union qualifies the sequence's first fact. A type-case fact

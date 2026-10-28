@@ -128,14 +128,14 @@ public static class NumericNarrowingAnalyzer
         // told to decline the node itself.
         foreach (var decl in module.Declarations)
         {
-            var (declName, transitions) = decl switch
+            var (declName, fields, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
-                _ => (null, null),
+                ShapeDecl s => (s.Name, s.Fields, s.Transitions),
+                EntityDecl e => (e.Name, e.Fields, e.Transitions),
+                UnionDecl u => (u.Name, (IReadOnlyList<FieldDecl>)[], u.Transitions),
+                _ => (null, null, null),
             };
-            if (declName is null || transitions is null)
+            if (declName is null || fields is null || transitions is null)
                 continue;
 
             foreach (var block in transitions.VerifyBlocks)
@@ -152,6 +152,13 @@ public static class NumericNarrowingAnalyzer
                         && TransitionFacts.GroupOf(transitions, sequence, unions) is { } group
                         && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
                         TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
+                    // The state a row of facts names to fold from (#744) is
+                    // a value of the block's state, as a transition row's
+                    // subject is: a record of the host or of another type, or
+                    // a literal, there is refused here, not by the host.
+                    if (TransitionFacts.FromStateOf(assertion) is { } from
+                        && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
+                        CheckValue(from, state, ctx, TransitionFacts.FromStatePosition(declName));
                     if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.

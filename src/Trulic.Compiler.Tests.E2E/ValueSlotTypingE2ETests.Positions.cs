@@ -319,7 +319,7 @@ public partial class ValueSlotTypingE2ETests
         var withoutResultFlow = AnalysisCoverage(includeResultFlow: false);
 
         var lost = full.Except(withoutResultFlow).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result", "VerifyBlock.Assertions"], lost);
+        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result"], lost);
     }
 
     /// <summary>

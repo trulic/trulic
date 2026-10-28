@@ -184,7 +184,7 @@ public sealed partial class TypeChecker
                     {
                         CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
                         CheckTransitionVerifyInputs(
-                            shape.Name, shape.Transitions, analysis, moduleFunctions);
+                            shape.Name, shape.Fields, shape.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(shape, shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
@@ -193,13 +193,13 @@ public sealed partial class TypeChecker
                     {
                         CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
                         CheckTransitionVerifyInputs(
-                            entity.Name, entity.Transitions, analysis, moduleFunctions);
+                            entity.Name, entity.Fields, entity.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(entity, entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
                 case UnionDecl { Transitions: { } unionTransitions } union:
                     CheckTransitionUpdates(union.Name, [], unionTransitions, analysis);
-                    CheckTransitionVerifyInputs(union.Name, unionTransitions, analysis, moduleFunctions);
+                    CheckTransitionVerifyInputs(union.Name, [], unionTransitions, analysis, moduleFunctions);
                     break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
@@ -534,6 +534,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckTransitionVerifyInputs(
         string declName,
+        IReadOnlyList<FieldDecl> fields,
         TransitionsBlock transitions,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
@@ -561,7 +562,7 @@ public sealed partial class TypeChecker
                 // lowers.
                 if (assertion.TransitionHead() is not { } call)
                 {
-                    CheckFactRow(declName, transitions, assertion, analysis, moduleFunctions);
+                    CheckFactRow(declName, fields, transitions, assertion, analysis, moduleFunctions);
                     continue;
                 }
                 var entryName = ((IdentifierExpr)call.Target).Name;
@@ -603,18 +604,26 @@ public sealed partial class TypeChecker
     /// <c>Replay</c>, whose events are the handled union's: each fact is
     /// spliced into that typed sequence, so a foreign variant there is a raw
     /// CS1503 over the verify manifest, as a projection's event list was.
+    /// The state a row names to fold from (<c>from …</c>) is the block's
+    /// state, read into the same <c>Replay</c>, so a variant of another union
+    /// there is refused as it is at a transition row's subject.
     /// </summary>
     private void CheckFactRow(
         string declName,
+        IReadOnlyList<FieldDecl> fields,
         TransitionsBlock transitions,
         VerifyAssertion assertion,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (TransitionFacts.SequenceOf(assertion) is not { } sequence
-            || TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
+        if (TransitionFacts.SequenceOf(assertion) is not { } sequence)
             return;
         var closed = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (TransitionFacts.FromStateOf(assertion) is { } from
+            && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
+            CheckValueAgainst(from, state, TransitionFacts.FromStatePosition(declName), closed);
+        if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
+            return;
         CheckExpectationBareVariants(
             assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
             analysis, moduleFunctions, equalityValueChecked: false,
