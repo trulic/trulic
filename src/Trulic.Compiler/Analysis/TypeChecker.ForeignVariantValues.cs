@@ -184,7 +184,7 @@ public sealed partial class TypeChecker
                     {
                         CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
                         CheckTransitionVerifyInputs(
-                            shape.Name, shape.Fields, shape.Transitions, analysis, moduleFunctions);
+                            shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(shape, shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
@@ -193,13 +193,13 @@ public sealed partial class TypeChecker
                     {
                         CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
                         CheckTransitionVerifyInputs(
-                            entity.Name, entity.Fields, entity.Transitions, analysis, moduleFunctions);
+                            entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, analysis, moduleFunctions);
                     }
                     CheckExampleBlocks(entity, entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
                 case UnionDecl { Transitions: { } unionTransitions } union:
                     CheckTransitionUpdates(union.Name, [], unionTransitions, analysis);
-                    CheckTransitionVerifyInputs(union.Name, [], unionTransitions, analysis, moduleFunctions);
+                    CheckTransitionVerifyInputs(union.Name, union.TypeParams, [], unionTransitions, analysis, moduleFunctions);
                     break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
@@ -534,6 +534,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckTransitionVerifyInputs(
         string declName,
+        IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock transitions,
         ModuleAnalysis analysis,
@@ -562,7 +563,7 @@ public sealed partial class TypeChecker
                 // lowers.
                 if (assertion.TransitionHead() is not { } call)
                 {
-                    CheckFactRow(declName, fields, transitions, assertion, analysis, moduleFunctions);
+                    CheckFactRow(declName, typeParams, fields, transitions, assertion, analysis, moduleFunctions);
                     continue;
                 }
                 var entryName = ((IdentifierExpr)call.Target).Name;
@@ -591,10 +592,11 @@ public sealed partial class TypeChecker
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
                 }
 
+                var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, emptyScope, analysis);
                 CheckExpectationBareVariants(
                     assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
-                    analysis, moduleFunctions, equalityValueChecked: false,
-                    TransitionRejections.BlockErrorType(transitions));
+                    analysis, moduleFunctions, equalityValueChecked: expectedChecked,
+                    TransitionRejections.BlockErrorType(transitions), patternItemsChecked: expectedChecked);
             }
         }
     }
@@ -610,6 +612,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckFactRow(
         string declName,
+        IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock transitions,
         VerifyAssertion assertion,
@@ -622,18 +625,53 @@ public sealed partial class TypeChecker
         if (TransitionFacts.FromStateOf(assertion) is { } from
             && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
             CheckValueAgainst(from, state, TransitionFacts.FromStatePosition(declName), closed);
+        var expectedChecked = CheckTransitionExpectedValue(declName, typeParams, assertion, closed, analysis);
         if (TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         CheckExpectationBareVariants(
             assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
-            analysis, moduleFunctions, equalityValueChecked: false,
-            group.Rejects?.Name);
+            analysis, moduleFunctions, equalityValueChecked: expectedChecked,
+            group.Rejects?.Name, patternItemsChecked: expectedChecked);
         foreach (var fact in sequence.Elements)
         {
             CheckValueAgainst(fact, group.Union, $"the row of facts of '{declName}'", closed);
             foreach (var site in BoundSites.Collect(fact, closed, analysis, [], IsValuePositionSite))
                 CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
+    }
+
+    /// <summary>
+    /// A transition row's expected value (<c>== value</c>) against the row's
+    /// result (<see cref="TransitionFacts.ExpectedValueType"/>), and each
+    /// field an <c>is { Field: value }</c> pattern names against that field's
+    /// type, with every rule a value flow answers to, the foreign-variant rule
+    /// among them.
+    /// A function row's expected value keeps that rule's measured decline
+    /// (<see cref="CheckVerifyRowInputs"/>): there a foreign variant lowers to
+    /// an object equality the verification tier fails at run time. A
+    /// transition row's is lowered at the union's slot where the union holds
+    /// type cases, which the host refuses (TRULIC0001), and elsewhere to an
+    /// equality of a record or union with a value that can never be one, so
+    /// the row could only ever fail: the build refuses it here instead (#744).
+    /// Returns whether the values were checked, so the bare-variant pass does
+    /// not check them a second time.
+    /// </summary>
+    private bool CheckTransitionExpectedValue(
+        string declName, IReadOnlyList<string> typeParams, VerifyAssertion assertion,
+        IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (TransitionFacts.ExpectedValueType(declName, typeParams) is not { } result)
+            return false;
+        if (assertion.Expected.EqualityValue is { } expected)
+            CheckValueAgainst(expected, result, TransitionFacts.ExpectedValuePosition(declName), scope);
+        foreach (var item in assertion.Expected.PatternItems ?? [])
+            if (item.Field is { } field
+                && ResolveAssignmentPathType(result.Name, field.Path, analysis, out var fieldOrigin) is { } fieldType)
+                CheckValueAgainst(
+                    field.Value, fieldType,
+                    $"field '{field.Path[^1]}' of {TransitionFacts.ExpectedValuePosition(declName)}",
+                    scope, fieldOrigin);
+        return true;
     }
 
     /// <summary>The node kinds that PLACE a value against a declared type:

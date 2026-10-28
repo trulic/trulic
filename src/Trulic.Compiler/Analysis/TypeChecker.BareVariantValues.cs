@@ -427,7 +427,8 @@ public sealed partial class TypeChecker
         bool equalityValueChecked,
         string? rejectsChannel = null,
         IReadOnlyDictionary<string, string>? rowScope = null,
-        string rowKind = "verify")
+        string rowKind = "verify",
+        bool patternItemsChecked = false)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -465,7 +466,7 @@ public sealed partial class TypeChecker
             {
                 if (item.Field is not { } field)
                     continue;
-                if (resultType is not null
+                if (!patternItemsChecked && resultType is not null
                     && ResolveAssignmentPathType(resultType.Name, field.Path, analysis, out var fieldOrigin) is { } fieldType)
                 {
                     CheckValueFlow(

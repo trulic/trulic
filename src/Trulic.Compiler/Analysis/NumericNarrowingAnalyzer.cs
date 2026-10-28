@@ -128,14 +128,14 @@ public static class NumericNarrowingAnalyzer
         // told to decline the node itself.
         foreach (var decl in module.Declarations)
         {
-            var (declName, fields, transitions) = decl switch
+            var (declName, typeParams, fields, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Fields, s.Transitions),
-                EntityDecl e => (e.Name, e.Fields, e.Transitions),
-                UnionDecl u => (u.Name, (IReadOnlyList<FieldDecl>)[], u.Transitions),
-                _ => (null, null, null),
+                ShapeDecl s => (s.Name, s.TypeParams, s.Fields, s.Transitions),
+                EntityDecl e => (e.Name, e.TypeParams, e.Fields, e.Transitions),
+                UnionDecl u => (u.Name, u.TypeParams, (IReadOnlyList<FieldDecl>)[], u.Transitions),
+                _ => (null, null, null, null),
             };
-            if (declName is null || fields is null || transitions is null)
+            if (declName is null || typeParams is null || fields is null || transitions is null)
                 continue;
 
             foreach (var block in transitions.VerifyBlocks)
@@ -159,6 +159,23 @@ public static class NumericNarrowingAnalyzer
                     if (TransitionFacts.FromStateOf(assertion) is { } from
                         && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
                         CheckValue(from, state, ctx, TransitionFacts.FromStatePosition(declName));
+                    // A row's expected value is a value of its result, for a
+                    // row of facts and a row that calls a transition alike: a
+                    // value of another type could never equal it (#744).
+                    // So is each field an `is { Field: value }` pattern names
+                    // a value of that field's declared type.
+                    if ((TransitionFacts.SequenceOf(assertion) is not null || assertion.TransitionHead() is not null)
+                        && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
+                    {
+                        if (assertion.Expected.EqualityValue is { } expected)
+                            CheckValue(expected, result, ctx, TransitionFacts.ExpectedValuePosition(declName));
+                        var resultFields = ctx.Analysis?.ConstructFields(result);
+                        foreach (var item in assertion.Expected.PatternItems ?? [])
+                            if (item.Field is { Path: [var name] } field
+                                && resultFields?.FirstOrDefault(f => f.Name == name) is { } declared)
+                                CheckValue(field.Value, declared.Type, ctx,
+                                    $"field '{name}' of {TransitionFacts.ExpectedValuePosition(declName)}");
+                    }
                     if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.

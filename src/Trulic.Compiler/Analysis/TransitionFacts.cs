@@ -72,6 +72,21 @@ internal static class TransitionFacts
         : transitions.TargetField is { } governed ? fields.FirstOrDefault(field => field.Name == governed)?.Type
         : TypeRef.Simple(declName);
 
+    /// <summary>
+    /// The type a transition row's expected value (<c>== value</c>) is a
+    /// value of: the row's result, which is the block's owner for a row that
+    /// calls a transition and for a row of facts alike (the union on a
+    /// union's block, the record on a field machine, a decorating block and a
+    /// whole record), as the verify manifest compares it. Null for a generic
+    /// owner, whose rows read the instantiation their values pin.
+    /// </summary>
+    internal static TypeRef? ExpectedValueType(string declName, IReadOnlyList<string> typeParams) =>
+        typeParams.Count > 0 ? null : TypeRef.Simple(declName);
+
+    /// <summary>How a refusal names the slot <see cref="ExpectedValueType"/> types.</summary>
+    internal static string ExpectedValuePosition(string declName) =>
+        $"the expected value of a verify row on '{declName}'";
+
     /// <summary>How a refusal names the slot <see cref="FromStateOf"/> fills.</summary>
     internal static string FromStatePosition(string declName) =>
         $"the state a row of facts of '{declName}' folds from";
