@@ -98,6 +98,56 @@ public class SeededStartStateTests
     }
 
     /// <summary>
+    /// A type case's value whose spelling names no case (<c>5</c> for an
+    /// <c>Integer</c> case) starts in the case the typed table's conversion
+    /// reads, as a target of that value does; analysis writes it on the
+    /// modules it returns, which the docs read.
+    /// </summary>
+    [Fact]
+    public void ASeedThatSpellsNoCase_StartsInTheCaseTheTypedTableReads()
+    {
+        var result = Analyze("""
+            module Test.Typed
+
+            union Spot(Integer) {
+              Free
+              Done
+            }
+
+            union Ev {
+              Tick
+              Finish
+            }
+
+            shape Meter {
+              Spot: Spot
+              Count: Integer
+
+              transitions on Spot {
+                init { Spot: 5, Count: 0 }
+                Ev {
+                  Tick: _ => with { Count: Count + 1 }
+                  Finish: Integer => Done
+                  Finish: _ => unchanged
+                }
+
+                verify "meter" {
+                  [Ev.Tick] is { Count: 1 }
+                  [Ev.Tick, Ev.Finish] is { Spot: Spot.Done, Count: 1 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal([], Errors(result));
+        var module = Assert.Single(result.Modules);
+        var meter = module.Declarations.OfType<ShapeDecl>().Single();
+        Assert.Equal("Integer", meter.Transitions!.SeededCase);
+        Assert.Equal("Integer", meter.Transitions.StartState);
+        Assert.Contains("**Starts as:** `Integer`", DocumentationMarkdownEmitter.Emit(module), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A seed that enters no case of the union, a function's result, is
     /// still TRULIC2006, and a name that is no case is still the undeclared
     /// variant it was.
