@@ -365,23 +365,32 @@ internal static class CodeRootEnumerator
     private static List<PathGuard> EarlierFactGuardsFailed(
         HandlesGroup group, TransitionEntry fact, TransitionArrow arrow, BinderPathContext paths)
     {
-        var guards = new List<PathGuard>();
         // Each member's names are its own (Codex 4397704914 on d6450973): an
         // earlier member's guard is read through this arrow's names, by the
         // path into the fact or the state each names, and is left out where a
-        // name it reads has no counterpart here.
-        var here = paths.At(fact, group, arrow, null);
-        foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+        // name it reads has no counterpart here. A source list binds a name
+        // from each state it leaves (recheck R6 of 93137292), so the guard is
+        // read state by state and kept where every state keeps it, as a
+        // command's chain is (EarlierGuardsFailed).
+        IReadOnlyList<string?> sources = arrow.FromAny ? [null] : [.. arrow.SourceVariants];
+        List<AstNode>? shared = null;
+        foreach (var source in sources)
         {
-            if (ReferenceEquals(earlier, arrow))
-                break;
-            var leavesEvery = earlier.FromAny
-                || !arrow.FromAny && arrow.SourceVariants.All(source => earlier.SourceVariants.Contains(source));
-            if (earlier.Guard is { } guard && leavesEvery
-                && ChainGuardTranslation.Translate(guard, paths.At(earlierFact, group, earlier, null), here) is { } read)
-                guards.Add(new PathGuard(read, Negated: true));
+            var here = paths.At(fact, group, arrow, source);
+            var read = new List<AstNode>();
+            foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+            {
+                if (ReferenceEquals(earlier, arrow))
+                    break;
+                var leavesEvery = earlier.FromAny
+                    || !arrow.FromAny && arrow.SourceVariants.All(state => earlier.SourceVariants.Contains(state));
+                if (earlier.Guard is { } guard && leavesEvery
+                    && ChainGuardTranslation.Translate(guard, paths.At(earlierFact, group, earlier, source), here) is { } translated)
+                    read.Add(translated);
+            }
+            shared = shared is null ? read : SharedGuards(shared, read);
         }
-        return guards;
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
     }
 
     /// <summary>

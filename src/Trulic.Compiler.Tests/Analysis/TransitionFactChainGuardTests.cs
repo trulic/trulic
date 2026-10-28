@@ -203,4 +203,58 @@ public class TransitionFactChainGuardTests
         Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
         Assert.Empty(Divisions(Gauge("b")));
     }
+
+    private static string Account(string facts) => $$"""
+        module Test.FactChains
+
+        union Ev {
+          Captured(Amount: Decimal)
+        }
+
+        union S {
+          Open
+          Hold(Until: Decimal)
+          Wait(Until: Decimal)
+        }
+
+        shape Acct {
+          Status: S
+          Average: Decimal
+
+          transitions on Status {
+            init { Status: Open, Average: 0.0 }
+            Park(d: Decimal): Open => Hold(d)
+            Ev {
+        {{facts}}
+              Captured: _ => unchanged
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A fact arrow from a source list binds one name from each state it
+    /// leaves (#744; Fable recheck R6 of 93137292): each source's pattern
+    /// gives the name that state's payload, so an earlier guard is read state
+    /// by state, as a command's is, and kept where every state the later
+    /// arrow leaves keeps it. A name the later arrow takes from the state is
+    /// still not the earlier arrow's fact.
+    /// </summary>
+    [Fact]
+    public void AnEarlierGuardOverASourceListsName_IsReadStateByState()
+    {
+        Assert.Empty(Divisions(Account("""
+                  Captured(n): [Hold(rid), Wait(rid)] => Open when rid == 0.0
+                  Captured(m): [Hold(rid), Wait(rid)] => Open with { Average: 1.0 / rid }
+            """)));
+        Assert.Empty(Divisions(Account("""
+                  Captured(n): [Hold(rid), Wait(rid)] => Open when rid == 0.0
+                  Captured(m): Hold(rid) => Open with { Average: 1.0 / rid }
+            """)));
+        var diagnostic = Assert.Single(Divisions(Account("""
+                  Captured c: _ => unchanged when c.Amount == 0.0
+                  Captured { Amount: a }: Hold(c) => Open with { Average: 1.0 / c }
+            """)));
+        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
+    }
 }
