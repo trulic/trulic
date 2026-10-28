@@ -363,6 +363,112 @@ public class ValueNameCaseTests
         Assert.Same(source, result.Output);
     }
 
+    /// <summary>The declarations below each bind <c>amount</c> by position
+    /// or by field, in a <c>match</c> arm, a <c>table</c> row, a fact's head
+    /// and an arrow's source (#1241 D16, #744). Each is a site, so renaming
+    /// <c>Amount</c> to <c>amount</c> would capture it, and the rename
+    /// declines.</summary>
+    public static TheoryData<string, string> PositionalBinders() => new()
+    {
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return match s {
+                Ready(amount) => Amount + amount
+                Idle => Amount
+              };
+            }
+            """
+        },
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return match s {
+                Ready { Amount: amount } => Amount + amount
+                Idle => Amount
+              };
+            }
+            """
+        },
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return table (s) {
+                (Ready(amount)) => Amount + amount
+                (_) => Amount
+              };
+            }
+            """
+        },
+        {
+            "fact binding",
+            """
+            union Ev {
+              Paid(N: Integer)
+            }
+
+            shape Tally {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Add(Amount: Integer): _ => with { Total: Total + Amount }
+                Ev {
+                  Paid(amount): _ => with { Total: Total + amount }
+                }
+              }
+            }
+            """
+        },
+        {
+            "source binding",
+            """
+            union Room {
+              Free
+              Booked(Guest: Integer)
+
+              transitions {
+                init Free
+                Book(Amount: Integer): Free => Booked(Amount)
+                Move(Amount: Integer): Booked(amount) => Booked(Amount + amount)
+              }
+            }
+            """
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(PositionalBinders))]
+    public void APositionalOrFieldBinder_IsASite_AndARenameThatWouldCaptureItDeclines(string kind, string declarations)
+    {
+        var source = "module Probe.App\n\n" + declarations;
+
+        Assert.Contains(
+            ValueNameCase.Sites(TrulicParser.Parse(source)),
+            site => site.Kind == kind && site.Name == "amount");
+        var result = ValueNameCaseRewriter.Rewrite(source);
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
     /// <summary>A <c>forall</c> binding is renamed with its reads, in the
     /// condition and the row, as a parameter is.</summary>
     [Fact]

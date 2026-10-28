@@ -127,21 +127,23 @@ public static class ValueNameCase
         // rename's capture check, as a projection's event binding is: a
         // fact binds its variant's value (#744).
         // A fact's head and an arrow's source are patterns (#1241 D16), read
-        // as a match arm's is: a name that binds the whole value (`Captured
-        // c`, `Hold h`) is a site, at the name.
+        // as a match arm's is: every name the pattern binds is a site, at the
+        // name, whether it binds the whole value (`Captured c`, `Hold h`), a
+        // payload field by position (`Captured(amount)`) or by field
+        // (`Hold { Until: u }`).
         foreach (var group in transitions.Handles)
             foreach (var fact in group.Facts)
             {
-                if (fact.HeadPattern is BindingPattern whole)
-                    add("fact binding", whole.Name.Name, whole.Name.Location);
-                else if (fact.HeadPattern is null && fact.Binding is { } binding)
+                if (fact.HeadPattern is { } head)
+                    foreach (var binder in TransitionPatterns.Binders(head))
+                        add("fact binding", binder.Name, binder.Location);
+                else if (fact.Binding is { } binding)
                     add("fact binding", binding, fact.Location);
             }
         foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
             foreach (var arrow in entry.Arrows.Where(arrow => !arrow.Inherited))
-                foreach (var source in arrow.SourcePatterns ?? [])
-                    if (source is BindingPattern held)
-                        add("source binding", held.Name.Name, held.Name.Location);
+                foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                    add("source binding", binder.Name, binder.Location);
         // A claim about a transition binds its values as a function's
         // `forall` does (#744's claims, merged into D16).
         foreach (var block in transitions.ForallBlocks)
@@ -161,6 +163,18 @@ public static class ValueNameCase
             case LambdaExpr lambda:
                 add("lambda parameter", lambda.Parameter, lambda.Location);
                 break;
+            // Every name an arm's or a row's pattern binds (#1241 D16), at
+            // the top (`x`), after a case (`Ready r`), by position
+            // (`Ready(amount)`) or by field (`Ready { Amount: a }`).
+            case MatchExpr match:
+                foreach (var binder in match.Arms.SelectMany(arm => ExpressionTypes.ArmBindingIdentifiers(arm.Pattern)))
+                    add("arm binding", binder.Name, binder.Location);
+                break;
+            case TableExpr table:
+                foreach (var binder in table.Rows.SelectMany(row => row.Patterns).SelectMany(ExpressionTypes.ArmBindingIdentifiers))
+                    add("arm binding", binder.Name, binder.Location);
+                break;
+            // A case followed by a name outside an arm.
             case BindingPattern binding:
                 add("arm binding", binding.Name.Name, binding.Name.Location);
                 break;
