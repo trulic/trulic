@@ -1524,4 +1524,65 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal(Occurrences(ValueTargetModule, "Build"), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+
+    /// <summary>A union whose targets compute their values through a
+    /// receiver, an arithmetic, an index and a member read (#744; Codex
+    /// 4406570139 sweep).</summary>
+    private const string ReceiverTargetModule = """
+        module Rn.ReceiverTargets
+
+        shape Card {
+          Number: Integer
+        }
+
+        shape Hand {
+          Top: Card
+        }
+
+        pure ToCard(k: Integer): Card
+        {
+          return Card { Number: k };
+        }
+
+        pure Twice(k: Integer): Integer
+        {
+          return k * 2;
+        }
+
+        union Seat(Card, Integer) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Deal(n: Integer): Open => n.ToCard()
+            Sum(n: Integer): Open => (n.Twice() + 1)
+            At(xs: List<Integer>, n: Integer): Open => xs[n.Twice()]
+            Peek(hand: Hand): Open => hand.Top
+            Take: Card => Taken
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A target that calls through a receiver, or reads a name inside an
+    /// arithmetic, an index or a member read, is an expression: the graph
+    /// walked it as a state's pattern, so a rename of the function it calls
+    /// or of the field it reads missed it there (Codex 4406570139 sweep).
+    /// </summary>
+    [Theory]
+    [InlineData("ToCard", "Make")]
+    [InlineData("Twice", "Double")]
+    [InlineData("Top", "Head")]
+    public void Rename_ANameAComputedTargetReads_RewritesTheTarget(string name, string renamed)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///receivertargets.trulic", ReceiverTargetModule);
+        var (line, column) = Occurrences(ReceiverTargetModule, name).First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///receivertargets.trulic", line, column, renamed);
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(Occurrences(ReceiverTargetModule, name), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }

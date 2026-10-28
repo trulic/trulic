@@ -2549,7 +2549,12 @@ or a `match` whose branches give one
 (`Idle => if (n > 0) { Pick(n) } else { Build() }`). The typed value says
 which case it enters, so a function's name in a target is not read as a
 state's, and such a target carries a payload: it is no plain arrow, and
-owes its row (§3.6.1). As a block's fact union, each type case is a member of its
+owes its row (§3.6.1). It is read whole, as a `with` value is: a call
+through a receiver (`Idle => n.ToCard()`) or inside arithmetic is a call;
+a contextual function it calls needs the block's capability, and a fact
+holds none (`TRULIC2119`); a capability it reads is a name only where the
+block holds it (`TRULIC2002`); and a constant past an `Integer` case it
+enters is `TRULIC2142`. As a block's fact union, each type case is a member of its
 group, named by its type and bound to the value it holds (§3.6.1, "Type
 cases").
 

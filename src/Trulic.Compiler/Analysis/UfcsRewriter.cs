@@ -1354,7 +1354,10 @@ internal static class UfcsRewriter
         // `match` take the rewrite whole, as a `with` value does, so the
         // function is called where the emitter lowers it.
         // A call through a module qualifier (`Cards.Deal(n)`) is a function's
-        // when its last segment names no state of a known domain.
+        // when its last segment names no state of a known domain. Every
+        // other form that is no state's spelling (a call through a receiver,
+        // `n.ToCard()`, an arithmetic, an index, a member read; Codex
+        // 4406570139 sweep) is a value too, and takes the rewrite whole.
         var states = stateType is null ? null : TransitionDomain(stateType, out _)?.Variants;
         var target = arrow.Inherited ? arrow.TargetVariant : arrow.TargetVariant switch
         {
@@ -1364,7 +1367,8 @@ internal static class UfcsRewriter
             CallExpr { Target: QualifiedIdentifierExpr qualified } value
                 when states is not null && !states.Contains(qualified.Parts[^1]) =>
                 RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
-            IfExpr or MatchExpr => RewriteExpr(arrow.TargetVariant!, CopyScope(scope), functionsByName, typeFieldsByName),
+            CallExpr { Target: not (IdentifierExpr or QualifiedIdentifierExpr) } value =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
             CallExpr call => call with
             {
                 Arguments = call.Arguments
@@ -1377,7 +1381,8 @@ internal static class UfcsRewriter
                     .Select(a => (FieldAssignment)RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
                     .ToList(),
             },
-            var other => other,
+            IdentifierExpr or QualifiedIdentifierExpr or null => arrow.TargetVariant,
+            var value => RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
         };
 
         return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };

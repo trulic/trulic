@@ -840,15 +840,31 @@ public static class UndefinedReferenceAnalyzer
     /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066, so validating it here
     /// would report one typo in two vocabularies.
     /// <para>
-    /// Only the call form and a case's record literal carry a payload, which is
-    /// why any other target returns nothing to walk: a bare or dotted name
-    /// enters its variant with no payload, and TRULIC2066 refuses every
-    /// remaining shape before the emitter sees it. <c>probes/979-transition-target-payload-unresolved</c> records
+    /// Only the call form and a case's record literal carry a payload: a bare
+    /// or dotted name enters its variant with no payload. A target that is no
+    /// state's spelling is a value, walked whole (below).
+    /// <c>probes/979-transition-target-payload-unresolved</c> records
     /// the defect; <c>TransitionTargetPayloadScopeTests</c> holds both lines.
     /// </para>
     /// </summary>
     private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)
     {
+        // A target that is no state's spelling computes the value it enters,
+        // a type case's (#744 with #1241, D8): a call through a receiver, an
+        // `if`, a `match`, an arithmetic, an index or a member read. It is
+        // code, walked whole as a `with` value is, so a name it reads that
+        // the arrow does not hold (a capability the block lacks, or any
+        // capability in a fact) is refused here rather than by the host
+        // (Codex 4406570139 sweep). A bare capability name is such a value
+        // too; any other bare name is a state's or a binder's, which the
+        // state rules answer for.
+        if (target is IdentifierExpr { Name: var name } && Capabilities.Declared.Contains(name) && !scope.Contains(name)
+            || target is not (IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr or CallExpr)
+            || target is CallExpr { Target: not (IdentifierExpr or QualifiedIdentifierExpr) })
+        {
+            Walk(target, scope, context);
+            return;
+        }
         // A record literal of a case carries its payload as field values
         // (#744, local review N5).
         IEnumerable<AstNode> payload = target switch

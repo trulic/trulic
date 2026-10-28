@@ -221,15 +221,15 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case ShapeDecl s:
-                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx);
+                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx, module);
                     break;
 
                 case EntityDecl e:
-                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
+                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx, module);
                     break;
 
                 case UnionDecl u:
-                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx);
+                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx, module, u);
                     break;
             }
         }
@@ -1255,7 +1255,9 @@ public static class NumericNarrowingAnalyzer
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ExampleBlock> examples,
         TransitionsBlock? transitions,
-        Context ctx)
+        Context ctx,
+        ModuleDecl module,
+        UnionDecl? hostUnion = null)
     {
         // Field defaults narrow to the field's own type. No parser production
         // fills `FieldDecl.Default` today and no emitter lowers one, so it is
@@ -1290,6 +1292,44 @@ public static class NumericNarrowingAnalyzer
             {
                 CheckFieldAssignment(update, fields, ctx);
             }
+            CheckComputedTargets(fields, transitions, ctx, module, hostUnion);
+        }
+    }
+
+    /// <summary>
+    /// A target that computes the value it enters (#744 with #1241, D8) fills
+    /// the type case it enters, as a <c>with</c> value fills its field: a
+    /// constant past an <c>Integer</c> case is refused there (TRULIC2142),
+    /// where the host would refuse its overflow (Codex 4406570139 sweep).
+    /// The case is read from the typed table. A union another module
+    /// declares names its cases in that module's vocabulary, so only a
+    /// built-in case is read against it here.
+    /// </summary>
+    private static void CheckComputedTargets(
+        IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions, Context ctx, ModuleDecl module, UnionDecl? hostUnion)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        var stateUnion = hostUnion
+            ?? (transitions.TargetField is { } governed
+                && fields.FirstOrDefault(f => f.Name == governed) is { } field
+                && ctx.Symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl held
+                    ? held
+                    : null);
+        if (stateUnion is not { TypeParams.Count: 0, TypeCases.Count: > 0 })
+            return;
+        var local = module.Declarations.Any(declaration => ReferenceEquals(declaration, stateUnion));
+        var entered = TransitionTargets.EnteredBy(analysis);
+        foreach (var arrow in transitions.Entries
+                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
+                     .SelectMany(entry => entry.Arrows))
+        {
+            if (arrow.Inherited || arrow.TargetVariant is not { } target || entered(target) is not { } entersCase)
+                continue;
+            if (stateUnion.TypeCases.FirstOrDefault(t => UnionCases.NameOf(t) == entersCase) is not { } caseType
+                || (!local && !SymbolTable.IsBuiltInTypeName(caseType.Name)))
+                continue;
+            CheckValue(target, caseType, ctx);
         }
     }
 

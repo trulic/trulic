@@ -734,17 +734,19 @@ internal sealed class DocumentSymbolWalker
     }
 
     /// <summary>Whether a transition's target is an expression that computes
-    /// the value it enters rather than a state: an <c>if</c>, a <c>match</c>,
-    /// or a call whose head is no state of the block's union (#744 with
-    /// #1241, D8; Codex 4401337120).</summary>
+    /// the value it enters rather than a state: a call whose head is no state
+    /// of the block's union (#744 with #1241, D8; Codex 4401337120), and any
+    /// form that is no state's spelling at all, a call through a receiver,
+    /// an <c>if</c>, a <c>match</c>, an arithmetic, an index or a member read
+    /// (Codex 4406570139 sweep).</summary>
     private bool ComputesItsValue(AstNode target, string? unionTypeName) => target switch
     {
-        IfExpr or MatchExpr => true,
         CallExpr { Target: IdentifierExpr head } =>
             unionTypeName is not null && VariantKeyOf(unionTypeName, head.Name) is null,
         CallExpr { Target: QualifiedIdentifierExpr qualified } =>
             unionTypeName is not null && VariantKeyOf(unionTypeName, qualified.Parts[^1]) is null,
-        _ => false,
+        IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr => false,
+        _ => true,
     };
 
     private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)
