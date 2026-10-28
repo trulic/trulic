@@ -1465,4 +1465,63 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal([(13, 16), (13, 24)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+
+    /// <summary>A target that is a function's result, or an `if` or a
+    /// `match` whose branches call one, enters a type case (#744 with #1241,
+    /// D8; Codex 4401337120): the target calls the function, so a rename of
+    /// the function rewrites the target.</summary>
+    private const string ValueTargetModule = """
+        module Rn.ValueTargets
+
+        shape Card {
+          Number: Integer
+        }
+
+        pure Build(k: Integer): Card
+        {
+          return Card { Number: k };
+        }
+
+        union Seat(Card) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Park: Open => Build(1)
+            Pick(n: Integer): Open => if (n > 0) { Build(n) } else { Build(0) }
+            Sort(n: Integer): Open => match n {
+              0 => Build(0)
+              _ => Build(n)
+            }
+            Take: Card => Taken
+          }
+        }
+        """;
+
+    /// <summary>Every place <paramref name="name"/> stands as a whole word,
+    /// 1-based.</summary>
+    private static IEnumerable<(int Line, int Column)> Occurrences(string source, string name)
+    {
+        var all = source.Split('\n');
+        for (var i = 0; i < all.Length; i++)
+        {
+            foreach (System.Text.RegularExpressions.Match match in
+                System.Text.RegularExpressions.Regex.Matches(all[i], $@"\b{name}\b"))
+                yield return (i + 1, match.Index + 1);
+        }
+    }
+
+    [Fact]
+    public void Rename_AFunctionATargetCalls_RewritesTheTarget()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///valuetargets.trulic", ValueTargetModule);
+        var (line, column) = Occurrences(ValueTargetModule, "Build").First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///valuetargets.trulic", line, column, "Make");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(Occurrences(ValueTargetModule, "Build"), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }

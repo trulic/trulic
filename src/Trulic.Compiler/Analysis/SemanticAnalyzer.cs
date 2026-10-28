@@ -381,24 +381,28 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, LandingConstantJudge.Analyze(module, analyses.For(module)));
 
-        // Phase 5: transition exhaustiveness
-        foreach (var module in rewrittenModules)
+        // Phase 5: transition exhaustiveness. A target that enters a type case
+        // is a value, and the typed table reads which case (#744 with #1241,
+        // D8), read as Phase 7 reads it.
+        var enteredReaders = rewrittenModules.Select(module => TransitionTargets.EnteredBy(analyses.For(module))).ToList();
+        foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
+            var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
             {
                 if (union.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered));
             }
         }
 
@@ -424,7 +428,6 @@ public sealed class SemanticAnalyzer
         // decorating block inherits from a union of another module is typed
         // in that module's table, so its target is read there too, as
         // TransitionTargets.Annotate reads it.
-        var enteredReaders = rewrittenModules.Select(module => TransitionTargets.EnteredBy(analyses.For(module))).ToList();
         foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];

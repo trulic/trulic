@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -84,11 +85,17 @@ internal static class TransitionChains
     /// <c>Off =&gt; On</c> or <c>_ =&gt; unchanged</c>. Such an arrow says
     /// all there is to say about itself: outside a guarded chain it owes no
     /// row and the mutation step does not step its target, and the step
-    /// never reorders it against another plain arrow.
+    /// never reorders it against another plain arrow. A target that is a
+    /// value entering a type case (#744 with #1241, D8; Codex 4401337120),
+    /// a function's result, an <c>if</c>, a <c>match</c> or a name a pattern
+    /// or a parameter binds, carries a payload: <paramref name="entered"/>
+    /// reads the case such a target enters where analysis has not yet
+    /// written <see cref="TransitionArrow.EnteredCase"/>.
     /// </summary>
-    internal static bool IsPlain(TransitionArrow arrow) =>
+    internal static bool IsPlain(TransitionArrow arrow, Func<AstNode, string?>? entered = null) =>
         arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
-        && arrow.TargetVariant is not (CallExpr or ConstructExpr);
+        && arrow.TargetVariant is not (CallExpr or ConstructExpr or IfExpr or MatchExpr)
+        && (arrow.TargetVariant is not { } target || (arrow.EnteredCase ?? entered?.Invoke(target)) is null);
 
     /// <summary>Whether any arrow of the transition carries a guard.</summary>
     internal static bool IsGuarded(TransitionEntry entry) =>

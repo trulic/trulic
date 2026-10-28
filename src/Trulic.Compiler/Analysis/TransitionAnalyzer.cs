@@ -75,24 +75,27 @@ public static class TransitionAnalyzer
         }
     }
 
+    /// <remarks><paramref name="entered"/> reads the type case a target that
+    /// is a value enters (<see cref="TransitionTargets.EnteredBy"/>), so such
+    /// a target is not read as the name of a state.</remarks>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols) =>
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
         CheckExhaustivenessCore(
             "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
-            shape.Location);
+            shape.Location, entered: entered);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        EntityDecl entity, SymbolTable symbols) =>
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
         CheckExhaustivenessCore(
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
-            entity.Location);
+            entity.Location, entered: entered);
 
     /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        UnionDecl union, SymbolTable symbols) =>
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
         CheckExhaustivenessCore(
             "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
-            union.Location, hostUnion: union);
+            union.Location, hostUnion: union, entered: entered);
 
     /// <summary>
     /// The retired spellings (#744) a block still carries: the keyword
@@ -306,7 +309,8 @@ public static class TransitionAnalyzer
         TransitionsBlock? transitions,
         SymbolTable symbols,
         SourceLocation declLocation,
-        UnionDecl? hostUnion = null)
+        UnionDecl? hostUnion = null,
+        Func<AstNode, string?>? entered = null)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -528,6 +532,12 @@ public static class TransitionAnalyzer
 
                 // An inherited arrow's target is the union's, checked there.
                 if (arrow.Inherited || arrow.TargetVariant is not { } target)
+                    continue;
+                // A target that is a value of a type case's type (a function's
+                // result, a parameter, an `if` or `match`; #744 with #1241, D8)
+                // names no state: the typed table reads the case it enters
+                // (Codex 4401337120).
+                if (entered?.Invoke(target) is not null)
                     continue;
                 var targetName = ExtractPatternVariantName(target);
                 if (targetName is not null)

@@ -1306,7 +1306,7 @@ internal static class UfcsRewriter
         }
         try
         {
-            return RewriteArrowClauses(arrow, scope, functionsByName, typeFieldsByName) with { SourcePatterns = sourcePatterns };
+            return RewriteArrowClauses(arrow, scope, functionsByName, typeFieldsByName, stateType) with { SourcePatterns = sourcePatterns };
         }
         finally
         {
@@ -1329,7 +1329,8 @@ internal static class UfcsRewriter
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType = null)
     {
         var guard = arrow.Guard is { } g
             ? RewriteExpr(g, CopyScope(scope), functionsByName, typeFieldsByName)
@@ -1347,9 +1348,23 @@ internal static class UfcsRewriter
         // value; the HEAD does not, because `TransitionEmitter.QualifyTargetVariant`
         // reads it by shape and a rewrite there changes which qualification it
         // applies (#979). A case's record literal carries its payload as field
-        // values (#744, local review N5).
+        // values (#744, local review N5). A target that is a value entering a
+        // type case (#744 with #1241, D8; Codex 4401337120) is no state's
+        // head: a call of a function, bare or qualified, and an `if` or a
+        // `match` take the rewrite whole, as a `with` value does, so the
+        // function is called where the emitter lowers it.
+        // A call through a module qualifier (`Cards.Deal(n)`) is a function's
+        // when its last segment names no state of a known domain.
+        var states = stateType is null ? null : TransitionDomain(stateType, out _)?.Variants;
         var target = arrow.Inherited ? arrow.TargetVariant : arrow.TargetVariant switch
         {
+            CallExpr { Target: IdentifierExpr head } value
+                when functionsByName.ContainsKey(head.Name) && states?.Contains(head.Name) != true =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+            CallExpr { Target: QualifiedIdentifierExpr qualified } value
+                when states is not null && !states.Contains(qualified.Parts[^1]) =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+            IfExpr or MatchExpr => RewriteExpr(arrow.TargetVariant!, CopyScope(scope), functionsByName, typeFieldsByName),
             CallExpr call => call with
             {
                 Arguments = call.Arguments

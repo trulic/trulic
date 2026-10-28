@@ -363,7 +363,7 @@ public sealed class ContractValidator
                 var chained = TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null);
                 foreach (var arrow in fact.Arrows)
                 {
-                    if (!chained && TransitionChains.IsPlain(arrow))
+                    if (!chained && TransitionChains.IsPlain(arrow, _entered))
                         continue;
                     if (arrow.FromInit)
                         continue;

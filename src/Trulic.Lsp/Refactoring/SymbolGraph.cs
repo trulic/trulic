@@ -650,6 +650,13 @@ internal sealed class DocumentSymbolWalker
         {
             WalkExpr(read);
         }
+        // A target that computes its value, a call of a function or an `if`
+        // or a `match` (Codex 4401337120), names no state: it is an
+        // expression, which calls the function and reads names.
+        else if (arrow.TargetVariant is { } computed && ComputesItsValue(computed, unionTypeName))
+        {
+            WalkExpr(computed);
+        }
         else if (arrow.TargetVariant is { } target)
         {
             WalkPattern(
@@ -687,6 +694,20 @@ internal sealed class DocumentSymbolWalker
 
         WalkFulfills(arrow.Fulfills, arrow.Location);
     }
+
+    /// <summary>Whether a transition's target is an expression that computes
+    /// the value it enters rather than a state: an <c>if</c>, a <c>match</c>,
+    /// or a call whose head is no state of the block's union (#744 with
+    /// #1241, D8; Codex 4401337120).</summary>
+    private bool ComputesItsValue(AstNode target, string? unionTypeName) => target switch
+    {
+        IfExpr or MatchExpr => true,
+        CallExpr { Target: IdentifierExpr head } =>
+            unionTypeName is not null && VariantKeyOf(unionTypeName, head.Name) is null,
+        CallExpr { Target: QualifiedIdentifierExpr qualified } =>
+            unionTypeName is not null && VariantKeyOf(unionTypeName, qualified.Parts[^1]) is null,
+        _ => false,
+    };
 
     private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)
     {

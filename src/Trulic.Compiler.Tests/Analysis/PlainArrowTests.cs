@@ -108,6 +108,71 @@ public class PlainArrowTests
         Assert.Equal(15, error.Location.Line);
     }
 
+    /// <summary>A fact arrow whose target is a value that enters a type case
+    /// (#744 with #1241, D8; Codex 4401337120), the result of a function, an
+    /// <c>if</c> or a <c>match</c>, or a name the source binds, carries a
+    /// payload as <c>Locked(evt.Code)</c> does.</summary>
+    private static string Lot(string arrow, string rows = "") => $$"""
+        module Test.Value
+
+        shape Chargeback {
+          Amount: Integer
+        }
+
+        pure Charge(n: Integer): Chargeback
+          verify "c" {
+            (2) == Chargeback { Amount: 2 }
+          }
+        {
+          return Chargeback { Amount: n };
+        }
+
+        union Ev(Chargeback) {
+          Captured(Amount: Integer)
+          Tick
+        }
+
+        union Lot(Chargeback) {
+          Empty
+          Done
+
+          transitions {
+            init Empty
+            Ev {
+        {{arrow}}
+              Captured: _ => unchanged
+              Chargeback: _ => unchanged
+              Tick: _ => unchanged
+            }
+
+            verify "lots" {
+              [Ev.Tick] == Empty
+        {{rows}}
+            }
+          }
+        }
+        """;
+
+    public static TheoryData<string, string, string> ValueTargets => new()
+    {
+        { "      Captured { Amount: a }: Empty => Charge(a)", "Captured", "      [Ev.Captured(2)] == Chargeback { Amount: 2 }" },
+        { "      Captured { Amount: a }: Empty => if (a > 1) { Charge(a) } else { Charge(0) }", "Captured", "      [Ev.Captured(2)] == Chargeback { Amount: 2 }" },
+        { "      Captured { Amount: a }: Empty => match a {\n        0 => Charge(1)\n        _ => Charge(a)\n      }", "Captured", "      [Ev.Captured(2)] == Chargeback { Amount: 2 }" },
+        { "      Chargeback c: Empty => c", "Chargeback", "      [Chargeback { Amount: 2 }] == Chargeback { Amount: 2 }" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValueTargets))]
+    public void AFactArrowWhoseTargetIsAValue_OwesItsRow_AsAPayloadDoes(string arrow, string fact, string row)
+    {
+        var error = Assert.Single(Errors(Lot(arrow)));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
+        Assert.Contains($"'Lot.{fact}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Chargeback'", error.Message, StringComparison.Ordinal);
+
+        Assert.Equal([], Errors(Lot(arrow, row)).Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
+    }
+
     private static IReadOnlyList<MutationVariant> Variants(string source)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
