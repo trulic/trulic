@@ -1384,10 +1384,25 @@ public static class NumericNarrowingAnalyzer
                     ? null
                     : ctx.Analysis?.DeclarationOf(resolvedConstruct);
                 var declFields = ctx.Analysis?.ConstructFields(construct.Type);
+                // A bare case of a union, `Checking { Rid: …, Nights: … }`,
+                // names no type, nor does the `Room.Variants.Checking` a body's
+                // lowering qualifies it to; the typed table reads the union it
+                // builds (#744, local recheck R2). A rejection's payload is
+                // CheckRejectedPayload's and RejectionRowAnalyzer's.
+                string? caseOwner = null;
+                if (declFields is null && ctx.Analysis is { } analysis
+                    && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
+                    && analysis.DeclarationOf(built)?.Declaration is UnionDecl
+                    && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
+                {
+                    declFields = payload;
+                    caseOwner = built.Type.Name;
+                }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
                     ShapeDecl shape => shape.Name,
                     EntityDecl entity => entity.Name,
+                    _ when caseOwner is not null => caseOwner,
                     _ when declFields is not null && typeName.Contains('.') =>
                         typeName.Split('.')[0],
                     _ => typeName,

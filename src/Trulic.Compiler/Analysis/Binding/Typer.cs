@@ -2800,7 +2800,15 @@ internal sealed partial class Typer
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
             _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
-            var fields = _analysis.ConstructFields(construct.Type);
+            // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
+            // (#744, local recheck R2), fills its payload fields as the call
+            // form fills its arguments.
+            var fields = _analysis.ConstructFields(construct.Type)
+                ?? (!construct.Type.Name.Contains('.') && construct.Type.TypeArgs.Count == 0
+                    && typer.VariantOf(construct.Type.Name, type) is Symbol.Variant { Owner: var owner, Name: var variant }
+                    && owner.TypeArguments.Count == 0
+                        ? _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant)
+                        : null);
             BoundType? key = null, entry = null;
             if (Argument(type, "Map", 0, 2) is { } mapKey)
             {
