@@ -1072,6 +1072,66 @@ public class TransitionHandlesExecutionTests
             RunRows(SiblingScopes));
     }
 
+    /// <summary>
+    /// A union's own block (#744; Codex 4397704936 on d6450973): an arm
+    /// binder of a guard that reuses a fact's binding or an entry's
+    /// parameter is renamed in the emitted C#, as on a shape or entity, so
+    /// the union's machine compiles (no CS0136) and the guard reads the arm.
+    /// </summary>
+    private const string UnionShadows = """
+        module Probe.UnionShadows
+
+        union Reading {
+          Captured(Amount: Integer)
+          Skipped
+        }
+
+        union Gauge {
+          Off
+          On
+
+          transitions {
+            init Off
+            Bump(n: Option<Integer>) {
+              Off => On
+                when match n {
+                  Some(n) => n > 0
+                  None => false
+                }
+              Off => Off
+            }
+            Reading {
+              Captured c {
+                Off => On
+                  when match Reading.Captured(c.Amount) {
+                    Captured(c) => c > 0
+                    _ => false
+                  }
+                _ => unchanged
+              }
+              Skipped: _ => unchanged
+            }
+
+            verify "bump" {
+              Bump(Off, Some(1)) == On
+              Bump(Off, Some(0)) == Off
+            }
+            verify "reading" {
+              [Reading.Captured(2)] == On
+              [Reading.Captured(0)] == Off
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AUnionsGuard_MayRebindAFactsOrAnEntrysName_InAMatchArm()
+    {
+        Assert.Equal(
+            [("bump", true), ("bump", true), ("reading", true), ("reading", true)],
+            RunRows(UnionShadows));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

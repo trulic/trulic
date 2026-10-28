@@ -112,6 +112,14 @@ internal static class MatchBindingShadowRenamer
                     ? entity
                     : entity with { Checks = checks, Transitions = transitions };
             }
+            case UnionDecl union:
+            {
+                // A union's own block lowers into the same entry methods and
+                // `Apply` a shape's does (#744), so its arm binders collide
+                // with the same locals.
+                var transitions = RewriteTransitions(union.Transitions, union.TypeParams);
+                return transitions == union.Transitions ? union : union with { Transitions = transitions };
+            }
             default:
                 return decl;
         }
