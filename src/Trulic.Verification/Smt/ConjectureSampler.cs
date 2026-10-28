@@ -7,6 +7,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -389,7 +390,7 @@ public sealed class ConjectureSampler
         // and the seed-reproducibility contract would be observable
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms, analysis);
         // A refined alias narrows the type, so the base type's extremes are all
         // excluded and the alias's OWN bounds become the boundary. They are
         // read off the `check` clauses the binding already carries.
@@ -536,6 +537,16 @@ public sealed class ConjectureSampler
                 if (counted) casesRun--;
                 continue;
             }
+            catch (LandingThrewException threw)
+            {
+                // The host throws AliasValidationException here: a landing the
+                // function neither carries nor handles failed (#751), which is
+                // a counter-example as a defect is.
+                return new Result(Outcome.Failed,
+                    $"counter-example at case {caseIdx}: {threw.Message}; "
+                    + FormatAssignment(assignment) + Excluded(filterUnevaluated),
+                    seed, counted ? casesRun : casesRun + 1);
+            }
             catch (Exception escaped)
             {
                 // ADR-0009: a sampled input that reaches a defect (overflow,
@@ -657,10 +668,18 @@ public sealed class ConjectureSampler
             // #499 — the function only returns for inputs its `check … rejects`
             // preconditions accept; a rejected input can never witness a
             // counter-example against the returned value.
-            Interpreter.RequireChecksPass(fn, callEnv, interp);
-
-            var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
-                $"function `{fn.Name}` has no body"), callEnv);
+            object lhs;
+            interp.Enter(fn);
+            try
+            {
+                Interpreter.RequireChecksPass(fn, callEnv, interp);
+                lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
+                    $"function `{fn.Name}` has no body"), callEnv);
+            }
+            finally
+            {
+                interp.Leave();
+            }
 
             if (assertion.Expected.EqualityValue is null)
             {
@@ -1122,6 +1141,11 @@ public sealed class ConjectureSampler
             FunctionDecl Owner, CheckClause Check, IReadOnlyDictionary<string, object> Arguments) : CallOutcome;
 
         public sealed record Unknown(string Why) : CallOutcome;
+
+        /// <summary>A value landed at <paramref name="Alias"/>, failed
+        /// <paramref name="Check"/>, and the function's <c>rejects</c> clause
+        /// carries that rejection, so the call rejects with it (#751).</summary>
+        public sealed record LandingRejected(TypeAliasDecl Alias, CheckClause Check) : CallOutcome;
     }
 
     /// <summary>
@@ -1159,8 +1183,9 @@ public sealed class ConjectureSampler
         try
         {
             callable ??= analysis.FunctionsByName;
-            var interpreter = new Interpreter(function, callable, handlingForms: null);
+            var interpreter = new Interpreter(function, callable, handlingForms: null, analysis);
             var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
+            interpreter.Enter(function);
             foreach (var check in function.Checks)
             {
                 if (interpreter.Eval(check.Condition, env) is not bool passed)
@@ -1169,9 +1194,17 @@ public sealed class ConjectureSampler
             }
             return new CallOutcome.Returned(interpreter.EvalBlock(function.Body, env));
         }
+        catch (LandingRejectedException landing)
+        {
+            return new CallOutcome.LandingRejected(landing.Alias, landing.Check);
+        }
         catch (SampleRejectedException rejected)
         {
             return new CallOutcome.Rejected(rejected.Owner, rejected.Check, rejected.Arguments);
+        }
+        catch (LandingThrewException threw)
+        {
+            return new CallOutcome.Unknown(threw.Message);
         }
         catch (Exception e) when (e is InterpreterUnknownException or DefectException)
         {
@@ -1192,20 +1225,100 @@ public sealed class ConjectureSampler
         // null when the tree is the rewritten one, whose matches carry them.
         private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
+        // The analysis that typed the enclosing module; null reads no landing
+        // and no alias `.Value` (R2.10). A node it did not type (an imported
+        // callee's) reads neither, as before.
+        private readonly ModuleAnalysis? _analysis;
+        private readonly Func<AstNode, int, bool>? _readsAliasValue;
+        // The functions whose bodies or checks are running, innermost last.
+        // Empty while a row's inputs are evaluated. A null frame is a lambda's
+        // body: the emitted lambda raises through no clause (#751).
+        private readonly List<FunctionDecl?> _frames = new();
+
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
+            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
+            ModuleAnalysis? analysis = null)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
             _handlingForms = handlingForms;
+            _analysis = analysis;
+            _readsAliasValue = analysis is null ? null : SmtEncoder.AliasValueReadsOf(analysis);
         }
+
+        /// <summary>Run what follows as <paramref name="function"/>'s own
+        /// code, until <see cref="Leave"/>: its checks and body.</summary>
+        public void Enter(FunctionDecl function) => _frames.Add(function);
+
+        /// <summary>Run what follows as a lambda's body, until
+        /// <see cref="Leave"/>: a landing there that fails throws on the host,
+        /// whatever the enclosing function's clause carries.</summary>
+        private void EnterLambda() => _frames.Add(null);
+
+        public void Leave() => _frames.RemoveAt(_frames.Count - 1);
 
         public object Eval(AstNode node, Dictionary<string, object> env)
         {
+            var value = EvalNode(node, env);
+            if (_analysis is not null)
+                Land(node, value);
+            return value;
+        }
+
+        /// <summary>
+        /// Run each alias check <paramref name="node"/>'s value lands at
+        /// (R2.10, #751), as the emitted program does. A failing check the
+        /// running function's <c>rejects</c> clause carries rejects the call,
+        /// so the sample is excluded as for a callee's <c>check</c>; any other
+        /// failing check throws on the host, which is a counter-example. A
+        /// row input that fails its parameter's alias never reaches the
+        /// function, so it is excluded as well. A landing in a lambda's body
+        /// raises through no clause, so a failing one throws.
+        /// </summary>
+        private void Land(AstNode node, object value)
+        {
+            foreach (var (alias, declaring) in LandingSites.LandingsAt(node, _analysis!))
+            {
+                var valueEnv = new Dictionary<string, object>(StringComparer.Ordinal) { ["value"] = value };
+                foreach (var check in alias.Checks)
+                {
+                    if (Eval(check.Condition, valueEnv) is not bool holds)
+                        throw new InterpreterUnknownException($"a check of `{alias.Name}` did not evaluate to a boolean");
+                    if (holds)
+                        continue;
+                    if (_frames.Count == 0)
+                        throw new LandingRejectedException(_enclosing, alias, check, valueEnv);
+                    if (_frames[^1] is { } function && Carries(function, alias, declaring, check))
+                        throw new LandingRejectedException(function, alias, check, valueEnv);
+                    throw new LandingThrewException(alias, check, value);
+                }
+            }
+        }
+
+        private bool Carries(FunctionDecl function, TypeAliasDecl alias, ModuleDecl declaring, CheckClause check)
+        {
+            var analysis = _analysis!;
+            var accepted = RejectionChannels.AcceptedAt(
+                RejectionChannels.Of(function, analysis.RejectionDomains), alias, declaring, analysis);
+            var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+            return AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is { } kind
+                && accepted.Any(k => k.SameAs(kind));
+        }
+
+        private object EvalNode(AstNode node, Dictionary<string, object> env)
+        {
             switch (node)
             {
+                // An alias's `.Value` is the value itself: the interpreter
+                // holds an alias value as its base, and a landing ran its
+                // checks when it was made.
+                case MemberAccessExpr member when _readsAliasValue?.Invoke(member, 0) == true:
+                    return Eval(member.Object, env);
+                case QualifiedIdentifierExpr { Parts.Count: 2 } path
+                    when _readsAliasValue?.Invoke(path, 1) == true && env.TryGetValue(path.Parts[0], out var aliased):
+                    return aliased;
                 case LiteralExpr lit:
                     return EvalLiteral(lit);
                 case ListExpr list when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal):
@@ -1534,6 +1647,10 @@ public sealed class ConjectureSampler
         {
             if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
                 return EvalSort(member.Object, call.Arguments, env);
+            // An explicit alias call `WireId(i)` is its argument's value; the
+            // landing it makes runs where the call node is evaluated.
+            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is not null)
+                return Eval(call.Arguments[0], env);
             var name = call.Target switch
             {
                 IdentifierExpr i => i.Name,
@@ -1573,8 +1690,16 @@ public sealed class ConjectureSampler
             // #499 — an inlined callee's preconditions gate its return the
             // same way the enclosing function's do: a rejected argument means
             // the whole evaluation rejects this sample.
-            RequireChecksPass(callee, callEnv, this);
-            return EvalBlock(callee.Body, callEnv);
+            Enter(callee);
+            try
+            {
+                RequireChecksPass(callee, callEnv, this);
+                return EvalBlock(callee.Body, callEnv);
+            }
+            finally
+            {
+                Leave();
+            }
         }
 
         private List<object> EvalSort(
@@ -1593,8 +1718,16 @@ public sealed class ConjectureSampler
                 {
                     [selector.Parameter] = value,
                 };
-                return Eval(selector.Body, local) as string
-                    ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+                EnterLambda();
+                try
+                {
+                    return Eval(selector.Body, local) as string
+                        ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+                }
+                finally
+                {
+                    Leave();
+                }
             }
 
             var collation = arguments.Count == 1
@@ -1734,11 +1867,12 @@ internal sealed class DefectException : Exception
 /// check, so that <see cref="ConjectureSampler.EvaluateCall"/> can report a
 /// callee's rejection as the call's own.
 /// </summary>
-internal sealed class SampleRejectedException : Exception
+internal class SampleRejectedException : Exception
 {
     public SampleRejectedException(
-        FunctionDecl owner, CheckClause check, IReadOnlyDictionary<string, object> arguments)
-        : base("sample rejected by check precondition")
+        FunctionDecl owner, CheckClause check, IReadOnlyDictionary<string, object> arguments,
+        string message = "sample rejected by check precondition")
+        : base(message)
     {
         Owner = owner;
         Check = check;
@@ -1753,4 +1887,46 @@ internal sealed class SampleRejectedException : Exception
 
     /// <summary>The owner's parameter values at the rejection.</summary>
     public IReadOnlyDictionary<string, object> Arguments { get; }
+}
+
+/// <summary>
+/// Control-flow signal for the sampler (R2.10, #751): a value landed at an
+/// alias, failed one of its checks, and the running function's <c>rejects</c>
+/// clause carries that rejection, so the call rejects and the sample is
+/// skipped, as for a <c>check</c> precondition. At a row's own input the
+/// function is never reached, and the sample is skipped too.
+/// </summary>
+internal sealed class LandingRejectedException : SampleRejectedException
+{
+    public LandingRejectedException(
+        FunctionDecl owner, TypeAliasDecl alias, CheckClause check, IReadOnlyDictionary<string, object> arguments)
+        : base(owner, check, arguments, $"sample rejected by a landing at {alias.Name}")
+    {
+        Alias = alias;
+    }
+
+    /// <summary>The alias whose check failed.</summary>
+    public TypeAliasDecl Alias { get; }
+}
+
+/// <summary>
+/// A landing the running function neither carries nor handles failed its
+/// alias's check (R2.10, #751): the host throws
+/// <c>AliasValidationException</c> there, so the sample is a counter-example.
+/// </summary>
+internal sealed class LandingThrewException : Exception
+{
+    public LandingThrewException(TypeAliasDecl alias, CheckClause check, object value)
+        : base($"`{value}` lands as a {alias.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
+            + "and the function does not carry that rejection, so the host throws")
+    {
+        Alias = alias;
+        Check = check;
+    }
+
+    /// <summary>The alias whose check failed.</summary>
+    public TypeAliasDecl Alias { get; }
+
+    /// <summary>The check that failed.</summary>
+    public CheckClause Check { get; }
 }

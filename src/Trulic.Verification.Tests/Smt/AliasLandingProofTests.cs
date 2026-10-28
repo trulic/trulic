@@ -124,6 +124,45 @@ public class AliasLandingProofTests : IDisposable
         Assert.Contains("i = 1", claim.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // The arm runs only where `k == 7`, so its landing rejects only there.
+    // Read under the pattern alone, the landing rejected every negative `i`
+    // and emptied the claim's domain, which Verified a false claim (B-1).
+    [InlineData("_ when k == 7")]
+    // The control: a pattern, not a guard, already stood on the path.
+    [InlineData("7")]
+    public void ALandingInAnArm_RejectsOnlyWhereTheArmRuns(string arm)
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "Arm.trulic"), $$"""
+            module Test.LandingArm
+
+            type A: Integer
+              check value >= 0 rejects ANeg("a is not negative")
+
+            pure F(i: Integer, k: Integer): Integer
+              rejects A.ANeg
+              verify "rows" {
+                (1, 0) == 0
+                (5, 7) == 5
+                (-1, 7) rejects A.ANeg
+              }
+              verify "negative inputs give 99" forall (i, k) where i < 0 {
+                (i, k) == 99
+              }
+            {
+              return match k {
+                {{arm}} => A(i).Value
+                _ => 0
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = Claim(run, "forall_F_negative_inputs_give_99");
+        Assert.Equal(VerificationState.Failed, claim.State);
+    }
+
     [Fact]
     public void AnOperandOfAComparison_IsNoLanding_SoTheClaimIsNotVacuous()
     {
@@ -260,11 +299,13 @@ public class AliasLandingProofTests : IDisposable
     }
 
     [Fact]
-    public void AnUnencodedLandingInAnInlinedCallee_RefusesTheClaim()
+    public void ALandingAtAnArgument_IsReadTheSameInAnInlinedCallee()
     {
-        // `H` lands `i` at an argument, a position the tier does not encode,
-        // so its claim is refused. `G` reaches the same landing through `H`;
-        // it was proved, because only the top-level body was searched.
+        // `H` lands `i` at an argument. The tier reads that landing (R2.9,
+        // #751): `H` carries its rejection, so a negative `i` leaves the
+        // claim's domain and the claim proves. `G` reaches the same landing
+        // through `H` and gets the same verdict; it was once proved while
+        // `H` was refused, because only the top-level body was searched.
         File.WriteAllText(Path.Combine(_tempDir, "Inlined.trulic"), """
             module Test.LandingInlined
 
@@ -310,9 +351,8 @@ public class AliasLandingProofTests : IDisposable
 
         var top = Claim(run, "forall_H_every_input");
         var inlined = Claim(run, "forall_G_every_input");
-        Assert.NotEqual(VerificationState.Verified, top.State);
+        Assert.Equal(VerificationState.Verified, top.State);
         Assert.Equal(top.State, inlined.State);
-        Assert.Contains("does not encode", inlined.Message, StringComparison.Ordinal);
     }
 
     [Fact]

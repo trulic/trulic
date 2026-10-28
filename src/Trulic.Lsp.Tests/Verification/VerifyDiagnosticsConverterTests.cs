@@ -238,4 +238,52 @@ public class VerifyDiagnosticsConverterTests
         };
         Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
     }
+
+    /// <summary>
+    /// An alias landing the gate did not prove (#751) is the locked
+    /// TRULIC3020 error in the editor, as in the build, whatever the reason:
+    /// a refused operator never falls onto the TRULIC3006 warning that a
+    /// refused forall claim gets.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationState.Failed, VerificationFailureReason.ProofDisproven)]
+    [InlineData(VerificationState.Refused, VerificationFailureReason.RefusedOperator)]
+    [InlineData(VerificationState.Unverified, VerificationFailureReason.EncoderError)]
+    public void Convert_AnUnprovenAliasLanding_IsTheLockedTrulic3020Error(
+        VerificationState state, VerificationFailureReason reason)
+    {
+        const string message = "cannot prove that `x` is a valid WireId: Z3 does not read the condition that leads here.";
+        var result = new VerificationResult(
+            "vc.landing.F.WireId.9.12", "src.trulic", 9, 12, state,
+            Message: message, Claim: ModuleVcClaim.AliasLanding, Reason: reason);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3020", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(message, diag.Message);
+        Assert.Equal((9, 12), (diag.Location.Line, diag.Location.Column));
+    }
+
+    [Fact]
+    public void Convert_ACarriedLandingThatFailsOnEveryPath_IsTheSureFailureTrulic2173()
+    {
+        // The gate's row names the reason; the remedies after the first line
+        // reach the editor with the message.
+        const string message =
+            "`-Magnitude(i) - 1` is never a valid WireId: it fails `value >= 0` (WireId.OutOfRange) wherever the code reaches it. "
+            + "The value fails on every path, so a declared rejection does not make it valid.\n"
+            + "write `reject WireId.OutOfRange` where the code means to reject, or land a value the checks accept.";
+        var result = new VerificationResult(
+            "vc.landing.F.WireId.9.12", "src.trulic", 9, 12, VerificationState.Failed,
+            Message: message, Claim: ModuleVcClaim.AliasLanding, Reason: VerificationFailureReason.TypeUninhabited);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC2173", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(message, diag.Message);
+    }
 }

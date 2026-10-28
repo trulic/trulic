@@ -199,6 +199,58 @@ public class GuardedArmExhaustivenessTests
             """));
     }
 
+    /// <summary>
+    /// A path condition over names the match does not read narrows nothing
+    /// the guard-cover proof reads, so the proof answers the match under it
+    /// (#751). An early exit and an explicit <c>else</c> are one condition,
+    /// so the two spellings build alike. The full analysis runs, so "builds"
+    /// means no error at all.
+    /// </summary>
+    [Theory]
+    [InlineData("if (stop) { return 2; }\n  return match n {\n    _ when n > 0 => 1\n    _ when n <= 0 => 0\n  };")]
+    [InlineData("if (stop) { return 2; } else {\n    return match n {\n      _ when n > 0 => 1\n      _ when n <= 0 => 0\n    };\n  }")]
+    public void AGuardedMatch_UnderAConditionOverAnotherName_IsLeftToTheProof(string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Guarded
+
+            pure Sign(n: Integer, stop: Boolean): Integer
+              verify "rows" {
+                (1, false) == 1
+                (-1, false) == 0
+                (0, true) == 2
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    /// <summary>
+    /// The control: a path condition that reads the subject may narrow it,
+    /// so the proof declines and TRULIC2097 keeps the match, in either
+    /// spelling.
+    /// </summary>
+    [Theory]
+    [InlineData("if (n > 5) { return 2; }\n  return match n {\n    _ when n > 0 => 1\n    _ when n <= 0 => 0\n  };")]
+    [InlineData("if (n > 5) { return 2; } else {\n    return match n {\n      _ when n > 0 => 1\n      _ when n <= 0 => 0\n    };\n  }")]
+    public void AGuardedMatch_UnderAConditionOnItsSubject_KeepsTRULIC2097(string body)
+    {
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+
+            pure Sign(n: Integer): Integer {
+              {{body}}
+            }
+            """));
+    }
+
     [Fact]
     public void GuardedMatch_UnderAnEntryCheck_KeepsTRULIC2097()
     {

@@ -56,13 +56,18 @@ public static class ModuleVcGenerator
         IReadOnlySet<string>? limitToModules = null,
         IReadOnlySet<string>? witnessedVariants = null,
         int maxParallelSmt = 1,
+        LandingProofCache? landingCache = null,
         CancellationToken cancellationToken = default)
+    {
         // Enumerate every requested subject then discharge them all — the two
         // halves compose to the original whole-module behaviour, so callers of
         // Run see byte-identical results (#311).
-        => Discharge(
-            CollectSubjects(modules, modulePaths, limitToModules, cancellationToken),
+        var output = Discharge(
+            CollectSubjects(modules, modulePaths, limitToModules, landingCache, cancellationToken),
             verifiedProofs, witnessedVariants, maxParallelSmt, cancellationToken);
+        landingCache?.Commit();
+        return output;
+    }
 
     /// <summary>
     /// Enumerate the whole-module VC obligations for every requested module
@@ -86,6 +91,7 @@ public static class ModuleVcGenerator
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
         IReadOnlySet<string>? limitToModules = null,
+        LandingProofCache? landingCache = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -160,6 +166,12 @@ public static class ModuleVcGenerator
             AddWithAnalysisGate(
                 subjects,
                 TransitionChainGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
+            // The landing proof gate (#751): last, so the families before it
+            // keep their order.
+            AddWithAnalysisGate(
+                subjects,
+                LandingProofGenerator.CollectSubjects(module, sourceFile, analysis, landingCache),
                 analysisGate);
         }
         return subjects;

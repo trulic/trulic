@@ -67,6 +67,29 @@ internal static class LandingSites
         return found;
     }
 
+    /// <summary>
+    /// Every alias with a check that <paramref name="node"/> lands at: through
+    /// its conversion, and as an explicit alias call, whose argument's value
+    /// the call is. The node-level reading <see cref="In"/> walks with.
+    /// </summary>
+    public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> LandingsAt(
+        AstNode node, ModuleAnalysis analysis)
+    {
+        var found = new List<(TypeAliasDecl, ModuleDecl)>(ConversionLandingsAt(node, analysis));
+        if (AliasCalled(node, analysis) is { } called)
+            found.Add(called);
+        return found;
+    }
+
+    /// <summary>The alias an explicit alias call <c>WireId(i)</c> lands its
+    /// argument at, when that alias has a check; null for any other node.</summary>
+    public static (TypeAliasDecl Alias, ModuleDecl Declaring)? AliasCalled(AstNode node, ModuleAnalysis analysis) =>
+        node is CallExpr { Arguments.Count: 1 } call
+        && analysis.AliasCall(call.Target) is { } plan
+        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration
+            ? (called, declaration.Module)
+            : null;
+
     /// <summary>The landings under <paramref name="root"/> at an alias with a
     /// check, in source order.</summary>
     public static IReadOnlyList<Landing> In(AstNode? root, ModuleAnalysis analysis)
@@ -81,23 +104,10 @@ internal static class LandingSites
         {
             if (node is LambdaExpr)
                 return;
-            if (node is MatchExpr { Subject: CallExpr subject } match && IsHandledAliasCall(subject, analysis))
-            {
-                foreach (var argument in subject.Arguments)
-                    Walk(argument);
-                foreach (var child in AstWalk.Children(match))
-                    if (!ReferenceEquals(child, subject))
-                        Walk(child);
-                return;
-            }
-
-            foreach (var (alias, declaring) in ConversionLandingsAt(node, analysis))
-                Add(node, alias, declaring);
-            if (node is CallExpr call && analysis.AliasCall(call.Target) is { } plan
-                && analysis.DeclarationOf(plan.AliasType) is
-                    { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration)
-                Add(node, called, declaration.Module);
-            foreach (var child in AstWalk.Children(node))
+            if (!IsHandledMatch(node, analysis))
+                foreach (var (alias, declaring) in LandingsAt(node, analysis))
+                    Add(node, alias, declaring);
+            foreach (var child in Children(node, analysis))
                 Walk(child);
         }
 
@@ -107,6 +117,37 @@ internal static class LandingSites
                 landings.Add(new Landing(node, alias, declaring));
         }
     }
+
+    /// <summary>
+    /// The children a landing walk descends into: the evaluated ones
+    /// (<see cref="AstWalk.EvaluatedChildren"/>), so a pattern, which binds and
+    /// builds no value, is never read as a landing. Under a handling-form
+    /// <c>match</c> the subject call is replaced by its argument: the call
+    /// hands its rejection to the arms and does not land, while its argument
+    /// is ordinary code. <see cref="In"/> and the constant judge
+    /// (<see cref="LandingConstantJudge"/>) both walk with it.
+    /// </summary>
+    public static IEnumerable<AstNode> Children(AstNode node, ModuleAnalysis analysis)
+    {
+        var subject = IsHandledMatch(node, analysis) ? ((MatchExpr)node).Subject as CallExpr : null;
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+        {
+            if (subject is not null && ReferenceEquals(child, subject))
+            {
+                foreach (var argument in subject.Arguments)
+                    yield return argument;
+                continue;
+            }
+            yield return child;
+        }
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a handling-form
+    /// <c>match</c>: one whose subject is an alias call the rewriter reads as
+    /// handled (<see cref="IsHandledAliasCall"/>). Such a match is not itself
+    /// read as a landing by the walks.</summary>
+    public static bool IsHandledMatch(AstNode node, ModuleAnalysis analysis) =>
+        node is MatchExpr { Subject: CallExpr subject } && IsHandledAliasCall(subject, analysis);
 
     /// <summary>
     /// Whether <paramref name="call"/>, a <c>match</c> subject, is an alias

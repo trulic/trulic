@@ -10,7 +10,18 @@ internal readonly record struct ExpressionRoot(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope,
     IReadOnlyDictionary<string, TypeRef>? Types = null,
-    TypeRef? PredicateSubject = null);
+    TypeRef? PredicateSubject = null)
+{
+    /// <summary>A verify row's expectation: the emitted row guards each alias
+    /// conversion in it and reports the row <c>Failed</c> where one refuses,
+    /// so nothing in it lands (#751).</summary>
+    public bool Expectation { get; init; }
+
+    /// <summary>An input of a verify row that expects a rejection: the row
+    /// states that the boundary refuses it, so a value its alias refuses is
+    /// the row's point, not a sure failure (#751).</summary>
+    public bool RejectsRowInput { get; init; }
+}
 
 /// <summary>
 /// Which non-executable positions a caller takes. Each flag WITHHOLDS
@@ -535,33 +546,34 @@ internal static class ExpressionRootEnumerator
             var synthesizedHead = transitionRows && valueReferencesOnly
                 ? assertion.TransitionHead()
                 : null;
+            var rejectsRow = assertion.Expected.RejectsValue is not null;
             foreach (var input in assertion.Inputs)
             {
                 if (synthesizedHead is not null && ReferenceEquals(input, synthesizedHead))
                 {
                     foreach (var argument in synthesizedHead.Arguments)
-                        yield return new ExpressionRoot(argument, scope, types);
+                        yield return new ExpressionRoot(argument, scope, types) { RejectsRowInput = rejectsRow };
                     continue;
                 }
-                yield return new ExpressionRoot(input, scope, types);
+                yield return new ExpressionRoot(input, scope, types) { RejectsRowInput = rejectsRow };
             }
 
             var expected = assertion.Expected;
             if (expected.EqualityValue is not null)
-                yield return new ExpressionRoot(expected.EqualityValue, scope, types);
+                yield return new ExpressionRoot(expected.EqualityValue, scope, types) { Expectation = true };
             if (expected.RejectsValue is not null && !valueReferencesOnly)
-                yield return new ExpressionRoot(expected.RejectsValue, scope, types);
+                yield return new ExpressionRoot(expected.RejectsValue, scope, types) { Expectation = true };
             if (expected.EmitsValues is not null)
                 foreach (var emitted in expected.EmitsValues)
-                    yield return new ExpressionRoot(emitted, scope, types);
+                    yield return new ExpressionRoot(emitted, scope, types) { Expectation = true };
             if (expected.PatternItems is not null)
             {
                 foreach (var item in expected.PatternItems)
                 {
                     if (item.Field is not null)
-                        yield return new ExpressionRoot(item.Field, scope, types);
+                        yield return new ExpressionRoot(item.Field, scope, types) { Expectation = true };
                     if (item.Predicate is not null)
-                        yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject);
+                        yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject) { Expectation = true };
                 }
             }
             // `is value tagged [@Tag(Field: expr)]`. No emitter lowers a tag

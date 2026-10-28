@@ -600,6 +600,56 @@ public class BindingWalkConvergenceTests
         node is BinaryExpr { Operator: "/" };
 
     /// <summary>
+    /// An early exit narrows what follows it as an explicit <c>else</c> does
+    /// (#751): the code after <c>if (c) { return … }</c> runs only under
+    /// <c>¬c</c>, and the code after an <c>if</c> whose <c>else</c> alone
+    /// leaves runs only under <c>c</c>. The binder records each as a path
+    /// guard, so every consumer of <see cref="BoundSites"/> reads the two
+    /// spellings alike. An <c>if</c> neither or both of whose sides leave
+    /// narrows nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "if (n <= 5) { return 0; }\n  return 10 / n;",
+        "if (n <= 5) { return 0; } else { return 10 / n; }",
+        "!(n <= 5)")]
+    [InlineData(
+        "if (n > 5) { let a = 1; } else { reject Bad; }\n  return 10 / n;",
+        "if (n > 5) { return 10 / n; } else { reject Bad; }",
+        "(n > 5)")]
+    [InlineData(
+        "if (n <= 5) { if (n < 0) { return 1; } else { reject Bad; } }\n  return 10 / n;",
+        "if (n <= 5) { if (n < 0) { return 1; } else { reject Bad; } } else { return 10 / n; }",
+        "!(n <= 5)")]
+    [InlineData(
+        "if (n <= 5) { let a = 1; }\n  return 10 / n;",
+        "return 10 / n;",
+        "")]
+    public void AnEarlyExit_NarrowsWhatFollows_AsAnElseDoes(string exiting, string branching, string guards)
+    {
+        Assert.Equal(guards, GuardsAtTheDivision(exiting));
+        Assert.Equal(guards, GuardsAtTheDivision(branching));
+    }
+
+    private static string GuardsAtTheDivision(string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.ExitNarrowing
+
+            pure Ratio(n: Integer): Integer
+              rejects Bad
+            {
+              {{body}}
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var site = Assert.Single(ExpressionRootEnumerator.Enumerate(module)
+            .SelectMany(root => BoundSites.Collect(root, analysis, IsDivision)));
+        return string.Join(" && ", site.Guards.Select(guard =>
+            (guard.Negated ? "!" : "") + "(" + Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(guard.Node) + ")"));
+    }
+
+    /// <summary>
     /// <see cref="Descend"/> minus the pattern edges — the walk that answers
     /// "what code RUNS", which is the question the zero rule asks.
     /// </summary>

@@ -6,7 +6,7 @@
 // representative set spanning both bands: locked band-1 and band-2 codes, the
 // four overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086 /
 // TRULIC2102),
-// the TRULIC3011 purity floor, the locked TRULIC2077 variant-match code, the
+// the locked band-3 codes (TRULIC3002, TRULIC3011, TRULIC3020, TRULIC3021), the locked TRULIC2077 variant-match code, the
 // locked fail-closed TRULIC2085 / TRULIC2087 / TRULIC2097 pattern-matching
 // codes, and normal
 // overridable codes — so a drift in either direction fails here.
@@ -37,7 +37,9 @@ describe("trulic.json diagnostics severity overrides", () => {
   //    (predicate-match exhaustiveness, #396), TRULIC2051 (examples import),
   //    TRULIC2086 (redundant arm) and TRULIC2102 (value-match exhaustiveness,
   //    #599 — TRULIC2030's literal-arm half, same advisory shape);
-  //  - TRULIC3011 (extern purity gate) is a locked soundness floor;
+  //  - TRULIC3002 (contract obligations), TRULIC3011 (extern purity gate),
+  //    TRULIC3020 (unproven alias landing) and TRULIC3021 (a proven landing
+  //    that threw) are locked;
   //  - everything else (verification, config, refactoring, formatting) is open.
   const cases: ReadonlyArray<{ code: string; overridable: boolean }> = [
     { code: "TRULIC1001", overridable: false }, // syntax — locked
@@ -51,7 +53,11 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC2051", overridable: true }, // examples-tier import boundary
     { code: "TRULIC2086", overridable: true }, // redundant duplicate-variant match arm — escalatable (#377)
     { code: "TRULIC2102", overridable: true }, // value-match exhaustiveness — escalatable (#599)
+    { code: "TRULIC3002", overridable: false }, // contract rejection obligations — build gate
     { code: "TRULIC3011", overridable: false }, // purity gate — soundness floor
+    { code: "TRULIC3020", overridable: false }, // unproven alias landing — would throw at run time (#751)
+    { code: "TRULIC3021", overridable: false }, // a proven landing threw — soundness alarm (#751)
+    { code: "TRULIC3019", overridable: true }, // verification — open
     { code: "TRULIC3001", overridable: true }, // verification — open
     { code: "TRULIC3006", overridable: true }, // verification — open
     { code: "TRULIC4007", overridable: true }, // config — open

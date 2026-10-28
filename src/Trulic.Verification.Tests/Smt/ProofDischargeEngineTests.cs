@@ -77,12 +77,12 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
     }
 
     [Fact]
-    public void DecimalAdditionCommutes_IsRefused_WhereTheSumCanRound()
+    public void DecimalAdditionCommutes_Proves_WhereTheSumCanRound()
     {
         // `a + b` over two inputs can need more digits than a Decimal holds,
-        // and the host rounds it there. The solver states the exact sum, so
-        // even a law the rounded sum keeps is refused rather than proved over
-        // values the host never computes; the sampler answers it instead.
+        // and the host rounds it there. The solver states the sum as the
+        // host's rounding of the exact sum (R2.11, #751), and both sides
+        // round one exact value, so the law proves.
         var r = Discharge(@"
 module Test.Discharge
 
@@ -94,9 +94,7 @@ pure Sum(a: Decimal, b: Decimal): Decimal
   return a + b;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
-        Assert.Contains("more digits than a Decimal holds", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     // ----------------------------------------------------------------------

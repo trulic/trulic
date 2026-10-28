@@ -197,9 +197,9 @@ pure Compute(a: {typeName}): {typeName}
     /// <summary>
     /// The other direction, so the widened draw is not a generator that fails
     /// everything: a bounded claim over the same body stays `Verified` in the
-    /// sampler, and the proof reaches no defect. The proof still refuses it,
-    /// for the product's precision rather than a defect: a 28-digit input
-    /// doubles past what a Decimal holds (#751).
+    /// sampler, and the proof reaches no defect. The host rounds a doubled
+    /// 28-digit input, and a rounding keeps the sign (R2.11, #751), so the
+    /// proof answers <c>Verified</c> too.
     /// </summary>
     [Fact]
     public void BothTiersReachNoDefectOnceTheBodyIsBounded()
@@ -217,9 +217,7 @@ pure Double(a: Decimal): Decimal
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
-        var proved = Discharge(source);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, proved.Reason);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
     }
 
     /// <summary>

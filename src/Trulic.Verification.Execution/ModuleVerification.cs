@@ -59,6 +59,17 @@ public enum ModuleVcClaim
     /// <c>Failed</c>.
     /// </summary>
     TransitionFallthrough,
+
+    /// <summary>
+    /// Alias landing (#751): a value that enters an alias slot, where a
+    /// failing check would throw because the code neither carries nor handles
+    /// it, passes the alias's checks. Z3 proves the checks from the facts the
+    /// landing may assume (<c>Verified</c>); a model is a counterexample
+    /// (<c>Failed</c>), and a landing whose value or needed facts the tier
+    /// does not read is <c>Refused</c>. Every non-<c>Verified</c> row reports
+    /// the locked error <c>TRULIC3020</c>.
+    /// </summary>
+    AliasLanding,
 }
 
 /// <summary>

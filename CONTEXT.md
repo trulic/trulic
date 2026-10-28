@@ -77,8 +77,12 @@ The single, unified term for any domain-level "no" — type construction refusin
 _Avoid_: failure, throw, exception, error (when describing the act).
 
 **Landing**:
-A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0041). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`.
+A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0041). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`, so it must pass the **landing gate**.
 _Avoid_: coercion, cast, implicit conversion (for the act of entering an alias).
+
+**Landing gate**:
+The proof that a landing the clause does not carry cannot fail (ADR-0042). `trulic compile` and the editor ask Z3 to prove the alias's checks from the facts in scope; an unproven landing is `TRULIC3020`, a locked error with a counterexample or the fact Z3 does not read. A numeric constant that fails its alias is a **sure failure**, `TRULIC2173`, even under a clause that carries it, and so is a carried landing that no value it can take passes. A proven landing keeps its run-time check, and a throw there is the **soundness alarm**, `TRULIC3021`.
+_Avoid_: landing check, landing validation (the run-time check is the alias's `check`).
 
 **`check`**:
 A predicate that declares an invariant on a type, shape field set, or transition. Failure produces a rejection. Validation is **fail-fast** in the domain core — only the first failing check is reported.
