@@ -62,20 +62,20 @@ flowchart LR
 **Verified transitions:**
 
 - **review**
-  - `MarkForReview(NotAttempted)` == DeletionCandidate
-  - `InvalidateReview(DeletionCandidate)` == NotAttempted
+  - `MarkForReview(NotAttempted)` is DeletionCandidate
+  - `InvalidateReview(DeletionCandidate)` is NotAttempted
   - `MarkForReview` is not allowed while `Deleted`
 - **deletion**
-  - `Succeed(DeletionCandidate)` == Deleted
+  - `Succeed(DeletionCandidate)` is Deleted
   - `Succeed` is not allowed while `NotAttempted`
-  - `Resolve(NeedsManualDeletion)` == Deleted
+  - `Resolve(NeedsManualDeletion)` is Deleted
 - **failures**
-  - `Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion
-  - `Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion
-  - `Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed
+  - `Fail(DeletionCandidate, FailureReason.Permanent, 1)` is NeedsManualDeletion
+  - `Fail(DeletionCandidate, FailureReason.Transient, 3)` is NeedsManualDeletion
+  - `Fail(DeletionCandidate, FailureReason.Transient, 2)` is Failed
   - `Fail` is not allowed while `Deleted`
 - **retries**
-  - `Retry(Failed)` == DeletionCandidate
+  - `Retry(Failed)` is DeletionCandidate
   - `Retry` is not allowed while `Deleted`
   - `Retry` is not allowed while `NeedsManualDeletion`
 - **final**
