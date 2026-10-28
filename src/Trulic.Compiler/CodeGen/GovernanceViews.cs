@@ -254,7 +254,8 @@ internal static class GovernanceViews
         // an arrow that names no state keeps its own.
         var sources = arrow.FromAny ? "_"
             : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
-        var target = arrow.TargetVariant is { } written ? CommonEmitter.ResolveVariantName(written)
+        // A value that enters a type case (#744 with #1241, D8) names the case.
+        var target = arrow.TargetVariant is { } written ? arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(written)
             : arrow.WithUpdates.Count > 0
                 ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
                     $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"

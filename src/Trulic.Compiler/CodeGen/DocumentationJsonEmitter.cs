@@ -961,7 +961,7 @@ public static class DocumentationJsonEmitter
                     w.WriteBoolean("any", true);
                 WriteSourcePatterns(w, arrow, taken);
                 if (arrow.TargetVariant is { } target)
-                    w.WriteString("to", CommonEmitter.ResolveVariantName(target));
+                    w.WriteString("to", EnteredState(arrow, target));
                 else if (arrow.WithUpdates.Count == 0)
                     w.WriteBoolean("unchanged", true);
                 if (arrow.WithUpdates.Count > 0)
@@ -999,6 +999,15 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
     }
+
+    /// <summary>
+    /// The state an arrow's target enters (#744 with #1241, D8): the type
+    /// case a value enters (<c>=&gt; h</c>, <c>=&gt; Hold { Until: u }</c>),
+    /// which the analysis writes on the arrow, or the state the target names,
+    /// as the diagram and the coverage matrix read it.
+    /// </summary>
+    private static string EnteredState(TransitionArrow arrow, AstNode target) =>
+        arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
 
     /// <summary>
     /// An arrow's <c>patterns</c> (#744 with #1241, D16): each source of
@@ -1201,7 +1210,7 @@ public static class DocumentationJsonEmitter
                 foreach (var source in sources)
                 {
                     var target = arrow.TargetVariant is { } targetVariant
-                        ? CommonEmitter.ResolveVariantName(targetVariant)
+                        ? EnteredState(arrow, targetVariant)
                         : source;
                     w.WriteStartObject();
                     w.WriteString("from", source);
@@ -1253,7 +1262,7 @@ public static class DocumentationJsonEmitter
                 {
                     w.WriteStartObject();
                     w.WriteString("from", source);
-                    w.WriteString("to", CommonEmitter.ResolveVariantName(targetVariant));
+                    w.WriteString("to", EnteredState(arrow, targetVariant));
                     w.WriteString("name", fact.Name);
                     if (arrow.Guard is { } guard)
                         w.WriteString("when", TrulicExpressionFormatter.Format(guard));

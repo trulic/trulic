@@ -199,4 +199,131 @@ public class TransitionFactsDocsTests
         Assert.Equal(["OrderEvent"],
             shape.GetProperty("transitionGraph").GetProperty("handles").EnumerateArray().Select(h => h.GetProperty("union").GetString()));
     }
+
+    private const string EnteredCases = """
+        module Exp.EnterCase
+
+        shape Captured {
+          Amount: Integer
+        }
+
+        shape Hold {
+          Until: Integer
+        }
+
+        union Ev(Captured) {
+          Voided
+        }
+
+        union Order(Hold) {
+          Submitted
+          Paid
+
+          transitions {
+            init Submitted
+            Stay: Hold h => h
+            Park(u: Integer): Submitted => Hold { Until: u }
+
+            Ev {
+              Captured c {
+                Submitted => Hold { Until: c.Amount } when c.Amount > 0
+                _ => unchanged
+              }
+              Voided: _ => Paid
+            }
+
+            verify "v" {
+              Stay(Hold { Until: 2 }) == Hold { Until: 2 }
+              Park(Submitted, 4) == Hold { Until: 4 }
+              [Captured { Amount: 3 }] == Hold { Until: 3 }
+              [Captured { Amount: 0 }] == Submitted
+              [Ev.Voided] == Paid
+            }
+          }
+        }
+        """;
+
+    private const string EnteredCasesOnAField = """
+        module Exp.TypeCaseField
+
+        shape Hold {
+          Until: Integer
+        }
+
+        union Ev {
+          Voided
+          Tick
+        }
+
+        union Status(Hold) {
+          Submitted
+          Paid
+          Cancelled
+        }
+
+        shape Order {
+          Status: Status
+          Count: Integer
+
+          transitions on Status {
+            init { Status: Submitted, Count: 0 }
+            Park(h: Hold): Submitted => h
+            Resume: Hold h => Submitted with { Count: h.Until }
+
+            Ev {
+              Voided: [Submitted, Hold] => Cancelled
+              Voided: _ => unchanged
+              Tick: Hold { Until: u } => Hold { Until: u + 1 }
+              Tick: _ => unchanged
+            }
+
+            verify "v" {
+              Park({ Status: Submitted, Count: 0 }, Hold { Until: 3 }) is { Status: Hold { Until: 3 } }
+              Resume({ Status: Hold { Until: 3 }, Count: 0 }) is { Status: Submitted, Count: 3 }
+              [Ev.Voided] is { Status: Cancelled }
+              [Ev.Tick] from Hold { Until: 1 } is { Status: Hold { Until: 2 } }
+            }
+          }
+        }
+        """;
+
+    private static JsonElement Declaration(JsonDocument json, string kind, string name) =>
+        json.RootElement.GetProperty("modules")[0].GetProperty(kind).EnumerateArray()
+            .Single(d => d.GetProperty("name").GetString() == name);
+
+    /// <summary>
+    /// docs.json names the state an arrow enters (#744 with #1241, D8; local
+    /// review B1 of c90d0c02): a target that is a type case's value, a
+    /// binder (<c>=&gt; h</c>) or a construction (<c>=&gt; Hold { Until: u }</c>),
+    /// enters the case, as the diagram and the coverage matrix say. No edge
+    /// names a state the union does not have.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(EnteredCases), "unions", "Order", "Hold Stay Hold|Submitted Park Hold|Submitted Captured Hold")]
+    [InlineData(nameof(EnteredCasesOnAField), "shapes", "Order", "Submitted Park Hold|Hold Tick Hold")]
+    public void DocsJson_ATargetThatEntersATypeCase_NamesTheCase(string fixture, string kind, string name, string expected)
+    {
+        var source = (string)typeof(TransitionFactsDocsTests)
+            .GetField(fixture, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+
+        var graph = Declaration(json, kind, name).GetProperty("transitionGraph");
+        var edges = graph.GetProperty("transitions").EnumerateArray()
+            .Select(e => $"{e.GetProperty("from").GetString()} {e.GetProperty("name").GetString()} {e.GetProperty("to").GetString()}")
+            .ToList();
+        foreach (var edge in expected.Split('|'))
+            Assert.Contains(edge, edges);
+        var states = Declaration(json, "unions", kind == "unions" ? name : "Status").GetProperty("cases").EnumerateArray()
+            .Select(c => c.GetProperty("name").GetString()).ToHashSet();
+        Assert.All(graph.GetProperty("transitions").EnumerateArray(), e => Assert.Contains(e.GetProperty("to").GetString(), states));
+        var factArrows = graph.GetProperty("handles")[0].GetProperty("members").EnumerateArray()
+            .SelectMany(m => m.GetProperty("arrows").EnumerateArray())
+            .Where(a => a.TryGetProperty("to", out _))
+            .Select(a => a.GetProperty("to").GetString())
+            .ToList();
+        Assert.NotEmpty(factArrows);
+        Assert.All(factArrows, to => Assert.Contains(to, states));
+    }
 }
