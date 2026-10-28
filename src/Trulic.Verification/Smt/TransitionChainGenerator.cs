@@ -158,11 +158,15 @@ internal static class TransitionChainGenerator
     /// of one variant, across every member of the group that names it, that
     /// leave one state, top down; an arm an earlier unguarded arrow takes
     /// first is TRULIC2049's and has no VC. The inputs are the host's fields
-    /// and the member's binding, the whole variant, which ranges over that
-    /// variant of the handled union. A fact is never refused, so there is no
-    /// <c>otherwise</c> to reach. The states are the block's: a union
-    /// block's variants, a field machine's governed union, and a whole
-    /// record's one state, <c>_</c>.
+    /// and the fact's value, one input that ranges over that variant of the
+    /// handled union: every member's binding, whole, by position or by field,
+    /// is a path into it, so two members that bind the fact as <c>a</c> and
+    /// <c>b</c> read the one value (Codex 4396674802). A fact is never
+    /// refused, so there is no <c>otherwise</c> to reach. The states are the
+    /// block's: a union block's cases, type cases included
+    /// (<see cref="TransitionFacts.StatesOf"/>, Codex 4396674800), a field
+    /// machine's governed union's effective variants, which hold its type
+    /// cases too, and a whole record's one state, <c>_</c>.
     /// </summary>
     private static void CollectFactChains(
         List<ModuleVcSubject> subjects, ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
@@ -174,7 +178,7 @@ internal static class TransitionChainGenerator
         if (block.WholeRecord)
             states = [null];
         else if (declaration is UnionDecl union)
-            states = [.. union.Variants.Select(v => v.Name)];
+            states = [.. TransitionFacts.StatesOf(union)];
         else if (block.TargetField is { } field
                  && fields.FirstOrDefault(f => f.Name == field) is { } governedField
                  && analysis.EffectiveVariantsOf(analysis.BaseTypeName(governedField.Type)) is { } variants)
@@ -189,18 +193,22 @@ internal static class TransitionChainGenerator
                 var arrows = TransitionFacts.ArrowsOf(group, variant);
                 if (arrows.All(pair => pair.Arrow.Guard is null) || arrows.Any(pair => pair.Arrow.Inherited)) continue;
                 var member = arrows[0].Fact;
-                var bindings = arrows.Select(pair => pair.Fact.Binding).OfType<string>()
-                    .Distinct(System.StringComparer.Ordinal).ToList();
-                var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                foreach (var f in fields) inputs[f.Name] = f.Type.Name;
-                foreach (var binding in bindings) inputs[binding] = group.Union.Name;
-                // A head that binds by position or by field (#744, #1241 D16)
-                // reads the fact's value: its names are its payload.
+                // Every member's binding reads the one fact (#744, #1241
+                // D16; Codex 4396674802): a whole binding is the fact's
+                // value, a head that binds by position or by field its
+                // payload, each a path into one input.
                 var headAliases = new List<(string Name, AstNode Path)>();
                 var factVariants = analysis.EffectiveVariantsOf(analysis.BaseTypeName(group.Union.Name));
                 foreach (var pair in arrows)
+                {
+                    if (pair.Fact.Binding is { } whole)
+                        headAliases.Add((whole, new IdentifierExpr(FactInput, pair.Fact.Location)));
                     if (pair.Fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head))
                         headAliases.AddRange(PatternAliases(head, FactInput, factVariants));
+                }
+                var bindings = headAliases.Select(alias => alias.Name).ToHashSet(System.StringComparer.Ordinal);
+                var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                foreach (var f in fields) inputs[f.Name] = f.Type.Name;
                 if (headAliases.Count > 0) inputs[FactInput] = group.Union.Name;
                 var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
                 var invariants = checks
@@ -229,8 +237,7 @@ internal static class TransitionChainGenerator
                         state is null ? null : governed, block, fields);
                     var hostFacts = new HostFacts(invariants, state is null ? null : governed, source)
                     {
-                        Events = [.. bindings.Select(binding => (binding, variant)),
-                            .. headAliases.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
+                        Events = [.. headAliases.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
                             .. sourceEvents],
                         Aliases = Merge([.. headAliases, .. sourceAliases]),
                     };
@@ -277,8 +284,9 @@ internal static class TransitionChainGenerator
     /// or a creation chain), which holds <paramref name="Source"/>.</summary>
     private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source)
     {
-        /// <summary>A fact's bindings (#744), each the whole variant the
-        /// chain is about: the input holds that variant of its union.</summary>
+        /// <summary>The inputs that hold one case (#744): the fact's value,
+        /// the variant the chain is about, and a union block's state where a
+        /// source binds.</summary>
         public IReadOnlyList<(string Input, string Variant)> Events { get; init; } = [];
 
         /// <summary>The names a fact's head or an arrow's source binds

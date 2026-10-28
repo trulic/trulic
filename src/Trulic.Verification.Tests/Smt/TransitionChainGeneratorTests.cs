@@ -818,4 +818,109 @@ public class TransitionChainGeneratorTests
             warning.Message);
         Assert.Equal(14, warning.Location.Line);
     }
+
+    /// <summary>
+    /// A union's type cases are states of its block (#744 with #1241, D8),
+    /// so a fact's guarded chain from one is proven as an inline state's is
+    /// (Codex 4396674800 on 5d25a5ed): the chain enumerated the union's
+    /// inline cases only, so a block over <c>union Lamp(Card)</c> had no
+    /// claim from <c>Card</c>, not even for its shadowed arrow.
+    /// </summary>
+    [Fact]
+    public void AFactsChainFromATypeCaseState_IsProven()
+    {
+        var output = Run("""
+            module Test.FactChains
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            union Lamp(Card) {
+              Off
+              On
+
+              transitions {
+                init Off
+                Park(c: Card): Off => c
+                Ev {
+                  Reading evt {
+                    Card => On when evt.N > 10
+                    Card => On when evt.N > 20
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  [Ev.Reading(11)] from Card { Number: 1 } == On
+                  [Ev.Reading(5)] from Card { Number: 1 } == Card { Number: 1 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Lamp.Ev.Reading.Card.0", VerificationState.Verified),
+                ("vc.arrow.Lamp.Ev.Reading.Card.1", VerificationState.Failed),
+                ("vc.arrow.Lamp.Ev.Reading.Card.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    /// <summary>
+    /// Every binding of one fact names the one value the fact is (Codex
+    /// 4396674802 on 5d25a5ed): two members of <c>Captured</c> that bind it
+    /// as <c>a</c> and as <c>b</c>, whole, by position or by field, read the
+    /// same amount, so the second arrow, whose guard is the first's, is
+    /// never taken. Each binding was its own solver input, which satisfied
+    /// <c>a.Amount &lt;= 0 &amp;&amp; b.Amount &gt; 0</c> and reported it
+    /// taken.
+    /// </summary>
+    [Theory]
+    [InlineData("Captured a", "a.Amount > 0", "Captured b", "b.Amount > 0")]
+    [InlineData("Captured a", "a.Amount > 0", "Captured(x)", "x > 0")]
+    [InlineData("Captured a", "a.Amount > 0", "Captured { Amount: y }", "y > 0")]
+    [InlineData("Captured(x)", "x > 0", "Captured b", "b.Amount > 0")]
+    public void TwoBindingsOfOneFact_ReadTheOneValue(string first, string firstGuard, string second, string secondGuard)
+    {
+        var output = Run($$"""
+            module Test.FactChains
+
+            union Ev {
+              Captured(Amount: Integer)
+            }
+
+            union Pay {
+              Open
+              Paid
+
+              transitions {
+                init Open
+                Ev {
+                  {{first}}: Open => Paid when {{firstGuard}}
+                  {{second}}: Open => Paid when {{secondGuard}}
+                  Captured: _ => unchanged
+                }
+
+                verify "payments" {
+                  [Ev.Captured(1)] == Paid
+                  [Ev.Captured(0)] == Open
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Pay.Ev.Captured.Open.0", VerificationState.Verified),
+                ("vc.arrow.Pay.Ev.Captured.Open.1", VerificationState.Failed),
+                ("vc.arrow.Pay.Ev.Captured.Open.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
 }
