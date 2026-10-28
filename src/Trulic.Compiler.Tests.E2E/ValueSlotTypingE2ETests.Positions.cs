@@ -182,11 +182,6 @@ public partial class ValueSlotTypingE2ETests
             + "coerces it to the element it replaces, and the analysis checks only single-segment paths",
         ["PathSegment.Index"] = "a map key inside an indexed path: the emitter coerces it to the map's key "
             + "type, and the analysis compares no key against that type",
-        ["TransitionArrow.TargetVariant"] = "an arrow's target: a state's name, or a value that enters a type "
-            + "case (#744 with #1241, D8). The emitter lands such a value at the state's union through "
-            + "EmitCoerced, at the slot the typing pass checked it at (Typer.Slot, which records the ToCase "
-            + "conversion and refuses a value no case takes); no number is narrowed there, so CheckValue has "
-            + "nothing to check",
     };
 
     /// <summary>
