@@ -97,13 +97,13 @@ internal static class TransitionChainGenerator
                     // the arrow leaves: its names are that state's value and
                     // payload, read from the governed field, or from the
                     // union value a union's block holds.
-                    var (chainInputs, aliasesOf, sourceEvents) = SourceBindings(
+                    var (chainInputs, bindingsOf, sourceEvents) = SourceBindings(
                         analysis, inputs, chain, source, kind == "union" ? host : null, governed, block, fields!);
                     var hostFacts = new HostFacts(
                         invariants, source == TransitionChains.Init ? null : governed, source)
                     {
                         Events = sourceEvents,
-                        AliasesOf = aliasesOf,
+                        BindingsOf = bindingsOf,
                     };
                     for (var i = 0; i < chain.Count; i++)
                     {
@@ -200,22 +200,25 @@ internal static class TransitionChainGenerator
                 // Each member's names are its own arrow's (Codex 4397022536,
                 // recheck R4 of 7b3bf025): two members may bind one name in
                 // two shapes, `Captured c` and `Captured(c)`.
-                var factVariants = analysis.EffectiveVariantsOf(analysis.BaseTypeName(group.Union.Name));
-                var headAliasesOf = new Dictionary<TransitionArrow, List<(string Name, AstNode Path)>>(ReferenceEqualityComparer.Instance);
+                // A type case's binding reads the value it holds, as a match
+                // arm's does (Codex 4398829154): `Integer n` of
+                // `union Ev(Integer)` is the integer, not the union value.
+                var factUnion = analysis.BaseTypeName(group.Union.Name);
+                var factVariants = analysis.EffectiveVariantsOf(factUnion);
+                var headBindingsOf = new Dictionary<TransitionArrow, IReadOnlyList<CaseBinding>>(ReferenceEqualityComparer.Instance);
                 foreach (var pair in arrows)
                 {
-                    var own = new List<(string Name, AstNode Path)>();
-                    if (pair.Fact.Binding is { } whole)
-                        own.Add((whole, new IdentifierExpr(FactInput, pair.Fact.Location)));
-                    if (pair.Fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head))
-                        own.AddRange(PatternAliases(head, FactInput, factVariants));
-                    headAliasesOf[pair.Arrow] = own;
+                    var head = pair.Fact.HeadPattern is { } written && written is not BindingPattern && TransitionPatterns.Binds(written)
+                        ? written
+                        : null;
+                    var own = CaseBindingOf(FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
+                    headBindingsOf[pair.Arrow] = own.Names.Count > 0 ? [own] : [];
                 }
-                var headAliases = headAliasesOf.Values.SelectMany(own => own).ToList();
-                var bindings = headAliases.Select(alias => alias.Name).ToHashSet(System.StringComparer.Ordinal);
+                var bindings = headBindingsOf.Values.SelectMany(own => own).SelectMany(own => own.Names)
+                    .ToHashSet(System.StringComparer.Ordinal);
                 var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
                 foreach (var f in fields) inputs[f.Name] = f.Type.Name;
-                if (headAliases.Count > 0) inputs[FactInput] = group.Union.Name;
+                if (bindings.Count > 0) inputs[FactInput] = group.Union.Name;
                 var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
                 var invariants = checks
                     .Where(check => !Names(check.Condition).Any(bindings.Contains))
@@ -238,16 +241,16 @@ internal static class TransitionChainGenerator
                     if (chain.All(arrow => arrow.Guard is null)) continue;
                     var source = state ?? TransitionChains.Any;
                     var from = state is null ? "`_`" : $"'{state}'";
-                    var (chainInputs, sourceAliasesOf, sourceEvents) = SourceBindings(
+                    var (chainInputs, sourceBindingsOf, sourceEvents) = SourceBindings(
                         analysis, inputList, chain, source, declaration is UnionDecl ? host : null,
                         state is null ? null : governed, block, fields);
                     var hostFacts = new HostFacts(invariants, state is null ? null : governed, source)
                     {
-                        Events = [.. headAliases.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
+                        Events = [.. bindings.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
                             .. sourceEvents],
-                        AliasesOf = arrow => Merge([
-                            .. headAliasesOf.TryGetValue(arrow, out var own) ? own : [],
-                            .. sourceAliasesOf(arrow)]),
+                        BindingsOf = arrow => [
+                            .. headBindingsOf.TryGetValue(arrow, out var own) ? own : [],
+                            .. sourceBindingsOf(arrow)],
                     };
                     for (var i = 0; i < chain.Count; i++)
                     {
@@ -297,12 +300,31 @@ internal static class TransitionChainGenerator
         /// source binds.</summary>
         public IReadOnlyList<(string Input, string Variant)> Events { get; init; } = [];
 
-        /// <summary>The names an arrow's fact head and source bind (#744,
-        /// #1241 D16), each the path it reads from the value it matches: the
-        /// whole value, or a payload field of it. Each arrow's own, read in
+        /// <summary>What an arrow's fact head and source bind (#744, #1241
+        /// D16), each over the input it matches. Each arrow's own, read in
         /// its own guard: siblings may bind one name in two shapes (Codex
         /// 4397022536).</summary>
-        public System.Func<TransitionArrow, IReadOnlyList<(string Name, AstNode Path)>> AliasesOf { get; init; } = _ => [];
+        public System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf { get; init; } = _ => [];
+    }
+
+    /// <summary>
+    /// What one pattern binds over <paramref name="Input"/>, which holds the
+    /// case <paramref name="Case"/> of <paramref name="Union"/> (null: the
+    /// wildcard case): <paramref name="Whole"/> names the whole value, and
+    /// <paramref name="Payload"/> holds the payload's binders, a positional
+    /// slot that binds nothing kept as <c>_</c>. The encoder reads them as a
+    /// match arm does (<see cref="SmtExprEncoder.BindCase"/>; Codex
+    /// 4398829154): a type case's whole binding is the value it holds.
+    /// </summary>
+    private sealed record CaseBinding(
+        string Input, string Union, string? Case, string? Whole, IReadOnlyList<AstNode> Payload)
+    {
+        public IReadOnlyList<string> Names { get; } = [
+            .. Whole is null ? [] : new[] { Whole },
+            .. Payload.Select(item => item is FieldAssignment named ? named.Value : item)
+                .OfType<IdentifierExpr>()
+                .Where(ExpressionTypes.IsBinder)
+                .Select(id => id.Name)];
     }
 
     /// <summary>The input a fact's value is read from where its head binds
@@ -315,14 +337,14 @@ internal static class TransitionChainGenerator
 
     /// <summary>
     /// What the sources of <paramref name="chain"/> that leave
-    /// <paramref name="source"/> bind (#744, #1241 D16): each name as a path
-    /// into the state, the governed field's value on a shape or an entity,
-    /// or a union block's own value, which joins the inputs and holds that
-    /// state. Each arrow's names are its own, read in its own guard, so two
-    /// arrows may bind one name to two paths.
+    /// <paramref name="source"/> bind (#744, #1241 D16): each name read from
+    /// the state, the governed field's value on a shape or an entity, or a
+    /// union block's own value, which joins the inputs and holds that state.
+    /// Each arrow's names are its own, read in its own guard, so two arrows
+    /// may bind one name to two readings.
     /// </summary>
     private static (List<(string Name, string TypeName)> Inputs,
-        System.Func<TransitionArrow, IReadOnlyList<(string Name, AstNode Path)>> AliasesOf,
+        System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf,
         IReadOnlyList<(string Input, string Variant)> Events)
         SourceBindings(
             ModuleAnalysis analysis, IReadOnlyList<(string Name, string TypeName)> inputs, IReadOnlyList<TransitionArrow> chain,
@@ -333,60 +355,49 @@ internal static class TransitionChainGenerator
             .OfType<AstNode>()
             .Where(TransitionPatterns.Binds)
             .ToList();
-        static IReadOnlyList<(string Name, AstNode Path)> None(TransitionArrow arrow) => [];
+        static IReadOnlyList<CaseBinding> None(TransitionArrow arrow) => [];
         if (written.Count == 0)
             return ([.. inputs], None, []);
         var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.Name : null);
         var baseName = unionHost is not null ? SourceInput : governed;
         if (stateType is null || baseName is null)
             return ([.. inputs], None, []);
-        var variants = analysis.EffectiveVariantsOf(analysis.BaseTypeName(stateType));
-        IReadOnlyList<(string Name, AstNode Path)> AliasesOf(TransitionArrow arrow) =>
+        var stateUnion = analysis.BaseTypeName(stateType);
+        var variants = analysis.EffectiveVariantsOf(stateUnion);
+        IReadOnlyList<CaseBinding> BindingsOf(TransitionArrow arrow) =>
             TransitionPatterns.SourceFor(arrow, source) is { } pattern && TransitionPatterns.Binds(pattern)
-                ? Merge([.. PatternAliases(pattern, baseName, variants)])
+                ? [CaseBindingOf(baseName, stateUnion, TransitionPatterns.StateName(pattern),
+                    pattern is BindingPattern binding ? binding.Name.Name : null, ExpressionTypes.CaseOf(pattern), variants)]
                 : [];
         if (unionHost is null)
-            return ([.. inputs], AliasesOf, []);
-        return ([.. inputs, (SourceInput, stateType)], AliasesOf, [(SourceInput, source)]);
+            return ([.. inputs], BindingsOf, []);
+        return ([.. inputs, (SourceInput, stateType)], BindingsOf, [(SourceInput, source)]);
     }
 
-    /// <summary>The names <paramref name="pattern"/> binds, each as the path
-    /// it reads from <paramref name="baseName"/>, the value it matches.</summary>
-    private static IEnumerable<(string Name, AstNode Path)> PatternAliases(
-        AstNode pattern, string baseName, IReadOnlyList<EffectiveVariant>? variants)
+    /// <summary>What a pattern over <paramref name="input"/>, the case
+    /// <paramref name="caseName"/> of <paramref name="union"/>, binds: the
+    /// whole value as <paramref name="whole"/>, and the binders of
+    /// <paramref name="shape"/>, the case it writes (by position or by
+    /// field). A slot that tests rather than binds is not this claim's to
+    /// state, as before, so it is dropped; a positional pattern over a type
+    /// case, whose slots no payload field names, binds nothing.</summary>
+    private static CaseBinding CaseBindingOf(
+        string input, string union, string? caseName, string? whole, AstNode? shape,
+        IReadOnlyList<EffectiveVariant>? variants)
     {
-        var caseName = TransitionPatterns.StateName(pattern);
-        var variant = variants?.FirstOrDefault(v => v.Name == caseName);
-        AstNode Whole() => new IdentifierExpr(baseName, pattern.Location);
-        switch (pattern)
+        var typeCase = variants?.FirstOrDefault(v => v.Name == caseName) is { Holds: not null };
+        IReadOnlyList<AstNode> payload = shape switch
         {
-            case BindingPattern binding:
-                yield return (binding.Name.Name, Whole());
-                break;
-            case CallExpr call:
-                for (var i = 0; i < call.Arguments.Count; i++)
-                    if (call.Arguments[i] is IdentifierExpr id && ExpressionTypes.IsBinder(id)
-                        && variant is not null && i < variant.PayloadFields.Count)
-                        yield return (id.Name, new MemberAccessExpr(Whole(), variant.PayloadFields[i], id.Location));
-                break;
-            case ConstructExpr construct:
-                foreach (var assignment in construct.Assignments)
-                    if (assignment.Path.Count == 1 && assignment.Value is IdentifierExpr id && ExpressionTypes.IsBinder(id))
-                        yield return (id.Name, new MemberAccessExpr(Whole(), assignment.Path[0], id.Location));
-                break;
-        }
-    }
-
-    /// <summary>One path per name within one arrow; a name bound there to
-    /// two paths (which the binder reports, TRULIC2003) is left out.</summary>
-    private static IReadOnlyList<(string Name, AstNode Path)> Merge(IReadOnlyList<(string Name, AstNode Path)> aliases)
-    {
-        var merged = new Dictionary<string, AstNode?>(System.StringComparer.Ordinal);
-        foreach (var (name, path) in aliases)
-            merged[name] = merged.TryGetValue(name, out var known)
-                ? known is not null && TrulicExpressionFormatter.Format(known) == TrulicExpressionFormatter.Format(path) ? known : null
-                : path;
-        return [.. merged.Where(pair => pair.Value is not null).Select(pair => (pair.Key, pair.Value!))];
+            CallExpr call when !typeCase && call.Arguments.Any(ExpressionTypes.IsBinder) =>
+                [.. call.Arguments.Select(argument => ExpressionTypes.IsBinder(argument)
+                    ? argument
+                    : new IdentifierExpr("_", argument.Location))],
+            ConstructExpr construct =>
+                [.. construct.Assignments.Where(assignment =>
+                    assignment.Path.Count == 1 && ExpressionTypes.IsBinder(assignment.Value))],
+            _ => [],
+        };
+        return new CaseBinding(input, union, caseName, whole, payload);
     }
 
     /// <summary>
@@ -451,13 +462,26 @@ internal static class TransitionChainGenerator
                         encoder.RecogniserFor(bound.Const, bound.TypeName, variant), bound.Const));
                 }
             }
-            // A pattern's names read the value it matched (#744, #1241 D16),
-            // each arrow's in its own guard (Codex 4397022536).
+            // A pattern's names read the value it matched as a match arm
+            // reads it (#744, #1241 D8/D16; Codex 4398829154), each arrow's in
+            // its own guard (Codex 4397022536). A name one arrow binds to two
+            // values (which the binder reports, TRULIC2003) is left out.
             Dictionary<string, Expr> EnvFor(TransitionArrow arrow)
             {
+                var bound = new Dictionary<string, Expr?>(System.StringComparer.Ordinal);
+                foreach (var binding in host.BindingsOf(arrow))
+                {
+                    var read = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+                    encoder.BindCase(env[binding.Input], binding.Union, binding.Case, binding.Whole, binding.Payload, read);
+                    foreach (var (name, value) in read)
+                        bound[name] = bound.TryGetValue(name, out var known)
+                            ? known is not null && known.Equals(value) ? known : null
+                            : value;
+                }
                 var own = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
-                foreach (var (name, path) in host.AliasesOf(arrow))
-                    own[name] = encoder.Encode(path, env);
+                foreach (var (name, value) in bound)
+                    if (value is not null)
+                        own[name] = value;
                 return own;
             }
             var guard = current?.Guard;

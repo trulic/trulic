@@ -1015,4 +1015,124 @@ public class TransitionChainGeneratorTests
             ],
             Arrows(lot));
     }
+
+    /// <summary>
+    /// A type case binds the value it holds, not the union (#744 with #1241
+    /// D8; Codex 4398829154 on 3c07532b), as a <c>match</c> arm binds it:
+    /// a fact member <c>Integer n</c> of <c>union Ev(Integer)</c> and a
+    /// source <c>Integer v</c> of <c>union Lamp(Integer)</c> read the
+    /// integer, so <c>n &gt; 0</c> is answered. The chain aliased each to the
+    /// union value, and the guard was refused. Every binding still reads the
+    /// one <c>__fact</c> input (afbd0382): a shape case bound whole in one
+    /// member and by field in another reads one card, so the second arrow,
+    /// whose guard is the first's, is never taken.
+    /// </summary>
+    [Fact]
+    public void ATypeCasesBinding_ReadsTheValueItHolds()
+    {
+        var pay = Run("""
+            module Test.FactChains
+
+            union Ev(Integer)
+
+            union Pay {
+              Open
+              Paid
+
+              transitions {
+                init Open
+                Ev {
+                  Integer n: Open => Paid when n > 0
+                  Integer m: Open => Paid when m > 0
+                  Integer: _ => unchanged
+                }
+
+                verify "payments" {
+                  [1] == Paid
+                  [0] == Open
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Pay.Ev.Integer.Open.0", VerificationState.Verified),
+                ("vc.arrow.Pay.Ev.Integer.Open.1", VerificationState.Failed),
+                ("vc.arrow.Pay.Ev.Integer.Open.2", VerificationState.Verified),
+            ],
+            Arrows(pay));
+
+        var lamp = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            union Lamp(Integer) {
+              Off
+              On
+
+              transitions {
+                init Off
+                Park(level: Integer): Off => level
+                Ev {
+                  Reading evt {
+                    Integer v => On when v > 10
+                    Integer w => On when w > 10
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  [Ev.Reading(1)] from 11 == On
+                  [Ev.Reading(1)] from 1 == 1
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Lamp.Ev.Reading.Integer.0", VerificationState.Verified),
+                ("vc.arrow.Lamp.Ev.Reading.Integer.1", VerificationState.Failed),
+                ("vc.arrow.Lamp.Ev.Reading.Integer.2", VerificationState.Verified),
+            ],
+            Arrows(lamp));
+
+        var cards = Run("""
+            module Test.FactChains
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Ev(Card)
+
+            union Pay {
+              Open
+              Paid
+
+              transitions {
+                init Open
+                Ev {
+                  Card c: Open => Paid when c.Number > 0
+                  Card { Number: n }: Open => Paid when n > 0
+                  Card: _ => unchanged
+                }
+
+                verify "payments" {
+                  [Card { Number: 1 }] == Paid
+                  [Card { Number: 0 }] == Open
+                }
+              }
+            }
+            """);
+        Assert.Equal(
+            [
+                ("vc.arrow.Pay.Ev.Card.Open.0", VerificationState.Verified),
+                ("vc.arrow.Pay.Ev.Card.Open.1", VerificationState.Failed),
+                ("vc.arrow.Pay.Ev.Card.Open.2", VerificationState.Verified),
+            ],
+            Arrows(cards));
+    }
 }

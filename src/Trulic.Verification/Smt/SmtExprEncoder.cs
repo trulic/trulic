@@ -2554,11 +2554,9 @@ internal sealed class SmtExprEncoder
         if (pattern is BindingPattern binding)
         {
             var matched = PatternPredicate(binding.Case, subject, bindings);
-            // A type case binds the value it holds, not the union (#1241, D8).
             bindings[binding.Name.Name] =
                 TryReadVariantPattern(binding.Case, out var caseOwner, out var caseName, out _)
-                && _variants?.TypeCaseBaseType(caseOwner, caseName) is { } caseBase
-                    ? CaseValue(subject, caseOwner, caseName, caseBase)
+                    ? WholeCaseBinding(subject, caseOwner, caseName)
                     : subject;
             return matched;
         }
@@ -2578,6 +2576,62 @@ internal sealed class SmtExprEncoder
         throw new EncoderUnknownException(
             $"match arm pattern `{pattern.GetType().Name}` is not encoded by the SMT expression encoder");
     }
+
+    /// <summary>
+    /// What a transition's fact head or source binds over
+    /// <paramref name="subject"/>, a value known to be the case
+    /// <paramref name="caseName"/> of <paramref name="union"/> (#744; Codex
+    /// 4398829154). <paramref name="whole"/>, the name of the whole value,
+    /// reads what a <c>match</c> arm's does (<see cref="PatternPredicate"/>):
+    /// the value a type case holds, or the union value of an inline case.
+    /// A type case's payload is its held value's fields, as an arm's is
+    /// (<see cref="BindPayload"/>). An inline case's payload binder reads
+    /// the field off the union value, the term a whole binding's
+    /// <c>.Field</c> reads (<see cref="EncodeProjection"/>), so two members
+    /// of one fact that bind it whole and by position read one amount
+    /// (Codex 4396674802). The patterns are written unqualified, so the
+    /// caller names the case and asserts it. A null
+    /// <paramref name="caseName"/> is the wildcard case: the name is the
+    /// subject.
+    /// </summary>
+    internal void BindCase(
+        Expr subject, string union, string? caseName, string? whole,
+        IReadOnlyList<AstNode> payload, Dictionary<string, Expr> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(bindings);
+        if (whole is not null)
+            bindings[whole] = caseName is null ? subject : WholeCaseBinding(subject, union, caseName);
+        if (caseName is null || payload.Count == 0)
+            return;
+        if (_variants?.TypeCaseBaseType(union, caseName) is not null)
+        {
+            BindPayload(subject, union, caseName, payload, bindings);
+            return;
+        }
+        var fields = _variants?.VariantsOf(union)
+            ?.FirstOrDefault(v => string.Equals(v.Name, caseName, StringComparison.Ordinal))
+            ?.PayloadFields;
+        for (var i = 0; i < payload.Count; i++)
+        {
+            var (field, slot) = payload[i] switch
+            {
+                FieldAssignment { Path.Count: 1 } named => (named.Path[0], named.Value),
+                _ when fields is not null && i < fields.Count => (fields[i], payload[i]),
+                _ => (null, payload[i]),
+            };
+            if (field is not null && slot is IdentifierExpr binder && !ExpressionTypes.IsWildcard(binder))
+                bindings[binder.Name] = EncodeProjection(subject, field);
+        }
+    }
+
+    /// <summary>The value a name bound to a whole case reads: a type case
+    /// binds the value it holds, not the union (#1241, D8); an inline case,
+    /// the union value.</summary>
+    private Expr WholeCaseBinding(Expr subject, string union, string caseName) =>
+        _variants?.TypeCaseBaseType(union, caseName) is { } caseBase
+            ? CaseValue(subject, union, caseName, caseBase)
+            : subject;
 
     private void BindPayload(
         Expr subject,
