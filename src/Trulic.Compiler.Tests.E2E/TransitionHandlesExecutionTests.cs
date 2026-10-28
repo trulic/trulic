@@ -312,6 +312,7 @@ public class TransitionHandlesExecutionTests
 
             verify "dashboard" {
               [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5), OrderEvent.PaymentCaptured(3)] is { OrdersSubmitted: 1, TotalPaid: 8, LargestPayment: 5 }
+              [OrderEvent.PaymentCaptured(4), OrderEvent.PaymentCaptured(2)] is { TotalPaid: 6, LargestPayment: 4 }
               [OrderEvent.PaymentCaptured(0)] rejects DashboardError.NonPositive
             }
           }
@@ -334,7 +335,9 @@ public class TransitionHandlesExecutionTests
 
         var zero = host.Call("Apply", host.Initial, Paid(0));
         Assert.False((bool)Property(zero, "IsOk"));
-        Assert.Equal([("dashboard", true), ("dashboard", true)], RunRows(Dashboard));
+        // Each arm that sets fields owes a successful row that checks the
+        // record; the rejected row runs neither (Codex 4403268745).
+        Assert.Equal([("dashboard", true), ("dashboard", true), ("dashboard", true)], RunRows(Dashboard));
     }
 
     private const string Booking = """
