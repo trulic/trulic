@@ -432,6 +432,10 @@ public static class NumericNarrowingAnalyzer
     {
         public Surface Surface { get; init; } = Surface.Executable;
 
+        /// <summary>The transition targets that build a state, whose payload
+        /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
+        public HashSet<AstNode> BuiltTargets { get; } = new(ByReference.Instance);
+
         /// <summary>The alias names the module being walked can spell. Held
         /// once: it is a property of the module and its imports, not of a
         /// node.</summary>
@@ -1298,13 +1302,16 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A target whose bare head builds a state (#744; Codex 4408041126)
-    /// fills the state's fields, whatever function shares its name: the
-    /// call-argument door read the function's parameters there, and with no
-    /// such function no door read the payload, so the host refused its
-    /// overflow. The state is the one the typed table resolved the head to,
-    /// as a <c>rejects</c> payload's bare head is read (#989); a qualified
-    /// head is the variant door's.
+    /// A target that builds a state (#744; Codex 4408041126) fills the
+    /// state's fields, whatever function shares its head's name: the
+    /// call-argument door read the function's parameters at a bare head, and
+    /// with no such function no door read a bare head's payload, so the host
+    /// refused its overflow. The state is the one the typed table resolved
+    /// the head to, as a <c>rejects</c> payload's bare head is read (#989); a
+    /// qualified head's slots are the variant door's, judged here so both
+    /// spellings answer alike. The receiver alone is no value in a payload
+    /// (TRULIC2002, <c>TransitionTargetPayloadScopeTests</c>), so it is not
+    /// judged against the field a second time.
     /// </summary>
     private static void CheckBuiltStates(TransitionsBlock transitions, Context ctx)
     {
@@ -1314,20 +1321,32 @@ public static class NumericNarrowingAnalyzer
                      .Concat(transitions.Handles.SelectMany(group => group.Facts))
                      .SelectMany(entry => entry.Arrows))
         {
-            if (arrow.Inherited
-                || arrow.TargetVariant is not CallExpr { Target: IdentifierExpr head } call
-                || analysis.Typed.SymbolOf(head) is not Binding.Symbol.Variant variant
-                || analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
-                    is not { } payload
-                || payload.Count != call.Arguments.Count)
+            if (arrow.Inherited || arrow.TargetVariant is not CallExpr call)
+                continue;
+            List<TypeRef?>? slots = call.Target switch
+            {
+                IdentifierExpr head
+                    when analysis.Typed.SymbolOf(head) is Binding.Symbol.Variant variant
+                    && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                        is { } payload
+                    && payload.Count == call.Arguments.Count =>
+                    // A payload type is written in the union's module, read
+                    // here only where it means the same (the variant door's
+                    // condition).
+                    [.. payload.Select(field => ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, field.Type.Name)
+                        ? field.Type
+                        : null)],
+                QualifiedIdentifierExpr => VariantPayloadSlots(call, ctx),
+                _ => null,
+            };
+            if (slots is null)
                 continue;
             ctx.NotCalls.Add(call);
-            // A payload type is written in the union's module, read here
-            // only where it means the same (the variant door's condition).
-            for (var i = 0; i < payload.Count; i++)
-                if (ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, payload[i].Type.Name))
-                    CheckValue(call.Arguments[i], payload[i].Type, ctx,
-                        $"payload {i + 1} of {DescribeCallee(head, "variant")}");
+            ctx.BuiltTargets.Add(call);
+            for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
+                if (slots[i] is { } slot && call.Arguments[i] is not IdentifierExpr { Name: "self" })
+                    CheckValue(call.Arguments[i], slot, ctx,
+                        $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
         }
     }
 
@@ -1598,7 +1617,7 @@ public static class NumericNarrowingAnalyzer
             // the same one the pattern door reads. Only a QUALIFIED spelling is
             // checkable: a bare `Ready(…)` names no owner, and the bare-name
             // index is poisoned across unions by design.
-            case CallExpr ctorCall when VariantPayloadSlots(ctorCall, ctx) is { } payloads:
+            case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {

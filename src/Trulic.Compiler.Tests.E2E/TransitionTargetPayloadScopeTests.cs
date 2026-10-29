@@ -125,6 +125,11 @@ public class TransitionTargetPayloadScopeTests
         // lowers; `self` alone has no slot with a type for it, and the emitted
         // `St.Cancelled(self)` is CS1503 rather than a program.
         ["the bare receiver"] = "Cancelled(self)",
+        // Under the qualified spelling the narrowing rule's variant door read
+        // the receiver as the host and refused it at the field a second time
+        // (TRULIC2147); a payload is judged once, by one door, for both
+        // spellings (#744; Codex 4408041126 sweep).
+        ["the bare receiver under a qualified target"] = "St.Cancelled(self)",
         // A path off the receiver names a member of the HOST — a field, or a
         // function the UFCS spelling lowers. A transition parameter is neither,
         // and the entry method's `self` is the host, so it is CS1061
