@@ -543,11 +543,14 @@ internal sealed partial class Typer
     }
 
     /// <summary>
-    /// A fact's head and an arrow's sources that bind (#744 with #1241, D16):
-    /// each is typed as a <c>match</c> arm's pattern is, over the group's
-    /// union or the block's state, and the names it binds are in scope in
-    /// each of the arrow's roots. A fact's whole-value binding
-    /// (<c>Captured c</c>) keeps its own reading, the union's value
+    /// A fact's head and an arrow's sources (#744 with #1241, D16): each is
+    /// typed as a <c>match</c> arm's pattern is, over the group's union or
+    /// the block's state, whether or not it binds (Codex 4407730446), so a
+    /// qualifier is resolved rather than read past: one that names nothing
+    /// is TRULIC2157, as in an arm. A bare name is the state's or the
+    /// member's own, which the block's rules check. The names a pattern
+    /// binds are in scope in each of the arrow's roots. A fact's whole-value
+    /// binding (<c>Captured c</c>) keeps its own reading, the union's value
     /// (<see cref="_eventBindings"/>).
     /// </summary>
     private void ArrowPatterns(TransitionEntry? fact, TransitionArrow arrow, BoundType? state, BoundType? events)
@@ -556,11 +559,14 @@ internal sealed partial class Typer
             return;
         var roots = ArrowRoots(arrow);
         var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
-        if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
+        // A fact's head is typed once, with its first arrow.
+        if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
             patterns.Add((head, events, head is not BindingPattern));
+        else if (fact?.HeadPattern is { } bound && TransitionPatterns.Binds(bound))
+            patterns.Add((bound, events, bound is not BindingPattern));
         if (arrow.SourcePatterns is { } sources)
             foreach (var source in sources)
-                if (TransitionPatterns.Binds(source))
+                if (source is not IdentifierExpr)
                     patterns.Add((source, state, true));
         foreach (var (pattern, subject, seeds) in patterns)
             _transitionPatterns.Add(new TransitionPattern(pattern, subject, seeds ? roots : []));
