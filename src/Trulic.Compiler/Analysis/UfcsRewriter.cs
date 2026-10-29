@@ -1358,14 +1358,22 @@ internal static class UfcsRewriter
         // other form that is no state's spelling (a call through a receiver,
         // `n.ToCard()`, an arithmetic, an index, a member read; Codex
         // 4406570139 sweep) is a value too, and takes the rewrite whole.
+        // Which call builds a state is TransitionTargets.ConstructsState's
+        // answer, the Typer's too: a bare head naming a state builds it
+        // whatever function shares the name, and a call through a module's
+        // qualifier is the function's whatever state its last segment
+        // names (Codex 4408041126).
         var states = stateType is null ? null : TransitionDomain(stateType, out _)?.Variants;
+        bool Builds(CallExpr call) =>
+            states is not null
+            && TransitionTargets.ConstructsState(call, states.Contains, _visibleModuleQualifiers ?? []);
         var target = arrow.Inherited ? arrow.TargetVariant : arrow.TargetVariant switch
         {
             CallExpr { Target: IdentifierExpr head } value
-                when functionsByName.ContainsKey(head.Name) && states?.Contains(head.Name) != true =>
+                when functionsByName.ContainsKey(head.Name) && !Builds(value) =>
                 RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
-            CallExpr { Target: QualifiedIdentifierExpr qualified } value
-                when states is not null && !states.Contains(qualified.Parts[^1]) =>
+            CallExpr { Target: QualifiedIdentifierExpr } value
+                when states is not null && !Builds(value) =>
                 RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
             CallExpr { Target: not (IdentifierExpr or QualifiedIdentifierExpr) } value =>
                 RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),

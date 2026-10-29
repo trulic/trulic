@@ -1585,4 +1585,123 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal(Occurrences(ReceiverTargetModule, name), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+
+    /// <summary>A module whose function shares a state's name.</summary>
+    private const string TwiceModule = """
+        module Rn.Twice
+
+        pure Held(k: Integer): Integer
+        {
+          return k * 2;
+        }
+        """;
+
+    /// <summary>A union whose state <c>Held</c> shares its name with the
+    /// function of <see cref="TwiceModule"/>: <c>Make</c> builds the state,
+    /// <c>Call</c> calls the function through the module's qualifier.</summary>
+    private const string StateLikeFunctionModule = """
+        module Rn.Clash
+
+        import Rn.Twice as Lib
+
+        union State(Integer) {
+          Idle
+          Held(N: Integer)
+          Done
+
+          transitions {
+            init Idle
+            Make: Idle => Held(1)
+            Call: Idle => Lib.Held(2)
+            Finish: Held => Done
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A call through a module's qualifier whose last segment names a state
+    /// is the module's function (#744; Codex 4408041126): the graph walked it
+    /// as the state's pattern, so a rename of the function missed it and a
+    /// rename of the state rewrote it. A bare head of the state's name builds
+    /// the state, so it follows the state.
+    /// </summary>
+    [Fact]
+    public void Rename_AFunctionCalledThroughItsModuleAtATarget_RewritesTheCall_NotTheState()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///twice.trulic", TwiceModule);
+        workspace.OpenDocument("file:///clash.trulic", StateLikeFunctionModule);
+        var (line, column) = Occurrences(TwiceModule, "Held").First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///twice.trulic", line, column, "Double");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        var call = Occurrences(StateLikeFunctionModule, "Held").Single(o => StateLikeFunctionModule.Split('\n')[o.Line - 1].Contains("Lib.Held"));
+        Assert.Equal(
+            [("file:///clash.trulic", call.Line, call.Column), ("file:///twice.trulic", line, column)],
+            outcome.Edits.Select(e => (e.Uri, e.Line, e.Column)).Order());
+    }
+
+    [Fact]
+    public void Rename_AStateNamedLikeAFunction_RewritesTheStatesTargets_NotTheCall()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///twice.trulic", TwiceModule);
+        workspace.OpenDocument("file:///clash.trulic", StateLikeFunctionModule);
+        var states = Occurrences(StateLikeFunctionModule, "Held")
+            .Where(o => !StateLikeFunctionModule.Split('\n')[o.Line - 1].Contains("Lib.Held"))
+            .ToList();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///clash.trulic", states[0].Line, states[0].Column, "Kept");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(states, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A union whose state <c>Held</c> shares its name with a local
+    /// function, which <c>Sum</c> calls.</summary>
+    private const string StateLikeLocalFunctionModule = """
+        module Rn.LocalClash
+
+        pure Held(k: Integer): Integer
+        {
+          return k * 2;
+        }
+
+        pure Sum(k: Integer): Integer
+        {
+          return Held(k) + 1;
+        }
+
+        union State {
+          Idle
+          Held(N: Integer)
+          Done
+
+          transitions {
+            init Idle
+            Make: Idle => Held(1)
+            Finish: Held => Done
+          }
+        }
+        """;
+
+    /// <summary>A target whose bare head names a state builds it, though a
+    /// local function shares the name (#744; Codex 4408041126): a rename of
+    /// the function rewrites its definition and its call, not the target.</summary>
+    [Fact]
+    public void Rename_ALocalFunctionNamedLikeAState_LeavesTheTargetThatBuildsTheState()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///localclash.trulic", StateLikeLocalFunctionModule);
+        var lines = StateLikeLocalFunctionModule.Split('\n');
+        var function = Occurrences(StateLikeLocalFunctionModule, "Held")
+            .Where(o => lines[o.Line - 1].Contains("pure Held") || lines[o.Line - 1].Contains("return Held"))
+            .ToList();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///localclash.trulic", function[0].Line, function[0].Column, "Double");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(function, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }

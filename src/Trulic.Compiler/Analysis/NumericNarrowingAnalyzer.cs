@@ -1292,7 +1292,42 @@ public static class NumericNarrowingAnalyzer
             {
                 CheckFieldAssignment(update, fields, ctx);
             }
+            CheckBuiltStates(transitions, ctx);
             CheckComputedTargets(fields, transitions, ctx, module, hostUnion);
+        }
+    }
+
+    /// <summary>
+    /// A target whose bare head builds a state (#744; Codex 4408041126)
+    /// fills the state's fields, whatever function shares its name: the
+    /// call-argument door read the function's parameters there, and with no
+    /// such function no door read the payload, so the host refused its
+    /// overflow. The state is the one the typed table resolved the head to,
+    /// as a <c>rejects</c> payload's bare head is read (#989); a qualified
+    /// head is the variant door's.
+    /// </summary>
+    private static void CheckBuiltStates(TransitionsBlock transitions, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        foreach (var arrow in transitions.Entries
+                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
+                     .SelectMany(entry => entry.Arrows))
+        {
+            if (arrow.Inherited
+                || arrow.TargetVariant is not CallExpr { Target: IdentifierExpr head } call
+                || analysis.Typed.SymbolOf(head) is not Binding.Symbol.Variant variant
+                || analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                    is not { } payload
+                || payload.Count != call.Arguments.Count)
+                continue;
+            ctx.NotCalls.Add(call);
+            // A payload type is written in the union's module, read here
+            // only where it means the same (the variant door's condition).
+            for (var i = 0; i < payload.Count; i++)
+                if (ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, payload[i].Type.Name))
+                    CheckValue(call.Arguments[i], payload[i].Type, ctx,
+                        $"payload {i + 1} of {DescribeCallee(head, "variant")}");
         }
     }
 

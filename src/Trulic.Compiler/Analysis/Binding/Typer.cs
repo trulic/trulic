@@ -34,6 +34,13 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
 
+    /// <summary>The calls arrows' targets make, by their bare heads: a head
+    /// that names a state of the block's union builds it there, whatever
+    /// function shares the name (#744; Codex 4408041126).</summary>
+    private readonly Dictionary<AstNode, CallExpr> _targetCalls = new(ByReference.Instance);
+
+    private HashSet<string>? _moduleQualifiers;
+
     /// <summary>The rejection targets rows and checks name. Whether one names
     /// an error kind is the rejection rules' to judge (TRULIC2001, 2103,
     /// 2104), so a target that names nothing raises no hole of its own.</summary>
@@ -399,6 +406,7 @@ internal sealed partial class Typer
                 if (!arrow.Inherited && arrow.TargetVariant is { } target)
                 {
                     Slot(target, state);
+                    TargetCall(target);
                     Self(target, owner);
                 }
                 foreach (var check in arrow.Checks)
@@ -461,6 +469,7 @@ internal sealed partial class Typer
                     if (arrow.TargetVariant is { } target)
                     {
                         Slot(target, state);
+                        TargetCall(target);
                         Root(target);
                     }
                     foreach (var check in arrow.Checks)
@@ -791,6 +800,12 @@ internal sealed partial class Typer
     private void Slot(AstNode node, BoundType? slot)
     {
         if (slot is not null) _rootSlots[node] = slot;
+    }
+
+    private void TargetCall(AstNode target)
+    {
+        if (target is CallExpr { Target: IdentifierExpr head } call)
+            _targetCalls[head] = call;
     }
 
     /// <summary>A row's input or expected value: the row rules own whether
@@ -1974,6 +1989,12 @@ internal sealed partial class Typer
             }
             if (InstantiatedBinding(node) is { } instantiated)
                 return instantiated;
+            // A target that builds a state is a value of the state's union,
+            // whatever function shares its head's name (#744; Codex
+            // 4408041126): the spelling's synthesis below reads the function.
+            if (node is CallExpr { Target: IdentifierExpr built } && typer._targetCalls.ContainsKey(built)
+                && _typed.SymbolOf(built) is Symbol.Variant state)
+                return _analysis.Relocate(state.Owner, node.Location);
             if (_current is { } site
                 && ExpressionTypes.Synthesize(
                     node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)
@@ -3567,8 +3588,17 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
-            // A function of the name is the function (probe 763): the call
-            // is no construction, whatever the slot.
+            // An arrow's target whose head names a state of the block's
+            // union builds it, whatever function shares the name, as the
+            // rewriter and the emitter build it (#744; Codex 4408041126):
+            // its payload is the state's.
+            IdentifierExpr id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
+                && TransitionTargets.ConstructsState(
+                    targetCall, name => SlotState(name, expected) is not null,
+                    _moduleQualifiers ??= UfcsRewriter.ModuleQualifiers(_module)) =>
+                SlotState(id.Name, expected),
+            // Anywhere else, a function of the name is the function (probe
+            // 763): the call is no construction, whatever the slot.
             // A type case's name called is its type's constructor
             // (`Instant("…")`), whose value enters the case through the
             // slot's conversion, as any value of the type does (#1241, D8).
@@ -3899,6 +3929,15 @@ internal sealed partial class Typer
 
     private bool IsTypeCase(Symbol.Variant variant) =>
         _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.TypeCaseOf(variant.Name) is not null;
+
+    /// <summary>The inline state <paramref name="name"/> of the slot's own
+    /// union, or null: a type case's name called is its type's constructor
+    /// (#1241, D8).</summary>
+    private Symbol.Variant? SlotState(string name, BoundType slot) =>
+        _analysis.VariantDomainOf(slot, InjectionScope) is { } domain && domain.Declares(name)
+        && domain.TypeCaseOf(name) is null
+            ? new Symbol.Variant(_analysis.ResolveBaseType(slot)?.Base ?? slot, name)
+            : null;
 
     private Dictionary<string, List<BoundType>>? _variantOwners;
 

@@ -348,4 +348,72 @@ public class TransitionValueTargetE2ETests
 
         Assert.Equal(["Case1: Pass", "Case2: Pass", "Case3: Pass"], rows);
     }
+
+    /// <summary>A module whose function shares a state's name.</summary>
+    private const string Twice = """
+        module Tc.Twice
+
+        pure Held(n: Integer): Integer
+          verify "held" {
+            (1) == 2
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    /// <summary>
+    /// A target whose head names a state while a function of that name is in
+    /// scope, local or imported, builds the state, as the rewriter and the
+    /// emitter read it, on a union with a type case of the function's result
+    /// too (#744; Codex 4408041126): the typed table read the head as the
+    /// function's, so the target entered the type case and the emitter
+    /// lowered a call the rewriter had left unqualified (CS0103, "The name
+    /// 'Held' does not exist"). A rejecting function made it TRULIC2141.
+    /// A call through the module's qualifier is the function's, whose value
+    /// enters the type case (CS0234 before: the head was emitted as a state
+    /// under the module's namespace), through an import's qualifier or the
+    /// module's own name.
+    /// </summary>
+    [Theory]
+    [InlineData("", "pure Held(n: Integer): Integer\n  verify \"held\" {\n    (1) == 2\n  }\n{\n  return n * 2;\n}", "(Integer)", "Held(3)", "State.Held(3)")]
+    [InlineData("import Tc.Twice { Held }", "", "(Integer)", "Held(3)", "State.Held(3)")]
+    [InlineData("import Tc.Twice as Lib", "", "(Integer)", "Lib.Held(3)", "6")]
+    [InlineData("", "pure Held(n: Integer): Integer\n  verify \"held\" {\n    (1) == 2\n  }\n{\n  return n * 2;\n}", "(Integer)", "Tc.Clash.Held(3)", "6")]
+    [InlineData("", "error HoldError {\n  Bad\n}\n\npure Held(n: Integer): Integer\n  rejects HoldError\n  check n >= 0 rejects HoldError.Bad\n  verify \"held\" {\n    (1) == 1\n    (-1) rejects HoldError.Bad\n  }\n{\n  return n;\n}", "", "Held(3)", "State.Held(3)")]
+    public void ATargetNamingAStateLikeAFunction_BuildsTheState_AndAModuleQualifiedCallCallsIt(
+        string import, string declarations, string cases, string target, string expected)
+    {
+        var source = $$"""
+            module Tc.Clash
+
+            {{import}}
+
+            {{declarations}}
+
+            union State{{cases}} {
+              Idle
+              Held(N: Integer)
+              Done
+
+              transitions {
+                init Idle
+                Go: Idle => {{target}}
+                Finish: Held => Done
+
+                verify "s" {
+                  Go(Idle) == {{expected}}
+                  Finish(State.Held(1)) == Done
+                }
+              }
+            }
+            """;
+
+        // Every row passes: the block's two and each function's own.
+        var rows = ListSlotElementGridTests.RunRows([Twice, source], withActual: true);
+
+        Assert.Contains("Case1: Pass", rows);
+        Assert.Contains("Case2: Pass", rows);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
 }

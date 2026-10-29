@@ -19,6 +19,41 @@ internal static class TransitionTargets
     public static Func<AstNode, string?> EnteredBy(ModuleAnalysis analysis) =>
         target => CaseOf(analysis.Typed.ConversionAt(target));
 
+    /// <summary>
+    /// Whether a target's call builds a state of the block's union rather
+    /// than calling a function (#744; Codex 4408041126), the one reading the
+    /// rewriter, the Typer and so every rule after them share: a bare head
+    /// that names a state builds it, whatever function of that name is in
+    /// scope, local or imported (<c>Idle =&gt; Held(1)</c> is
+    /// <c>State.Held(1)</c>); a qualified head builds one unless its
+    /// qualifier is a module's (<c>Lib.Held(1)</c> calls the function of the
+    /// module <c>Lib</c> names, a value). <paramref name="namesAState"/> asks
+    /// the block's union; <paramref name="moduleQualifiers"/> are the module
+    /// prefixes the module may spell (<c>UfcsRewriter.ModuleQualifiers</c>).
+    /// A rule that reads a typed target asks <see cref="CallsBy"/>, the
+    /// Typer's answer to this question.
+    /// </summary>
+    public static bool ConstructsState(CallExpr call, Func<string, bool> namesAState, HashSet<string> moduleQualifiers) =>
+        call.Target switch
+        {
+            IdentifierExpr head => namesAState(head.Name),
+            QualifiedIdentifierExpr head => namesAState(head.Parts[^1])
+                && !moduleQualifiers.Contains(string.Join(".", head.Parts.Take(head.Parts.Count - 1))),
+            _ => false,
+        };
+
+    /// <summary>
+    /// The reader, over one module's typed table, of whether an arrow's
+    /// target calls a function (#744; Codex 4408041126): a call whose head
+    /// the Typer resolved to a declaration, a function or a type's
+    /// constructor, rather than to the state <see cref="ConstructsState"/>
+    /// builds. Such a call is code whole, its head included; a call that
+    /// builds a state is code in its payload only.
+    /// </summary>
+    public static Func<AstNode, bool> CallsBy(ModuleAnalysis analysis) =>
+        target => target is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+            && analysis.Typed.SymbolOf(call.Target) is Symbol.Declaration;
+
     /// <summary>The reader of entered states for one module: its own typed
     /// table first, then the others', for a target its module does not type
     /// (an arrow a decorating block inherits from a union of another module

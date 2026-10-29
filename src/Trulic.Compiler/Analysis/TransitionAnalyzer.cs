@@ -77,25 +77,29 @@ public static class TransitionAnalyzer
 
     /// <remarks><paramref name="entered"/> reads the type case a target that
     /// is a value enters (<see cref="TransitionTargets.EnteredBy"/>), so such
-    /// a target is not read as the name of a state.</remarks>
+    /// a target is not read as the name of a state; <paramref name="calls"/>
+    /// reads whether a target calls a function
+    /// (<see cref="TransitionTargets.CallsBy"/>), so a call through a
+    /// module's qualifier is not read as the state its last segment
+    /// names.</remarks>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
         CheckExhaustivenessCore(
             "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
-            shape.Location, entered: entered);
+            shape.Location, entered: entered, calls: calls);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
         CheckExhaustivenessCore(
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
-            entity.Location, entered: entered);
+            entity.Location, entered: entered, calls: calls);
 
     /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
         CheckExhaustivenessCore(
             "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
-            union.Location, hostUnion: union, entered: entered);
+            union.Location, hostUnion: union, entered: entered, calls: calls);
 
     /// <summary>
     /// The retired spellings (#744) a block still carries: the keyword
@@ -310,7 +314,8 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         SourceLocation declLocation,
         UnionDecl? hostUnion = null,
-        Func<AstNode, string?>? entered = null)
+        Func<AstNode, string?>? entered = null,
+        Func<AstNode, bool>? calls = null)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -540,6 +545,27 @@ public static class TransitionAnalyzer
                 if (entered?.Invoke(target) is not null)
                     continue;
                 var targetName = ExtractPatternVariantName(target);
+                // A call through a module's qualifier (`Lib.Held(1)`) is the
+                // module's function, whose value builds no state, whatever
+                // state its last segment names: the emitter built that state
+                // under the module's namespace, which the host refused
+                // (#744; Codex 4408041126). A bare head of a state's name
+                // builds the state, and is no call here.
+                if (targetName is not null && allVariants.Contains(targetName)
+                    && target is CallExpr { Target: QualifiedIdentifierExpr head } && calls?.Invoke(target) == true)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTransitionState,
+                        $"Transition in {declKind} '{declName}' targets `{CodeGen.TrulicExpressionFormatter.Format(target)}`, " +
+                        $"a call of function '{string.Join(".", head.Parts)}', which builds no state of union " +
+                        $"'{unionDecl.Name}' and enters none of its type cases",
+                        DiagnosticSeverity.Error,
+                        target.Location)
+                    {
+                        Help = $"build the state through its union, `{unionDecl.Name}.{targetName}(…)`, or bare, `{targetName}(…)`",
+                    });
+                    continue;
+                }
                 if (targetName is not null)
                 {
                     CheckVariantDeclared(targetName, target.Location);

@@ -89,6 +89,7 @@ public sealed partial class TypeChecker
         TransitionEntry entry, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
+        var calls = TransitionTargets.CallsBy(_activeAnalysis!);
         foreach (var arrow in entry.Arrows)
         {
             if (arrow.Guard is { } guard)
@@ -96,8 +97,18 @@ public sealed partial class TypeChecker
                     host, module, functionsByName, matchSubject: false,
                     clause: "a `when` guard");
             RefuseEffectfulCallsInChecks(arrow.Checks, null, host, module, functionsByName);
-            if (arrow.TargetVariant is { } target)
-                RefuseEffectfulCallsInCheck(target, null, anyRejection: true,
+            // A target that builds a state calls nothing at its head, whatever
+            // function shares the state's name: only its payload is code
+            // (#744; Codex 4408041126). A target that calls a function, as
+            // the typed table resolved its head, is code whole.
+            IReadOnlyList<AstNode> code = arrow.TargetVariant switch
+            {
+                null => [],
+                CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } built when !calls(built) => built.Arguments,
+                { } whole => [whole],
+            };
+            foreach (var value in code)
+                RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
                     host, module, functionsByName, matchSubject: false,
                     clause: "a target's payload", why: ValueWhy);
             foreach (var update in arrow.WithUpdates)

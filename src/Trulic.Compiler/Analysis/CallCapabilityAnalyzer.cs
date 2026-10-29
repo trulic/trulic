@@ -48,18 +48,19 @@ public static class CallCapabilityAnalyzer
             if (host.Transitions is not { } transitions) continue;
             var blockName = transitions.TargetField is { } governed ? $"{host.Name}.{governed}" : host.Name;
             var facts = FactRoots(transitions);
-            var entered = TransitionTargets.EnteredBy(analysis);
+            var calls = TransitionTargets.CallsBy(analysis);
             foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                 {
                     // A target whose head constructs a state calls no
-                    // function there: only its payload can. A target that
-                    // computes the value it enters, a type case's
-                    // (`Idle => Build()`, `=> n.Build()`), calls its function
-                    // like any other code, and the callee resolution
-                    // answers for it (Codex 4406570139).
+                    // function there, whatever function shares the state's
+                    // name: only its payload can (Codex 4408041126). A target
+                    // that calls a function (`Idle => Build()`,
+                    // `=> n.Build()`, `=> Lib.Held(1)`) calls it like any
+                    // other code, and the callee resolution answers for it
+                    // (Codex 4406570139).
                     if (root.Kind == Binding.CodeRootKind.TransitionTarget && ReferenceEquals(call, root.Node)
-                        && entered(call) is null)
+                        && call.Target is IdentifierExpr or QualifiedIdentifierExpr && !calls(call))
                         continue;
                     // The fold (#744) — `Initial`, `Apply`, `Replay` — takes
                     // the record and the facts and nothing else, so the

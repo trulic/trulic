@@ -2554,7 +2554,14 @@ through a receiver (`Idle => n.ToCard()`) or inside arithmetic is a call;
 a contextual function it calls needs the block's capability, and a fact
 holds none (`TRULIC2119`); a capability it reads is a name only where the
 block holds it (`TRULIC2002`); and a constant past an `Integer` case it
-enters is `TRULIC2142`. As a block's fact union, each type case is a member of its
+enters is `TRULIC2142`. A bare head that names a state builds that state,
+whatever function of the same name is in scope, local or imported
+(`Idle => Held(1)` is `State.Held(1)`): its payload fills the state's
+fields, and only the payload's own calls are code. A call through a
+module's qualifier, an import's or the module's own name
+(`Idle => Lib.Held(1)`), is the function's whatever state its last segment
+names: it enters the type case its result fills, and on a union with none
+it is `TRULIC2006`. As a block's fact union, each type case is a member of its
 group, named by its type and bound to the value it holds (§3.6.1, "Type
 cases").
 

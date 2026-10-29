@@ -447,6 +447,16 @@ internal static class RejectionSites
             return imported;
         }
 
+        // The module's own name qualifies its own functions
+        // (`Tc.Clash.Held(n)`), which the symbol table registers bare only
+        // (#744; Codex 4408041126 sweep): the call is the local one.
+        if (string.Equals(qualifier, symbols.ModuleName, StringComparison.Ordinal)
+            && moduleFunctions.TryGetValue(name, out var own))
+        {
+            declaringModule = symbols.ModuleName;
+            return own;
+        }
+
         var qualified = symbols.ResolveFunction(qualifier + "." + name);
         if (qualified?.Declaration is FunctionDecl direct)
         {
