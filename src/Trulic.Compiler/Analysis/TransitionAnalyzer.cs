@@ -77,26 +77,38 @@ public static class TransitionAnalyzer
 
     /// <remarks><paramref name="entered"/> reads the type case a target that
     /// is a value enters (<see cref="TransitionTargets.EnteredBy"/>), so such
-    /// a target is not read as the name of a state; <paramref name="calls"/>
-    /// reads whether a target calls a function
-    /// (<see cref="TransitionTargets.CallsBy"/>), so a call through a
-    /// module's qualifier is not read as the state its last segment
-    /// names.</remarks>
+    /// a target is not read as the name of a state.</remarks>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(shape, symbols, entered, calls: null);
+
+    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(entity, symbols, entered, calls: null);
+
+    /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
+    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(union, symbols, entered, calls: null);
+
+    /// <remarks>As the public overload; <paramref name="calls"/> reads
+    /// whether a target calls a function (<see cref="TransitionTargets.CallsBy"/>),
+    /// so a call through a module's qualifier is not read as the state its
+    /// last segment names (Codex 4408041126).</remarks>
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
         CheckExhaustivenessCore(
             "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
             shape.Location, entered: entered, calls: calls);
 
-    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
         CheckExhaustivenessCore(
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
             entity.Location, entered: entered, calls: calls);
 
-    /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
-    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null, Func<AstNode, bool>? calls = null) =>
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
         CheckExhaustivenessCore(
             "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
             union.Location, hostUnion: union, entered: entered, calls: calls);
