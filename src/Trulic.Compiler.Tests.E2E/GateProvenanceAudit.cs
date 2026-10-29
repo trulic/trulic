@@ -800,6 +800,13 @@ internal static class GateProvenanceAudit
                 "one union machine and one field machine whose targets compute the type case they "
                 + "enter (a function's result, bare and module-qualified, an `if` and a `match`), "
                 + "analysed clean and run through their verify rows"),
+            ["TypeCaseRowExpectationE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D8 found in #744's ship-plan: a row's expected value over a "
+                + "field whose union lists a scalar, a built-in, a record or a list case, in a function's "
+                + "row, a nested path, a command's row and a row of facts, each with a row that must fail "
+                + "as the control; a built-in's constructor call beside a union listing it, and at that "
+                + "union's slot, run through their verify rows"),
             ["LifecycleAcceptanceTests"] = new(
                 NoClaim, "",
                 "one probe, the #744 lifecycle, counted and analysed, and its rendered page pinned "
