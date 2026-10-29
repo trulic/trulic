@@ -29,13 +29,20 @@ internal static class PayloadCaseConstruction
     /// <paramref name="bareUnion"/> (the typed table's type of the node, or
     /// the slot the caller knows). A spelling whose first segment names a
     /// local (<paramref name="isLocal"/>) is a member access, never a case.
+    /// A call the typed table resolved to a function
+    /// (<paramref name="callsFunction"/>, <see cref="CallsOf"/>) is that
+    /// function's call, never a case, whatever case its name spells (#744;
+    /// Codex 4408706838): in a value position a function of the name wins
+    /// (probe 763), and the emitter calls it.
     /// </summary>
     internal static Built? Of(
         AstNode node,
         Func<string, IReadOnlyList<EffectiveVariant>?> variantsOf,
         Func<AstNode, string?> bareUnion,
+        Func<AstNode, bool> callsFunction,
         Func<string, bool>? isLocal = null)
     {
+        if (node is CallExpr && callsFunction(node)) return null;
         var (spelled, arguments, literal) = node switch
         {
             CallExpr { Target: IdentifierExpr id } call => ((IReadOnlyList<string>)[id.Name], call.Arguments, (ConstructExpr?)null),
@@ -84,4 +91,11 @@ internal static class PayloadCaseConstruction
     /// where it records none.</summary>
     internal static Func<AstNode, string?> TableUnionOf(ModuleAnalysis analysis) => node =>
         analysis.Typed.TypeOf(node) is { TypeArguments.Count: 0 } type ? analysis.BaseTypeName(type.Type) : null;
+
+    /// <summary>The typed table's answer to whether a call is a function's
+    /// (#744; Codex 4408706838): the one reading the transition rules share
+    /// (<see cref="TransitionTargets.CallsBy"/>), a head resolved to a
+    /// declaration. A call the table does not type (a spelling a lowering
+    /// built, <c>Room.Variants.Hold(…)</c>) is read by its spelling.</summary>
+    internal static Func<AstNode, bool> CallsOf(ModuleAnalysis analysis) => TransitionTargets.CallsBy(analysis);
 }

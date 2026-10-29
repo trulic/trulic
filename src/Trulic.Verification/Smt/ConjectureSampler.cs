@@ -1407,7 +1407,8 @@ public sealed class ConjectureSampler
             _analysis is null
                 ? null
                 : PayloadCaseConstruction.Of(
-                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_analysis), env.ContainsKey);
+                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_analysis),
+                    PayloadCaseConstruction.CallsOf(_analysis), env.ContainsKey);
 
         /// <summary>A field of a record value, which only a mutation witness
         /// binds (#922); null for anything else, which stays outside this

@@ -183,6 +183,7 @@ internal sealed class SmtEncoder : IDisposable
             RoundsInexactArithmetic = true,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
+            CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -287,6 +288,7 @@ internal sealed class SmtEncoder : IDisposable
             ReadsRoundedDivision = roundingIn is not null,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
+            CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }

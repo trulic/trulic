@@ -721,6 +721,13 @@ internal sealed class SmtExprEncoder
     /// it records none, and the spelling is then no case this encoder builds.</summary>
     public Func<AstNode, string?>? BareUnion { get; init; }
 
+    /// <summary>Whether the typed table resolved a call to a function
+    /// (<see cref="PayloadCaseConstruction.CallsOf"/>, #744; Codex
+    /// 4408706838): such a call is the function's, inlined or refused, and
+    /// never the case its name spells. Null reads every call by its
+    /// spelling.</summary>
+    public Func<AstNode, bool>? CallsFunction { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -895,7 +902,7 @@ internal sealed class SmtExprEncoder
                 return EncodeWith(w, env);
             case CallExpr or ConstructExpr when _variants is not null
                 && PayloadCaseConstruction.Of(
-                    node, _variants.VariantsOf, BareUnion ?? (_ => null), env.ContainsKey) is { } built:
+                    node, _variants.VariantsOf, BareUnion ?? (_ => null), CallsFunction ?? (_ => false), env.ContainsKey) is { } built:
                 return EncodePayloadCase(built, env);
             case ConstructExpr { Type.TypeArgs.Count: 0 } record
                 when _equality?.DeclaredFieldsOf(record.Type.Name) is { Count: > 0 } declared:

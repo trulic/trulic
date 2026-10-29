@@ -159,7 +159,8 @@ public static class ProofRefusalPredicate
     private static Func<CallExpr, bool> BuildsPayloadCase(ModuleAnalysis analysis)
     {
         var bareUnion = PayloadCaseConstruction.TableUnionOf(analysis);
-        return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion) is not null;
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
+        return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion, calls) is not null;
     }
 
     private static Refusal? Walk(

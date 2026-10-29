@@ -384,8 +384,10 @@ public static class ManifestEmitter
         // function, which only resolves in the emitted functions class — the
         // manifest is a separate static class. The qualifier rewrites such
         // calls, declining on any name a binding or a visible variant could
-        // own (see SiblingCallQualifier).
-        var siblingCalls = SiblingCallQualifier.Context.For(module, variantIndex, functionsClass);
+        // own (see SiblingCallQualifier), unless the typed table resolved the
+        // call to the function (#744; Codex 4408706838 sweep).
+        var siblingCalls = SiblingCallQualifier.Context.For(
+            module, variantIndex, functionsClass, _aliases is { } typed ? Analysis.TransitionTargets.CallsBy(typed) : null);
 
         // The Logic Hash (#207) stamped on each entry: the transitive content
         // hash of the verified target, keyed module-qualified. Computed across

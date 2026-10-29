@@ -127,6 +127,7 @@ internal static class TransitionClaimFunctions
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
         var state = transitions.TargetField is { } governed
             ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
             : new IdentifierExpr(Self, at);
@@ -195,7 +196,7 @@ internal static class TransitionClaimFunctions
                 // a call or as a record literal: its value, in the call form
                 // the sampler reads (Z3 builds no payload, so it refuses and
                 // the sampler answers).
-                else if (union is not null && PayloadVariant(written, union, variants) is { } built)
+                else if (union is not null && PayloadVariant(written, union, variants, calls) is { } built)
                     target = built;
                 else
                     return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
@@ -313,10 +314,15 @@ internal static class TransitionClaimFunctions
     /// or a row writes, bare or qualified, as a call (<c>Hold(n)</c>) or as a
     /// record literal (<c>Checking { Rid: 1, Nights: n }</c>): the call
     /// <c>Union.Variants.Case(…)</c>, its arguments in the case's field order.
-    /// Null for anything else, or a literal that does not name each field once.
+    /// Null for anything else, or a literal that does not name each field once,
+    /// or a call the typed table resolved to a function
+    /// (<paramref name="calls"/>): a row's value of that spelling is the
+    /// function's (probe 763), and a target's builds the state, as the
+    /// Typer reads it (#744; Codex 4408706838).
     /// </summary>
-    private static CallExpr? PayloadVariant(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants) =>
-        PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union) is { } built
+    private static CallExpr? PayloadVariant(
+        AstNode written, string union, IReadOnlyList<EffectiveVariant> variants, Func<AstNode, bool> calls) =>
+        PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union, calls) is { } built
             ? new CallExpr(
                 new QualifiedIdentifierExpr([union, "Variants", built.Case.Name], written.Location),
                 built.Values,
@@ -335,7 +341,7 @@ internal static class TransitionClaimFunctions
         // target takes.
         if (value is CallExpr or ConstructExpr
             && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
-            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants) is { } payload)
+            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.CallsOf(analysis)) is { } payload)
             return payload;
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);

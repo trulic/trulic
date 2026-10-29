@@ -24,7 +24,11 @@ namespace Trulic.Compiler.CodeGen;
 ///   (a member path), so it is never touched;</item>
 ///   <item>a name that any visible union/error also declares as a VARIANT is
 ///   declined up front — a bare <c>Ready(1)</c> with identical syntax is a
-///   payload variant construction, and qualifying it would re-bind it;</item>
+///   payload variant construction, and qualifying it would re-bind it —
+///   unless the typed table resolved the call's head to the function
+///   (<see cref="Context.CallsFunction"/>, #744; Codex 4408706838 sweep), as
+///   the body, the proof tier and the sampler read it (probe 763), where the
+///   bare call named nothing in the manifest's class (TRULIC0001);</item>
 ///   <item>a binding in scope at the call site (lambda parameter, match-arm or
 ///   table-row payload binding, <c>let</c> local — read through the binder's
 ///   own reader, <see cref="ExpressionTypes.ArmBoundNames"/>) shadows the
@@ -47,18 +51,29 @@ internal static class SiblingCallQualifier
     /// variant names that veto a qualification.</summary>
     internal readonly struct Context
     {
-        public Context(ISet<string> localFunctions, ISet<string> variantNames, string functionsClass)
+        public Context(
+            ISet<string> localFunctions, ISet<string> variantNames, string functionsClass,
+            Func<AstNode, bool>? callsFunction = null)
         {
             LocalFunctions = localFunctions;
             VariantNames = variantNames;
             FunctionsClass = functionsClass;
+            CallsFunction = callsFunction;
         }
 
         public ISet<string> LocalFunctions { get; }
         public ISet<string> VariantNames { get; }
         public string FunctionsClass { get; }
 
-        public static Context For(ModuleDecl module, VariantDomainIndex visibleDomains, string functionsClass)
+        /// <summary>Whether the typed table resolved a call's head to a
+        /// function (<see cref="TransitionTargets.CallsBy"/>): such a call is
+        /// qualified though a visible variant shares its name. Null keeps the
+        /// variant veto whole.</summary>
+        public Func<AstNode, bool>? CallsFunction { get; }
+
+        public static Context For(
+            ModuleDecl module, VariantDomainIndex visibleDomains, string functionsClass,
+            Func<AstNode, bool>? callsFunction = null)
         {
             var functions = new HashSet<string>(StringComparer.Ordinal);
             foreach (var decl in module.Declarations)
@@ -68,7 +83,7 @@ internal static class SiblingCallQualifier
             foreach (var domain in visibleDomains.Domains)
                 foreach (var variant in domain.EffectiveVariants)
                     variants.Add(variant.Name);
-            return new Context(functions, variants, functionsClass);
+            return new Context(functions, variants, functionsClass, callsFunction);
         }
     }
 
@@ -197,7 +212,7 @@ internal static class SiblingCallQualifier
     {
         // Below a payload root the body's rule applies, and the body has no
         // variant veto.
-        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass);
+        var below = new Context(ctx.LocalFunctions, NoVariantNames, ctx.FunctionsClass, ctx.CallsFunction);
 
         switch (value)
         {
@@ -288,7 +303,7 @@ internal static class SiblingCallQualifier
                 var target = call.Target;
                 if (target is IdentifierExpr id
                     && ctx.LocalFunctions.Contains(id.Name)
-                    && !ctx.VariantNames.Contains(id.Name)
+                    && (!ctx.VariantNames.Contains(id.Name) || ctx.CallsFunction?.Invoke(call) == true)
                     && !shadowed.Contains(id.Name))
                 {
                     target = new QualifiedIdentifierExpr([ctx.FunctionsClass, id.Name], id.Location);

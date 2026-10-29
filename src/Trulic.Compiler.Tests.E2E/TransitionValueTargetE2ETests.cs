@@ -416,4 +416,75 @@ public class TransitionValueTargetE2ETests
         Assert.Contains("Case2: Pass", rows);
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
+    /// <summary>
+    /// A verify row's value that calls a function named like a case of the
+    /// union it returns is the function's call (#744; Codex 4408706838 sweep),
+    /// as the body and the proof tier read it (probe 763): the manifest
+    /// left the call bare where a visible case shares the name, so the row
+    /// named nothing in the manifest's class and the host refused it
+    /// (TRULIC0001, "The name 'Held' does not exist in the current
+    /// context"), on main too. Each row passes only if the call is the
+    /// function's; read as the case it would fail. A transition's target of
+    /// that spelling builds the state.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        module Tc.Rows
+
+        union Choice {
+          Empty
+          Held(N: Integer)
+          Other(N: Integer)
+        }
+
+        pure Held(n: Integer): Choice
+          verify "h" {
+            (1) == Choice.Other(1)
+          }
+        {
+          return Choice.Other(n);
+        }
+
+        pure Wrap(n: Integer): Choice
+          verify "w" {
+            (1) == Held(1)
+          }
+        {
+          return Held(n);
+        }
+        """)]
+    [InlineData("""
+        module Tc.Rows
+
+        pure Hold(n: Integer): Room
+          verify "h" {
+            (1) == Room.Hold(2)
+          }
+        {
+          return Room.Hold(n + 1);
+        }
+
+        union Room {
+          Free
+          Hold(Until: Integer)
+
+          transitions {
+            init Free
+            Park(n: Integer): Free => Hold(n)
+            Leave: Hold => Free
+
+            verify "v" {
+              Park(Free, 1) == Hold(0)
+              Leave(Room.Hold(2)) == Free
+            }
+          }
+        }
+        """)]
+    public void ARowCallingAFunctionNamedLikeACase_CallsTheFunction(string source)
+    {
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
 }
