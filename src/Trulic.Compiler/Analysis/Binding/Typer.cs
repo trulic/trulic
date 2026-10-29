@@ -3563,8 +3563,11 @@ internal sealed partial class Typer
             IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
             // A function of the name is the function (probe 763): the call
             // is no construction, whatever the slot.
+            // A type case's name called is its type's constructor
+            // (`Instant("…")`), whose value enters the case through the
+            // slot's conversion, as any value of the type does (#1241, D8).
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
-                && VariantOf(id.Name, expected) is Symbol.Variant slotted => slotted,
+                && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
             QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
@@ -3871,7 +3874,8 @@ internal sealed partial class Typer
     };
 
     /// <summary>The variant a bare name denotes: the one the slot's union
-    /// declares, else the one visible union that declares it.</summary>
+    /// declares, else the one visible union that declares it inline. A type
+    /// case is the union's only at the union's slot.</summary>
     private Symbol? VariantOf(string name, BoundType? slot)
     {
         if (slot is not null
@@ -3886,6 +3890,9 @@ internal sealed partial class Typer
         }
         return found;
     }
+
+    private bool IsTypeCase(Symbol.Variant variant) =>
+        _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.TypeCaseOf(variant.Name) is not null;
 
     private Dictionary<string, List<BoundType>>? _variantOwners;
 
@@ -3909,7 +3916,12 @@ internal sealed partial class Typer
                         || !seen.Add(type.Identity)
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
                         continue;
-                    foreach (var name in domain.EffectiveVariants.Select(v => v.Name))
+                    // A type case is named by its type, and a call of that
+                    // name is the type's own value (`Instant("…")`): it
+                    // enters the case only at a slot of its union, which
+                    // VariantOf reads before this index (#1241, D8).
+                    foreach (var name in domain.EffectiveVariants
+                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name))
                     {
                         if (!_variantOwners.TryGetValue(name, out var owners))
                             _variantOwners[name] = owners = [];

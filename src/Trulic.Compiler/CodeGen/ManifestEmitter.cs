@@ -1538,6 +1538,11 @@ public static class ManifestEmitter
         if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
             return LiteralCastType(negated, targetType);
         if (expectedNode is not LiteralExpr lit) return null;
+        // A union with type cases holds the literal as a case (#1241, D8):
+        // the expected value is built at the union through the typed
+        // conversion, and the union's struct converts to no primitive, so
+        // both sides compare as the union's values.
+        if (HoldsTypeCases(targetType)) return null;
         return lit.Kind switch
         {
             LiteralKind.Decimal => "decimal",
@@ -1557,6 +1562,13 @@ public static class ManifestEmitter
             _ => null,
         };
     }
+
+    /// <summary>Whether <paramref name="type"/> is, or is an alias over, a
+    /// union that lists types as its cases.</summary>
+    private static bool HoldsTypeCases(TypeRef? type) =>
+        type is not null && _aliases?.BindType(type) is { } bound
+        && _aliases.ResolveBaseType(bound)?.Base is { } resolved
+        && _aliases.VariantDomainOf(resolved, _aliases.VariantInjectionScope()) is { HasTypeCases: true };
 
     /// <summary>The name of the built-in an alias resolves to, or null.</summary>
     private static string? AliasBaseName(TypeRef? type) =>
