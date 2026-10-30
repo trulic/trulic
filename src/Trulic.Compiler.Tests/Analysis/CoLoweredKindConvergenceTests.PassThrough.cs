@@ -113,6 +113,12 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.MismatchedScalarEquality,
                 "pure F(flag: Boolean, xs: List<Integer>): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "xs == 1", "xs == xs"),
+            // A PascalCase lambda parameter (#1241 D16); the rule reads it at
+            // the lambda.
+            ["ValueNameCaseAnalyzer"] = new(
+                DiagnosticCodes.PascalCaseValueName,
+                "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "[1].map(Item => Item + 1).Length", "[1].map(item => item + 1).Length"),
             ["TraitEqualityAnalyzer"] = new(
                 DiagnosticCodes.TraitOperandEquality,
                 "pure F(flag: Boolean, c: Color, a: Auditable): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -152,6 +158,11 @@ public partial class CoLoweredKindConvergenceTests
             [("ValueNameCaseAnalyzer", "RejectStatement")] = (
                 DiagnosticCodes.PascalCaseValueName,
                 "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).Length);\n}"),
+            // A dotted name binds nothing; the value name whose lambda holds
+            // one is still a site (#1241 D16).
+            [("ValueNameCaseAnalyzer", "QualifiedIdentifierExpr")] = (
+                DiagnosticCodes.PascalCaseValueName,
+                "pure F(c: Color): Integer {\n  return [c].filter(Item => Item == Color.Red).Length;\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (

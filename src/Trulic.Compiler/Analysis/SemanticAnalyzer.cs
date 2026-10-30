@@ -87,6 +87,31 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
+        // shape's `transitions` block that `handles` its union. Each
+        // declaration is TRULIC2160, and no later pass reads it: the parser
+        // keeps the declaration only so this error and `compile fix`'s merge
+        // can name it.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
+                .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
+        modules = [.. modules.Select(module => module.Declarations.Any(d => d is ProjectionDecl)
+            ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
+            : module)];
+
+        // Phase -0.55: a fact's head is a pattern (#744, #1241 D16), and a
+        // head in the retired spelling, `Captured(c)` for the whole value
+        // where a pattern binds otherwise, is TRULIC2160. Every later pass
+        // reads it as the binding it meant, `Captured c`, so nothing else is
+        // reported for it.
+        var written = modules;
+        modules = [.. written.Select(module =>
+        {
+            var (normalized, retired) = RetiredFactBindings.Normalize(module, written);
+            AddModuleDiagnostics(module.Name, retired);
+            return normalized;
+        })];
+
         // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
         // or an entity's block over a union that declares its own adds
         // clauses only; what it may not hold is reported on the blocks as
@@ -356,39 +381,45 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, LandingConstantJudge.Analyze(module, analyses.For(module)));
 
-        // Phase 5: transition exhaustiveness
-        foreach (var module in rewrittenModules)
+        // Phase 5: transition exhaustiveness. A target that enters a type case
+        // is a value, and the typed table reads which case (#744 with #1241,
+        // D8), read as Phase 7 reads it.
+        var enteredReaders = rewrittenModules.Select(module => TransitionTargets.EnteredBy(analyses.For(module))).ToList();
+        foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
+            var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
+            // A target's call is a function's as the typed table resolved its
+            // head (Codex 4408041126); an inherited arrow's target is checked
+            // in its union's module.
+            var calls = TransitionTargets.CallsBy(analyses.For(module));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(shape, table, entered, calls));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table, entered, calls));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
             {
                 if (union.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table));
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table, entered, calls));
             }
         }
 
         // Phase 6: decision table exhaustiveness and reachability. #498: this
         // reaches every position codegen lowers a table from — function bodies
-        // and their check clauses, projection init/handler bodies, and
-        // declaration-level check expressions — not just top-level function
-        // bodies, so a shadowed or non-exhaustive table nested in a match arm,
-        // if-expression, projection handler, or shape/entity check is diagnosed.
+        // and their check clauses, and declaration-level check expressions —
+        // not just top-level function bodies, so a shadowed or non-exhaustive
+        // table nested in a match arm, if-expression, or shape/entity check is
+        // diagnosed.
         foreach (var module in rewrittenModules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(projection));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
@@ -396,21 +427,27 @@ public sealed class SemanticAnalyzer
         }
 
         // Phase 7: transition graph analysis (v0.4)
-        foreach (var module in rewrittenModules)
+        // A target that enters a type case is a value of its type, and the
+        // typed table reads which case (#744 with #1241, D8). An arrow a
+        // decorating block inherits from a union of another module is typed
+        // in that module's table, so its target is read there too, as
+        // TransitionTargets.Annotate reads it.
+        foreach (var (module, index) in rewrittenModules.Select((module, index) => (module, index)))
         {
             var table = tables[module.Name];
+            var entered = TransitionTargets.EnteredByAny(enteredReaders[index], enteredReaders);
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table, entered));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table, entered));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union));
+                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union, entered));
         }
 
         // Phase 8: taint analysis (v0.4)
@@ -421,17 +458,9 @@ public sealed class SemanticAnalyzer
                 module, table, tables, analyses));
         }
 
-        // Phase 9: projection when-handler exhaustiveness
-        foreach (var module in rewrittenModules)
-        {
-            var table = tables[module.Name];
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
-        }
-
         // Phase 10: match expression exhaustiveness. Like phase 6 this
-        // reaches function bodies and their check clauses, projection
-        // init/handler bodies, and shape/entity check expressions, so a
+        // reaches function bodies and their check clauses, and shape/entity
+        // check expressions, so a
         // non-exhaustive match in any of those positions gets TRULIC2030.
         foreach (var module in rewrittenModules)
         {
@@ -787,7 +816,12 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules) { Analyses = analyses };
+        // An arrow whose target is a value of a type case's type carries the
+        // case it enters, read off the typed table, for every reader after
+        // analysis: the emitter, the docs, the diagram and the editor
+        // (#744 with #1241, D8).
+        var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 
     /// <summary>

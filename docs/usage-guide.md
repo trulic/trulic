@@ -543,7 +543,7 @@ contextual SubmitOrder(order: Order): Order
 }
 ```
 
-**Projections** fold events into read-side state:
+**Read models** fold events into read-side state. A read model is a shape whose `transitions` block takes the event union's facts, in a group headed by the union's name: each event is a fact, and every arrow starts from `_`, the one state of the whole record.
 
 ```trulic ignore
 shape CustomerDashboard {
@@ -551,38 +551,36 @@ shape CustomerDashboard {
   OrdersSubmitted: Integer
   TotalPaid: Money
   LastActivityAt: Option<Instant>
-}
 
-projection CustomerDashboard handles OrderEvent {
-  init {
-    CustomerId: Uuid.Empty,
-    OrdersSubmitted: 0,
-    TotalPaid: 0.00,
-    LastActivityAt: None,
-  }
+  transitions {
+    init {
+      CustomerId: Uuid.Empty,
+      OrdersSubmitted: 0,
+      TotalPaid: 0.00,
+      LastActivityAt: None,
+    }
 
-  when OrderSubmitted(evt) {
-    return state with {
-      CustomerId: evt.CustomerId,
-      OrdersSubmitted: state.OrdersSubmitted + 1,
-      LastActivityAt: Some(evt.At),
-    };
-  }
-
-  when PaymentCaptured(evt) {
-    return state with {
-      TotalPaid: state.TotalPaid + evt.Amount,
-      LastActivityAt: Some(evt.At),
-    };
+    OrderEvent {
+      OrderSubmitted evt: _ => with {
+        CustomerId: evt.CustomerId,
+        OrdersSubmitted: OrdersSubmitted + 1,
+        LastActivityAt: Some(evt.At),
+      }
+      PaymentCaptured evt: _ => with {
+        TotalPaid: TotalPaid + evt.Amount,
+        LastActivityAt: Some(evt.At),
+      }
+      InventoryReserved: _ => unchanged
+    }
   }
 }
 ```
 
-- `init` defines the starting state
-- `when` handlers match each event variant
-- `state` refers to the current accumulated state, inside a `when` handler only —
-  `init` produces the first state, so it reads no accumulator (`TRULIC2002`)
-- Every variant in the event union must be handled
+- `init { … }` seeds the record; no field is in scope there
+- each fact's head is a pattern, as a `match` arm's is: `Variant evt` binds the whole value, `Variant(amount)` a payload field; a `with` reads the record's fields by name
+- every variant of the union needs an arrow with no `when` guard (`TRULIC2029`); `_ => unchanged` keeps the record
+- the generated `CustomerDashboardTransitions` class has `Initial`, `Apply` and `Replay`
+- `projection` is retired (`TRULIC2160`); `trulic compile fix` merges one into the shape of its name
 
 ## 12. Traits
 

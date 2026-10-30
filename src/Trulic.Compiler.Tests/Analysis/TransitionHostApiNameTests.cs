@@ -50,6 +50,86 @@ public class TransitionHostApiNameTests
         Assert.Equal(new SourceLocation(9, 5), error.Location);
     }
 
+    /// <summary>
+    /// A record block that seeds a record (<c>init { … }</c>) generates
+    /// <c>Initial</c>, the record it seeds, beside its entries, so a
+    /// transition named <c>Initial</c> takes that name (Codex 4404134736;
+    /// before, the generated C# failed with CS0102). A whole record, a field
+    /// machine and an entity's block each generate it.
+    /// </summary>
+    [Theory]
+    [InlineData("shape", "transitions", "", "_ => with { Id: 1 }")]
+    [InlineData("shape", "transitions on State", ", State: Step.Start", "Start => Done")]
+    [InlineData("entity", "transitions on State", ", State: Step.Start", "Start => Done")]
+    public void ATransitionNamedInitial_IsTRULIC2104_WhereTheBlockSeedsARecord(string kind, string header, string seed, string arrow)
+    {
+        var errors = Errors($$"""
+            module Test.Names
+
+            union Step {
+              Start
+              Done
+            }
+
+            {{kind}} Job {
+              Id: Integer
+              State: Step
+
+              {{header}} {
+                init { Id: 0{{seed}} }
+                Initial: {{arrow}}
+              }
+            }
+            """);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Equal(
+            $"Transition 'Job.Initial' in {kind} 'Job' takes the name of `Initial`, the record its `init` seeds, " +
+                "which the block generates beside its entries; rename the transition",
+            error.Message);
+        Assert.Equal(new SourceLocation(14, 5), error.Location);
+    }
+
+    /// <summary>A block that generates no <c>Initial</c> leaves the name
+    /// free: a union's block (its seed is a state), a record block with no
+    /// record seed, and a generic one (its type arguments are the host's).</summary>
+    [Fact]
+    public void ATransitionNamedInitial_IsSilent_WhereNoInitialIsGenerated()
+    {
+        var errors = Errors("""
+            module Test.Names
+
+            union Light {
+              Red
+              Green
+
+              transitions {
+                init Red
+                Initial: Green => Red
+              }
+            }
+
+            shape Job {
+              Id: Integer
+
+              transitions {
+                Initial: _ => with { Id: 1 }
+              }
+            }
+
+            shape Box<T> {
+              Id: Integer
+
+              transitions {
+                init { Id: 0 }
+                Initial: _ => with { Id: 1 }
+              }
+            }
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
     [Fact]
     public void ATransitionWhoseNameOnlyStartsLikeAQuestion_IsSilent()
     {

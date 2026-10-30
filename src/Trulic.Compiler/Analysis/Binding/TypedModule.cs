@@ -111,6 +111,7 @@ internal sealed class TypedModule
     private readonly Dictionary<AstNode, BoundType> _slots = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _slotsAt = new();
     private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
+    private readonly Dictionary<SiteKey, Symbol> _pathHeadsAt = new();
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
@@ -382,6 +383,16 @@ internal sealed class TypedModule
         _slotsAt[SiteKey.Of(node)] = slot;
     }
 
+    /// <summary>The slot the typing pass checked <paramref name="node"/>
+    /// against where the node's type does not convert to it; null where the
+    /// node fits its slot, or fills none.</summary>
+    internal BoundType? MisfitSlotAt(AstNode node) =>
+        _misfits.TryGetValue(node, out var slot) ? slot : null;
+
+    internal void RecordMisfit(AstNode node, BoundType slot) => _misfits[node] = slot;
+
+    private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
+
     private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();
     private readonly Dictionary<AstNode, RowSlot> _rowArguments = new(ByReference.Instance);
@@ -465,6 +476,16 @@ internal sealed class TypedModule
         _symbolsAt[SiteKey.Of(node)] = symbol;
     }
 
+    /// <summary>What the head of a dotted path that reads a member of a
+    /// value resolves to (<c>Marks</c> of <c>Marks.all(…)</c>): a field, a
+    /// parameter or another value name, as a bare name there would. Null
+    /// where the path's head is no value the table resolved.</summary>
+    internal Symbol? PathHeadSymbolOf(QualifiedIdentifierExpr path) =>
+        _pathHeadsAt.TryGetValue(SiteKey.Of(path), out var symbol) ? symbol : null;
+
+    internal void RecordPathHead(QualifiedIdentifierExpr path, Symbol head) =>
+        _pathHeadsAt[SiteKey.Of(path)] = head;
+
     /// <summary>The receiver an intrinsic member call reads: <c>List&lt;T&gt;</c>
     /// for <c>xs.map(…)</c>. The emitter spells the element from it.</summary>
     internal BoundType? ReceiverOf(AstNode call) =>
@@ -505,14 +526,29 @@ internal sealed class TypedModule
 
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
-    /// entry through it. A dotted path also keys on its segment count: a path
-    /// the parser builds for an expectation (<c>In.S.Length: &gt; 0</c>) has
-    /// no end, so it and a reader's prefix of it (<c>In.S</c>) share a
-    /// place.</summary>
+    /// entry through it.
+    /// <para>
+    /// The rewriter's <c>self.&lt;field&gt;</c> (a bare field read in a
+    /// transition arrow or a fact, #744) is the place of the name it
+    /// replaces: the typing pass types the name as written, and the emitter
+    /// reads the rewritten access, which spans the name. Its <c>self</c> is
+    /// synthesized without an end, which no parsed node lacks, so a written
+    /// <c>self.Field</c> keeps its own place.
+    /// </para>
+    /// <para>
+    /// A dotted path also keys on its segment count: a path the parser
+    /// builds for an expectation (<c>In.S.Length: &gt; 0</c>) has no end, so
+    /// it and a reader's prefix of it (<c>In.S</c>) share a place (#1249).
+    /// </para>
+    /// </summary>
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {
-        public static SiteKey Of(AstNode node) =>
-            new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
+        public static SiteKey Of(AstNode node) => node is MemberAccessExpr
+            {
+                Object: IdentifierExpr { Name: "self", End: null },
+            }
+            ? new(typeof(IdentifierExpr), node.Location, node.End, 0)
+            : new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

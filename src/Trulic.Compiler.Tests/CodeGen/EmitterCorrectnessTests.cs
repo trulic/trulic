@@ -263,8 +263,11 @@ public class EmitterCorrectnessTests
     // =========================================================================
 
     [Fact]
-    public void ProjectionInit_CoercesFieldValues_ToStateFieldTypes()
+    public void BlockInitRecord_CoercesFieldValues_ToStateFieldTypes()
     {
+        // Re-expressed from a projection's `init` (#744, D5): a block's
+        // `init { … }` record seeds `Initial`, and its values are coerced to
+        // the field types as a projection's were.
         var code = Emit("""
             module Test.Proj
 
@@ -274,15 +277,13 @@ public class EmitterCorrectnessTests
 
             shape Activity {
               LastAt: Instant
-            }
 
-            projection Activity handles AccountEvent {
-              init {
-                LastAt: "2024-01-01T00:00:00Z",
-              }
+              transitions {
+                init { LastAt: "2024-01-01T00:00:00Z" }
 
-              when Opened(evt) {
-                return state with { LastAt: evt.At };
+                AccountEvent {
+                  Opened evt: _ => with { LastAt: evt.At }
+                }
               }
             }
             """);
@@ -297,10 +298,12 @@ public class EmitterCorrectnessTests
     }
 
     [Fact]
-    public void RejectInProjectionHandler_EmitsThrowStatement_NotReturnThrow()
+    public void RejectWithoutAResultContext_EmitsThrowStatement_NotReturnThrow()
     {
-        // A projection handler has no Result context, so `reject` falls back
-        // to a thrown exception; `return throw …` is not C# (CS8115).
+        // Re-expressed from a projection handler (#744, D5): a body with no
+        // Result context (here a function that declares no `rejects`, emitted
+        // without analysis) still falls back to a thrown exception for
+        // `reject`; `return throw …` is not C# (CS8115).
         var code = Emit("""
             module Test.Proj
 
@@ -308,27 +311,13 @@ public class EmitterCorrectnessTests
               Corrupt
             }
 
-            union AccountEvent {
-              Opened(At: Instant)
-            }
-
-            shape Activity {
-              Count: Integer
-            }
-
-            projection Activity handles AccountEvent {
-              init {
-                Count: 0,
-              }
-
-              when Opened(evt) {
-                reject FeedError.Corrupt;
-              }
+            pure Count(n: Integer): Integer {
+              reject FeedError.Corrupt;
             }
             """);
 
         Assert.DoesNotContain("return throw", code);
-        Assert.Contains("throw new global::System.InvalidOperationException", code);
+        Assert.Contains("throw new global::System.InvalidOperationException(\"Unexpected rejection: \"", code);
     }
 
     // =========================================================================

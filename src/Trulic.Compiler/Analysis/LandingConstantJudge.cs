@@ -39,7 +39,7 @@ internal static class LandingConstantJudge
         // refuses fails the row, so it lands nowhere (probes 961, 989, 1092).
         // An input of a `rejects` row is the value the row expects the
         // boundary to refuse, as in an alias's own `(-1) rejects …` row.
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             if (!root.Expectation && !root.RejectsRowInput)
                 Walk(root.Node, inComparison: false);
         return diagnostics;

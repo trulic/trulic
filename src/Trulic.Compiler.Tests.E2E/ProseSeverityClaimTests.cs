@@ -387,14 +387,14 @@ public class ProseSeverityClaimTests
         string[] claimedCodes =
         [
             "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2020", "TRULIC2025", "TRULIC2026",
-            "TRULIC2027", "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
+            "TRULIC2027", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
             "TRULIC2043", "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051",
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
             "TRULIC2072", "TRULIC2073", "TRULIC2076", "TRULIC2077", "TRULIC2079", "TRULIC2082",
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC2173", "TRULIC2174", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC2173", "TRULIC2175", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -463,24 +463,47 @@ public class ProseSeverityClaimTests
         // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
         // +2 with #744's claims about a transition: §6.9.6 states
         // TRULIC2002's and TRULIC2128's error for a claim row.
-        // 142 -> 147 with alias landings (#751): the reference, ADR-0041 and
-        // the changelog state TRULIC2171's and TRULIC2172's error, and §6.6.3
-        // TRULIC3003's warning for a declared rejection no landing or callee
-        // raises. 147 -> 148: §4.2 states TRULIC2100's error for a
+        // +3 with #744's facts (PR 4): §3.6.1 states TRULIC2095 for a
+        // `check` in a group without `rejects`, and its obligations rule puts
+        // TRULIC3001 and TRULIC3002 beside a fact's `rejects` row.
+        // -2 with the projection's retirement (#744 PR 4, D5): §3.6's
+        // projection prose leaves, and with it TRULIC2002's claim for `state`
+        // in `init`, TRULIC2095's for a handler and for the `init` block, and
+        // TRULIC2028's for a callee of another union (a fact calls no
+        // rejecting function, TRULIC2141); TRULIC2140's §4.3 claim is
+        // TRULIC2141's now. The read model's closed-set sentence states
+        // TRULIC3004's error and TRULIC3003's warning.
+        // +2 with #744 PR 4's review: §3.6.1's graph rule states
+        // TRULIC2049's warning for a fact arrow never taken, and the retired
+        // projection's `compile fix` paragraph states TRULIC3001 and
+        // TRULIC2141 beside "rejects" for a merge that would not compile; the
+        // obligations rule's TRULIC3001 sentence no longer carries a severity
+        // word.
+        // +1 with facts as a group headed by the union's name (#744
+        // PR 4): §3.6.1's coverage rule states TRULIC2029 beside "refused",
+        // and its rejection rule states TRULIC3004 beside "reject" where it
+        // stated TRULIC2095 beside "rejects"; the error channel's sentence
+        // still states TRULIC2095.
+        // +6 with alias landings (#751, merged from main): the reference,
+        // ADR-0041 and the changelog state TRULIC2171's and TRULIC2172's
+        // error, §6.6.3 TRULIC3003's warning for a declared rejection no
+        // landing or callee raises, and §4.2 TRULIC2100's error for a
         // handling-form arm that names a member the call never rejects with.
         // + 7 from #1241 (union and naming rules) on main: 155. 155 -> 156
         // with the landing gate (#751): §3.3 states TRULIC2173's error for a
-        // constant that fails its alias. 156 -> 159 with #1249: §3.12 states
-        // TRULIC2174's error for a value written as a call, and the
-        // scalar field-pattern rule (§4.7.6) states TRULIC2102's and TRULIC2049's
-        // warnings.
-        Assert.Equal(159, harvest.Claims.Count());
+        // constant that fails its alias. +4 from #744 (transition handles).
+        // 160 -> 163 with #1249: §3.12 states TRULIC2175's error for a value
+        // written as a call, and the scalar field-pattern rule (§4.7.6)
+        // states TRULIC2102's and TRULIC2049's warnings.
+        Assert.Equal(163, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
-        // 19 -> 20 with alias landings (#751): §6.6.3 states TRULIC3003's warning.
-        // 20 -> 22 with #1249: the scalar field-pattern rule states
+        // 19 -> 20 with the read model's closed set: TRULIC3003's warning.
+        // 20 -> 21 with TRULIC2049's warning for a fact arrow never taken.
+        // 21 -> 22 with alias landings (#751): §6.6.3 states TRULIC3003's warning.
+        // 22 -> 24 with #1249: the scalar field-pattern rule states
         // TRULIC2102's and TRULIC2049's warnings.
-        Assert.Equal(22, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(24, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

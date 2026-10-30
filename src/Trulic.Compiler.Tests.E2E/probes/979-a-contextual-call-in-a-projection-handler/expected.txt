@@ -1,2 +1,0 @@
-status: invariant-violation CS7036
-issue: #979

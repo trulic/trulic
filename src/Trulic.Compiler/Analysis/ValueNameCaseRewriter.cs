@@ -93,6 +93,7 @@ public static class ValueNameCaseRewriter
         // over `Zone: Zone`) names the type, and stays as it is.
         var valueHeads = new HashSet<SourceLocation>(
             ValueHeadedQualifiedNames.Collect(rewritten, analysis).Select(site => site.Location));
+        List<ExpressionRoot>? moduleRoots = null;
         for (var d = 0; d < original.Declarations.Count && d < rewritten.Declarations.Count; d++)
         {
             var declaration = original with { Declarations = [original.Declarations[d]] };
@@ -116,15 +117,39 @@ public static class ValueNameCaseRewriter
             foreach (var site in sites)
                 if (renames.TryGetValue(site.Name, out var to))
                     edits.Add((site.Location, site.Name, to));
-            foreach (var root in DeclarationRoots(rewritten, rewritten.Declarations[d]))
+            foreach (var root in DeclarationRoots(moduleRoots ??= ExpressionRootEnumerator.Enumerate(rewritten, analysis.BuiltOver).ToList(),
+                         rewritten, rewritten.Declarations[d]))
                 Reads(root.Node, analysis.Typed, root.Scope,
                     SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis), valueHeads, renames, edits);
         }
         return edits;
     }
 
-    private static IEnumerable<ExpressionRoot> DeclarationRoots(ModuleDecl module, AstNode declaration) =>
-        ExpressionRootEnumerator.Enumerate(module with { Declarations = [declaration] });
+    /// <summary>The roots of <paramref name="declaration"/>, each in the
+    /// scope the whole module gives it over <paramref name="modules"/>: a
+    /// transition pattern over a union another declaration of the module
+    /// declares binds its names there (#744), which the declaration read
+    /// alone could not resolve.</summary>
+    internal static IEnumerable<ExpressionRoot> DeclarationRoots(ModuleDecl module, AstNode declaration, IReadOnlyList<ModuleDecl> modules) =>
+        DeclarationRoots(ExpressionRootEnumerator.Enumerate(module, modules).ToList(), module, declaration);
+
+    private static IEnumerable<ExpressionRoot> DeclarationRoots(
+        IReadOnlyList<ExpressionRoot> moduleRoots, ModuleDecl module, AstNode declaration)
+    {
+        // Which roots are the declaration's is read off the declaration
+        // alone; their scopes come from the module's.
+        var mine = new HashSet<AstNode>(
+            ExpressionRootEnumerator.Enumerate(module with { Declarations = [declaration] }).Select(root => root.Node),
+            ByReference.Instance);
+        return moduleRoots.Where(root => mine.Contains(root.Node));
+    }
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 
     private static void Reads(
         AstNode node, TypedModule typed, IReadOnlyDictionary<string, string> scope,

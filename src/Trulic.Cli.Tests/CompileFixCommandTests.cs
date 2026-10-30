@@ -69,6 +69,265 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Guarded, File.ReadAllText(path)); // untouched
     }
 
+    // The sources below are edited with `\n` spellings, so they are read with
+    // `\n` line endings whatever the checkout wrote (a Windows checkout
+    // writes CRLF). A CRLF source has its own case, below.
+    private static readonly string ReadModel = """
+        module M
+
+        union CounterEvent {
+          Visited
+        }
+
+        shape Counter {
+          Visits: Integer
+        }
+
+        projection Counter handles CounterEvent {
+          init {
+            Visits: 0,
+          }
+
+          when Visited(evt) {
+            return state with { Visits: state.Visits + 1 };
+          }
+
+          verify "visits" {
+            [CounterEvent.Visited] is { Visits: 1 }
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    [Fact]
+    public void Default_MergesAProjection_IntoItsShape()
+    {
+        var path = Write("a.trulic", ReadModel);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output);
+        var written = File.ReadAllText(path);
+        Assert.DoesNotContain("projection", written);
+        Assert.Contains("Visited: _ => with { Visits: Visits + 1 }", written);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(written, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AProjectionWithNoShape_IsReported_AndLeftAsWritten()
+    {
+        var source = ReadModel.Replace("shape Counter {\n  Visits: Integer\n}\n\n", "", StringComparison.Ordinal);
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Contains("projection 'Counter': this module declares no `shape Counter` to merge it into", output);
+        Assert.Contains("projection", File.ReadAllText(path));
+        Assert.Equal(1, exit);
+    }
+
+    // A projection over an alias of a union (#744): `handles` names the union
+    // itself (TRULIC2004 on an alias), so the merge writes the union the alias
+    // renames. The fix never writes what the next compile refuses.
+    private static readonly string Tally = """
+        module App
+
+        union Ev {
+          Bump
+          Reset
+        }
+
+        type Feed: Ev
+
+        shape Tally {
+          Count: Integer
+        }
+
+        projection Tally handles Feed {
+          init {
+            Count: 0,
+          }
+
+          when Bump(e) {
+            return state with { Count: state.Count + 1 };
+          }
+
+          when Reset(e) {
+            return state with { Count: 0 };
+          }
+
+          verify "counts bumps and resets" {
+            [Ev.Bump, Ev.Bump] is { Count: 2 }
+            [Ev.Bump, Ev.Reset] is { Count: 0 }
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// A source with CRLF line endings, as a Windows editor writes it, merges
+    /// as an LF one does: the merged file has no projection, keeps CRLF on
+    /// every line, compiles clean and has nothing left to fix.
+    /// </summary>
+    [Fact]
+    public void ACrlfSource_Merges_CompilesClean_AndKeepsItsLineEndings()
+    {
+        var path = Write("a.trulic", Tally.Replace("\n", "\r\n", StringComparison.Ordinal));
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
+        var written = File.ReadAllText(path);
+        Assert.Equal(written.Count(c => c == '\n'), written.Split("\r\n").Length - 1);
+    }
+
+    // The union and its alias in another module, the import naming only the
+    // alias: the union's own name is not in scope until the import lists it.
+    private const string Lib = """
+        module Lib
+
+        union Ev {
+          Bump
+          Reset
+        }
+
+        type Feed: Ev
+        """;
+
+    private static string AppOver(string imports) =>
+        Tally.Replace("union Ev {\n  Bump\n  Reset\n}\n\ntype Feed: Ev\n\n", "", StringComparison.Ordinal)
+            .Replace("module App\n", "module App\n\n" + imports + "\n", StringComparison.Ordinal)
+            .Replace("Ev.Bump", "Lib.Ev.Bump", StringComparison.Ordinal)
+            .Replace("Ev.Reset", "Lib.Ev.Reset", StringComparison.Ordinal)
+            .Replace("Lib.Lib.", "Lib.", StringComparison.Ordinal);
+
+    private void AssertMergedAndCompilesClean(string path, string expectedHandles)
+    {
+        var (exit, output) = RunFix();
+        Assert.True(exit == 0, output);
+        var written = File.ReadAllText(path);
+        Assert.DoesNotContain("projection", written, StringComparison.Ordinal);
+        Assert.Contains(expectedHandles, written, StringComparison.Ordinal);
+        Assert.DoesNotContain("        Feed {", written, StringComparison.Ordinal);
+
+        var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.DoesNotContain("TRULIC2004", compileOutput, StringComparison.Ordinal);
+        Assert.True(compiled == 0, compileOutput);
+
+        // `--check` round-trips: the merged system has nothing left to fix.
+        var (checkExit, checkOutput) = RunFix("--check");
+        Assert.True(checkExit == 0, checkOutput);
+        Assert.Equal(written, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasOfAUnion_MergesToTheUnion_AndCompilesClean()
+    {
+        var path = Write("a.trulic", Tally);
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
+    }
+
+    [Fact]
+    public void AProjectionOverAnImportedAlias_MergesToTheUnion_ListingItInTheImport()
+    {
+        Write("lib.trulic", Lib);
+        var path = Write("app.trulic", AppOver("import Lib { Feed }"));
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
+        Assert.Contains("import Lib { Ev, Feed }", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasOfAUnionTwoModulesAway_MergesToTheUnion_ImportingIt()
+    {
+        Write("base.trulic", "module Base\n\nunion Ev {\n  Bump\n  Reset\n}\n");
+        Write("lib.trulic", "module Lib\n\nimport Base { Ev }\n\ntype Feed: Ev\n");
+        var path = Write("app.trulic", AppOver("import Lib { Feed }").Replace("Lib.Ev.", "Base.Ev.", StringComparison.Ordinal));
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
+        Assert.Contains("import Base { Ev }", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasWhoseUnionsNameIsTakenHere_IsLeftAsWritten_WithTheReason()
+    {
+        Write("lib.trulic", Lib);
+        var source = AppOver("import Lib { Feed }").Replace(
+            "shape Tally {", "shape Ev {\n  N: Integer\n}\n\nshape Tally {", StringComparison.Ordinal);
+        var path = Write("app.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "projection 'Tally': its events are union 'Lib.Ev', which `Ev` here does not name; "
+                + "rename what this module calls `Ev`, then run `compile fix` again",
+            output.Replace("\n", " ", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(source, File.ReadAllText(path));
+    }
+
+    // A fact that moves the state owes a row of facts that takes it
+    // (TRULIC3001), which a projection never owed: the merge cannot invent
+    // the row, so it leaves the projection as written and names the error
+    // the merged module would raise.
+    [Fact]
+    public void AProjectionWhoseRowsSkipAMovingHandler_IsLeftAsWritten_WithTheReason()
+    {
+        var source = Tally.Replace("    [Ev.Bump, Ev.Reset] is { Count: 0 }\n", "", StringComparison.Ordinal);
+        Assert.NotEqual(Tally, source);
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "projection 'Tally': merged, the next compile would refuse it: TRULIC3001 Fact 'Tally.Reset' moves the state, but no row of facts takes it",
+            output.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Equal(source, File.ReadAllText(path));
+    }
+
+    // A projection's handler could call a function that rejects into its
+    // contract (#370); a fact's `with` is a value, so the same call there is
+    // TRULIC2141. The merge is checked by analysing the merged module, so it
+    // leaves the projection as written and names the first new error.
+    [Fact]
+    public void AProjectionWhoseHandlerCallsARejectingFunction_IsLeftAsWritten_WithTheFirstNewError()
+    {
+        const string source = """
+            module Exp.Ledger
+
+            union LedgerEvent {
+              Paid(Amount: Integer)
+            }
+
+            error LedgerError {
+              Negative
+            }
+
+            pure Checked(n: Integer): Integer
+              rejects LedgerError
+              check n >= 0 rejects LedgerError.Negative
+            {
+              return n;
+            }
+
+            shape Ledger {
+              Total: Integer
+            }
+
+            projection Ledger handles LedgerEvent rejects LedgerError {
+              init { Total: 0, }
+              when Paid(evt) { return state with { Total: state.Total + Checked(evt.Amount) }; }
+
+              verify "adds" {
+                [LedgerEvent.Paid { Amount: 2 }] is { Total: 2 }
+                [LedgerEvent.Paid { Amount: -1 }] rejects LedgerError.Negative
+              }
+            }
+            """;
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix();
+
+        // Left as written is not a failure without `--check`.
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "projection 'Ledger': merged, the next compile would refuse it: TRULIC2141 Fact 'Paid' of shape 'Ledger' calls 'Checked' (which rejects 'LedgerError')",
+            output.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Contains("projection Ledger handles LedgerEvent rejects LedgerError {", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.DoesNotContain("transitions", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Default_RewritesInPlace_AndIsIdempotent()
     {

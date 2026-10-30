@@ -153,8 +153,8 @@ public static class DocumentationHtmlEmitter
         var name = DeclarationName(rawHeading);
         if (name is null) return null;
         var key = (module.Name, name);
-        // A shape and the projection that folds into it share a name; the
-        // first heading keeps the plain id the whole-system tables link to.
+        // Should two headings share a name, the first keeps the plain id the
+        // whole-system tables link to.
         var id = "d-" + module.Name + "." + name;
         for (var n = 2; !usedIds.Add(id); n++)
             id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -218,7 +218,7 @@ public static class DocumentationHtmlEmitter
         {
             foreach (var anchor in requirement.FulfilledBy)
             {
-                var owner = anchor.Function.Length > 0 ? anchor.Function : anchor.Shape ?? anchor.Projection;
+                var owner = anchor.Function.Length > 0 ? anchor.Function : anchor.Shape;
                 if (owner is not null)
                     Set(map, (anchor.Module, owner)).Add(requirement.Id.ToLowerInvariant());
             }

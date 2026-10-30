@@ -198,9 +198,6 @@ public sealed class SymbolTable
                 case FunctionDecl f:
                     RegisterFunction(f.Name, f, module.Name);
                     break;
-                case ProjectionDecl p:
-                    RegisterFunction(p.Name, p, module.Name);
-                    break;
             }
         }
     }

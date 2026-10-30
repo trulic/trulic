@@ -288,6 +288,8 @@ position/alias/construction | rejected [TRULIC2152]
 position/alias/container-element | clean
 position/alias/entity-example-type | clean
 position/alias/entity-field | clean
+position/alias/entity-handles-events | rejected [TRULIC2004]
+position/alias/entity-handles-rejects | rejected [TRULIC2004]
 position/alias/entity-trait-impl | rejected [TRULIC2151]
 position/alias/entity-transition-claim-binding | clean
 position/alias/entity-transition-parameter | clean
@@ -296,10 +298,12 @@ position/alias/example-type | clean
 position/alias/field | clean
 position/alias/function-more-rejects | rejected [TRULIC2004]
 position/alias/function-rejects | rejected [TRULIC2004]
+position/alias/handles-events | rejected [TRULIC2004]
+position/alias/handles-rejects | rejected [TRULIC2004]
 position/alias/let-annotation | clean
 position/alias/parameter | clean
-position/alias/projection-events | clean
-position/alias/projection-rejects | rejected [TRULIC2004]
+position/alias/projection-events | rejected [TRULIC2160]
+position/alias/projection-rejects | rejected [TRULIC2160]
 position/alias/rejection-target | rejected [TRULIC2103]
 position/alias/return | clean
 position/alias/tag-field | rejected [TRULIC2063]
@@ -308,6 +312,8 @@ position/alias/trait-impl | rejected [TRULIC2151]
 position/alias/transition-claim-binding | clean
 position/alias/transition-parameter | clean
 position/alias/type-case-pattern | rejected [TRULIC2147]
+position/alias/union-handles-events | rejected [TRULIC2004]
+position/alias/union-handles-rejects | rejected [TRULIC2004]
 position/alias/union-transition-claim-binding | clean
 position/alias/union-transition-parameter | clean
 position/alias/union-type-case | clean
@@ -318,6 +324,8 @@ position/built-in/construction | rejected [TRULIC2152]
 position/built-in/container-element | clean
 position/built-in/entity-example-type | clean
 position/built-in/entity-field | clean
+position/built-in/entity-handles-events | rejected [TRULIC2004]
+position/built-in/entity-handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/entity-trait-impl | rejected [TRULIC2151]
 position/built-in/entity-transition-claim-binding | clean
 position/built-in/entity-transition-parameter | clean
@@ -326,10 +334,12 @@ position/built-in/example-type | clean
 position/built-in/field | clean
 position/built-in/function-more-rejects | rejected [TRULIC2004]
 position/built-in/function-rejects | rejected [TRULIC2004]
+position/built-in/handles-events | rejected [TRULIC2004]
+position/built-in/handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/let-annotation | clean
 position/built-in/parameter | clean
-position/built-in/projection-events | clean
-position/built-in/projection-rejects | rejected [TRULIC2004]
+position/built-in/projection-events | rejected [TRULIC2160]
+position/built-in/projection-rejects | rejected [TRULIC2160]
 position/built-in/rejection-target | rejected [TRULIC2059, TRULIC2123]
 position/built-in/return | clean
 position/built-in/tag-field | clean
@@ -338,6 +348,8 @@ position/built-in/trait-impl | rejected [TRULIC2151]
 position/built-in/transition-claim-binding | clean
 position/built-in/transition-parameter | clean
 position/built-in/type-case-pattern | clean
+position/built-in/union-handles-events | rejected [TRULIC2004]
+position/built-in/union-handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/union-transition-claim-binding | clean
 position/built-in/union-transition-parameter | clean
 position/built-in/union-type-case | clean
@@ -348,6 +360,8 @@ position/entity/construction | clean
 position/entity/container-element | clean
 position/entity/entity-example-type | clean
 position/entity/entity-field | clean
+position/entity/entity-handles-events | rejected [TRULIC2004]
+position/entity/entity-handles-rejects | rejected [TRULIC2004]
 position/entity/entity-trait-impl | rejected [TRULIC2151]
 position/entity/entity-transition-claim-binding | clean
 position/entity/entity-transition-parameter | clean
@@ -356,10 +370,12 @@ position/entity/example-type | clean
 position/entity/field | clean
 position/entity/function-more-rejects | rejected [TRULIC2004]
 position/entity/function-rejects | rejected [TRULIC2004]
+position/entity/handles-events | rejected [TRULIC2004]
+position/entity/handles-rejects | rejected [TRULIC2004]
 position/entity/let-annotation | clean
 position/entity/parameter | clean
-position/entity/projection-events | clean
-position/entity/projection-rejects | rejected [TRULIC2004]
+position/entity/projection-events | rejected [TRULIC2160]
+position/entity/projection-rejects | rejected [TRULIC2160]
 position/entity/rejection-target | rejected [TRULIC2103]
 position/entity/return | clean
 position/entity/tag-field | rejected [TRULIC2063]
@@ -368,6 +384,8 @@ position/entity/trait-impl | rejected [TRULIC2151]
 position/entity/transition-claim-binding | clean
 position/entity/transition-parameter | clean
 position/entity/type-case-pattern | clean
+position/entity/union-handles-events | rejected [TRULIC2004]
+position/entity/union-handles-rejects | rejected [TRULIC2004]
 position/entity/union-transition-claim-binding | clean
 position/entity/union-transition-parameter | clean
 position/entity/union-type-case | clean
@@ -378,6 +396,8 @@ position/enum/construction | rejected [TRULIC2152]
 position/enum/container-element | clean
 position/enum/entity-example-type | clean
 position/enum/entity-field | clean
+position/enum/entity-handles-events | rejected [TRULIC2004]
+position/enum/entity-handles-rejects | rejected [TRULIC2004]
 position/enum/entity-trait-impl | rejected [TRULIC2151]
 position/enum/entity-transition-claim-binding | clean
 position/enum/entity-transition-parameter | clean
@@ -386,10 +406,12 @@ position/enum/example-type | clean
 position/enum/field | clean
 position/enum/function-more-rejects | rejected [TRULIC2004]
 position/enum/function-rejects | rejected [TRULIC2004]
+position/enum/handles-events | rejected [TRULIC2004]
+position/enum/handles-rejects | rejected [TRULIC2004]
 position/enum/let-annotation | clean
 position/enum/parameter | clean
-position/enum/projection-events | clean
-position/enum/projection-rejects | rejected [TRULIC2004]
+position/enum/projection-events | rejected [TRULIC2160]
+position/enum/projection-rejects | rejected [TRULIC2160]
 position/enum/rejection-target | rejected [TRULIC2103]
 position/enum/return | clean
 position/enum/tag-field | rejected [TRULIC2063]
@@ -398,6 +420,8 @@ position/enum/trait-impl | rejected [TRULIC2151]
 position/enum/transition-claim-binding | clean
 position/enum/transition-parameter | clean
 position/enum/type-case-pattern | clean
+position/enum/union-handles-events | rejected [TRULIC2004]
+position/enum/union-handles-rejects | rejected [TRULIC2004]
 position/enum/union-transition-claim-binding | clean
 position/enum/union-transition-parameter | clean
 position/enum/union-type-case | clean
@@ -408,6 +432,8 @@ position/error/construction | rejected [TRULIC2152]
 position/error/container-element | clean
 position/error/entity-example-type | clean
 position/error/entity-field | clean
+position/error/entity-handles-events | rejected [TRULIC2004]
+position/error/entity-handles-rejects | clean
 position/error/entity-trait-impl | rejected [TRULIC2151]
 position/error/entity-transition-claim-binding | clean
 position/error/entity-transition-parameter | clean
@@ -416,10 +442,12 @@ position/error/example-type | clean
 position/error/field | clean
 position/error/function-more-rejects | clean
 position/error/function-rejects | clean
+position/error/handles-events | rejected [TRULIC2004]
+position/error/handles-rejects | clean
 position/error/let-annotation | clean
 position/error/parameter | clean
-position/error/projection-events | clean
-position/error/projection-rejects | clean
+position/error/projection-events | rejected [TRULIC2160]
+position/error/projection-rejects | rejected [TRULIC2160]
 position/error/rejection-target | clean
 position/error/return | clean
 position/error/tag-field | rejected [TRULIC2063]
@@ -428,6 +456,8 @@ position/error/trait-impl | rejected [TRULIC2151]
 position/error/transition-claim-binding | clean
 position/error/transition-parameter | clean
 position/error/type-case-pattern | clean
+position/error/union-handles-events | rejected [TRULIC2004]
+position/error/union-handles-rejects | clean
 position/error/union-transition-claim-binding | clean
 position/error/union-transition-parameter | clean
 position/error/union-type-case | clean
@@ -438,6 +468,8 @@ position/shape/construction | clean
 position/shape/container-element | clean
 position/shape/entity-example-type | clean
 position/shape/entity-field | clean
+position/shape/entity-handles-events | rejected [TRULIC2004]
+position/shape/entity-handles-rejects | rejected [TRULIC2004]
 position/shape/entity-trait-impl | rejected [TRULIC2151]
 position/shape/entity-transition-claim-binding | clean
 position/shape/entity-transition-parameter | clean
@@ -446,10 +478,12 @@ position/shape/example-type | clean
 position/shape/field | clean
 position/shape/function-more-rejects | rejected [TRULIC2004]
 position/shape/function-rejects | rejected [TRULIC2004]
+position/shape/handles-events | rejected [TRULIC2004]
+position/shape/handles-rejects | rejected [TRULIC2004]
 position/shape/let-annotation | clean
 position/shape/parameter | clean
-position/shape/projection-events | clean
-position/shape/projection-rejects | rejected [TRULIC2004]
+position/shape/projection-events | rejected [TRULIC2160]
+position/shape/projection-rejects | rejected [TRULIC2160]
 position/shape/rejection-target | rejected [TRULIC2103]
 position/shape/return | clean
 position/shape/tag-field | rejected [TRULIC2063]
@@ -458,6 +492,8 @@ position/shape/trait-impl | rejected [TRULIC2151]
 position/shape/transition-claim-binding | clean
 position/shape/transition-parameter | clean
 position/shape/type-case-pattern | clean
+position/shape/union-handles-events | rejected [TRULIC2004]
+position/shape/union-handles-rejects | rejected [TRULIC2004]
 position/shape/union-transition-claim-binding | clean
 position/shape/union-transition-parameter | clean
 position/shape/union-type-case | clean
@@ -468,6 +504,8 @@ position/tag/construction | rejected [TRULIC2150]
 position/tag/container-element | rejected [TRULIC2150]
 position/tag/entity-example-type | rejected [TRULIC2150]
 position/tag/entity-field | rejected [TRULIC2150]
+position/tag/entity-handles-events | rejected [TRULIC2004, TRULIC2150]
+position/tag/entity-handles-rejects | rejected [TRULIC2004, TRULIC2150]
 position/tag/entity-trait-impl | rejected [TRULIC2150]
 position/tag/entity-transition-claim-binding | rejected [TRULIC2150]
 position/tag/entity-transition-parameter | rejected [TRULIC2150]
@@ -476,10 +514,12 @@ position/tag/example-type | rejected [TRULIC2150]
 position/tag/field | rejected [TRULIC2150]
 position/tag/function-more-rejects | rejected [TRULIC2004, TRULIC2150]
 position/tag/function-rejects | rejected [TRULIC2004, TRULIC2150]
+position/tag/handles-events | rejected [TRULIC2004, TRULIC2150]
+position/tag/handles-rejects | rejected [TRULIC2004, TRULIC2150]
 position/tag/let-annotation | rejected [TRULIC2150]
 position/tag/parameter | rejected [TRULIC2150]
-position/tag/projection-events | rejected [TRULIC2150]
-position/tag/projection-rejects | rejected [TRULIC2004, TRULIC2150]
+position/tag/projection-events | rejected [TRULIC2160]
+position/tag/projection-rejects | rejected [TRULIC2160]
 position/tag/rejection-target | rejected [TRULIC2103]
 position/tag/return | rejected [TRULIC2150]
 position/tag/tag-field | rejected [TRULIC2063]
@@ -488,6 +528,8 @@ position/tag/trait-impl | rejected [TRULIC2150]
 position/tag/transition-claim-binding | rejected [TRULIC2150]
 position/tag/transition-parameter | rejected [TRULIC2150]
 position/tag/type-case-pattern | rejected [TRULIC2147, TRULIC2150, TRULIC2157]
+position/tag/union-handles-events | rejected [TRULIC2004, TRULIC2150]
+position/tag/union-handles-rejects | rejected [TRULIC2004, TRULIC2150]
 position/tag/union-transition-claim-binding | rejected [TRULIC2150]
 position/tag/union-transition-parameter | rejected [TRULIC2150]
 position/tag/union-type-case | rejected [TRULIC2147, TRULIC2150]
@@ -498,6 +540,8 @@ position/trait/construction | rejected [TRULIC2152]
 position/trait/container-element | clean
 position/trait/entity-example-type | clean
 position/trait/entity-field | clean
+position/trait/entity-handles-events | rejected [TRULIC2004]
+position/trait/entity-handles-rejects | rejected [TRULIC2004]
 position/trait/entity-trait-impl | clean
 position/trait/entity-transition-claim-binding | clean
 position/trait/entity-transition-parameter | clean
@@ -506,10 +550,12 @@ position/trait/example-type | clean
 position/trait/field | clean
 position/trait/function-more-rejects | rejected [TRULIC2004]
 position/trait/function-rejects | rejected [TRULIC2004]
+position/trait/handles-events | rejected [TRULIC2004]
+position/trait/handles-rejects | rejected [TRULIC2004]
 position/trait/let-annotation | clean
 position/trait/parameter | clean
-position/trait/projection-events | clean
-position/trait/projection-rejects | rejected [TRULIC2004]
+position/trait/projection-events | rejected [TRULIC2160]
+position/trait/projection-rejects | rejected [TRULIC2160]
 position/trait/rejection-target | rejected [TRULIC2103]
 position/trait/return | clean
 position/trait/tag-field | rejected [TRULIC2063]
@@ -518,6 +564,8 @@ position/trait/trait-impl | clean
 position/trait/transition-claim-binding | clean
 position/trait/transition-parameter | clean
 position/trait/type-case-pattern | rejected [TRULIC2147]
+position/trait/union-handles-events | rejected [TRULIC2004]
+position/trait/union-handles-rejects | rejected [TRULIC2004]
 position/trait/union-transition-claim-binding | clean
 position/trait/union-transition-parameter | clean
 position/trait/union-type-case | clean
@@ -528,6 +576,8 @@ position/undeclared/construction | rejected [TRULIC2001]
 position/undeclared/container-element | rejected [TRULIC2001]
 position/undeclared/entity-example-type | rejected [TRULIC2001]
 position/undeclared/entity-field | rejected [TRULIC2001]
+position/undeclared/entity-handles-events | rejected [TRULIC2001]
+position/undeclared/entity-handles-rejects | rejected [TRULIC2001]
 position/undeclared/entity-trait-impl | rejected [TRULIC2001]
 position/undeclared/entity-transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/entity-transition-parameter | rejected [TRULIC2001]
@@ -536,10 +586,12 @@ position/undeclared/example-type | rejected [TRULIC2001]
 position/undeclared/field | rejected [TRULIC2001]
 position/undeclared/function-more-rejects | rejected [TRULIC2001]
 position/undeclared/function-rejects | rejected [TRULIC2001]
+position/undeclared/handles-events | rejected [TRULIC2001]
+position/undeclared/handles-rejects | rejected [TRULIC2001]
 position/undeclared/let-annotation | rejected [TRULIC2001]
 position/undeclared/parameter | rejected [TRULIC2001]
-position/undeclared/projection-events | rejected [TRULIC2001]
-position/undeclared/projection-rejects | rejected [TRULIC2001]
+position/undeclared/projection-events | rejected [TRULIC2160]
+position/undeclared/projection-rejects | rejected [TRULIC2160]
 position/undeclared/rejection-target | rejected [TRULIC2001]
 position/undeclared/return | rejected [TRULIC2001]
 position/undeclared/tag-field | rejected [TRULIC2063]
@@ -548,6 +600,8 @@ position/undeclared/trait-impl | rejected [TRULIC2001]
 position/undeclared/transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/transition-parameter | rejected [TRULIC2001]
 position/undeclared/type-case-pattern | rejected [TRULIC2001, TRULIC2147, TRULIC2157]
+position/undeclared/union-handles-events | rejected [TRULIC2001]
+position/undeclared/union-handles-rejects | rejected [TRULIC2001]
 position/undeclared/union-transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/union-transition-parameter | rejected [TRULIC2001]
 position/undeclared/union-type-case | rejected [TRULIC2001, TRULIC2147]
@@ -558,6 +612,8 @@ position/union/construction | rejected [TRULIC2152]
 position/union/container-element | clean
 position/union/entity-example-type | clean
 position/union/entity-field | clean
+position/union/entity-handles-events | rejected [TRULIC2029]
+position/union/entity-handles-rejects | rejected [TRULIC2004]
 position/union/entity-trait-impl | rejected [TRULIC2151]
 position/union/entity-transition-claim-binding | clean
 position/union/entity-transition-parameter | clean
@@ -566,10 +622,12 @@ position/union/example-type | clean
 position/union/field | clean
 position/union/function-more-rejects | rejected [TRULIC2004]
 position/union/function-rejects | rejected [TRULIC2004]
+position/union/handles-events | rejected [TRULIC2029]
+position/union/handles-rejects | rejected [TRULIC2004]
 position/union/let-annotation | clean
 position/union/parameter | clean
-position/union/projection-events | rejected [TRULIC2029]
-position/union/projection-rejects | rejected [TRULIC2004]
+position/union/projection-events | rejected [TRULIC2160]
+position/union/projection-rejects | rejected [TRULIC2160]
 position/union/rejection-target | rejected [TRULIC2103]
 position/union/return | clean
 position/union/tag-field | rejected [TRULIC2063]
@@ -578,6 +636,8 @@ position/union/trait-impl | rejected [TRULIC2151]
 position/union/transition-claim-binding | clean
 position/union/transition-parameter | clean
 position/union/type-case-pattern | clean
+position/union/union-handles-events | rejected [TRULIC2029]
+position/union/union-handles-rejects | rejected [TRULIC2004]
 position/union/union-transition-claim-binding | clean
 position/union/union-transition-parameter | clean
 position/union/union-type-case | clean

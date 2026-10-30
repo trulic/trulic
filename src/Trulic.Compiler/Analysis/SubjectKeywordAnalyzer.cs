@@ -9,9 +9,8 @@ namespace Trulic.Compiler.Analysis;
 /// Enforces where the subject keyword <c>it</c> (ADR-0012) may appear: only
 /// inside the verify rows of the function it is attached
 /// to, where it denotes that function's subject. Anywhere else — a function
-/// body, a <c>check</c>, a field default, a transition arrow, a projection
-/// handler, or a transition / projection verify row (which names its subject
-/// explicitly) — <c>it</c> is unresolved and is reported as
+/// body, a <c>check</c>, a field default, a transition arrow or fact, or a
+/// transitions verify row (which names its subject explicitly) — <c>it</c> is unresolved and is reported as
 /// <see cref="DiagnosticCodes.SubjectKeywordOutsideVerify"/> (TRULIC2069),
 /// rather than reaching codegen as an internal error on invalid input.
 /// </summary>
@@ -40,12 +39,6 @@ public static class SubjectKeywordAnalyzer
                 case UnionDecl u:
                     FlagStructure([], [], u.Transitions, [], diagnostics);
                     break;
-                case ProjectionDecl proj:
-                    Flag(proj.InitBlock, false, diagnostics);
-                    foreach (var h in proj.Handlers) Flag(h.Body, false, diagnostics);
-                    // Projection verifies name their subject via the event list; `it` is not theirs.
-                    foreach (var a in proj.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
-                    break;
                 case TypeAliasDecl alias:
                     foreach (var c in alias.Checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }
                     foreach (var a in alias.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
@@ -68,7 +61,12 @@ public static class SubjectKeywordAnalyzer
         foreach (var c in checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }
         if (transitions is not null)
         {
-            foreach (var arrow in transitions.Entries.SelectMany(entry => entry.Arrows))
+            // The record seed and a fact's arrows (#744) lower code as a
+            // command's arrows do, and `it` is no subject of theirs either.
+            foreach (var assignment in transitions.InitRecord ?? [])
+                Flag(assignment, false, diagnostics);
+            foreach (var arrow in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
+                .SelectMany(entry => entry.Arrows))
             {
                 Flag(arrow.Inherited ? null : arrow.TargetVariant, false, diagnostics);
                 Flag(arrow.Guard, false, diagnostics);

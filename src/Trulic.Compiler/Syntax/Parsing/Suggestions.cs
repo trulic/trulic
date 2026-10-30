@@ -10,7 +10,7 @@ internal static class Suggestions
     internal static readonly string[] DeclarationKeywords =
     [
         "type", "shape", "entity", "union", "enum", "trait", "error",
-        "pure", "contextual", "extern", "public", "tag", "projection",
+        "pure", "contextual", "extern", "public", "tag",
     ];
 
     /// <summary>Keywords that can start a statement inside a function body.</summary>

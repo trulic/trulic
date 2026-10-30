@@ -334,14 +334,12 @@ public sealed class MutationRunnerTests : IDisposable
         var report = runner.Run(Baseline(source));
 
         // Lamp's two check variants: the check's relational swap and the
-        // rejection-kind swap (TooBright → TooDim, identical payloads). The
-        // third is the arrow's target swap (#744), which the kept transition
-        // row kills.
-        Assert.Equal(3, report.Variants.Count);
-        var swap = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
-        Assert.Equal(2, swap.DisqualifiedRowCount);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, swap.Outcome);
-        var checkEdits = report.Variants.Where(v => v.Variant.Op != MutationOp.ArrowTargetSwap).ToList();
+        // rejection-kind swap (TooBright → TooDim, identical payloads).
+        // `Off => On` is a plain arrow (#744), whose target the mutation step
+        // does not step.
+        Assert.Equal(2, report.Variants.Count);
+        Assert.DoesNotContain(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
+        var checkEdits = report.Variants.ToList();
         Assert.Equal(2, checkEdits.Count);
         Assert.All(checkEdits, v =>
         {

@@ -138,8 +138,6 @@ public static class DocumentationJsonEmitter
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)
                     w.WriteString("transition", anchor.Transition);
-                if (anchor.Projection is not null)
-                    w.WriteString("projection", anchor.Projection);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -308,13 +306,6 @@ public static class DocumentationJsonEmitter
                 obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null, typeOf);
         w.WriteEndArray();
 
-        // Projections (read-side state computed from event streams)
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        w.WriteStartArray("projections");
-        foreach (var p in projections)
-            WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus, typeOf);
-        w.WriteEndArray();
-
         // #1047: what the module's claims rest on, empty or not.
         w.WriteStartArray("trust");
         foreach (var entry in TrustReport.For(module, externTaint, buildTrust))
@@ -443,87 +434,6 @@ public static class DocumentationJsonEmitter
         }
         if (check.Because is not null)
             w.WriteString("because", check.Because);
-        w.WriteEndObject();
-    }
-
-    /// <summary>
-    /// Writes a <c>projection</c> declaration. Emits the projection name, the
-    /// event union it handles, the initial state as a list of
-    /// <c>{ path, value }</c> assignments, and the list of <c>when</c>
-    /// handlers (event variant name, binding name, and a statement count for
-    /// the body). The handler bodies themselves are not serialized — that
-    /// would require a full block-to-source formatter that is out of scope
-    /// for this slice.
-    /// </summary>
-    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
-    {
-        w.WriteStartObject();
-        w.WriteString("name", projection.Name);
-        w.WriteString("handles", projection.EventUnion.Format());
-        // #370: the declared error channel, absent when the fold is total.
-        if (projection.Rejects is not null)
-            w.WriteString("rejects", projection.Rejects.Format());
-
-        // The parser models `init { ... }` as a Block whose Statements list
-        // is always empty and whose TrailingExpr is a synthetic
-        // `_Init` ConstructExpr carrying the field assignments. Pull those
-        // through so downstream consumers see the real initial state.
-        w.WriteStartArray("init");
-        if (projection.InitBlock.TrailingExpr is ConstructExpr initCtor)
-        {
-            foreach (var assignment in initCtor.Assignments)
-            {
-                w.WriteStartObject();
-                w.WriteString("path", string.Join(".", assignment.Path));
-                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
-                w.WriteEndObject();
-            }
-        }
-        w.WriteEndArray();
-
-        w.WriteStartArray("handlers");
-        foreach (var h in projection.Handlers)
-        {
-            w.WriteStartObject();
-            w.WriteString("event", h.EventVariantName);
-            w.WriteString("binding", h.BindingName);
-            // A Block can carry a non-null TrailingExpr (implicit return). A
-            // handler whose body is just `return state with { ... }` would
-            // have one trailing expression and zero statements, so counting
-            // only Statements.Count would report 0 for meaningful handlers.
-            // Include the trailing expression so the count reflects the
-            // real size of the handler body.
-            w.WriteNumber("statements", h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0));
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-
-        // Verifications mirror the function shape: each verify block carries
-        // a name and a list of assertions reconstructed via the shared
-        // WriteVerifyAssertion helper. Surfaced unconditionally (empty array
-        // when absent) so consumers see a stable schema.
-        w.WriteStartArray("verifications");
-        foreach (var v in projection.VerifyBlocks)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", v.Name);
-            WriteDoc(w, v.Doc);
-            WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
-            w.WriteStartArray("assertions");
-            foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a, typeOf);
-            w.WriteEndArray();
-            if (v.Fulfills.Count > 0)
-            {
-                w.WriteStartArray("fulfills");
-                foreach (var f in v.Fulfills)
-                    w.WriteStringValue(f);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-
         w.WriteEndObject();
     }
 
@@ -962,7 +872,8 @@ public static class DocumentationJsonEmitter
     /// cell per state and command the command takes part in, row by row, read
     /// from <see cref="TransitionCoverage"/> as the Markdown table is. A cell
     /// carries <c>allowed</c>, its <c>arrows</c> top down (<c>to</c>,
-    /// <c>unchanged</c>, <c>when</c>), the <c>otherwise</c> its chain falls
+    /// <c>unchanged</c>, <c>when</c>, and <c>pattern</c>, the source as
+    /// written where it binds), the <c>otherwise</c> its chain falls
     /// through to, and <c>uncertified</c> when the solver could not state the
     /// chain. A sibling of <c>transitionGraph</c>; omitted when the block has
     /// no command or the governed union's states are not known here.
@@ -992,6 +903,8 @@ public static class DocumentationJsonEmitter
                     w.WriteString("to", step.Target);
                     if (step.Unchanged)
                         w.WriteBoolean("unchanged", true);
+                    if (step.Pattern is { } pattern)
+                        w.WriteString("pattern", pattern);
                     if (step.When is { } when)
                         w.WriteString("when", when);
                     w.WriteEndObject();
@@ -1007,6 +920,199 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// A <c>handles</c> group's <c>members</c> (#744): each fact as written,
+    /// with its <c>binding</c>, and each of its arrows as the Markdown page's
+    /// row shows it — <c>from</c>, the states it is taken from (<c>_</c> on a
+    /// whole record, which has none), <c>any</c> when it is written <c>_</c>,
+    /// <c>to</c> or <c>unchanged</c>, <c>with</c>, <c>when</c> and
+    /// <c>checks</c>. An arm an earlier unguarded arrow takes first is no arm
+    /// of <c>Apply</c> (TRULIC2049), so an arrow taken from no state is left
+    /// out, as the page leaves it out. <paramref name="states"/> are the
+    /// block's states, null on a whole record.
+    /// </summary>
+    private static void WriteFactMembers(
+        Utf8JsonWriter w, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
+        string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
+    {
+        // A check's anchor names its variant and the arrow's place among the
+        // variant's arrows in the group, which two members may share.
+        var ordinal = new Dictionary<string, int>(StringComparer.Ordinal);
+        w.WriteStartArray("members");
+        foreach (var fact in group.Facts)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", fact.Name);
+            if (fact.Binding is { } binding)
+                w.WriteString("binding", binding);
+            else if (TransitionPatterns.Binds(fact.HeadPattern))
+                w.WriteString("head", TrulicExpressionFormatter.Format(fact.HeadPattern!));
+            w.WriteStartArray("arrows");
+            foreach (var arrow in fact.Arrows)
+            {
+                var index = ordinal.TryGetValue(fact.Name, out var seen) ? seen : 0;
+                ordinal[fact.Name] = index + 1;
+                var taken = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
+                if (taken.Count == 0 && !arrow.FromInit)
+                    continue;
+                w.WriteStartObject();
+                w.WriteStartArray("from");
+                foreach (var source in arrow.FromInit ? [TransitionGraph.Entry] : taken)
+                    w.WriteStringValue(source);
+                w.WriteEndArray();
+                if (arrow.FromAny)
+                    w.WriteBoolean("any", true);
+                WriteSourcePatterns(w, arrow, taken);
+                if (arrow.TargetVariant is { } target)
+                    w.WriteString("to", EnteredState(arrow, target));
+                else if (arrow.WithUpdates.Count == 0)
+                    w.WriteBoolean("unchanged", true);
+                if (arrow.WithUpdates.Count > 0)
+                {
+                    w.WriteStartArray("with");
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("path", string.Join(".", update.Path));
+                        w.WriteString("value", TrulicExpressionFormatter.Format(update.Value));
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                if (arrow.Guard is { } guard)
+                    w.WriteString("when", TrulicExpressionFormatter.Format(guard));
+                if (arrow.StatedRationale is { } why)
+                    w.WriteString("because", why);
+                if (arrow.Checks.Count > 0)
+                    WriteChecksArray(w, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}");
+                // The solver could not state the arrow's chain (#744), as a
+                // coverage cell's `uncertified` says of a command's.
+                if (verificationStatus is not null
+                    && verificationStatus.TryGetValue(
+                        DocVerificationStatus.KeyFor(
+                            TransitionChains.FactChainOwner(targetDeclaration, group, fact.Name),
+                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
+                        out var status)
+                    && status == DocVerificationStatus.Uncertified)
+                    w.WriteBoolean("uncertified", true);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// The state an arrow's target enters (#744 with #1241, D8): the type
+    /// case a value enters (<c>=&gt; h</c>, <c>=&gt; Hold { Until: u }</c>),
+    /// which the analysis writes on the arrow, or the state the target names,
+    /// as the diagram and the coverage matrix read it.
+    /// </summary>
+    private static string EnteredState(TransitionArrow arrow, AstNode target) =>
+        arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
+
+    /// <summary>
+    /// An arrow's <c>patterns</c> (#744 with #1241, D16): each source of
+    /// <paramref name="taken"/> written as a pattern, keyed by its state, as
+    /// written. Omitted when every source names its state alone.
+    /// </summary>
+    private static void WriteSourcePatterns(Utf8JsonWriter w, TransitionArrow arrow, IReadOnlyList<string> taken)
+    {
+        var written = taken
+            .Select(state => (state, pattern: TransitionPatterns.SourceFor(arrow, state)))
+            .Where(source => source.pattern is not null)
+            .ToList();
+        if (written.Count == 0)
+            return;
+        w.WriteStartObject("patterns");
+        foreach (var (state, pattern) in written)
+            w.WriteString(state, TrulicExpressionFormatter.Format(pattern!));
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// <c>commands</c> (#744): a whole record's commands, which the graph
+    /// cannot show, each with its <c>params</c> and its <c>arrows</c> as the
+    /// Markdown page lists them: <c>from</c> (<c>_</c>, the record's one
+    /// state), <c>any</c>, <c>unchanged</c> or its <c>with</c> updates,
+    /// <c>when</c>, <c>checks</c> and <c>fulfills</c>, then the
+    /// <c>otherwise</c> its chain falls through to. An arrow an earlier
+    /// unguarded arrow takes first (TRULIC2049) is left out, as the emitted
+    /// switch leaves it out.
+    /// </summary>
+    private static void WriteRecordCommands(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase)
+    {
+        w.WriteStartArray("commands");
+        foreach (var entry in transitions.Entries)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", entry.Name);
+            WriteDoc(w, entry.Doc);
+            if (entry.StatedRationale is { } stated)
+                w.WriteString("because", stated);
+            w.WriteStartArray("params");
+            foreach (var p in entry.Params)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", p.Name);
+                w.WriteString("type", p.Type.Format());
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("arrows");
+            var anchor = $"{anchorOwnerBase}/commands/{TransitionChains.OverloadName(transitions, entry)}";
+            for (var index = 0; index < entry.Arrows.Count; index++)
+            {
+                var arrow = entry.Arrows[index];
+                if (TransitionChains.Shadowed(entry, arrow))
+                    continue;
+                w.WriteStartObject();
+                w.WriteStartArray("from");
+                foreach (var source in TransitionChains.SourcesOf(arrow))
+                    w.WriteStringValue(source == TransitionChains.Init ? TransitionGraph.Entry : source);
+                w.WriteEndArray();
+                if (arrow.FromAny)
+                    w.WriteBoolean("any", true);
+                if (arrow.WithUpdates.Count == 0)
+                {
+                    w.WriteBoolean("unchanged", true);
+                }
+                else
+                {
+                    w.WriteStartArray("with");
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("path", string.Join(".", update.Path));
+                        w.WriteString("value", TrulicExpressionFormatter.Format(update.Value));
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                if (arrow.Guard is { } guard)
+                    w.WriteString("when", TrulicExpressionFormatter.Format(guard));
+                if (arrow.StatedRationale is { } why)
+                    w.WriteString("because", why);
+                if (arrow.Checks.Count > 0)
+                    WriteChecksArray(w, arrow.Checks, $"{anchor}/{index}");
+                if (arrow.Fulfills.Count > 0)
+                {
+                    w.WriteStartArray("fulfills");
+                    foreach (var f in arrow.Fulfills)
+                        w.WriteStringValue(f);
+                    w.WriteEndArray();
+                }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            if (entry.OtherwiseRejects is { } otherwise)
+                w.WriteString("otherwise", TrulicExpressionFormatter.Format(otherwise));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
@@ -1014,7 +1120,7 @@ public static class DocumentationJsonEmitter
         // The entry and the final states (#744, #936), read from the graph
         // the analyzer and `IsTerminal` read. Omitted when the governed union
         // is not in this module, where the states are unknown here.
-        if (statusUnion.Variants.Count > 0)
+        if (TransitionFacts.StatesOf(statusUnion).Count > 0)
         {
             var graph = TransitionGraph.Of(transitions, statusUnion);
             if (graph.StartStates.Count > 0)
@@ -1028,6 +1134,56 @@ public static class DocumentationJsonEmitter
             foreach (var state in graph.FinalStates)
                 w.WriteStringValue(state);
             w.WriteEndArray();
+        }
+
+        // The block's states, which a fact's `_` stands for, type cases
+        // included (#1241, D8); a whole record has none.
+        var factStates = TransitionFacts.StatesOf(statusUnion);
+        // The unions a block handles as facts (#744): each with its
+        // `rejects` union when it has one, and its members as the Markdown
+        // page lists them.
+        if (transitions.Handles.Count > 0)
+        {
+            IReadOnlyList<string>? states = transitions.WholeRecord ? null : factStates;
+            w.WriteStartArray("handles");
+            foreach (var group in transitions.Handles)
+            {
+                w.WriteStartObject();
+                w.WriteString("union", group.Union.Format());
+                if (group.Rejects is { } rejects)
+                    w.WriteString("rejects", rejects.Format());
+                w.WriteStartArray("facts");
+                foreach (var name in TransitionFacts.VariantsNamed(group))
+                    w.WriteStringValue(name);
+                w.WriteEndArray();
+                WriteFactMembers(w, group, states, $"{anchorOwnerBase}/handles/{group.Union.Name}",
+                    targetDeclaration, verificationStatus);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        // The record a block's `init { … }` seeds (#744): a read model's first
+        // state, as a projection's `init` was.
+        if (transitions.InitRecord is { } record)
+        {
+            w.WriteStartArray("init");
+            foreach (var assignment in record)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", assignment.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        if (transitions.WholeRecord)
+        {
+            w.WriteBoolean("wholeRecord", true);
+            // A whole record's commands (#744) start from `_` and enter no
+            // state, so no edge of `transitions` names them: they are listed
+            // here as written.
+            if (transitions.Entries.Count > 0)
+                WriteRecordCommands(w, transitions, anchorOwnerBase);
         }
 
         // Capabilities required by the transitions block (#504): a
@@ -1057,7 +1213,7 @@ public static class DocumentationJsonEmitter
                 foreach (var source in sources)
                 {
                     var target = arrow.TargetVariant is { } targetVariant
-                        ? CommonEmitter.ResolveVariantName(targetVariant)
+                        ? EnteredState(arrow, targetVariant)
                         : source;
                     w.WriteStartObject();
                     w.WriteString("from", source);
@@ -1065,10 +1221,20 @@ public static class DocumentationJsonEmitter
                     if (arrow.IsUnchanged)
                         w.WriteBoolean("unchanged", true);
                     w.WriteString("name", entry.Name);
+                    // The source as written where it binds (#744 with #1241,
+                    // D16): the guard and the checks read its names.
+                    if (TransitionCoverage.SourcePattern(arrow, source) is { } edgePattern)
+                        w.WriteString("pattern", edgePattern);
                     // A `when` guard (#744): the edge is taken only when it holds.
                     if (arrow.Guard is { } guard)
                         w.WriteString("when", TrulicExpressionFormatter.Format(guard));
                     WriteDoc(w, entry.Doc);
+                    // Why the arrow is there, and why its transition is
+                    // (#744, §3.6.3): an arrow's `because` and its header's.
+                    if (arrow.StatedRationale is { } why)
+                        w.WriteString("because", why);
+                    if (entry.StatedRationale is { } stated)
+                        w.WriteString("transitionBecause", stated);
                     // Arrow-level guards carry any `because` rationale
                     // attached to a transition check. Emit them alongside
                     // the edge so consumers can show "why" next to "what".
@@ -1085,6 +1251,32 @@ public static class DocumentationJsonEmitter
                             w.WriteStringValue(f);
                         w.WriteEndArray();
                     }
+                    w.WriteEndObject();
+                }
+            }
+        }
+        // A fact arrow with a target (#744) is an edge named after its
+        // variant; `_` leaves every state. An arm an earlier unguarded arrow
+        // takes first is no arm of `Apply` (TRULIC2049), so it is no edge.
+        foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
+        {
+            foreach (var arrow in fact.Arrows)
+            {
+                if (arrow.TargetVariant is not { } targetVariant)
+                    continue;
+                var sources = TransitionChains.FactArmSources(group, fact.Name, arrow, factStates);
+                foreach (var source in sources)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("from", source);
+                    w.WriteString("to", EnteredState(arrow, targetVariant));
+                    w.WriteString("name", fact.Name);
+                    if (TransitionCoverage.SourcePattern(arrow, source) is { } factPattern)
+                        w.WriteString("pattern", factPattern);
+                    if (arrow.Guard is { } guard)
+                        w.WriteString("when", TrulicExpressionFormatter.Format(guard));
+                    if (arrow.StatedRationale is { } why)
+                        w.WriteString("because", why);
                     w.WriteEndObject();
                 }
             }
@@ -1484,8 +1676,12 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
 
+        // A row of facts that names its starting state (#744) writes the
+        // state as `from`; its one input is the sequence.
+        var from = TransitionFacts.FromStateOf(assertion);
+        var inputs = from is null ? assertion.Inputs : [assertion.Inputs[0]];
         w.WriteStartArray("inputs");
-        for (var i = 0; i < assertion.Inputs.Count; i++)
+        for (var i = 0; i < inputs.Count; i++)
         {
             // #406 / ADR-0017: a literal supplied for a `@Secret` parameter is
             // replaced with the redaction placeholder — the value never lands
@@ -1493,13 +1689,15 @@ public static class DocumentationJsonEmitter
             if (redactedInputIndexes is not null && redactedInputIndexes.Contains(i))
                 w.WriteStringValue(DocRedaction.Placeholder);
             else
-                w.WriteStringValue(TrulicExpressionFormatter.Format(assertion.Inputs[i]));
+                w.WriteStringValue(TrulicExpressionFormatter.Format(inputs[i]));
         }
         w.WriteEndArray();
+        if (from is not null)
+            w.WriteString("from", TrulicExpressionFormatter.Format(from));
 
         // #1241 (D5): the type the typing pass gives each input, one for
         // each, omitted when the table holds none for one.
-        var inputTypes = assertion.Inputs.Select(typeOf).ToList();
+        var inputTypes = inputs.Select(typeOf).ToList();
         if (inputTypes.All(type => type is not null))
         {
             w.WriteStartArray("inputTypes");

@@ -49,8 +49,10 @@ public class TyperTests
         : type.Type.Name + "<" + string.Join(", ", type.TypeArguments.Select(Name)) + ">";
 
     [Fact]
-    public void AProjectionEvent_ReadsTheHandledVariantsPayload()
+    public void AFactsBinding_ReadsTheHandledVariantsPayload()
     {
+        // Re-expressed from a projection handler (#744, D5): a fact's binding
+        // is the handled variant, so its payload field is the field's type.
         var result = Analyze("""
             module Test.Events
 
@@ -63,29 +65,24 @@ public class TyperTests
 
             shape Tally {
               Count: Integer
-            }
 
-            projection Tally handles Events {
-              init {
-                Count: 0,
-              }
+              transitions {
+                init { Count: 0 }
 
-              when Toggled(evt) {
-                return state with {
-                  Count: match evt.Enabled {
-                    true => 1
-                    false => 2
-                  },
-                };
-              }
+                Events {
+                  Toggled evt: _ => with {
+                    Count: match evt.Enabled {
+                      true => 1
+                      false => 2
+                    }
+                  }
+                  Reset: _ => with { Count: 0 }
+                }
 
-              when Reset(evt) {
-                return state with { Count: 0 };
-              }
-
-              verify "toggles" {
-                [Events.Toggled(true)] is { Count: 1 }
-                [Events.Reset] is { Count: 0 }
+                verify "toggles" {
+                  [Events.Toggled(true)] is { Count: 1 }
+                  [Events.Reset] is { Count: 0 }
+                }
               }
             }
             """);
@@ -507,6 +504,8 @@ public class TyperTests
     {
         // A name-keyed reading of the field gives `List` with no element,
         // which is no type a value has.
+        // Re-expressed from a projection handler's `let` (#744, D5): the read
+        // is a fact's `with` value, over the fact's binding.
         var module = TrulicParser.Parse($$"""
             module Test.Payload
 
@@ -514,19 +513,18 @@ public class TyperTests
               Added(Items: List<Integer>)
             }
             shape State {
-              Final: Option<Integer>
-            }
-            projection State handles Event {
-              init { Final: None }
-              when Added(evt) {
-                let r = {{read}};
-                return state;
+              R: {{type}}<{{element}}>
+
+              transitions {
+                Event {
+                  Added evt: _ => with { R: {{read}} }
+                }
               }
             }
             """);
         var typed = ModuleAnalysis.Build(module, [module]).Typed;
-        var handler = module.Declarations.OfType<ProjectionDecl>().Single().Handlers.Single();
-        var value = ((LetStatement)handler.Body.Statements[0]).Value;
+        var fact = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Handles.Single().Facts.Single();
+        var value = fact.Arrows.Single().WithUpdates.Single().Value;
 
         Assert.Equal(type, typed.TypeOf(value)?.Type.Name);
         Assert.Equal(element, Assert.Single(typed.TypeOf(value)!.TypeArguments).Type.Name);
@@ -1019,50 +1017,11 @@ public class TyperTests
         Assert.Equal("Unit", Name(typed.TypeOf(outer)));
     }
 
-    private const string Counter = """
-        module Test.Counter
-
-        union Ev {
-          Added(Amount: Integer)
-        }
-        {{SHAPE}}
-        projection Counter handles Ev {
-          init {
-            Total: 0,
-          }
-
-          when Added(evt) {
-            return state with { Total: state.Total + evt.Amount };
-          }
-
-          verify "counts" {
-            [
-              Ev.Added { Amount: 1 },
-            ] is { Total: 1 }
-          }
-        }
-        """;
-
-    [Fact]
-    public void AProjectionStateItsShapeDeclares_ReadsTheShapesMembers()
-    {
-        var result = Analyze(Counter.Replace("{{SHAPE}}", "\nshape Counter {\n  Total: Integer\n}\n"));
-        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var (typed, module) = Table(result, "Test.Counter");
-        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Total");
-        Assert.Equal("Integer", Name(typed.TypeOf(read)));
-    }
-
-    [Fact]
-    public void AProjectionStateNoShapeDeclares_IsOneErrorAtTheProjection()
-    {
-        var error = Assert.Single(Errors(Counter.Replace("{{SHAPE}}", "")
-            .Replace("    return state with { Total: state.Total + evt.Amount };\n  }",
-                "    return state with { Total: state.Total + evt.Amount };\n  }\n\n  when Added(again) {\n    return state with { Total: state.Total };\n  }")));
-        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
-        Assert.Equal("the state of `Counter` has no type: declare `shape Counter` with its fields", error.Message);
-        Assert.Equal(new SourceLocation(7, 1), error.Location);
-    }
+    // Retired (#744, D5): AProjectionStateItsShapeDeclares_ReadsTheShapesMembers
+    // and AProjectionStateNoShapeDeclares_IsOneErrorAtTheProjection typed a
+    // projection's implicit `state`. `projection` is TRULIC2160 now; a read
+    // model is its shape's `transitions` block, whose facts read the shape's
+    // fields by name, so no state is left to type apart from its shape.
 
     [Theory]
     [InlineData("Integer")]

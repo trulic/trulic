@@ -98,7 +98,7 @@ public static class GenericCheckVisibilityAnalyzer
     {
         var opaque = new Dictionary<(SourceLocation, SourceLocation?), string>();
         if (analysis is null) return opaque;
-        foreach (var root in CodeRootEnumerator.Enumerate(module, decl))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, decl, analysis.BuiltOver))
         {
             if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.TransitionGuard or CodeRootKind.RejectionPayload)) continue;
             foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr binary

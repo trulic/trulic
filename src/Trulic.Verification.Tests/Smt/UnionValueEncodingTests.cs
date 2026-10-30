@@ -14,8 +14,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// plain functions: a payload-free variant as a value, equality over a union
 /// whose variants carry no payload, a <c>with</c> over declared fields, and an
 /// <c>is { … }</c> row. A union input in a witness is its variant's name,
-/// with what the variant carries where the model gives it.
-/// Equality over a union with a payload variant stays refused.
+/// with what the variant carries where the model gives it. A case with a
+/// payload is built in either spelling, and two values of its union are
+/// equal case by case and field by field.
 /// </summary>
 public class UnionValueEncodingTests
 {
@@ -99,32 +100,6 @@ public class UnionValueEncodingTests
         // unbounded update is refused for its overflow (SmtDefectFreedomTests).
         Assert.Equal(VerificationState.Verified, Claim(output, "forall_Deposit_deposit_keeps_the_limit").State);
         Assert.Equal(VerificationState.Verified, Claim(output, "forall_Deposit_deposit_adds").State);
-    }
-
-    [Fact]
-    public void EqualityOverAUnionWithAPayloadVariant_IsNotProven()
-    {
-        var output = Run("""
-            module Test.Unions
-
-            union Reply {
-              Empty
-              Text(Body: String)
-            }
-
-            pure Same(r: Reply): Reply
-              verify "s" {
-                (Reply.Empty) == Reply.Empty
-              }
-              verify "same is the identity" forall (r: Reply) {
-                (r) == r
-              }
-            {
-              return r;
-            }
-            """);
-
-        Assert.NotEqual(VerificationState.Verified, Claim(output, "forall_Same_same_is_the_identity").State);
     }
 
     [Fact]
@@ -360,5 +335,183 @@ public class UnionValueEncodingTests
         Assert.True(result.State == VerificationState.Failed, $"{result.State}: {result.Message}");
         Assert.Matches(@"x = -?\d+", result.Message);
         Assert.DoesNotContain("mk_", result.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A case with a payload built as a record literal (<c>Checking { Rid: 1,
+    /// Nights: n }</c>, bare or qualified) encodes as its call form does
+    /// (<c>Hold(n)</c>): the case's constructor over its field values, in
+    /// field order, whose recogniser holds and whose accessors give the values
+    /// back. Two values of a union with a payload are equal when they are the
+    /// same case and each field is equal by its declared equality (§3.7.5).
+    /// So Z3 answers both spellings, a true claim proven and a false one
+    /// failed, and neither reaches the sampler. The record form was
+    /// TRULIC3007, "ConstructExpr is not encoded".
+    /// </summary>
+    [Theory]
+    [InlineData("Stay", "return Checking { Rid: 1, Nights: n };", "Checking { Rid: 1, Nights: n }", "Checking { Nights: n, Rid: 2 }")]
+    [InlineData("Stay", "return Checking { Rid: 1, Nights: n };", "Room.Checking { Rid: 1, Nights: n }", "Room.Checking { Rid: 1, Nights: n + 1 }")]
+    [InlineData("Stay", "return Room.Checking { Nights: n, Rid: 1 };", "Checking { Rid: 1, Nights: n }", "Checking { Rid: n, Nights: 1 }")]
+    [InlineData("Park", "return Hold(n);", "Hold(n)", "Hold(n + 1)")]
+    [InlineData("Park", "return Hold { Until: n };", "Hold(n)", "Room.Hold { Until: 0 }")]
+    [InlineData("Park", "return Hold(n);", "Hold { Until: n }", "Vacant")]
+    public void ACaseWithAPayload_AsARecordLiteralOrACall_IsAnsweredByZ3(
+        string function, string body, string holds, string fails)
+    {
+        var row = function == "Stay" ? "(2) == Checking { Rid: 1, Nights: 2 }" : "(2) == Hold(2)";
+        var output = Run($$"""
+            module Test.Unions
+
+            union Room {
+              Vacant
+              Hold(Until: Integer)
+              Checking(Rid: Integer, Nights: Integer)
+            }
+
+            pure {{function}}(n: Integer): Room
+              verify "row" {
+                {{row}}
+              }
+              verify "holds" forall (n: Integer) {
+                (n) == {{holds}}
+              }
+              verify "fails" forall (n: Integer) {
+                (n) == {{fails}}
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var proven = Claim(output, $"forall_{function}_holds");
+        Assert.True(proven.State == VerificationState.Verified, $"{proven.State}: {proven.Message}");
+        Assert.True(proven.SampledCases is null or 0, $"sampled: {proven.Message}");
+        var failed = Claim(output, $"forall_{function}_fails");
+        Assert.True(failed.State == VerificationState.Failed, $"{failed.State}: {failed.Message}");
+        Assert.True(failed.SampledCases is null or 0, $"sampled: {failed.Message}");
+        Assert.Matches(@"n = -?\d+", failed.Message);
+    }
+
+    /// <summary>
+    /// A case value a claim compares with a union of another case's input
+    /// (#744): a match on the built value reads its payload back, and the
+    /// equality of two inputs of a union with a payload is the identity.
+    /// A union that holds itself stays refused rather than unfolded.
+    /// </summary>
+    [Fact]
+    public void EqualityOverAUnionWithAPayload_IsCaseAndFieldWise_AndARecursiveOneIsRefused()
+    {
+        var output = Run("""
+            module Test.Unions
+
+            union Reply {
+              Empty
+              Text(Body: String)
+              Code(Value: Integer)
+            }
+
+            union Chain {
+              End
+              Link(Next: Chain)
+            }
+
+            pure Same(r: Reply): Reply
+              verify "s" {
+                (Reply.Empty) == Reply.Empty
+              }
+              verify "same is the identity" forall (r: Reply) {
+                (r) == r
+              }
+              verify "same is always code one" forall (r: Reply) {
+                (r) == Code(1)
+              }
+            {
+              return r;
+            }
+
+            pure Size(r: Reply): Integer
+              verify "z" {
+                (Reply.Empty) == 0
+              }
+              verify "a built text reads its body" forall (s: String) where s.Length < 5 {
+                (Text(s)) == s.Length
+              }
+            {
+              return match r {
+                Empty => 0
+                Text(body) => body.Length
+                Code(value) => value
+              };
+            }
+
+            pure Keep(c: Chain): Chain
+              verify "k" {
+                (Chain.End) == Chain.End
+              }
+              verify "keep is the identity" forall (c: Chain) {
+                (c) == c
+              }
+            {
+              return c;
+            }
+            """);
+
+        var identity = Claim(output, "forall_Same_same_is_the_identity");
+        Assert.True(identity.State == VerificationState.Verified, $"{identity.State}: {identity.Message}");
+        Assert.True(identity.SampledCases is null or 0, $"sampled: {identity.Message}");
+        var never = Claim(output, "forall_Same_same_is_always_code_one");
+        Assert.True(never.State == VerificationState.Failed, $"{never.State}: {never.Message}");
+        var size = Claim(output, "forall_Size_a_built_text_reads_its_body");
+        Assert.True(size.State == VerificationState.Verified, $"{size.State}: {size.Message}");
+        Assert.True(size.SampledCases is null or 0, $"sampled: {size.Message}");
+        var chain = Claim(output, "forall_Keep_keep_is_the_identity");
+        Assert.True(chain.SampledCases is > 0 || chain.Message?.Contains("transitively contains itself", StringComparison.Ordinal) == true,
+            $"{chain.State}: {chain.Message}");
+    }
+
+    /// <summary>
+    /// The sampler reads a case named alone as a pattern over a value of
+    /// its union (#744; recheck P1 of 7b3bf025): whether the value is that
+    /// case, whatever it carries. It is the test a transition claim's arrow
+    /// makes of a state with a payload, so the sampler answers such a claim
+    /// where Z3 refuses it, as the solver does where it does not.
+    /// </summary>
+    [Fact]
+    public void TheSampler_ReadsACaseNamedAloneAsAPattern()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Unions
+
+            union Room {
+              Free
+              Hold(Until: Integer)
+            }
+
+            pure Kind(n: Integer): Integer
+              verify "k" {
+                (2) == 1
+              }
+              verify "always one" forall (n: Integer) {
+                (n) == 1
+              }
+              verify "never one" forall (n: Integer) {
+                (n) == 0
+              }
+            {
+              let r = Hold(n);
+              return match r {
+                Hold => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var lowered = UfcsRewriter.RewriteModule(module, calleeEmits: UfcsRewriter.BuildCalleeEmits([module]));
+        var fn = lowered.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Kind");
+
+        var always = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, lowered, 0xC0FFEE, caseCount: 50);
+        Assert.True(always.Outcome == ConjectureSampler.Outcome.Verified && always.CasesRun > 0, $"{always.Outcome}: {always.Detail}");
+        var never = ConjectureSampler.Sample(fn.ForallBlocks[1], fn, lowered, 0xC0FFEE, caseCount: 50);
+        Assert.True(never.Outcome == ConjectureSampler.Outcome.Failed, $"{never.Outcome}: {never.Detail}");
     }
 }

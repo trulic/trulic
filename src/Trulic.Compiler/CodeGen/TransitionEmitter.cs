@@ -135,7 +135,23 @@ public static class TransitionEmitter
             }
         }
 
-        EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
+        // A whole record is one state (#744): there is no final one to ask about.
+        if (!trans.WholeRecord)
+            EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
+
+        // The seed `Replay` folds from (#744): the declared `init` state of a
+        // union block, or a shape's `init { … }` record as `Initial`. A field
+        // machine's `init State` is its start node only.
+        string? seed = null;
+        if (TransitionOwnership.GeneratesInitial(trans, typeParams) && trans.InitRecord is { } record)
+        {
+            seed = "Initial";
+            EmitInitial(sb, declName, fields, record);
+        }
+        else if (statusField is null && trans.InitState is { } initState)
+        {
+            seed = $"{declName}.{initState}";
+        }
 
         // `Apply` and `Replay` (#744) close over the declaring type's command
         // union, so a generic owner keeps only its entries and questions: its
@@ -149,14 +165,190 @@ public static class TransitionEmitter
             var commandType = declName + "." + CommandUnion;
             var commands = trans.Entries.ToList();
             EmitApply(sb, declName, channel, commandType, commands, trans.Capabilities, state);
-            // A field machine has no seed for a whole record until a block can
-            // declare one, so only a union block replays.
-            if (statusField is null && trans.InitState is { } init)
-                EmitReplay(sb, declName, channel, commandType, init, trans.Capabilities);
+            if (seed is not null)
+                EmitReplay(sb, declName, channel, commandType, seed, trans.Capabilities);
             else if (statusField is null && commands.Any(e => e.IsCreation))
                 EmitReplayFromCreation(sb, declName, channel, commandType, commands, trans.Capabilities);
         }
+
+        if (typeParams.Count == 0)
+            foreach (var group in trans.Handles)
+                EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion);
         return sb.ToString();
+    }
+
+    /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
+    private static void EmitInitial(
+        StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, IReadOnlyList<FieldAssignment> record)
+    {
+        var args = fields.Select(field =>
+            record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == field.Name) is { } assignment
+                ? $"{CommonEmitter.EscapeCSharpIdentifier(field.Name)}: {ExpressionEmitter.EmitCoerced(assignment.Value, field.Type)}"
+                : null)
+            .Where(arg => arg is not null);
+        sb.AppendLine("    /// <summary>The record the block's <c>init</c> seeds.</summary>");
+        sb.AppendLine($"    public static {selfType} Initial => new {selfType}({string.Join(", ", args)});");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// A <c>handles</c> group's host API (#744): <c>Apply(state, event)</c>,
+    /// which takes each fact's first arrow whose source matches and whose
+    /// guard holds and returns the state, or <c>Result&lt;State, E&gt;</c>
+    /// under the group's <c>rejects</c>; <c>Replay(state, events)</c>; and,
+    /// with a seed, <c>Replay(events)</c>. Both stop at the first rejection.
+    /// A state is read as an entry reads it (<see cref="StatePattern"/>), so
+    /// a union with type cases is read through the value it holds (#1241, D8).
+    /// </summary>
+    private static void EmitFacts(
+        StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
+        HandlesGroup group, string? seed, UnionDecl? stateUnion)
+    {
+        var eventType = ExpressionEmitter.ResolveBaseType(group.Union);
+        var errorType = group.Rejects is null ? null : CommonEmitter.ResolveType(group.Rejects);
+        var stepType = errorType is null ? selfType : $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
+        sb.AppendLine($"    /// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
+        sb.AppendLine($"    public static {stepType} Apply({selfType} self, {eventType} @event)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        switch (@event)");
+        sb.AppendLine("        {");
+        foreach (var variant in TransitionFacts.VariantsNamed(group))
+        {
+            var arrows = TransitionFacts.ArrowsOf(group, variant);
+            // A type case's member binds the value the union holds, a value
+            // of its type (#1241, D8); a union with type cases is read
+            // through its `Value`, as a match arm reads it.
+            var backing = ExpressionEmitter.TypeCaseValueType(group.Union, variant)
+                ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
+            var eventUnion = ExpressionEmitter.UnionDeclarationOf(group.Union);
+            string FactPattern(string designation) =>
+                eventUnion is null
+                    ? $"{backing} {designation}"
+                    : ExpressionEmitter.TypeUnionValuePattern(eventUnion, $"{backing} {designation}");
+            // Each member is its own scope, so siblings may bind one name in
+            // different shapes (Codex 4397022536): `Captured c` beside
+            // `Captured(c)`, or beside a source `Hold(c)`. A whole binding
+            // (D2 A) no arm's pattern declares is declared once for the case;
+            // one an arm's pattern declares too is matched in its own arm.
+            var patternNames = new HashSet<string>(
+                arrows.SelectMany(pair => TransitionPatterns.Binders(BindingHead(pair.Fact))
+                        .Concat((pair.Arrow.SourcePatterns ?? []).SelectMany(TransitionPatterns.Binders)))
+                    .Select(binder => binder.Name),
+                StringComparer.Ordinal);
+            var hoisted = arrows.Select(a => a.Fact.Binding).OfType<string>()
+                .Where(name => !patternNames.Contains(name))
+                .Distinct(StringComparer.Ordinal).ToList();
+            sb.AppendLine($"            case {FactPattern(hoisted.Count == 0 ? "_" : "__fact")}:");
+            sb.AppendLine("            {");
+            // Typed, as every local the emitter writes is: the host infers no type.
+            foreach (var binding in hoisted)
+                sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
+            // A head that binds by position or by field (#744, #1241 D16),
+            // and a whole binding an arm's pattern declares too, is matched
+            // with the state, each arm declaring the names its own patterns
+            // bind: the switch reads the state and the fact together.
+            string? HeadOf(TransitionEntry fact) =>
+                BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds)
+                : fact.Binding is { } whole && patternNames.Contains(whole) ? FactPattern(CommonEmitter.EscapeCSharpIdentifier(whole))
+                : null;
+            var tupled = arrows.Any(pair => HeadOf(pair.Fact) is not null);
+            sb.AppendLine(tupled
+                ? $"                return ({state.Read}, @event) switch"
+                : $"                return {state.Read} switch");
+            sb.AppendLine("                {");
+            var closed = new HashSet<string>(StringComparer.Ordinal);
+            var closedAll = false;
+            var exhaustive = false;
+            foreach (var (fact, arrow) in arrows)
+            {
+                if (closedAll)
+                    break;
+                var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
+                var patterns = arrow.FromAny
+                    ? ["_"]
+                    : arrow.SourceVariants.Where(source => !closed.Contains(source))
+                        .Select(source => SourcePattern(state, arrow, source, stateUnion)).ToList();
+                var head = HeadOf(fact) ?? "_";
+                foreach (var pattern in patterns)
+                {
+                    var arm = tupled ? $"({pattern}, {head})" : pattern;
+                    sb.Append($"                    {arm}{guard} => ");
+                    EmitFactOutcome(sb, arrow, Success(arrow, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType, "                        ");
+                    sb.AppendLine(",");
+                }
+                if (arrow.Guard is null)
+                {
+                    if (arrow.FromAny)
+                    {
+                        closedAll = true;
+                        exhaustive = head == "_";
+                    }
+                    else closed.UnionWith(arrow.SourceVariants);
+                }
+            }
+            if (!exhaustive)
+                sb.AppendLine($"                    _ => throw new global::System.InvalidOperationException(\"the fact '{variant}' has no arrow from this state\"),");
+            sb.AppendLine("                };");
+            sb.AppendLine("            }");
+        }
+        sb.AppendLine("            default:");
+        sb.AppendLine($"                throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a fact of this block\", nameof(@event));");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // A total fold has no rejection to stop at, so only a group with a
+        // `rejects` contract says the first rejection is the result. A fold
+        // from a given state needs no seed; one from the block's `init` does.
+        string stops = errorType is null ? "" : "; the first rejection is the result";
+        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>{stops}.</summary>");
+        sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
+        sb.AppendLine($"        {selfType} __state = state;");
+        sb.AppendLine($"        foreach ({eventType} __event in events)");
+        sb.AppendLine("        {");
+        if (errorType is null)
+        {
+            sb.AppendLine("            __state = Apply(__state, __event);");
+            sb.AppendLine("        }");
+            sb.AppendLine("        return __state;");
+        }
+        else
+        {
+            sb.AppendLine($"            {stepType} __step = Apply(__state, __event);");
+            sb.AppendLine("            if (!__step.IsOk) return __step;");
+            sb.AppendLine("            __state = __step.Value;");
+            sb.AppendLine("        }");
+            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>(__state);");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        if (seed is null)
+            return;
+        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order from the block's <c>init</c>{stops}.</summary>");
+        sb.AppendLine($"    public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => Replay({seed}, events);");
+        sb.AppendLine();
+    }
+
+    /// <summary>A fact arrow's outcome (#744): its checks as a ternary chain
+    /// into the group's own error union, then the new state.</summary>
+    private static void EmitFactOutcome(
+        StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
+    {
+        if (errorType is null)
+        {
+            sb.Append(success);
+            return;
+        }
+        foreach (var check in arrow.Checks)
+        {
+            sb.AppendLine($"!({ExpressionEmitter.Emit(check.Condition)})");
+            sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({ExpressionEmitter.Emit(check.RejectsExpr)})");
+            sb.AppendLine($"{indent}    :");
+            sb.Append(indent);
+        }
+        sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
     /// <summary>
@@ -286,17 +478,17 @@ public static class TransitionEmitter
     /// block's declared <c>init</c> state and stops at the first rejection.
     /// </summary>
     private static void EmitReplay(
-        StringBuilder sb, string selfType, string channel, string commandType, string init, IReadOnlyList<string> capabilities)
+        StringBuilder sb, string selfType, string channel, string commandType, string seed, IReadOnlyList<string> capabilities)
     {
         var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
         var applyArgs = new List<string> { "__state", "__command" };
         applyArgs.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
         var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
-        sb.AppendLine($"    /// <summary>Applies <paramref name=\"commands\"/> in order from <c>{init}</c>; the first rejection is the result.</summary>");
+        sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
-        sb.AppendLine($"        {selfType} __state = {selfType}.{init};");
+        sb.AppendLine($"        {selfType} __state = {seed};");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
         sb.AppendLine("        {");
         sb.AppendLine($"            {result} __next = Apply({string.Join(", ", applyArgs)});");
@@ -383,13 +575,32 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
+    /// <summary>The pattern an arrow leaves <paramref name="variant"/> by:
+    /// its source pattern where it binds (#744, #1241 D16), a <c>match</c>
+    /// arm's pattern over the state, else the state's own.</summary>
+    private static string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
+        TransitionPatterns.SourceFor(arrow, variant) is { } written && TransitionPatterns.Binds(written)
+            ? ExpressionEmitter.EmitTransitionPattern(written)
+            : StatePattern(state, variant, stateUnion);
+
+    /// <summary>A fact's head where it binds by position or by field
+    /// (#744, #1241 D16); a whole-value binding is declared from the case's
+    /// value instead.</summary>
+    private static AstNode? BindingHead(TransitionEntry fact) =>
+        fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head) ? head : null;
+
     /// <summary>The pattern that reads one state: the variant's record, read
     /// through the union value as a match arm reads a case
     /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
     /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
     private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
     {
-        var record = CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
+        // A type case is a state named by its type (#744 with #1241, D8):
+        // the union holds a value of that type.
+        var record = stateUnion is { TypeCases.Count: > 0 }
+            && ExpressionEmitter.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
+                ? held
+                : CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
         return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
     }
 
@@ -566,7 +777,7 @@ public static class TransitionEmitter
 
         if (creation)
         {
-            EmitCreationChain(sb, entry, fields, state, selfType, errorType);
+            EmitCreationChain(sb, entry, fields, state, selfType, errorType, stateUnion);
             sb.AppendLine("    }");
             sb.AppendLine();
             EmitCan(sb, entry, typeParamList, paramStr, capabilities);
@@ -590,15 +801,36 @@ public static class TransitionEmitter
         // whose pattern and `when` hold: the first-match rule of a guarded
         // chain (#744). The analyzer refuses an arm an earlier unguarded arm
         // of the same source shadows, which C# would reject (CS8510).
+        var closedAll = false;
         foreach (var arrow in entry.Arrows)
         {
-            var success = Success(arrow, fields, state, selfType);
+            if (closedAll)
+                break;
+            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
             var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
+            // `_` (#744, a whole record's one state) leaves every state.
+            if (arrow.FromAny)
+            {
+                sb.Append($"            _{guard} =>");
+                if (arrow.Checks.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.Append("                ");
+                }
+                else
+                {
+                    sb.Append(' ');
+                }
+                EmitOutcome(sb, arrow, success, selfType, errorType, "                ");
+                sb.AppendLine(",");
+                closedAll = arrow.Guard is null;
+                continue;
+            }
             foreach (var sourceVariant in arrow.SourceVariants)
             {
                 if (TransitionChains.ArmShadowed(entry, arrow, sourceVariant))
                     continue;
-                sb.Append($"            {StatePattern(state, sourceVariant, stateUnion)}{guard} =>");
+                sb.Append($"            {SourcePattern(state, arrow, sourceVariant, stateUnion)}{guard} =>");
                 if (arrow.Checks.Count > 0)
                 {
                     sb.AppendLine();
@@ -615,12 +847,19 @@ public static class TransitionEmitter
 
         // A listed source whose guards all fail takes `otherwise rejects`;
         // `NotAllowed` is only for a source the transition does not list.
+        // A whole record's open chain (`_`) closes the switch on it.
         if (entry.OtherwiseRejects is { } otherwise)
             foreach (var source in TransitionChains.OpenSources(entry))
-                sb.AppendLine($"            {StatePattern(state, source, stateUnion)} => " +
-                    $"{Rejected(otherwise, selfType, errorType)},");
+            {
+                var pattern = source == TransitionChains.Any
+                    ? "_"
+                    : StatePattern(state, source, stateUnion);
+                sb.AppendLine($"            {pattern} => {Rejected(otherwise, selfType, errorType)},");
+                closedAll |= source == TransitionChains.Any;
+            }
 
-        sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");
+        if (!closedAll)
+            sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
@@ -659,7 +898,7 @@ public static class TransitionEmitter
         // Every arrow carries the shape's clauses alike.
         var own = entry.Arrows[0];
         sb.Append("        return ");
-        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value"), selfType, errorType, "        ");
+        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value", entry: entry, stateUnion: stateUnion), selfType, errorType, "        ");
         sb.AppendLine(";");
     }
 
@@ -671,12 +910,12 @@ public static class TransitionEmitter
     /// </summary>
     private static void EmitCreationChain(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
-        string selfType, string errorType)
+        string selfType, string errorType, UnionDecl? stateUnion)
     {
         sb.Append("        return ");
         foreach (var arrow in entry.Arrows)
         {
-            var success = Success(arrow, fields, state, selfType);
+            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
             if (arrow.Guard is not { } guard)
             {
                 EmitOutcome(sb, arrow, success, selfType, errorType, "        ");
@@ -706,7 +945,7 @@ public static class TransitionEmitter
     /// </summary>
     private static string Success(
         TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
-        string? movedTo = null)
+        string? movedTo = null, TransitionEntry? entry = null, UnionDecl? stateUnion = null)
     {
         var updates = new List<string>();
         if (movedTo is not null)
@@ -717,12 +956,23 @@ public static class TransitionEmitter
         {
             // Qualify the target variant with the union type so the generated
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
-            var target = QualifyTargetVariant(targetVariant, state.Type);
+            // A value that enters a type case (#744 with #1241, D8) is
+            // itself, which the union converts.
+            // The union converts it, spelled at the state's slot where the
+            // typed table reads the value's type.
+            // A record literal of a case (#744, local review N5) is typed
+            // at that slot too.
+            var target = arrow.EnteredCase is not null || targetVariant is ConstructExpr
+                    || NamesAValue(entry, arrow, targetVariant)
+                ? StateSlot(state, fields, stateUnion) is { } slot
+                    ? ExpressionEmitter.EmitAtCheckedSlot(targetVariant, slot)
+                    : ExpressionEmitter.Emit(targetVariant)
+                : QualifyTargetVariant(targetVariant, state.Type);
             if (state.Field is null)
                 return target;
             updates.Add($"{state.Field} = {target}");
         }
-        else if (state.Field is null)
+        else if (state.Field is null && arrow.WithUpdates.Count == 0)
         {
             return "self";
         }
@@ -761,6 +1011,32 @@ public static class TransitionEmitter
         }
         sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
+
+    /// <summary>The type of the slot an arrow's target fills: the governed
+    /// field's, or the union of a union's own block; null where neither is
+    /// known.</summary>
+    private static TypeRef? StateSlot(StateAccess state, IReadOnlyList<FieldDecl> fields, UnionDecl? stateUnion) =>
+        state.Field is { } field
+            ? fields.FirstOrDefault(f => f.Name == field)?.Type
+            // The typing pass reads a union block's slot as the union's own
+            // type, unlocated, so the conversion it records is the one spelled.
+            : stateUnion is { } union
+                ? union.TypeParams.Count == 0
+                    ? TypeRef.Simple(union.Name)
+                    : new TypeRef(union.Name, [.. union.TypeParams.Select(p => TypeRef.Simple(p))], new SourceLocation(0, 0))
+                : null;
+
+    /// <summary>Whether <paramref name="target"/> names a value in the
+    /// arrow's scope, a parameter of the entry or a name a pattern binds
+    /// (<c>Park(h: Hold): Submitted =&gt; h</c>, #744 with #1241 D8). Such a
+    /// target enters a type case as itself, which the union converts; this
+    /// holds for a module emitted without the analysis that writes
+    /// <see cref="TransitionArrow.EnteredCase"/>.</summary>
+    private static bool NamesAValue(TransitionEntry? entry, TransitionArrow arrow, AstNode target) =>
+        entry is not null
+        && target is IdentifierExpr { Name: var name }
+        && (entry.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal))
+            || TransitionPatterns.BindersAt(entry, arrow).Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)));
 
     /// <summary>
     /// Qualifies a transition target variant with its union type only when needed.

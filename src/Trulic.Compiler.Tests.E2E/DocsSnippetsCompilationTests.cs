@@ -121,6 +121,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
+        "docs/language-reference.md#Docs.Facts",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.GuardedArrows",
         "docs/language-reference.md#Docs.HandlingForm",
@@ -131,12 +132,14 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.MapLiteral",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
+        "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.ScalarFieldPattern",
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
+        "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
     ];
 
@@ -354,6 +357,7 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.DecoratedMachine", 5),
+        ("docs/language-reference.md#Docs.Facts", 4),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         // §3.6.1's guarded arrows (#744): two chains, a row per target and
         // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
@@ -366,6 +370,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.MapLiteral", 1),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
+        ("docs/language-reference.md#Docs.ReadModel", 2),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
         // §4.7.6's field pattern over a built-in scalar (#1249): a string's
@@ -374,6 +379,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
+        // §3.6.1's type cases (#744 with #1241, D8): three command rows and
+        // three rows of facts.
+        ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
     ];
@@ -558,8 +566,9 @@ public class DocsSnippetsCompilationTests
         // 13 -> 14 with the sure-failure check of a carried landing (#751):
         // §3.3's example carries its landing's rejection, and the gate now
         // asks whether that landing fails on every path. It does not.
-        Assert.Equal(14, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(15, claims.Count);
+        // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8).
+        Assert.Equal(16, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(17, claims.Count);
     }
 
     [Fact]

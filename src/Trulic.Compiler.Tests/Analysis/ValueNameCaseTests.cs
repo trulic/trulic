@@ -329,6 +329,146 @@ public class ValueNameCaseTests
         Assert.Same(source, result.Output);
     }
 
+    /// <summary>A fact's binding (#744) is a value name the parser reads
+    /// only in lowercase, as a projection's event binding was: it is a site,
+    /// so a rename that would spell it in the same declaration declines.</summary>
+    [Fact]
+    public void AFactsBinding_IsASite_AndARenameThatWouldCaptureItDeclines()
+    {
+        var source = """
+            module Probe.App
+
+            union Ev {
+              Paid(N: Integer)
+            }
+
+            shape Tally {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Add(Amount: Integer): _ => with { Total: Total + Amount }
+                Ev {
+                  Paid amount: _ => with { Total: Total + amount.N }
+                }
+              }
+            }
+            """;
+
+        Assert.Contains(
+            ValueNameCase.Sites(TrulicParser.Parse(source)),
+            site => site is { Kind: "fact binding", Name: "amount" });
+        var result = ValueNameCaseRewriter.Rewrite(source);
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
+    /// <summary>The declarations below each bind <c>amount</c> by position
+    /// or by field, in a <c>match</c> arm, a <c>table</c> row, a fact's head
+    /// and an arrow's source (#1241 D16, #744). Each is a site, so renaming
+    /// <c>Amount</c> to <c>amount</c> would capture it, and the rename
+    /// declines.</summary>
+    public static TheoryData<string, string> PositionalBinders() => new()
+    {
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return match s {
+                Ready(amount) => Amount + amount
+                Idle => Amount
+              };
+            }
+            """
+        },
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return match s {
+                Ready { Amount: amount } => Amount + amount
+                Idle => Amount
+              };
+            }
+            """
+        },
+        {
+            "arm binding",
+            """
+            union Signal {
+              Idle
+              Ready(Amount: Integer)
+            }
+
+            pure F(Amount: Integer, s: Signal): Integer {
+              return table (s) {
+                (Ready(amount)) => Amount + amount
+                (_) => Amount
+              };
+            }
+            """
+        },
+        {
+            "fact binding",
+            """
+            union Ev {
+              Paid(N: Integer)
+            }
+
+            shape Tally {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Add(Amount: Integer): _ => with { Total: Total + Amount }
+                Ev {
+                  Paid(amount): _ => with { Total: Total + amount }
+                }
+              }
+            }
+            """
+        },
+        {
+            "source binding",
+            """
+            union Room {
+              Free
+              Booked(Guest: Integer)
+
+              transitions {
+                init Free
+                Book(Amount: Integer): Free => Booked(Amount)
+                Move(Amount: Integer): Booked(amount) => Booked(Amount + amount)
+              }
+            }
+            """
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(PositionalBinders))]
+    public void APositionalOrFieldBinder_IsASite_AndARenameThatWouldCaptureItDeclines(string kind, string declarations)
+    {
+        var source = "module Probe.App\n\n" + declarations;
+
+        Assert.Contains(
+            ValueNameCase.Sites(TrulicParser.Parse(source)),
+            site => site.Kind == kind && site.Name == "amount");
+        var result = ValueNameCaseRewriter.Rewrite(source);
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
     /// <summary>A <c>forall</c> binding is renamed with its reads, in the
     /// condition and the row, as a parameter is.</summary>
     [Fact]
@@ -373,5 +513,50 @@ public class ValueNameCaseTests
     {
         const string source = "module Probe.App\n\npure F(Amount: Integer): Integer {\n  return Amount\n";
         Assert.Same(source, ValueNameCaseRewriter.Rewrite(source).Output);
+    }
+
+    /// <summary>
+    /// The rename reads each declaration's roots in the scope the whole
+    /// module gives them (#744; Codex 4405054657's sweep): a source pattern
+    /// over a union another declaration of the module declares binds its
+    /// name, typed by the case's field, as it does in the module's own roots.
+    /// Read one declaration at a time, the union was out of reach and the
+    /// binder dropped out of the root's scope. No rename went wrong for it:
+    /// a rename follows a PascalCase parameter, which a root always holds,
+    /// and a pattern binds lowercase names only.
+    /// </summary>
+    [Fact]
+    public void TheRenamesRoots_HaveTheScopeTheModuleGivesThem()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.Fix
+
+            union Phase {
+              Owing(Amount: Integer)
+              Settled
+            }
+
+            shape Account {
+              Status: Phase
+              Total: Integer
+
+              transitions on Status {
+                Settle(Extra: Integer): Owing(amt) => Settled with { Total: amt + Extra }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var rewritten = analysis.Modules[0];
+        var account = rewritten.Declarations.OfType<Trulic.Compiler.Ast.ShapeDecl>().Single();
+        var moduleWide = Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(rewritten, [rewritten]).ToList();
+        static string Spelled(IReadOnlyDictionary<string, string> scope) =>
+            string.Join(", ", scope.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}: {p.Value}"));
+
+        var roots = ValueNameCaseRewriter.DeclarationRoots(rewritten, account, [rewritten]).ToList();
+        Assert.NotEmpty(roots);
+        Assert.Contains(roots, root => root.Scope.ContainsKey("amt"));
+        foreach (var root in roots)
+            Assert.Contains(Spelled(root.Scope),
+                moduleWide.Where(wide => ReferenceEquals(wide.Node, root.Node)).Select(wide => Spelled(wide.Scope)));
     }
 }

@@ -49,7 +49,7 @@ internal static class UfcsRewriter
     /// a BARE call (<c>value.Validate()</c> → <c>Validate(value)</c>), and a bare
     /// name only resolves inside that class — so every emit target that is not
     /// the functions class (an alias struct, a shape/entity record, a
-    /// <c>…Transitions</c> class, a projection class) needs the call qualified or
+    /// <c>…Transitions</c> class) needs the call qualified or
     /// the emitted C# names nothing. Set only on the C# emission path, where the
     /// emit target is known; the SMT/logic-hash and analysis paths leave it null
     /// so the verification encoding and the logic hash never see the qualifier.
@@ -82,7 +82,7 @@ internal static class UfcsRewriter
     /// The variant-domain owner (#613) for this module's scope, and the single
     /// answer to "does this variant exist / who owns it / what is its payload".
     /// A variant is not a declared type, so its payload is absent from the
-    /// module's shape/entity/trait field map; a projection handler's
+    /// module's shape/entity/trait field map; a fact's
     /// event-payload binding is typed by its variant, and this is what lets a
     /// member access on that binding (<c>evt.G</c>) resolve. Built on both the
     /// analysis and the code-gen path, so the two agree on what a handler
@@ -133,8 +133,7 @@ internal static class UfcsRewriter
     /// the call-site lowering (#694) hoists an emitting call and reads it
     /// through <c>.Result</c>, so the call denotes its success type there. A
     /// verify row is not such a root: the manifest lowers it on its own and
-    /// the wrapper stays (#651). Nor is a projection handler: it carries no
-    /// intents bag, and an emitting call there is refused (TRULIC2140).
+    /// the wrapper stays (#651).
     /// </summary>
     [ThreadStatic]
     private static bool _hoistedRoot;
@@ -225,6 +224,17 @@ internal static class UfcsRewriter
     /// </summary>
     [ThreadStatic]
     private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
+
+    /// <summary>
+    /// The union a case binder's type occurrence (<see cref="CaseBinderType"/>)
+    /// names a case of, so a <c>match</c> over the binder (<c>Parked p</c>
+    /// then <c>match p { Parked(v) =&gt; … }</c>) qualifies its arms against
+    /// that union, as a match over the subject does (#744; a source's and a
+    /// fact's whole binding in a guard). Keyed by occurrence, as
+    /// <see cref="_fieldsByTypeRef"/> is.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<TypeRef, VariantSubjectDomain>? _caseBinderDomains;
 
     /// <summary>
     /// Named <c>example</c> values, keyed by the <c>Owner.Example</c> spelling
@@ -483,6 +493,7 @@ internal static class UfcsRewriter
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
             _fieldsByTypeRef = null;
+            _caseBinderDomains = null;
             _exampleTypes = null;
             _calleeEmits = null;
             _calleeOwners = null;
@@ -630,7 +641,7 @@ internal static class UfcsRewriter
         // honored, so only actually-visible domains contribute.
         //
         // Built on BOTH paths from the SAME module set (#622), because its
-        // payload half types a projection handler's event-payload binding and
+        // payload half types a fact's event-payload binding and
         // its value half types a `let` bound from a variant value. Its name half
         // feeds bare-pattern qualification and is read code-gen-only (below), so
         // the match exhaustiveness analyzer keeps seeing variant names directly.
@@ -764,7 +775,6 @@ internal static class UfcsRewriter
                     Transitions = RewriteTransitionsBlock(
                         unionTransitions, union.Name, NewScope(), functionsByName, typeFieldsByName),
                 },
-                ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, typeFieldsByName),
                 TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, typeFieldsByName),
                 _ => decl,
             };
@@ -884,8 +894,8 @@ internal static class UfcsRewriter
     /// <c>Amount.IsPositive()</c> -&gt; <c>IsPositive(Amount)</c>); without it the
     /// call stays a member access and the emitted manifest, after rooting to
     /// <c>__value.Amount.IsPositive()</c>, fails to compile on a primitive field.
-    /// The subject is the function's result, the transition's host shape, or the
-    /// projection's state shape, so this is shared across all three contexts.
+    /// The subject is the function's result or the transition's host shape, so
+    /// this is shared across both contexts.
     /// </summary>
     private static VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
@@ -1105,9 +1115,15 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        // The block's state union, which an arrow's source patterns match
+        // (#744, #1241 D16): the union a union's block governs, or the
+        // governed field's.
+        var stateType = transitions.TargetField is { } governed
+            ? shapeFieldScope.Where(field => field.Key == governed).Select(field => field.Value).FirstOrDefault()
+            : transitions.WholeRecord ? null : TypeRef.Simple(hostTypeName, transitions.Location);
         var entries = transitions.Entries
             .Select(e => RewriteTransitionEntry(
-                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
+                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName, stateType: stateType))
             .ToList();
         // A transition's verify subject is the host shape, so its fields seed
         // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
@@ -1133,7 +1149,60 @@ internal static class UfcsRewriter
                 return block with { Where = where, Assertions = assertions };
             })
             .ToList();
-        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks, ForallBlocks = forallBlocks };
+        // A fact (#744) reads the record as a transition does, and its
+        // binding, typed by its variant.
+        var handles = transitions.Handles
+            .Select(group => group with
+            {
+                Facts = group.Facts
+                    .Select(fact => RewriteFact(fact, group, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName, stateType))
+                    .ToList(),
+            })
+            .ToList();
+        var initRecord = transitions.InitRecord?
+            .Select(a => (FieldAssignment)RewriteExpr(a, NewScope(), functionsByName, typeFieldsByName))
+            .ToList();
+        return transitions with
+        {
+            Entries = entries,
+            VerifyBlocks = verifyBlocks,
+            ForallBlocks = forallBlocks,
+            Handles = handles,
+            InitRecord = initRecord,
+        };
+    }
+
+    private static TransitionEntry RewriteFact(
+        TransitionEntry fact,
+        HandlesGroup group,
+        string hostTypeName,
+        IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType)
+    {
+        if (fact.Binding is not { } binding)
+            return RewriteTransitionEntry(fact, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName,
+                stateType: stateType, group: group);
+        var bindingTypeName = $"{group.Union.Name}.Variants.{fact.Name}";
+        var scope = CopyScope(shapeFieldScope);
+        scope.Remove(binding);
+        var bindingScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal)
+        {
+            [binding] = TypeRef.Simple(bindingTypeName),
+        };
+        var factTypeFields = typeFieldsByName;
+        if (LookupVariantFields(group.Union.Name, fact.Name) is { } payload)
+        {
+            var overlay = new Dictionary<string, IReadOnlyList<FieldDecl>>(typeFieldsByName.Count + 1, StringComparer.Ordinal);
+            foreach (var kv in typeFieldsByName)
+                overlay[kv.Key] = kv.Value;
+            overlay[bindingTypeName] = payload;
+            factTypeFields = overlay;
+        }
+        var rewritten = RewriteTransitionEntry(fact, hostTypeName, scope, functionsByName, factTypeFields, bindingScope,
+            stateType, group);
+        return rewritten;
     }
 
     private static TransitionEntry RewriteTransitionEntry(
@@ -1141,9 +1210,12 @@ internal static class UfcsRewriter
         string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        IReadOnlyDictionary<string, TypeRef>? locals = null,
+        TypeRef? stateType = null,
+        HandlesGroup? group = null)
     {
-        var scope = CopyScope(shapeFieldScope);
+        var scope = CopyScope(locals ?? shapeFieldScope);
         foreach (var param in entry.Params)
             scope[param.Name] = param.Type;
 
@@ -1173,16 +1245,31 @@ internal static class UfcsRewriter
                 scope["self"] = TypeRef.Simple(hostTypeName, entry.Location);
         }
 
+        // A fact's head that binds by position or by field (#744, #1241 D16)
+        // is a `match` arm's pattern over its group's union: qualified as one,
+        // and its names in scope on each of the fact's arrows. A whole-value
+        // binding keeps its own reading (RewriteFact).
+        var head = entry.HeadPattern;
+        var headScope = scope;
+        if (group is not null && head is not null && head is not BindingPattern && TransitionPatterns.Binds(head))
+        {
+            var domain = TransitionDomain(group.Union, out var bound);
+            headScope = ArmScope(scope, head, domain, group.Union);
+            head = QualifyPayloadPattern(QualifyVariantPattern(head, domain), domain, bound);
+        }
+        var headShadowed = ShadowTransitionFields(entry.HeadPattern is BindingPattern || entry.HeadPattern is null ? [] : [entry.HeadPattern]);
+
         var arrows = entry.Arrows
-            .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
+            .Select(a => RewriteTransitionArrow(a, headScope, functionsByName, typeFieldsByName, stateType))
             .ToList();
+        RestoreShadowedTransitionFields(headShadowed);
 
         var otherwise = entry.OtherwiseRejects is { } o
             ? RewriteExpr(o, CopyScope(scope), functionsByName, typeFieldsByName)
             : null;
 
         _transitionFieldRefs = prevFieldRefs;
-        return entry with { Arrows = arrows, OtherwiseRejects = otherwise };
+        return entry with { Arrows = arrows, OtherwiseRejects = otherwise, HeadPattern = head };
     }
 
     /// <summary>
@@ -1207,7 +1294,55 @@ internal static class UfcsRewriter
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType = null)
+    {
+        // A source that binds (#744, #1241 D16) is a `match` arm's pattern
+        // over the block's state: qualified as one, and its names in scope
+        // on the arrow, where they shadow a field of the same name. A source
+        // list's patterns bind the same names (TRULIC2174), so its first
+        // pattern that binds types them.
+        var sourcePatterns = arrow.SourcePatterns;
+        List<string>? shadowed = null;
+        if (sourcePatterns is not null && stateType is not null && !arrow.Inherited)
+        {
+            var domain = TransitionDomain(stateType, out var bound);
+            if (sourcePatterns.FirstOrDefault(TransitionPatterns.Binds) is { } binding)
+                scope = ArmScope(CopyScope(scope), binding, domain, stateType);
+            sourcePatterns = sourcePatterns
+                .Select(source => source is IdentifierExpr
+                    ? source
+                    : QualifyPayloadPattern(QualifyVariantPattern(source, domain), domain, bound))
+                .ToList();
+            shadowed = ShadowTransitionFields(arrow.SourcePatterns!.Where(TransitionPatterns.Binds));
+        }
+        try
+        {
+            return RewriteArrowClauses(arrow, scope, functionsByName, typeFieldsByName, stateType) with { SourcePatterns = sourcePatterns };
+        }
+        finally
+        {
+            RestoreShadowedTransitionFields(shadowed);
+        }
+    }
+
+    /// <summary>The variant domain of a union an arrow's pattern matches,
+    /// and its bound type, as a <c>match</c> subject's is resolved.</summary>
+    private static VariantSubjectDomain? TransitionDomain(TypeRef union, out BoundType? bound)
+    {
+        bound = _moduleAnalysis?.BindType(union);
+        var resolved = bound is null ? null : _moduleAnalysis!.ResolveBaseType(bound);
+        return resolved is not null
+            ? ResolveVariantDomain(resolved)
+            : ResolveVariantDomain(union, SubjectAlias.None);
+    }
+
+    private static TransitionArrow RewriteArrowClauses(
+        TransitionArrow arrow,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType = null)
     {
         var guard = arrow.Guard is { } g
             ? RewriteExpr(g, CopyScope(scope), functionsByName, typeFieldsByName)
@@ -1224,94 +1359,56 @@ internal static class UfcsRewriter
         // The target's payload takes the same rewrite as a guard and a `with`
         // value; the HEAD does not, because `TransitionEmitter.QualifyTargetVariant`
         // reads it by shape and a rewrite there changes which qualification it
-        // applies (#979).
-        var target = !arrow.Inherited && arrow.TargetVariant is CallExpr call
-            ? call with
+        // applies (#979). A case's record literal carries its payload as field
+        // values (#744, local review N5). A target that is a value entering a
+        // type case (#744 with #1241, D8; Codex 4401337120) is no state's
+        // head: a call of a function, bare or qualified, and an `if` or a
+        // `match` take the rewrite whole, as a `with` value does, so the
+        // function is called where the emitter lowers it.
+        // A call through a module qualifier (`Cards.Deal(n)`) is a function's
+        // when its last segment names no state of a known domain. Every
+        // other form that is no state's spelling (a call through a receiver,
+        // `n.ToCard()`, an arithmetic, an index, a member read; Codex
+        // 4406570139 sweep) is a value too, and takes the rewrite whole.
+        // Which call builds a state is TransitionTargets.ConstructsState's
+        // answer, the Typer's too: a bare head naming a state builds it
+        // whatever function shares the name, and a call through a module's
+        // qualifier is the function's whatever state its last segment
+        // names (Codex 4408041126).
+        var states = stateType is null ? null : TransitionDomain(stateType, out _)?.Variants;
+        bool Builds(CallExpr call) =>
+            states is not null
+            && TransitionTargets.ConstructsState(call, states.Contains, _visibleModuleQualifiers ?? []);
+        var target = arrow.Inherited ? arrow.TargetVariant : arrow.TargetVariant switch
+        {
+            CallExpr { Target: IdentifierExpr head } value
+                when functionsByName.ContainsKey(head.Name) && !Builds(value) =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+            CallExpr { Target: QualifiedIdentifierExpr } value
+                when states is not null && !Builds(value) =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+            CallExpr { Target: not (IdentifierExpr or QualifiedIdentifierExpr) } value =>
+                RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+            CallExpr call => call with
             {
                 Arguments = call.Arguments
                     .Select(a => RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
                     .ToList(),
-            }
-            : arrow.TargetVariant;
+            },
+            ConstructExpr construct => construct with
+            {
+                Assignments = construct.Assignments
+                    .Select(a => (FieldAssignment)RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .ToList(),
+            },
+            IdentifierExpr or QualifiedIdentifierExpr or null => arrow.TargetVariant,
+            var value => RewriteExpr(value, CopyScope(scope), functionsByName, typeFieldsByName),
+        };
 
         return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
 
-    private static ProjectionDecl RewriteProjectionDecl(
-        ProjectionDecl projection,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var initBlock = RewriteBlock(projection.InitBlock, NewScope(), functionsByName, typeFieldsByName);
-        var handlers = projection.Handlers
-            .Select(h => RewriteWhenHandler(h, projection, functionsByName, typeFieldsByName))
-            .ToList();
-        // A projection's verify subject is its state, held in a shape that
-        // shares the projection's name by convention, so its fields seed the
-        // predicate scope (e.g. `Count.IsPositive()` lowers to `IsPositive(Count)`).
-        var subjectScope = BuildSubjectScope(TypeRef.Simple(projection.Name), typeFieldsByName);
-        var verifyBlocks = projection.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, subjectScope, functionsByName, typeFieldsByName))
-            .ToList();
-        return projection with { InitBlock = initBlock, Handlers = handlers, VerifyBlocks = verifyBlocks };
-    }
 
-    /// <summary>
-    /// The value scope a <c>when</c> handler body sees — the same scope
-    /// <c>Binding.CodeRootEnumerator</c> and <c>TransitionAnalyzer.ProjectionScope</c>
-    /// already bind: the implicit <c>state</c> accumulator, typed by the
-    /// projection's state shape (which shares the projection's name by
-    /// convention), plus the event-payload binding.
-    /// <para>
-    /// A variant is not a declared type, so its payload fields are absent from
-    /// the module's shape/entity/trait field index and a member access on the
-    /// binding could not be typed (#595). The binding is therefore typed
-    /// OWNER-QUALIFIED as <c>Union.Variants.Variant</c> — the binder's spelling —
-    /// and that key overlaid onto the field index for the duration of the
-    /// handler. Qualifying it keeps a same-named variant of another union out
-    /// and can never shadow a declared type, whose names are always undotted.
-    /// Without a resolvable subject type a bare variant pattern in a
-    /// <c>match</c> over either spelling stayed bare and the emitted C# named
-    /// nothing (CS0103).
-    /// </para>
-    /// </summary>
-    private static WhenHandler RewriteWhenHandler(
-        WhenHandler handler,
-        ProjectionDecl projection,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var scope = NewScope();
-        scope["state"] = TypeRef.Simple(projection.Name);
-
-        var payload = LookupVariantFields(projection.EventUnion.Name, handler.EventVariantName);
-        if (payload is null)
-        {
-            // The event union is not visible here — an unresolved `handles`
-            // target, or one whose module this rewrite was not given. Fall back
-            // to the bare variant name: nothing can resolve through it, which is
-            // the same conservative pass-through as before.
-            scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
-            return handler with
-            {
-                Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
-            };
-        }
-
-        var bindingTypeName = $"{projection.EventUnion.Name}.Variants.{handler.EventVariantName}";
-        scope[handler.BindingName] = TypeRef.Simple(bindingTypeName);
-
-        var handlerTypeFields = new Dictionary<string, IReadOnlyList<FieldDecl>>(
-            typeFieldsByName.Count + 1, StringComparer.Ordinal);
-        foreach (var kv in typeFieldsByName)
-            handlerTypeFields[kv.Key] = kv.Value;
-        handlerTypeFields[bindingTypeName] = payload;
-
-        return handler with
-        {
-            Body = RewriteBlock(handler.Body, scope, functionsByName, handlerTypeFields),
-        };
-    }
 
     /// <summary>A block the emitter lowers through <c>EmitBlock</c>; see
     /// <see cref="_hoistedRoot"/>.</summary>
@@ -1336,9 +1433,8 @@ internal static class UfcsRewriter
     /// <summary>
     /// The declared payload fields of <paramref name="variantName"/> in
     /// <paramref name="unionName"/>, or null when the union or the variant is
-    /// not visible. A projection's <c>handles</c> target is a single type
-    /// identifier — <c>handles L.Events</c> does not parse (TRULIC1001) — so the
-    /// name is always undotted and matches the index's key directly.
+    /// not visible. The name is looked up in the variant-domain index as
+    /// written.
     /// </summary>
     private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
         => _variantDomains?.DomainOf(unionName)?.PayloadOf(variantName);
@@ -1348,7 +1444,7 @@ internal static class UfcsRewriter
     /// <c>value</c>, typed by the alias's base — the same scope
     /// <c>TransitionAnalyzer.CheckGovernedFieldWrites</c> and
     /// <c>CodeRootEnumerator</c> already bind. Leaving it empty was the same
-    /// defect as #595's projection handler: over a union-based alias a bare
+    /// defect as #595's: over a union-based alias a bare
     /// variant pattern in <c>check match value { … }</c> had no subject type to
     /// qualify against and emitted an unqualified name (CS0103).
     /// </summary>
@@ -1434,10 +1530,13 @@ internal static class UfcsRewriter
     {
         switch (expr)
         {
+            // The access spans the name it replaces, so a reader of the typed
+            // table reaches the name's entry at its place (TypedModule's
+            // SiteKey); the synthesized `self` keeps no end.
             case IdentifierExpr fieldId
                 when _transitionFieldRefs is not null && _transitionFieldRefs.Contains(fieldId.Name):
                 return new MemberAccessExpr(
-                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
+                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location) { End = fieldId.End };
 
             // The same rewrite for a DOTTED path whose head is a subject field.
             // A capitalized head parses as a `QualifiedIdentifierExpr` rather
@@ -1678,6 +1777,12 @@ internal static class UfcsRewriter
                 // Only for C#, which emits the owner with its namespace: other
                 // consumers read a bare owner, which a same-named union of
                 // this module would answer.
+                // A case binder's occurrence names its union's case: its
+                // arms are that union's (#744).
+                if (domain is null && _caseBinderDomains is not null
+                    && subject is IdentifierExpr named && scope.TryGetValue(named.Name, out var binderType)
+                    && _caseBinderDomains.TryGetValue(binderType, out var binderDomain))
+                    domain = binderDomain;
                 if (_codeGenPath)
                     domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
@@ -3577,6 +3682,7 @@ internal static class UfcsRewriter
         var caseType = new TypeRef($"{domain.UnionName}.{variant}", [], matched.Location);
         if (_fieldsByTypeRef is not null && owner.PayloadOf(variant) is { } payload)
             _fieldsByTypeRef[caseType] = payload;
+        (_caseBinderDomains ??= new Dictionary<TypeRef, VariantSubjectDomain>(TypeRefIdentity.Instance))[caseType] = domain;
         return caseType;
     }
 
@@ -4758,7 +4864,7 @@ internal static class UfcsRewriter
     ///   <c>Validate(value)</c> → <c>OrdersFunctions.Validate(value)</c>. UFCS
     ///   lowering turns a member access into a bare call, and a bare call
     ///   resolves only inside the functions class — inside an alias struct,
-    ///   a shape/entity record, a transitions class or a projection it named
+    ///   a shape/entity record or a transitions class it named
     ///   nothing (CS0103), or, worse, bound to a same-named member of the
     ///   emitted type itself: an alias's own generated
     ///   <c>static bool Validate(TBase)</c> swallowed a lowered call to a

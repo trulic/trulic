@@ -42,7 +42,8 @@ public static partial class ExpressionEmitter
     /// Whether the body under emission declares an <c>__intents</c> bag — true
     /// of a function the inferred-emits map names. Without one there is no bag
     /// to merge a callee's intents into, so an emitting call is left verbatim
-    /// (<c>probes/694-a-projection-handler-calls-an-emitting-function</c>).
+    /// (<c>probes/694-a-fact-calls-an-emitting-function</c>; analysis refuses
+    /// it first, TRULIC2141).
     /// </summary>
     [System.ThreadStatic]
     private static bool _intentsBagInScope;

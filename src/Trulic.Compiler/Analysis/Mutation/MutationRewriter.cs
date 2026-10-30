@@ -13,8 +13,8 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// <para>
 /// The declaration-level walk descends exactly the positions
 /// <c>CodeRootEnumerator</c> enumerates roots at (function bodies and checks,
-/// shape / entity checks and transition arrows, alias checks, projection
-/// blocks) — a mutation site can only come from there, so specification
+/// shape / entity checks and transition arrows and facts, alias checks) — a
+/// mutation site can only come from there, so specification
 /// blocks, examples, and tag arguments are never rewritten.
 /// <c>MutationConvergenceTests</c> pins the declaration-kind agreement between
 /// the two, and the expression-level walk is registered with the binder walker
@@ -87,21 +87,6 @@ internal static class MutationRewriter
                 var transitions = ReplaceInTransitions(union.Transitions, target, replacement);
                 return ReferenceEquals(transitions, union.Transitions) ? union : union with { Transitions = transitions };
             }
-            case ProjectionDecl proj:
-            {
-                var init = (Block)Replace(proj.InitBlock, target, replacement);
-                List<WhenHandler>? handlers = null;
-                for (var i = 0; i < proj.Handlers.Count; i++)
-                {
-                    var body = (Block)Replace(proj.Handlers[i].Body, target, replacement);
-                    if (ReferenceEquals(body, proj.Handlers[i].Body)) continue;
-                    handlers = CopyPrefix(proj.Handlers, proj.Handlers.Count);
-                    handlers[i] = proj.Handlers[i] with { Body = body };
-                    break; // the target is a single node; at most one handler changes
-                }
-                if (ReferenceEquals(init, proj.InitBlock) && handlers is null) return proj;
-                return proj with { InitBlock = init, Handlers = handlers ?? proj.Handlers };
-            }
             default:
                 return decl;
         }
@@ -130,24 +115,54 @@ internal static class MutationRewriter
         TransitionsBlock? transitions, AstNode target, AstNode replacement)
     {
         if (transitions is null) return null;
-        for (var e = 0; e < transitions.Entries.Count; e++)
+        var entries = ReplaceInEntries(transitions.Entries, target, replacement);
+        if (!ReferenceEquals(entries, transitions.Entries))
+            return transitions with { Entries = entries };
+        // A fact (#744) mutates like a transition: its arrows, guards,
+        // checks and `with` values.
+        for (var g = 0; g < transitions.Handles.Count; g++)
         {
-            var entry = transitions.Entries[e];
+            var group = transitions.Handles[g];
+            var facts = ReplaceInEntries(group.Facts, target, replacement);
+            if (ReferenceEquals(facts, group.Facts)) continue;
+            var groups = CopyPrefix(transitions.Handles, transitions.Handles.Count);
+            groups[g] = group with { Facts = facts };
+            return transitions with { Handles = groups };
+        }
+        // A value of the `init { … }` record (#744).
+        if (transitions.InitRecord is { } record)
+            for (var i = 0; i < record.Count; i++)
+            {
+                var value = Replace(record[i].Value, target, replacement);
+                if (ReferenceEquals(value, record[i].Value)) continue;
+                var seeded = CopyPrefix(record, record.Count);
+                seeded[i] = record[i] with { Value = value };
+                return transitions with { InitRecord = seeded };
+            }
+        return transitions;
+    }
+
+    private static IReadOnlyList<TransitionEntry> ReplaceInEntries(
+        IReadOnlyList<TransitionEntry> entries, AstNode target, AstNode replacement)
+    {
+        for (var e = 0; e < entries.Count; e++)
+        {
+            var entry = entries[e];
             if (ReferenceEquals(entry, target))
             {
                 // An arrow reorder (#744) replaces the whole entry.
-                var reordered = CopyPrefix(transitions.Entries, transitions.Entries.Count);
+                var reordered = CopyPrefix(entries, entries.Count);
                 reordered[e] = (TransitionEntry)replacement;
-                return transitions with { Entries = reordered };
+                return reordered;
             }
             if (entry.OtherwiseRejects is { } otherwise)
             {
                 var payload = Replace(otherwise, target, replacement);
                 if (!ReferenceEquals(payload, otherwise))
                 {
-                    var replaced = CopyPrefix(transitions.Entries, transitions.Entries.Count);
+                    var replaced = CopyPrefix(entries, entries.Count);
                     replaced[e] = entry with { OtherwiseRejects = payload };
-                    return transitions with { Entries = replaced };
+                    return replaced;
                 }
             }
             for (var a = 0; a < entry.Arrows.Count; a++)
@@ -156,12 +171,12 @@ internal static class MutationRewriter
                 if (ReferenceEquals(arrow, entry.Arrows[a])) continue;
                 var arrows = CopyPrefix(entry.Arrows, entry.Arrows.Count);
                 arrows[a] = arrow;
-                var entries = CopyPrefix(transitions.Entries, transitions.Entries.Count);
-                entries[e] = entry with { Arrows = arrows };
-                return transitions with { Entries = entries };
+                var copy = CopyPrefix(entries, entries.Count);
+                copy[e] = entry with { Arrows = arrows };
+                return copy;
             }
         }
-        return transitions;
+        return entries;
     }
 
     private static TransitionArrow ReplaceInArrow(

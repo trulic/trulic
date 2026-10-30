@@ -77,7 +77,7 @@ public static class BuiltInConstructorAnalyzer
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
         var diagnostics = new List<Diagnostic>();
         foreach (var owner in owners)
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             Refuse(owner, root, analysis, diagnostics);
         return diagnostics;
     }

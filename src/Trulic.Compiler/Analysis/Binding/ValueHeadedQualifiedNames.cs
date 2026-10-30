@@ -16,7 +16,7 @@ internal static class ValueHeadedQualifiedNames
         ModuleAnalysis analysis)
     {
         var sites = new HashSet<Site>();
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(
                          root, analysis, static node => node is QualifiedIdentifierExpr))

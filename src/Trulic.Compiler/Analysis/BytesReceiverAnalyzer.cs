@@ -51,7 +51,7 @@ public static class BytesReceiverAnalyzer
         {
             if (!entry.Value.Refused) continue;
             // A value member given an argument is the spelling rule's alone
-            // (TRULIC2174, #1249): it says the member is a value.
+            // (TRULIC2175, #1249): it says the member is a value.
             if (entry.Value.Member is { Arity: 0 } value && IntrinsicMemberCalls.ZeroArgument(value.Name)) continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.BytesMemberReceiver,

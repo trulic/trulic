@@ -16,8 +16,8 @@ public readonly record struct ValueNameSite(string Kind, string Name, SourceLoca
 /// The casing rule for value names (#1241, D16). A value name — a
 /// parameter (of a function or of a transition), a lambda parameter, an arm
 /// binding, a <c>forall</c> binding — starts lowercase or with <c>_</c>,
-/// because a PascalCase name is a type or a case. A <c>let</c> and a
-/// projection's event binding are value names too, which the parser already
+/// because a PascalCase name is a type or a case. A <c>let</c>, a fact's
+/// binding and a projection's event binding are value names too, which the parser already
 /// reads only as a lowercase identifier, so the rule never reports one; they
 /// are listed as sites all the same, because a rename must not capture them
 /// (<c>Amount</c> beside <c>let amount</c> keeps its spelling). A pattern reads a name by its case
@@ -123,6 +123,27 @@ public static class ValueNameCase
         foreach (var entry in transitions.Entries)
             foreach (var parameter in entry.Params)
                 add("parameter", parameter.Name, parameter.Location);
+        // Always lowercase (the parser reads an identifier), listed for the
+        // rename's capture check, as a projection's event binding is: a
+        // fact binds its variant's value (#744).
+        // A fact's head and an arrow's source are patterns (#1241 D16), read
+        // as a match arm's is: every name the pattern binds is a site, at the
+        // name, whether it binds the whole value (`Captured c`, `Hold h`), a
+        // payload field by position (`Captured(amount)`) or by field
+        // (`Hold { Until: u }`).
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+            {
+                if (fact.HeadPattern is { } head)
+                    foreach (var binder in TransitionPatterns.Binders(head))
+                        add("fact binding", binder.Name, binder.Location);
+                else if (fact.Binding is { } binding)
+                    add("fact binding", binding, fact.Location);
+            }
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.Inherited))
+                foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                    add("source binding", binder.Name, binder.Location);
         // A claim about a transition binds its values as a function's
         // `forall` does (#744's claims, merged into D16).
         foreach (var block in transitions.ForallBlocks)
@@ -142,6 +163,18 @@ public static class ValueNameCase
             case LambdaExpr lambda:
                 add("lambda parameter", lambda.Parameter, lambda.Location);
                 break;
+            // Every name an arm's or a row's pattern binds (#1241 D16), at
+            // the top (`x`), after a case (`Ready r`), by position
+            // (`Ready(amount)`) or by field (`Ready { Amount: a }`).
+            case MatchExpr match:
+                foreach (var binder in match.Arms.SelectMany(arm => ExpressionTypes.ArmBindingIdentifiers(arm.Pattern)))
+                    add("arm binding", binder.Name, binder.Location);
+                break;
+            case TableExpr table:
+                foreach (var binder in table.Rows.SelectMany(row => row.Patterns).SelectMany(ExpressionTypes.ArmBindingIdentifiers))
+                    add("arm binding", binder.Name, binder.Location);
+                break;
+            // A case followed by a name outside an arm.
             case BindingPattern binding:
                 add("arm binding", binding.Name.Name, binding.Name.Location);
                 break;

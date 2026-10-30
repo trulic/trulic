@@ -119,10 +119,17 @@ public class TransitionTargetPayloadScopeTests
                   })
             """,
         ["a name under a qualified target"] = "St.Cancelled(reasn)",
+        ["a name in a case's record literal"] = "Cancelled { Reason: reasn }",
+        ["a name in a qualified record literal"] = "St.Cancelled { Reason: reasn }",
         // The receiver is not a value. `self.Field` is a read the emitter
         // lowers; `self` alone has no slot with a type for it, and the emitted
         // `St.Cancelled(self)` is CS1503 rather than a program.
         ["the bare receiver"] = "Cancelled(self)",
+        // Under the qualified spelling the narrowing rule's variant door read
+        // the receiver as the host and refused it at the field a second time
+        // (TRULIC2147); a payload is judged once, by one door, for both
+        // spellings (#744; Codex 4408041126 sweep).
+        ["the bare receiver under a qualified target"] = "St.Cancelled(self)",
         // A path off the receiver names a member of the HOST — a field, or a
         // function the UFCS spelling lowers. A transition parameter is neither,
         // and the entry method's `self` is the host, so it is CS1061
@@ -153,6 +160,8 @@ public class TransitionTargetPayloadScopeTests
                   })
             """,
         ["a qualified target"] = "St.Cancelled(reason)",
+        ["a case's record literal"] = "Cancelled { Reason: reason }",
+        ["a qualified record literal"] = "St.Cancelled { Reason: Note }",
     };
 
     public static TheoryData<string> RefusedShapes() => Names(Refused);
@@ -189,18 +198,21 @@ public class TransitionTargetPayloadScopeTests
     }
 
     /// <summary>
-    /// Only the call form carries a payload, which is why the walk reads the call
-    /// arguments and nothing else. A target that is not a call carries none: a
-    /// bare name and a dotted name enter their variant with no arguments, and
-    /// every remaining shape is one the graph owner cannot place, so it never
-    /// reaches the emitter. This cell fails the moment a payload-bearing shape
-    /// joins the target grammar, which is when the walk must follow it.
+    /// The call form and a case's record literal carry a payload, which is
+    /// why the walk reads the call arguments and the literal's field values
+    /// and nothing else. A target of any other shape carries none: a bare name
+    /// and a dotted name enter their variant with no arguments, and every
+    /// remaining shape is one the graph owner cannot place, so it never
+    /// reaches the emitter. The record literal joined the target grammar with
+    /// #744 (local review N5: <c>compile fix</c> writes it for a two-field
+    /// positional target), and the walk followed it; this cell is the one
+    /// that failed when it joined. A list literal is still no target.
     /// </summary>
     [Fact]
-    public void BracedTargetPayload_IsRefusedByTheGraphOwner()
+    public void ATargetOfNoCasesShape_IsRefusedByTheGraphOwner()
     {
         var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", Module("Cancelled { Reason: reasn }"))]);
+            [("Cell.trulic", Module("[reason]"))]);
 
         Assert.Equal("rejected", outcome.Status);
         Assert.Equal([DiagnosticCodes.UnrecognizedTransitionTarget], outcome.DiagnosticCodes);
@@ -221,6 +233,8 @@ public class TransitionTargetPayloadScopeTests
     [InlineData("the host through self", "Cancelled(self.Note)", "\"note\"")]
     [InlineData("a function of the module", "Cancelled(Describe(reason))", "\"late\"")]
     [InlineData("a host-first function on the receiver", "Cancelled(self.Summarize())", "\"note\"")]
+    [InlineData("a case's record literal", "Cancelled { Reason: reason }", "\"late\"")]
+    [InlineData("a qualified record literal", "St.Cancelled { Reason: Note }", "\"note\"")]
     public void Payload_CarriesItsValueIntoTheNewState(string shape, string target, string expected)
     {
         Assert.NotEmpty(shape);

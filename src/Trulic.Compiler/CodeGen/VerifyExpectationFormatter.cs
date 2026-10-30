@@ -14,24 +14,20 @@ internal static class VerifyExpectationFormatter
     /// preserving compound forms like <c>== value emits [...]</c> and
     /// <c>is value tagged [@Tag]</c> exactly as they were written.
     /// <para>
-    /// The AST doesn't record which keyword was used (`==` vs `is`) for an
-    /// equality-style expectation; the parser forks into two productions and
-    /// both populate <see cref="VerifyExpectation.EqualityValue"/>. We
-    /// reconstruct the keyword from the sidecars: when
-    /// <see cref="VerifyExpectation.TaggedWith"/> is non-null the source
-    /// form was `is value tagged [...]`, otherwise the keyword falls back
-    /// to <see cref="VerifyExpectation.ComparisonOp"/> — <c>"=="</c> for
-    /// verify rows, or the ordering operator a forall row
-    /// supplied (<c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>, <c>"&gt;"</c>,
-    /// <c>"&gt;="</c>).
+    /// Both productions of an equality-style expectation (`==` and `is`)
+    /// populate <see cref="VerifyExpectation.EqualityValue"/>, and
+    /// <see cref="Keyword"/> writes the keyword back: `is` for
+    /// `is value tagged [...]` and for a row that wrote `is value` or
+    /// `is not value` (<see cref="VerifyExpectation.SpelledIs"/>), otherwise
+    /// <see cref="VerifyExpectation.ComparisonOp"/> — <c>"=="</c> for verify
+    /// rows, or the operator a row supplied (<c>"!="</c>, <c>"&lt;"</c>,
+    /// <c>"&lt;="</c>, <c>"&gt;"</c>, <c>"&gt;="</c>).
     /// </para>
     /// <para>
-    /// This is not a faithful round-trip for the bare-equality keywords: a
-    /// source <c>is value</c> (no tags) carries <c>ComparisonOp "=="</c> and is
-    /// rendered as <c>== value</c>, indistinguishable from a source
-    /// <c>== value</c>. The two forms are semantically identical, so collapsing
-    /// them is intentional — only the tagged and ordering forms need their
-    /// original keyword reconstructed.
+    /// The two spellings mean the same, and a row prints in the one it was
+    /// written with (#744; local review N6): until then a source
+    /// <c>is value</c> printed as <c>== value</c>, so the page and
+    /// <c>compile fix</c> rewrote <c>[Ev.Refund] from Paid is Refunded</c>.
     /// </para>
     /// </summary>
     public static string Format(VerifyExpectation expected)
@@ -42,7 +38,7 @@ internal static class VerifyExpectationFormatter
             // `is value tagged [...]` leaves both EqualityValue and
             // TaggedWith set. Otherwise honour ComparisonOp so forall
             // rows with `<=` / `>=` / `!=` round-trip faithfully.
-            var keyword = expected.TaggedWith is not null ? "is" : expected.ComparisonOp;
+            var keyword = expected.TaggedWith is not null ? "is" : Keyword(expected);
             primary = $"{keyword} {TrulicExpressionFormatter.Format(expected.EqualityValue)}";
         }
         else if (expected.PatternItems is not null)
@@ -69,4 +65,15 @@ internal static class VerifyExpectationFormatter
                 + "]");
         return string.Join(" ", parts);
     }
+
+    /// <summary>
+    /// The keyword of a comparison row as written: <c>is</c> or
+    /// <c>is not</c> for a row spelled with <c>is</c>, else its operator.
+    /// </summary>
+    public static string Keyword(VerifyExpectation expected) => expected switch
+    {
+        { SpelledIs: true, ComparisonOp: "==" } => "is",
+        { SpelledIs: true, ComparisonOp: "!=" } => "is not",
+        _ => expected.ComparisonOp,
+    };
 }

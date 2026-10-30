@@ -37,6 +37,14 @@ public static class HoverProvider
         if (markdown is null)
             return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
+        // A fact group's head (#744) says what the group promises: unlike a
+        // command, which a state with no arrow refuses, a fact is taken in
+        // every state.
+        if (result.Symbol.Declaration is UnionDecl union && module is not null && IsOnFactGroupHead(module, line, column))
+            markdown = AppendStatus(markdown,
+                $"Facts: every state takes every variant of `{union.Name}`. A fact has already happened, " +
+                    "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.");
+
         var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri
             : workspace.GetUriForModule(result.Symbol.ModuleName);
@@ -51,6 +59,22 @@ public static class HoverProvider
 
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
     }
+
+    /// <summary>Whether the position is on the union name that heads one of
+    /// the module's fact groups.</summary>
+    private static bool IsOnFactGroupHead(ModuleDecl module, int line, int column) =>
+        module.Declarations
+            .Select(declaration => declaration switch
+            {
+                UnionDecl u => u.Transitions,
+                ShapeDecl s => s.Transitions,
+                EntityDecl e => e.Transitions,
+                _ => null,
+            })
+            .SelectMany(block => block?.Handles ?? [])
+            .Any(group => group.Union.Location.Line == line
+                && column >= group.Union.Location.Column
+                && column <= group.Union.Location.Column + group.Union.Name.Length);
 
     /// <summary>
     /// The hover of an alias's own rejection (#751): its scoped name and the
@@ -121,7 +145,6 @@ public static class HoverProvider
             TypeAliasDecl a => FormatTypeAlias(a),
             FunctionDecl f => FormatFunction(f),
             TagDecl tag => FormatTag(tag),
-            ProjectionDecl p => FormatProjection(p),
             BuiltInMarker b => $"```trulic\n(built-in) {b.TypeName}\n```",
             _ => null,
         };
@@ -424,19 +447,6 @@ public static class HoverProvider
         if (tag.Blocks.Count > 0)
             sb.Append(" blocks ").Append(string.Join(", ", tag.Blocks));
 
-        sb.AppendLine();
-        sb.Append("```");
-        return sb.ToString();
-    }
-
-    private static string FormatProjection(ProjectionDecl p)
-    {
-        var sb = new StringBuilder();
-        sb.Append("```trulic\nprojection ").Append(p.Name);
-        sb.Append(" handles ").Append(p.EventUnion.Name);
-        // #370: the declared error channel is part of the projection's contract.
-        if (p.Rejects is not null)
-            sb.Append(" rejects ").Append(p.Rejects.Name);
         sb.AppendLine();
         sb.Append("```");
         return sb.ToString();

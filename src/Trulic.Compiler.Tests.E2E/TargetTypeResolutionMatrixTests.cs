@@ -174,15 +174,16 @@ public class TargetTypeResolutionMatrixTests
     // ---- Round-10 additions to the POSITION axis. ----
     // The axis carried the positions reached through the code-root walk plus
     // the three declaration surfaces the walk cannot see, but omitted the three
-    // TRANSITION / PROJECTION surfaces the rule also checks. They are positions
+    // TRANSITION surfaces the rule also checks (a read model's row of facts
+    // among them; re-expressed from projection surfaces, #744 D5). They are positions
     // by the same definition as the rest — a value meeting a declared type —
     // so they are cells, not footnotes.
     private static readonly string[] AllPositions =
     [
         "return", "call-argument", "construct-field", "payload-field", "annotated-let",
         "with-update", "indexed-with-update", "verify-input", "example-field",
-        "projection-init", "container-element-of-return",
-        "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
+        "init-record", "container-element-of-return",
+        "transition-arrow-with-update", "transition-verify-input", "fact-row-event",
         // ---- The deep-path position. ----
         // Every position above writes a ONE-segment path. A deep path
         // (`o with { In.V: … }`) steps through an intermediate type that may be
@@ -191,13 +192,13 @@ public class TargetTypeResolutionMatrixTests
     ];
 
     /// <summary>Positions written INSIDE the module that declares the type they
-    /// answer to — an example block, a projection's init / verify, a transition
-    /// arrow. There is no consumer module to vary, so the visibility axis is
+    /// answer to — an example block, a block's `init` record, a transition
+    /// arrow, a row of facts. There is no consumer module to vary, so the visibility axis is
     /// structurally same-module for them.</summary>
     private static bool IsDeclarationInternal(string position) =>
-        position is "example-field" or "projection-init" or "verify-input"
+        position is "example-field" or "init-record" or "verify-input"
             or "transition-arrow-with-update" or "transition-verify-input"
-            or "projection-verify-event";
+            or "fact-row-event";
 
     // ---------------------------------------------------------------------
     // The matrix.
@@ -258,7 +259,7 @@ public class TargetTypeResolutionMatrixTests
         // be able to NAME the type, so a selective import that excludes it is
         // not expressible. Only positions whose declared type is written in the
         // OTHER module (an imported function's parameter, an imported shape's
-        // field, an imported projection's event union) carry that visibility.
+        // field, an imported union a group handles) carry that visibility.
         var typeWrittenByDependency = position is "call-argument" or "construct-field"
             or "payload-field" or "with-update" or "indexed-with-update" or "nested-with-update";
         if (HidesTheType(visibility) && !typeWrittenByDependency)
@@ -270,7 +271,7 @@ public class TargetTypeResolutionMatrixTests
 
         // Positions written inside the declaring module have no consumer module
         // to vary — a verify row sits beside the function it verifies, an
-        // example block / projection init / transition arrow inside the
+        // example block / `init` record / transition arrow inside the
         // declaration itself.
         if (IsDeclarationInternal(position) && visibility != SameModule)
         {
@@ -279,15 +280,26 @@ public class TargetTypeResolutionMatrixTests
                 + "type is always same-module — there is no consumer to import it");
         }
 
-        // A projection's event union is written as a UNION NAME in the `handles`
+        // A read model's event union is written as a UNION NAME in the `handles`
         // clause. A container, a nested container, or a generic instantiation is
         // not an event-union spelling at all.
-        if (position == "projection-verify-event"
+        if (position == "fact-row-event"
             && (IsContainerShape(shape) || shape.Name == GenericParam.Name))
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
-                "a projection `handles` a union by name; a container / generic instantiation is "
+                "a `handles` group names a union by name; a container / generic instantiation is "
                 + "not an event-union spelling, so this combination cannot be written");
+        }
+
+        // A `handles` group names the union itself; an alias of one is
+        // refused naming the union (TRULIC2004), as `transitions on` refuses a
+        // field declared with an alias (TRULIC2065). The direct-union cell
+        // carries the position.
+        if (position == "fact-row-event" && (shape == AliasToUnion || shape == AliasChain))
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
+                "a `handles` group names the union itself; an alias of one is refused "
+                + "(TRULIC2004), as `transitions on` refuses an alias-typed field (TRULIC2065)");
         }
 
         // An `Option` is not indexable — there is no `V[0]` to write — so the
@@ -380,7 +392,7 @@ public class TargetTypeResolutionMatrixTests
     }
 
     /// <summary>Positions whose declared type is written by a DEPENDENCY —
-    /// an imported function's parameter, a shape's field, a projection's event
+    /// an imported function's parameter, a shape's field, a union a group handles
     /// union — which is where the visibility axis becomes observable.</summary>
     private static (IReadOnlyList<(string, string)> Foreign, IReadOnlyList<(string, string)> Legal)
         BuildDependencySources(string position, Shape shape, string visibility)
@@ -404,7 +416,7 @@ public class TargetTypeResolutionMatrixTests
 
         // ---- Positions written inside the declaring module. ----
         if (position is "transition-arrow-with-update" or "transition-verify-input"
-            or "projection-verify-event")
+            or "fact-row-event")
         {
             return BuildDeclarationInternalSources(position, shape);
         }
@@ -419,7 +431,7 @@ public class TargetTypeResolutionMatrixTests
                 $"shape Inner {{\n  V: {shape.Type}\n}}\n\nshape Outer {{\n  In: Inner\n}}",
             "payload-field" => $"union Wrap {{\n  Boxed(Inner: {shape.Type})\n}}",
             "example-field" => $"shape Holder {{\n  V: {shape.Type}\n\n  example Start {{\n    V: {{VALUE}}\n  }}\n}}",
-            "projection-init" => $"shape Counter {{\n  Latest: {shape.Type}\n}}\n\nprojection Counter handles Status {{\n  init {{\n    Latest: {{VALUE}},\n  }}\n\n  when Draft(e) {{\n    return state;\n  }}\n\n  when Active(e) {{\n    return state;\n  }}\n}}",
+            "init-record" => $"shape Counter {{\n  Latest: {shape.Type}\n\n  transitions {{\n    init {{ Latest: {{VALUE}} }}\n\n    Status {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n  }}\n}}",
             _ => throw new InvalidOperationException($"no dependency decl for {position}"),
         };
 
@@ -445,7 +457,7 @@ public class TargetTypeResolutionMatrixTests
         };
 
 
-        if (position is "example-field" or "projection-init")
+        if (position is "example-field" or "init-record")
         {
             // Written inside the declaring module: one module, value inlined.
             string Module(string value) =>
@@ -527,7 +539,7 @@ public class TargetTypeResolutionMatrixTests
 
     /// <summary>The three positions written INSIDE the declaration that owns the
     /// type — a transition arrow's own <c>with</c>, a transition verify row's
-    /// entry argument, a projection verify row's event.</summary>
+    /// entry argument, a row of facts' event.</summary>
     private static (IReadOnlyList<(string, string)> Foreign, IReadOnlyList<(string, string)> Legal)
         BuildDeclarationInternalSources(string position, Shape shape)
     {
@@ -553,14 +565,12 @@ public class TargetTypeResolutionMatrixTests
                 + $"    verify \"goes\" {{\n      Go(Holder.Start, {value}) is {{ State: Ev.Bump }}\n"
                 + "    }\n  }\n}",
 
-            "projection-verify-event" =>
+            "fact-row-event" =>
                 $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n"
-                + "shape Counter {\n  Latest: Status\n}\n\n"
-                + $"projection Counter handles {shape.Type} {{\n"
-                + "  init {\n    Latest: Status.Draft,\n  }\n\n"
-                + "  when Draft(e) {\n    return state;\n  }\n\n"
-                + "  when Active(e) {\n    return state;\n  }\n\n"
-                + $"  verify \"folds\" {{\n    [ {ElementOf(value)} ] is {{ Latest: Status.Draft }}\n  }}\n}}",
+                + "shape Counter {\n  Latest: Status\n\n  transitions {\n"
+                + "    init { Latest: Status.Draft }\n\n"
+                + $"    {shape.Type} {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n\n"
+                + $"    verify \"folds\" {{\n      [ {ElementOf(value)} ] is {{ Latest: Status.Draft }}\n    }}\n  }}\n}}",
 
             _ => throw new InvalidOperationException($"no declaration-internal body for {position}"),
         };
@@ -663,9 +673,9 @@ public class TargetTypeResolutionMatrixTests
             "return", "annotated-let", "call-argument", "construct-field", "payload-field",
             "with-update", "indexed-with-update", "container-element-of-return",
             // Declaration surfaces the walk cannot see.
-            "verify-input", "example-field", "projection-init",
-            // Transition / projection surfaces.
-            "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
+            "verify-input", "example-field", "init-record",
+            // Transition surfaces, a row of facts among them.
+            "transition-arrow-with-update", "transition-verify-input", "fact-row-event",
             // Deep path.
             "nested-with-update",
         ];

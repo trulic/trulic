@@ -653,7 +653,7 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2174", diagnostic.Code);
+                Assert.Equal("TRULIC2175", diagnostic.Code);
                 Assert.Equal(
                     "`Last` is a value, not a call: write `.Last` without parentheses. It takes no argument.",
                     diagnostic.Message);
@@ -718,7 +718,7 @@ public sealed class IntrinsicCallAnalyzerTests
               return items.Distinct();
             }
             """));
-        Assert.Equal("TRULIC2174", diagnostic.Code);
+        Assert.Equal("TRULIC2175", diagnostic.Code);
         Assert.Equal(
             "`Distinct` is a value, not a call: write `.Distinct` without parentheses. `trulic compile fix` drops them.",
             diagnostic.Message);

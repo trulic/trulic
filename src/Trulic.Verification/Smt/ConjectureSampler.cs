@@ -623,8 +623,16 @@ public sealed class ConjectureSampler
         Dictionary<string, object> binding,
         Interpreter interp)
     {
-        // The slots the typing pass bound the row's inputs to.
-        var slots = typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
+        // The slots the typing pass bound the row's inputs to. A transition's
+        // claim (#744) runs on its hidden function, whose rows are built from
+        // the transition's: the pass bound those with the state as the
+        // receiver, and the hidden function takes the state as its first
+        // parameter, so its rows bind position by position to its parameters.
+        var slots = TransitionClaimFunctions.IsHidden(fn) && assertion.Inputs.Count == fn.Params.Count
+            ? assertion.Inputs
+                .Select((input, i) => new RowSlot(input, fn.Params[i].Type, null, fn.Params[i].Name, RowSlotKind.Parameter))
+                .ToList()
+            : typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
         if (slots.Count != assertion.Inputs.Count
             || slots.Count(slot => slot.Kind == RowSlotKind.Parameter) != fn.Params.Count)
         {
@@ -714,6 +722,10 @@ public sealed class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
+        if (a is VariantValue av && b is VariantValue bv)
+            return av.Union == bv.Union && av.Variant == bv.Variant
+                && (av.Payload ?? []).Count == (bv.Payload ?? []).Count
+                && (av.Payload ?? []).Zip(bv.Payload ?? [], ValueEquals).All(same => same);
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
@@ -1120,6 +1132,16 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
+    /// <summary>A variant of a union, as a value (#744): payload-free, or
+    /// with its payload in field order (local recheck R3).</summary>
+    internal sealed record VariantValue(string Union, string Variant, IReadOnlyList<object>? Payload = null)
+    {
+        public override string ToString() =>
+            Payload is { Count: > 0 } payload
+                ? $"{Variant}({string.Join(", ", payload.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))})"
+                : Variant;
+    }
+
     /// <summary>A shape or entity value: its type and its fields by name.</summary>
     internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
 
@@ -1224,9 +1246,9 @@ public sealed class ConjectureSampler
         // The handling forms of a tree read as written, by match location;
         // null when the tree is the rewritten one, whose matches carry them.
         private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
-
-        // The analysis that typed the enclosing module; null reads no landing
-        // and no alias `.Value` (R2.10). A node it did not type (an imported
+        // The analysis that typed the enclosing module: the unions whose
+        // variants a value may name (#744). Null reads no landing and no
+        // alias `.Value` (R2.10). A node it did not type (an imported
         // callee's) reads neither, as before.
         private readonly ModuleAnalysis? _analysis;
         private readonly Func<AstNode, int, bool>? _readsAliasValue;
@@ -1339,6 +1361,8 @@ public sealed class ConjectureSampler
                     var c = Eval(ife.Condition, env);
                     if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
+                case CallExpr or ConstructExpr when PayloadCaseOf(node, env) is { } built:
+                    return new VariantValue(built.Union, built.Case.Name, [.. built.Values.Select(value => Eval(value, env))]);
                 case CallExpr call:
                     return EvalCall(call, env);
                 case MatchExpr match:
@@ -1347,10 +1371,44 @@ public sealed class ConjectureSampler
                     return Eval(ret.Value, env);
                 case MemberAccessExpr member when ReadField(member, env) is { } field:
                     return field;
+                case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
+                    return variant;
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
             }
         }
+
+        /// <summary>
+        /// A payload-free variant named as a value (<c>Status.Paid</c>, or the
+        /// <c>Status.Variants.Paid</c> spelling a transition's claim writes,
+        /// #744): every value of that variant is that value (§3.7.5), so it
+        /// is the variant's name. Null for any other name, which stays outside
+        /// this interpreter's surface.
+        /// </summary>
+        private VariantValue? VariantValueOf(QualifiedIdentifierExpr q, Dictionary<string, object> env)
+        {
+            if (q.Parts.Count < 2 || env.ContainsKey(q.Parts[0])) return null;
+            var variant = q.Parts[^1];
+            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            return _analysis?.EffectiveVariantsOf(union) is { } variants
+                && variants.Any(v => v.Name == variant && v.IsPayloadFree)
+                ? new VariantValue(union, variant)
+                : null;
+        }
+
+        /// <summary>
+        /// A case with a payload built by a call (<c>Hold(n)</c>,
+        /// <c>Room.Variants.Hold(n)</c>) or a record literal
+        /// (<c>Checking { Rid: 1, Nights: n }</c>), #744: the case, whose
+        /// field values in field order the caller evaluates. Null for any
+        /// other node, and without an analysis.
+        /// </summary>
+        private PayloadCaseConstruction.Built? PayloadCaseOf(AstNode node, Dictionary<string, object> env) =>
+            _analysis is null
+                ? null
+                : PayloadCaseConstruction.Of(
+                    node, _analysis.EffectiveVariantsOf, PayloadCaseConstruction.TableUnionOf(_analysis),
+                    PayloadCaseConstruction.CallsOf(_analysis), env.ContainsKey);
 
         /// <summary>A field of a record value, which only a mutation witness
         /// binds (#922); null for anything else, which stays outside this
@@ -1534,6 +1592,16 @@ public sealed class ConjectureSampler
             if (ExpressionTypes.IsWildcard(pattern)) return true;
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
+
+            // A case named alone, in the `Union.Variants.Case` spelling the
+            // rewriter qualifies a pattern to, over a union value: whether the
+            // value is that case, whatever it carries (#744). The test a
+            // transition claim's arrow makes of a state with a payload.
+            if (pattern is QualifiedIdentifierExpr { Parts: [.., var union, "Variants", var name] }
+                && subject is VariantValue value)
+            {
+                return value.Union == union && value.Variant == name;
+            }
 
             throw new InterpreterUnknownException(
                 $"match arm pattern `{pattern.GetType().Name}`");

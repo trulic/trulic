@@ -4,7 +4,7 @@ module Test.UfcsEmitTarget
 // `Validate(value)`), and a bare name resolves only inside the module's own
 // `…Functions` class. Every call below is lowered from a declaration emitted
 // somewhere ELSE — a refined alias struct, a shape record's `Validate`, a
-// `…Transitions` class, a projection class — so each one must carry the
+// `…Transitions` class, a read model's fold — so each one must carry the
 // functions class or the emitted C# names nothing (CS0103), or worse binds to
 // a same-named member of the emitted type itself.
 
@@ -78,15 +78,6 @@ pure BigEnough(n: Integer): Boolean
     return n > 100;
 }
 
-/// Folds one step of the projection's accumulator.
-pure Bump(s: Counter): Counter
-    verify "adds one" {
-        (Counter.Zero) is { Total: 1 }
-    }
-{
-    return Counter { Total: s.Total + 1 };
-}
-
 /// Called on the event payload rather than on the accumulator.
 pure Double(n: Integer): Integer
     verify "doubles" {
@@ -142,31 +133,24 @@ shape Crate {
     }
 }
 
-shape Counter {
-    Total: Integer
-
-    example Zero {
-        Total: 0
-    }
-}
-
 union Ev {
     Tick(G: Integer)
 }
 
-// A projection handler: one call on the implicit `state` accumulator, one on
+// A read model's fact: one call on a field of the record being folded, one on
 // the event payload binding.
-projection Counter handles Ev {
-    init {
-        Total: 0,
-    }
+shape Counter {
+    Total: Integer
 
-    when Tick(evt) {
-        let bumped = state.Bump();
-        return Counter { Total: bumped.Total + evt.G.Double() };
-    }
+    transitions {
+        init { Total: 0 }
 
-    verify "folds each tick" {
-        [Ev.Tick(3)] is { Total: 7 }
+        Ev {
+            Tick evt: _ => with { Total: Total.Double() + evt.G.Double() }
+        }
+
+        verify "folds each tick" {
+            [Ev.Tick(3)] is { Total: 6 }
+        }
     }
 }

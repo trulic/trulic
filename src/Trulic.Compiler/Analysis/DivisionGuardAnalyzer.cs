@@ -66,8 +66,8 @@ public static class DivisionGuardAnalyzer
         // binding drops out, reads as unknown, and the rule demands a guard
         // that is itself TRULIC2116. The reduced tier cannot answer that, and
         // the difference is silent.
-        var codeRoots = CodeRootEnumerator.Enumerate(module).ToList();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        var codeRoots = CodeRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var divisors = DivisorTypes.Of(root, analysis);
             var entryFacts = EntryFacts(root, codeRoots, analysis);

@@ -1180,6 +1180,106 @@ public class CallCapabilityAnalyzerTests
             """));
     }
 
+    // -----------------------------------------------------------------------
+    // A read model's fold (#744). `Initial`, `Apply` and `Replay` take the
+    // record and the facts and nothing else, so a fact and the record seed
+    // hold no capability even where the block declares one: the block's
+    // `using [...]` threads into its commands only. Before this, a fact's call
+    // under a declared capability passed analysis and the host refused the
+    // emitted C# (TRULIC0001, CS7036).
+    // -----------------------------------------------------------------------
+
+    private static string ReadModel(string capabilities, string init, string fact) => $$"""
+        module Probe
+
+        contextual Bump(n: Integer): Integer
+          using [Moment]
+        {
+          return n + 1;
+        }
+
+        union Ev {
+          Tick(N: Integer)
+        }
+
+        shape Counter {
+          Total: Integer
+
+          transitions {
+            {{capabilities}}
+            init { Total: {{init}} }
+
+            Ev {
+              {{fact}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFactsCall_IsRefused_EvenWhereTheBlockHoldsTheCapability()
+    {
+        var error = Assert.Single(Analyze(ReadModel(
+            "using [Moment]", "0", "Tick: _ => with { Total: Bump(Total) }")));
+
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(
+            "Fact 'Tick' of shape 'Counter' calls contextual function 'Bump', which requires capability 'Moment'. "
+                + "A fact holds no capability: `Apply` and `Replay` take only the record and its facts.",
+            error.Message);
+        Assert.Equal(
+            "Call a function that requires no capability; a fact reads its payload and the record.",
+            error.Help);
+    }
+
+    [Fact]
+    public void AFactsCall_IsRefused_WhereTheBlockHoldsNoCapability()
+    {
+        var error = Assert.Single(Analyze(ReadModel(
+            "", "0", "Tick evt: _ => with { Total: Bump(evt.N) }")));
+
+        Assert.StartsWith("Fact 'Tick' of shape 'Counter' calls contextual function 'Bump'", error.Message);
+    }
+
+    [Fact]
+    public void ARecordSeedsCall_IsRefused_EvenWhereTheBlockHoldsTheCapability()
+    {
+        var error = Assert.Single(Analyze(ReadModel(
+            "using [Moment]", "Bump(0)", "Tick: _ => unchanged")));
+
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(
+            "The `init` of shape 'Counter' calls contextual function 'Bump', which requires capability 'Moment'. "
+                + "The record seed holds no capability: `Initial` takes no argument.",
+            error.Message);
+    }
+
+    [Fact]
+    public void AWholeRecordBlocksCommand_IsNamedByItsHost()
+    {
+        // A block that names no field writes no `.Field` after its host.
+        var error = Assert.Single(Analyze("""
+            module Probe
+
+            contextual Bump(n: Integer): Integer
+              using [Moment]
+            {
+              return n + 1;
+            }
+
+            shape Counter {
+              Total: Integer
+
+              transitions {
+                Add: _ => with { Total: Bump(Total) }
+              }
+            }
+            """));
+
+        Assert.StartsWith("Transitions on 'Counter' call contextual function 'Bump'", error.Message);
+        Assert.StartsWith("Add 'Moment' to the `using [...]` clause of 'Counter',", error.Help);
+    }
+
     /// <summary>
     /// The scopes this rule does NOT reach, pinned so the boundary is a
     /// measured claim rather than an omission.
@@ -1271,32 +1371,9 @@ public class CallCapabilityAnalyzerTests
               check Ready(value) rejects InvalidPositive("value must be ready")
             """);
 
-        // probes/979-a-contextual-call-in-a-projection-handler
-        data.Add("a projection handler", $$"""
-            module Probe
-
-            {{callee}}
-
-            union Ev {
-              Tick(N: Integer)
-            }
-
-            shape Counter {
-              Total: Integer
-            }
-
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
-
-              when Tick(evt) {
-                return state with {
-                  Total: Bump(state.Total),
-                };
-              }
-            }
-            """);
+        // Retired with projections (#744, D5): "a projection handler" sat
+        // outside the rule. A read model's fact is inside it, refused with
+        // no capability held; see AFactsCall_IsRefused_* above.
 
         return data;
     }
@@ -1310,9 +1387,7 @@ public class CallCapabilityAnalyzerTests
     /// <para>
     /// The cross is complete on both axes. Every declaration kind that MAY
     /// carry a function's name is a row — a shape, an entity, a refined alias,
-    /// and a transition whose own capability set covers the call. A projection is
-    /// absent because it cannot collide: it takes the function namespace, and
-    /// <c>projection Guard</c> beside <c>pure Guard</c> is TRULIC2003. The
+    /// and a transition whose own capability set covers the call. The
     /// twin is written both ways, so neither an empty capability set nor a
     /// mismatched one lends itself to the check.
     /// </para>

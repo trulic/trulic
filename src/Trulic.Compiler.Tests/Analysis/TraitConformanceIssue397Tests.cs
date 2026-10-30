@@ -688,8 +688,10 @@ public class TraitConformanceIssue397Tests
     // Projection init/when bodies are emitted via ExpressionEmitter too, so a
     // trait `==` comparing two trait-typed state fields there must be flagged.
     [Fact]
-    public void EqualityInProjectionHandler_OnTraitTypedStateFields_ProducesTRULIC2079()
+    public void EqualityInAFactsGuard_OnTraitTypedFields_ProducesTRULIC2079()
     {
+        // Re-expressed from a projection handler's `let` (#744, D5): the
+        // equality is a fact's guard over the shape's own fields.
         var diagnostics = Analyze("""
             module Test.Eq
             trait Auditable {
@@ -704,15 +706,15 @@ public class TraitConformanceIssue397Tests
             shape Dash {
               Left: Auditable
               Right: Auditable
-            }
-            projection Dash handles Ev {
-              init {
-                Left: Log { Recorded: 0 },
-                Right: Log { Recorded: 0 },
-              }
-              when Bumped(evt) {
-                let same = state.Left == state.Right;
-                return state;
+              transitions {
+                init {
+                  Left: Log { Recorded: 0 },
+                  Right: Log { Recorded: 0 }
+                }
+                Ev {
+                  Bumped evt: _ => unchanged when Left == Right
+                  Bumped evt: _ => unchanged
+                }
               }
             }
             """);

@@ -110,7 +110,6 @@ public static class NumericNarrowingAnalyzer
             lookup,
             module.Name,
             new HashSet<AstNode>(ByReference.Instance),
-            InitOwners(module),
             diagnostics)
         {
             Scopes = scopes,
@@ -129,20 +128,54 @@ public static class NumericNarrowingAnalyzer
         // told to decline the node itself.
         foreach (var decl in module.Declarations)
         {
-            var (declName, transitions) = decl switch
+            var (declName, typeParams, fields, transitions) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                UnionDecl u => (u.Name, u.Transitions),
-                _ => (null, null),
+                ShapeDecl s => (s.Name, s.TypeParams, s.Fields, s.Transitions),
+                EntityDecl e => (e.Name, e.TypeParams, e.Fields, e.Transitions),
+                UnionDecl u => (u.Name, u.TypeParams, (IReadOnlyList<FieldDecl>)[], u.Transitions),
+                _ => (null, null, null, null),
             };
-            if (declName is null || transitions is null)
+            if (declName is null || typeParams is null || fields is null || transitions is null)
                 continue;
 
             foreach (var block in transitions.VerifyBlocks)
             {
                 foreach (var assertion in block.Assertions)
                 {
+                    // A row of facts (#744) over a union with type cases is a
+                    // list of its group's union: a type case's value stands in
+                    // it as itself (#1241, D8). A row over a union without
+                    // type cases stays untargeted, so a value of another type
+                    // in it is still refused as a mixed list (probe 989).
+                    var unions = ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null;
+                    if (TransitionFacts.SequenceOf(assertion) is { } sequence
+                        && TransitionFacts.GroupOf(transitions, sequence, unions) is { } group
+                        && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
+                        TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
+                    // The state a row of facts names to fold from (#744) is
+                    // a value of the block's state, as a transition row's
+                    // subject is: a record of the host or of another type, or
+                    // a literal, there is refused here, not by the host.
+                    if (TransitionFacts.FromStateOf(assertion) is { } from
+                        && TransitionFacts.FromStateType(declName, fields, transitions) is { } state)
+                        CheckValue(from, state, ctx, TransitionFacts.FromStatePosition(declName));
+                    // A row's expected value is a value of its result, for a
+                    // row of facts and a row that calls a transition alike: a
+                    // value of another type could never equal it (#744).
+                    // So is each field an `is { Field: value }` pattern names
+                    // a value of that field's declared type.
+                    if ((TransitionFacts.SequenceOf(assertion) is not null || assertion.TransitionHead() is not null)
+                        && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
+                    {
+                        if (assertion.Expected.EqualityValue is { } expected)
+                            CheckValue(expected, result, ctx, TransitionFacts.ExpectedValuePosition(declName));
+                        var resultFields = ctx.Analysis?.ConstructFields(result);
+                        foreach (var item in assertion.Expected.PatternItems ?? [])
+                            if (item.Field is { Path: [var name] } field
+                                && resultFields?.FirstOrDefault(f => f.Name == name) is { } declared)
+                                CheckValue(field.Value, declared.Type, ctx,
+                                    $"field '{name}' of {TransitionFacts.ExpectedValuePosition(declName)}");
+                    }
                     if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.
@@ -188,15 +221,15 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case ShapeDecl s:
-                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx);
+                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx, module);
                     break;
 
                 case EntityDecl e:
-                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
+                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx, module);
                     break;
 
                 case UnionDecl u:
-                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx);
+                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx, module, u);
                     break;
             }
         }
@@ -216,7 +249,7 @@ public static class NumericNarrowingAnalyzer
             WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             if (claimNodes.Contains(root.Node))
                 continue;
@@ -375,25 +408,6 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(slot.Input, slot.Declared!, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
-    /// <summary>
-    /// The declared type each projection's synthesized <c>_Init</c> head builds.
-    /// A projection's state type is its own name
-    /// (<c>ProjectionEmitter</c>: <c>stateType = decl.Name</c>), and the marker
-    /// discards it, so the owner is recovered here by node identity rather than
-    /// by resolving a name that names nothing.
-    /// </summary>
-    private static Dictionary<AstNode, string> InitOwners(ModuleDecl module)
-    {
-        var owners = new Dictionary<AstNode, string>(ByReference.Instance);
-        foreach (var decl in module.Declarations)
-            if (decl is ProjectionDecl projection
-                && projection.InitBlock.TrailingExpr is ConstructExpr init)
-            {
-                owners[init] = projection.Name;
-            }
-        return owners;
-    }
-
     /// <summary>Identity, not value: two structurally identical nodes at
     /// different positions are different nodes, and only the node actually
     /// yielded at that position is declined.</summary>
@@ -407,18 +421,20 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>Threaded state — the symbol table and the module analysis the
     /// owners are asked through, the module scope a spelling is resolved in,
-    /// the call-SHAPED nodes that are not calls, the type each synthesized
-    /// <c>_Init</c> head really names, and the diagnostic sink.</summary>
+    /// the call-SHAPED nodes that are not calls, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
         ModuleAnalysis? Analysis,
         IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
         string? ConsumingModule,
         HashSet<AstNode> NotCalls,
-        IReadOnlyDictionary<AstNode, string> InitOwners,
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
+
+        /// <summary>The transition targets that build a state, whose payload
+        /// <c>CheckBuiltStates</c> judges: the variant door declines them.</summary>
+        public HashSet<AstNode> BuiltTargets { get; } = new(ByReference.Instance);
 
         /// <summary>The alias names the module being walked can spell. Held
         /// once: it is a property of the module and its imports, not of a
@@ -601,7 +617,7 @@ public static class NumericNarrowingAnalyzer
         var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
         var initializers = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, _ => true))
             {
@@ -1243,7 +1259,9 @@ public static class NumericNarrowingAnalyzer
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ExampleBlock> examples,
         TransitionsBlock? transitions,
-        Context ctx)
+        Context ctx,
+        ModuleDecl module,
+        UnionDecl? hostUnion = null)
     {
         // Field defaults narrow to the field's own type. No parser production
         // fills `FieldDecl.Default` today and no emitter lowers one, so it is
@@ -1270,12 +1288,102 @@ public static class NumericNarrowingAnalyzer
 
         if (transitions is not null)
         {
+            // A fact's arrows (#744) write the fields as a command's do.
             foreach (var update in transitions.Entries
+                         .Concat(transitions.Handles.SelectMany(group => group.Facts))
                          .SelectMany(e => e.Arrows)
                          .SelectMany(a => a.WithUpdates))
             {
                 CheckFieldAssignment(update, fields, ctx);
             }
+            CheckBuiltStates(transitions, ctx);
+            CheckComputedTargets(fields, transitions, ctx, module, hostUnion);
+        }
+    }
+
+    /// <summary>
+    /// A target that builds a state (#744; Codex 4408041126) fills the
+    /// state's fields, whatever function shares its head's name: the
+    /// call-argument door read the function's parameters at a bare head, and
+    /// with no such function no door read a bare head's payload, so the host
+    /// refused its overflow. The state is the one the typed table resolved
+    /// the head to, as a <c>rejects</c> payload's bare head is read (#989); a
+    /// qualified head's slots are the variant door's, judged here so both
+    /// spellings answer alike. The receiver alone is no value in a payload
+    /// (TRULIC2002, <c>TransitionTargetPayloadScopeTests</c>), so it is not
+    /// judged against the field a second time.
+    /// </summary>
+    private static void CheckBuiltStates(TransitionsBlock transitions, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        foreach (var arrow in transitions.Entries
+                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
+                     .SelectMany(entry => entry.Arrows))
+        {
+            if (arrow.Inherited || arrow.TargetVariant is not CallExpr call)
+                continue;
+            List<TypeRef?>? slots = call.Target switch
+            {
+                IdentifierExpr head
+                    when analysis.Typed.SymbolOf(head) is Binding.Symbol.Variant variant
+                    && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                        is { } payload
+                    && payload.Count == call.Arguments.Count =>
+                    // A payload type is written in the union's module, read
+                    // here only where it means the same (the variant door's
+                    // condition).
+                    [.. payload.Select(field => ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, field.Type.Name)
+                        ? field.Type
+                        : null)],
+                QualifiedIdentifierExpr => VariantPayloadSlots(call, ctx),
+                _ => null,
+            };
+            if (slots is null)
+                continue;
+            ctx.NotCalls.Add(call);
+            ctx.BuiltTargets.Add(call);
+            for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
+                if (slots[i] is { } slot && call.Arguments[i] is not IdentifierExpr { Name: "self" })
+                    CheckValue(call.Arguments[i], slot, ctx,
+                        $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
+        }
+    }
+
+    /// <summary>
+    /// A target that computes the value it enters (#744 with #1241, D8) fills
+    /// the type case it enters, as a <c>with</c> value fills its field: a
+    /// constant past an <c>Integer</c> case is refused there (TRULIC2142),
+    /// where the host would refuse its overflow (Codex 4406570139 sweep).
+    /// The case is read from the typed table. A union another module
+    /// declares names its cases in that module's vocabulary, so only a
+    /// built-in case is read against it here.
+    /// </summary>
+    private static void CheckComputedTargets(
+        IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions, Context ctx, ModuleDecl module, UnionDecl? hostUnion)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        var stateUnion = hostUnion
+            ?? (transitions.TargetField is { } governed
+                && fields.FirstOrDefault(f => f.Name == governed) is { } field
+                && ctx.Symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl held
+                    ? held
+                    : null);
+        if (stateUnion is not { TypeParams.Count: 0, TypeCases.Count: > 0 })
+            return;
+        var local = module.Declarations.Any(declaration => ReferenceEquals(declaration, stateUnion));
+        var entered = TransitionTargets.EnteredBy(analysis);
+        foreach (var arrow in transitions.Entries
+                     .Concat(transitions.Handles.SelectMany(group => group.Facts))
+                     .SelectMany(entry => entry.Arrows))
+        {
+            if (arrow.Inherited || arrow.TargetVariant is not { } target || entered(target) is not { } entersCase)
+                continue;
+            if (stateUnion.TypeCases.FirstOrDefault(t => UnionCases.NameOf(t) == entersCase) is not { } caseType
+                || (!local && !SymbolTable.IsBuiltInTypeName(caseType.Name)))
+                continue;
+            CheckValue(target, caseType, ctx);
         }
     }
 
@@ -1332,8 +1440,8 @@ public static class NumericNarrowingAnalyzer
         }
         if (node is LetStatement { TypeAnnotation: null, Value: var noneValue })
             RecordIfUntypedNone(noneValue, seed: false, ctx);
-        // An annotated `let` in a root WalkReturns does not see — a projection
-        // handler's body, a lambda's block — declares the slot its value fills
+        // An annotated `let` in a root WalkReturns does not see — a lambda's
+        // block — declares the slot its value fills
         // (#784). The emitter coerces the value to the annotation there as it
         // does in a function body, so the value takes the same check; a `let`
         // WalkReturns already checked is not checked twice.
@@ -1388,26 +1496,32 @@ public static class NumericNarrowingAnalyzer
             }
             case ConstructExpr construct:
             {
-                // A projection's `init { … }` parses to a ConstructExpr over the
-                // marker `_Init`, which names no declaration — the ConstructExpr
-                // analogue of the transition row's synthesized head. The type it
-                // builds is the projection's state, known at the declaration, so
-                // the position is ANSWERABLE rather than declinable.
-                var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
-                    ? owner
-                    : construct.Type.Name;
-                var resolvedConstruct = owner is null ? ctx.Analysis?.ConstructType(construct.Type) : null;
+                var typeName = construct.Type.Name;
+                var resolvedConstruct = ctx.Analysis?.ConstructType(construct.Type);
                 var constructDeclaration = resolvedConstruct is null
                     ? null
                     : ctx.Analysis?.DeclarationOf(resolvedConstruct);
-                var declFields = owner is null
-                    ? ctx.Analysis?.ConstructFields(construct.Type)
-                    : FieldsOf(typeName, ctx);
+                var declFields = ctx.Analysis?.ConstructFields(construct.Type);
+                // A bare case of a union, `Checking { Rid: …, Nights: … }`,
+                // names no type, nor does the `Room.Variants.Checking` a body's
+                // lowering qualifies it to; the typed table reads the union it
+                // builds (#744, local recheck R2). A rejection's payload is
+                // CheckRejectedPayload's and RejectionRowAnalyzer's.
+                string? caseOwner = null;
+                if (declFields is null && ctx.Analysis is { } analysis
+                    && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
+                    && analysis.DeclarationOf(built)?.Declaration is UnionDecl
+                    && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
+                {
+                    declFields = payload;
+                    caseOwner = built.Type.Name;
+                }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
                     ShapeDecl shape => shape.Name,
                     EntityDecl entity => entity.Name,
-                    _ when owner is null && declFields is not null && typeName.Contains('.') =>
+                    _ when caseOwner is not null => caseOwner,
+                    _ when declFields is not null && typeName.Contains('.') =>
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
@@ -1503,7 +1617,7 @@ public static class NumericNarrowingAnalyzer
             // the same one the pattern door reads. Only a QUALIFIED spelling is
             // checkable: a bare `Ready(…)` names no owner, and the bare-name
             // index is poisoned across unions by design.
-            case CallExpr ctorCall when VariantPayloadSlots(ctorCall, ctx) is { } payloads:
+            case CallExpr ctorCall when !ctx.BuiltTargets.Contains(ctorCall) && VariantPayloadSlots(ctorCall, ctx) is { } payloads:
             {
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
@@ -1949,7 +2063,6 @@ public static class NumericNarrowingAnalyzer
             lookup,
             declaring.Name,
             ctx.NotCalls,
-            ctx.InitOwners,
             ctx.Diagnostics)
         {
             Surface = ctx.Surface,

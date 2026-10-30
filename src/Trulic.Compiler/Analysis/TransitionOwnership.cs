@@ -131,6 +131,14 @@ public static class TransitionOwnership
     public static bool GeneratesCommands(TransitionsBlock block, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 && block.Entries.Count > 0 && CommandsAreNamed(block) && !block.Decorated;
 
+    /// <summary>
+    /// Whether a block generates <c>Initial</c>, the record its
+    /// <c>init { … }</c> seeds (#744): a non-generic block with a record
+    /// seed. A generic block's type arguments are the host's to name.
+    /// </summary>
+    public static bool GeneratesInitial(TransitionsBlock block, IReadOnlyList<string> typeParams) =>
+        typeParams.Count == 0 && block.InitRecord is not null;
+
     /// <summary>The members a status-column union generates, which no variant may take.</summary>
     public static readonly IReadOnlyList<string> StatusColumnMembers = ["Name", "Parse"];
 }

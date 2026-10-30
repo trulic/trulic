@@ -388,26 +388,26 @@ public sealed class BareVariantValueTests : IDisposable
               return hs.contains(xs.fold({V}, acc => x => acc));
             }
             """, "the argument of 'contains'"),
-        new("projection init", """
+        // A block's `init { … }` record (#744), re-expressed from a
+        // projection's `init` (D5).
+        new("init record", """
             union Ev {
               Bump(N: Integer)
             }
 
             shape Tally {
               H: Holder
-            }
 
-            projection Tally handles Ev {
-              init {
-                H: {V},
-              }
+              transitions {
+                init { H: {V} }
 
-              when Bump(e) {
-                return state;
-              }
+                Ev {
+                  Bump: _ => unchanged
+                }
 
-              verify "p" {
-                [Ev.Bump(1)] is { H: {E} }
+                verify "p" {
+                  [Ev.Bump(1)] is { H: {E} }
+                }
               }
             }
             """, "field 'H' of 'Tally'"),
@@ -693,10 +693,11 @@ public sealed class BareVariantValueTests : IDisposable
         Assert.Equal([(line, 10), (line, 21)], errors.Select(e => (e.Location.Line, e.Location.Column)).ToArray());
     }
 
-    /// <summary>A bare projection event takes the event union from the event
-    /// list, and credits its handler with the verify row.</summary>
+    /// <summary>A bare event in a row of facts takes the event union from the
+    /// event list, and credits its fact with the verify row. Re-expressed from
+    /// a projection row (#744, D5).</summary>
     [Fact]
-    public void ABareEventInAProjectionRow_RunsAndExercisesItsHandler()
+    public void ABareEventInARowOfFacts_RunsAndExercisesItsFact()
     {
         var source = Header("Test.Bare.Events") + """
             union Ev {
@@ -706,24 +707,19 @@ public sealed class BareVariantValueTests : IDisposable
 
             shape Tally {
               H: Holder
-            }
 
-            projection Tally handles Ev {
-              init {
-                H: Nothing,
-              }
+              transitions {
+                init { H: Nothing }
 
-              when Put(e) {
-                return state with { H: Holds(e.N) };
-              }
+                Ev {
+                  Put e: _ => with { H: Holds(e.N) }
+                  Clear: _ => with { H: Nothing }
+                }
 
-              when Clear(c) {
-                return state with { H: Nothing };
-              }
-
-              verify "p" {
-                [Put(3)] is { H: Holder.Holds(3) }
-                [Put(3), Clear] is { H: Holder.Nothing }
+                verify "p" {
+                  [Put(3)] is { H: Holder.Holds(3) }
+                  [Put(3), Clear] is { H: Holder.Nothing }
+                }
               }
             }
             """;
@@ -938,8 +934,8 @@ public sealed class BareVariantValueTests : IDisposable
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
-    /// <summary>The verify rows a module states: function, alias, transition
-    /// and projection blocks.</summary>
+    /// <summary>The verify rows a module states: function, alias and
+    /// transition blocks, a read model's rows of facts among them.</summary>
     private static int AuthoredRowCount(string source) =>
         TrulicParser.Parse(source).Declarations.Sum(declaration => declaration switch
         {
@@ -947,7 +943,6 @@ public sealed class BareVariantValueTests : IDisposable
             Ast.TypeAliasDecl alias => alias.VerifyBlocks.Sum(b => b.Assertions.Count),
             Ast.ShapeDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
             Ast.EntityDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
-            Ast.ProjectionDecl projection => projection.VerifyBlocks.Sum(b => b.Assertions.Count),
             _ => 0,
         });
 

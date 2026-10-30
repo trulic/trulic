@@ -640,40 +640,40 @@ public class ManifestEmitterTests
     [Fact]
     public void Projection_Verify_With_Pattern_Folds_Events_And_Asserts_Fields()
     {
-        // Exercises EmitProjectionEntries + EmitProjectionRunBody (pattern
-        // branch) + EmitProjectionEvent (ConstructExpr → factory call) +
-        // ResolveVariantAcrossModules (local hit).
+        // Exercises EmitFactSequenceRunBody (pattern branch) +
+        // EmitFactEvent (ConstructExpr → factory call) +
+        // ResolveVariantAcrossModules (local hit). Re-expressed from a
+        // projection (#744, D5): the row folds through `Replay`, which seeds
+        // from the block's `init`.
         var code = EmitManifest("""
             module Test.V
 
             shape Dashboard {
               Submissions: Integer
+
+              transitions {
+                init { Submissions: 0 }
+
+                OrderEvent {
+                  Submitted: _ => with { Submissions: Submissions + 1 }
+                }
+
+                verify "counts submissions" {
+                  [
+                    OrderEvent.Submitted { Id: 1 },
+                    OrderEvent.Submitted { Id: 2 },
+                  ] is { Submissions: 2 }
+                }
+              }
             }
 
             union OrderEvent {
               Submitted(Id: Integer)
             }
-
-            projection Dashboard handles OrderEvent {
-              init {
-                Submissions: 0,
-              }
-
-              when Submitted(evt) {
-                return state with { Submissions: state.Submissions + 1 };
-              }
-
-              verify "counts submissions" {
-                [
-                  OrderEvent.Submitted { Id: 1 },
-                  OrderEvent.Submitted { Id: 2 },
-                ] is { Submissions: 2 }
-              }
-            }
             """);
 
-        Assert.Contains("DashboardProjection.Initial", code);
-        Assert.Contains("DashboardProjection.Apply", code);
+        Assert.Contains("DashboardTransitions.Replay(new", code);
+        Assert.Contains("OrderEvent.Submitted(", code);
         Assert.Contains("__state", code);
         Assert.Contains("__mismatch", code);
         Assert.Contains("ctx.Pass()", code);
@@ -682,31 +682,30 @@ public class ManifestEmitterTests
     [Fact]
     public void Projection_Verify_With_Equality_Compares_Final_State_Directly()
     {
-        // Exercises EmitProjectionRunBody's equality branch (vs the pattern
-        // branch covered above).
+        // Exercises EmitFactSequenceRunBody's equality branch (vs the
+        // pattern branch covered above). Re-expressed from a projection
+        // (#744, D5).
         var code = EmitManifest("""
             module Test.V
 
             shape Counter {
               N: Integer
+
+              transitions {
+                init { N: 0 }
+
+                Tick {
+                  Inc: _ => with { N: N + 1 }
+                }
+
+                verify "increments" {
+                  [Tick.Inc, Tick.Inc, Tick.Inc] == Counter { N: 3 }
+                }
+              }
             }
 
             union Tick {
               Inc
-            }
-
-            projection Counter handles Tick {
-              init {
-                N: 0,
-              }
-
-              when Inc(evt) {
-                return state with { N: state.N + 1 };
-              }
-
-              verify "increments" {
-                [Tick.Inc, Tick.Inc, Tick.Inc] == Counter { N: 3 }
-              }
             }
             """);
 
@@ -884,9 +883,10 @@ public class ManifestEmitterTests
     public void Cross_Module_Projection_Event_Resolves_Via_Imported_Module()
     {
         // Exercises ResolveVariantAcrossModules's imported-fallback branch.
-        // Local module declares the projection; imported module declares
-        // the event union. The emitter must walk imports to find the
-        // variant's positional factory.
+        // Local module declares the read model (re-expressed from a
+        // projection, #744 D5); imported module declares the event union.
+        // The emitter must walk imports to find the variant's positional
+        // factory.
         var eventsModule = TrulicParser.Parse("""
             module Bar
 
@@ -894,36 +894,34 @@ public class ManifestEmitterTests
               Submitted(Id: Integer)
             }
             """);
-        var projectionModule = TrulicParser.Parse("""
+        var readModelModule = TrulicParser.Parse("""
             module Foo
 
             import Bar
 
             shape Dashboard {
               Submissions: Integer
-            }
 
-            projection Dashboard handles OrderEvent {
-              init {
-                Submissions: 0,
-              }
+              transitions {
+                init { Submissions: 0 }
 
-              when Submitted(evt) {
-                return state with { Submissions: state.Submissions + 1 };
-              }
+                OrderEvent {
+                  Submitted: _ => with { Submissions: Submissions + 1 }
+                }
 
-              verify "counts" {
-                [OrderEvent.Submitted { Id: 1 }] is { Submissions: 1 }
+                verify "counts" {
+                  [OrderEvent.Submitted { Id: 1 }] is { Submissions: 1 }
+                }
               }
             }
             """);
 
-        var outputs = ManifestEmitter.Emit(projectionModule, new[] { eventsModule }).ToList();
+        var outputs = ManifestEmitter.Emit(readModelModule, new[] { eventsModule }).ToList();
         var code = string.Join("\n", outputs.Select(o => o.SourceText));
 
         // The factory call uses the resolved variant's positional form.
         Assert.Contains("OrderEvent.Submitted(", code);
-        Assert.Contains("DashboardProjection.Apply", code);
+        Assert.Contains("DashboardTransitions.Replay(", code);
     }
 
     // The transitive Logic Hash map (#207) is O(declarations²) over the whole

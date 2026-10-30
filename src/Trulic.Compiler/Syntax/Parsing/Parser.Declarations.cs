@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Syntax.Parsing;
 /// <summary>
 /// Declaration productions: module header, imports, rationale,
 /// type aliases, traits, unions, errors, shapes, entities, functions, tags,
-/// projections, transitions, and verify blocks.
+/// transitions, verify blocks, and the retired <c>projection</c> (kept for TRULIC2160
+/// and <c>compile fix</c>).
 /// </summary>
 public sealed partial class Parser
 {
@@ -386,7 +387,7 @@ public sealed partial class Parser
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
             Current,
-            label: "expected a module-level declaration here (shape, entity, union, enum, error, trait, type, function, tag, or projection)",
+            label: "expected a module-level declaration here (shape, entity, union, enum, error, trait, type, function, or tag)",
             help: help,
             code: DiagnosticCodes.ExpectedDeclaration);
     }
@@ -1432,7 +1433,7 @@ public sealed partial class Parser
                     "a doc comment in a projection must describe a verify block",
                     Current,
                     help: "move the comment before a `verify` block, or use `//` for a regular comment");
-            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects, verifyDoc));
+            verifies.Add(ParseProjectionVerifyBlock(verifyDoc));
             SkipNewlines();
         }
 
@@ -1699,21 +1700,10 @@ public sealed partial class Parser
         /// <summary>Function verifies: equality (+emits), pattern, tagged, rejects, comparison.</summary>
         Full,
 
-        /// <summary>Transition verifies: pattern, equality, rejects.</summary>
+        /// <summary>Transition verifies, and the retired projection's rows:
+        /// pattern, equality, rejects.</summary>
         Transition,
-
-        /// <summary>Projection verifies: pattern, equality, and — only when the
-        /// projection declares a <c>rejects</c> contract (#370) — rejects.</summary>
-        Projection,
     }
-
-    /// <summary>
-    /// The enclosing projection's header, carried into its verify rows so the
-    /// <c>rejects</c> expectation can be admitted (contract declared) or refused
-    /// with a message that names the projection, its event union, and the fix.
-    /// </summary>
-    private readonly record struct ProjectionVerifyContext(
-        string Name, TypeRef EventUnion, TypeRef? Rejects);
 
     /// <summary>
     /// A function's <c>verify</c> clause: example rows, or a universal claim
@@ -1876,7 +1866,7 @@ public sealed partial class Parser
     }
 
     private VerifyExpectation ParseVerifyExpectation(
-        VerifyExpectationSet set, ProjectionVerifyContext? projection = null)
+        VerifyExpectationSet set)
     {
         var loc = Loc;
         switch (Kind)
@@ -1887,28 +1877,16 @@ public sealed partial class Parser
             case TokenKind.EqualEqual:
                 return ParseEqualityExpectation(set, loc);
 
-            // #370: a projection verify may state a rejection only when the
-            // projection declared the error union its handlers produce; without
-            // the contract the fold is total, so the row could never be met.
-            case TokenKind.Rejects
-                when set != VerifyExpectationSet.Projection || projection?.Rejects is not null:
+            // A `rejects` row parses in every set. In the retired projection
+            // (#744 D5) it parses whether or not the header declares a
+            // contract, so TRULIC2160 is the one refusal and `compile fix`
+            // merges the row; the merged block refuses a row its group cannot
+            // produce as TRULIC2007, as for any row of facts.
+            case TokenKind.Rejects:
                 {
                     Advance();
                     var error = ParseExpr();
                     return Spanned(new VerifyExpectation(null, null, error, null, null, loc));
-                }
-
-            case TokenKind.Rejects:
-                {
-                    var name = projection?.Name ?? "this projection";
-                    var union = projection is { } p ? p.EventUnion.Format() : "Event";
-                    throw Error(
-                        $"projection `{name}` declares no `rejects` contract, so folding its events "
-                        + "is total and never rejects",
-                        Current,
-                        help: "declare the error union on the projection header "
-                            + $"(`projection {name} handles {union} rejects SomeError`), or assert the "
-                            + "folded state instead: `[events...] is { Field: value }`");
                 }
 
             case TokenKind.LessEqual:
@@ -1939,14 +1917,14 @@ public sealed partial class Parser
 
     // Comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) carry an
     // implicit LHS (the call result) and are only meaningful for function
-    // verifies; transition/projection verifies state equality or a pattern.
+    // verifies; a transition row and a row of facts state equality or a pattern.
     // Shared by the `is not` and operator-prefixed expectation branches so the
     // two report the same diagnostic.
     private ParseFailureException ComparisonOnlyInFunctionVerifies() =>
         Error(
             "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
             Current,
-            help: "transition and projection verifies state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
+            help: "a transition row and a row of facts state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
 
     private VerifyExpectation ParseIsExpectation(VerifyExpectationSet set, SourceLocation loc)
     {
@@ -1979,7 +1957,7 @@ public sealed partial class Parser
             Advance(); // not
             var negValue = ParseExpr();
             RejectTagClauseOnComparison("is not");
-            return Spanned(new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=" });
+            return Spanned(new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=", SpelledIs = true });
         }
 
         var value = ParseExpr();
@@ -2011,8 +1989,8 @@ public sealed partial class Parser
         }
 
         // Bare `is value` — equality, allowed in every verify context (a
-        // synonym for `== value`).
-        return Spanned(new VerifyExpectation(value, null, null, null, null, loc));
+        // synonym for `== value`, kept as written for the formatter).
+        return Spanned(new VerifyExpectation(value, null, null, null, null, loc) { SpelledIs = true });
     }
 
     /// <summary>
@@ -2318,9 +2296,24 @@ public sealed partial class Parser
     // Transitions
     // -------------------------------------------------------------------------
 
+    /// <summary>What the <c>transitions</c> block being parsed governs.</summary>
+    private enum TransitionsHost
+    {
+        /// <summary>A union's own block: the union value is the state.</summary>
+        Union,
+        /// <summary><c>transitions on Field</c>: the field is the state.</summary>
+        Field,
+        /// <summary>A shape's or an entity's block with no field: the record is the state.</summary>
+        WholeRecord,
+    }
+
+    private TransitionsHost _transitionsHost;
+    private bool _inHandles;
+
     /// <summary>
     /// A <c>transitions</c> block. On a shape or an entity it is
-    /// <c>transitions on Field { … }</c>; inside a union
+    /// <c>transitions on Field { … }</c>, or <c>transitions { … }</c> when
+    /// the whole record is the state; inside a union
     /// (<paramref name="unionHost"/>) it is <c>transitions { … }</c> and the
     /// whole union value is the state.
     /// </summary>
@@ -2340,12 +2333,30 @@ public sealed partial class Parser
                     help: "write `transitions { ... }` inside the union");
             }
         }
-        else
+        else if (Kind != TokenKind.LBrace)
         {
             Expect(TokenKind.On, "after `transitions` to name the state field",
-                help: "transitions blocks are written `transitions on <FieldName> { ... }`");
+                help: "transitions blocks are written `transitions on <FieldName> { ... }`, or `transitions { ... }` when the whole record is the state");
             fieldName = Expect(TokenKind.TypeIdentifier, "for the state field name").Value;
         }
+        var host = unionHost ? TransitionsHost.Union
+            : fieldName is null ? TransitionsHost.WholeRecord
+            : TransitionsHost.Field;
+        var outerHost = _transitionsHost;
+        _transitionsHost = host;
+        try
+        {
+            return ParseTransitionsBody(loc, fieldName, host);
+        }
+        finally
+        {
+            _transitionsHost = outerHost;
+        }
+    }
+
+    private TransitionsBlock ParseTransitionsBody(SourceLocation loc, string? fieldName, TransitionsHost host)
+    {
+        var unionHost = host == TransitionsHost.Union;
         Expect(TokenKind.LBrace, "to open the `transitions` block");
         SkipNewlines();
 
@@ -2361,7 +2372,9 @@ public sealed partial class Parser
         var never = new List<NeverTransitionEntry>();
         var verifies = new List<VerifyBlock>();
         var foralls = new List<ForallBlock>();
+        var handles = new List<HandlesGroup>();
         string? initState = null;
+        IReadOnlyList<FieldAssignment>? initRecord = null;
         SourceLocation? initLocation = null;
 
         while (true)
@@ -2369,15 +2382,37 @@ public sealed partial class Parser
             var doc = ParseDocComments();
             if (Kind == TokenKind.Init && doc is null)
             {
-                if (initState is not null)
+                if (initLocation is not null)
                 {
                     throw Error(
                         "a `transitions` block declares `init` once",
                         Current,
-                        help: "keep one `init <State>` line");
+                        help: "keep one `init` line");
                 }
                 initLocation = Loc;
-                initState = ParseInitState();
+                if (Peek().Kind == TokenKind.LBrace)
+                    initRecord = ParseInitRecord(host);
+                else
+                    initState = ParseInitState(host);
+            }
+            else if (Kind == TokenKind.Handles && Peek().Kind == TokenKind.TypeIdentifier)
+            {
+                // The head a group of facts had before its union's name alone
+                // headed it (#744). It was never released, so nothing
+                // rewrites it.
+                throw Error(
+                    "a fact group is headed by its union's name alone: `handles` is not written",
+                    Current,
+                    help: $"write `{Peek().Value} {{ ... }}`, and give a fact that may be refused its own `check … rejects E.Member`");
+            }
+            else if (Kind == TokenKind.TypeIdentifier && IsFactGroupHead())
+            {
+                if (doc is not null)
+                    throw Error(
+                        "a doc comment cannot describe a fact group",
+                        Current,
+                        help: "move the comment before one of its facts, or use `//` for a regular comment");
+                handles.Add(ParseFactGroup());
             }
             else if ((Kind == TokenKind.Never || IsRetiredForbidden) && doc is null)
             {
@@ -2398,7 +2433,7 @@ public sealed partial class Parser
             }
             else if (Kind == TokenKind.TypeIdentifier)
             {
-                entries.Add(ParseTransitionEntry(doc, unionHost));
+                entries.Add(ParseTransitionEntry(doc, clausesOnlyAllowed: host == TransitionsHost.Field));
             }
             else if (doc is not null)
             {
@@ -2422,25 +2457,52 @@ public sealed partial class Parser
             fieldName, capabilities, entries, never, verifies, loc)
         {
             InitState = initState,
+            InitRecord = initRecord,
             InitLocation = initLocation,
             ForallBlocks = foralls,
+            WholeRecord = host == TransitionsHost.WholeRecord,
+            Handles = handles,
         });
     }
 
     /// <summary>
-    /// <c>init State</c>: the state the block starts in. A payload or a
-    /// record seed (<c>init { … }</c>) is reserved.
+    /// <c>init { Field: value, … }</c> (#744): the record a shape's or an
+    /// entity's block starts from. A union's block has no record to seed.
     /// </summary>
-    private string ParseInitState()
+    private List<FieldAssignment> ParseInitRecord(TransitionsHost host)
     {
         Advance(); // init
-        if (Kind == TokenKind.LBrace)
+        if (host == TransitionsHost.Union)
         {
             throw Error(
-                "`init { ... }` seeds a whole-record state, which a `transitions` block does not take yet",
+                "a union's `transitions` block starts in a state, so its `init` names one",
                 Current,
-                help: "name the state the block starts in: `init Draft`",
-                code: DiagnosticCodes.ReservedTransitionForm);
+                help: "name the state the block starts in: `init Draft`");
+        }
+        Advance(); // {
+        SkipNewlines();
+        var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out _);
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, "to close the `init` record");
+        if (fields.Count == 0)
+            throw Error("an `init` record sets every field of the record, found none", Previous,
+                help: "name each field and its first value: `init { Status: Draft, Total: 0 }`");
+        return fields;
+    }
+
+    /// <summary>
+    /// <c>init State</c>: the state the block starts in. A payload is
+    /// reserved; a whole-record block seeds a record instead.
+    /// </summary>
+    private string ParseInitState(TransitionsHost host)
+    {
+        Advance(); // init
+        if (host == TransitionsHost.WholeRecord)
+        {
+            throw Error(
+                "a whole-record `transitions` block starts from a record, so its `init` sets every field",
+                Current,
+                help: "write `init { Field: value, ... }`");
         }
         var state = Expect(TokenKind.TypeIdentifier, "for the state the block starts in",
             help: "`init` names a state: `init Draft`");
@@ -2531,7 +2593,7 @@ public sealed partial class Parser
     private NeverTransitionEntry ParseNeverEntry(SourceLocation? entryLoc = null)
     {
         var loc = entryLoc ?? Loc;
-        var (sources, fromInit) = ParseTransitionSources();
+        var (sources, fromInit, _) = ParseTransitionSources(patterns: false);
 
         Expect(TokenKind.Arrow, "in the `never` claim",
             help: "`never` claims are written `never Source => Target [because \"reason\"]`");
@@ -2564,13 +2626,17 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// The source of an arrow or a <c>never</c> claim: a state name, the
-    /// creation source <c>init</c>, or a bracketed list of them. A payload
-    /// pattern on a source (<c>AwaitingHotel(id) =&gt; …</c>) is reserved.
+    /// The source of an arrow or a <c>never</c> claim: a state, the creation
+    /// source <c>init</c>, or a bracketed list of them. On an arrow
+    /// (<paramref name="patterns"/>) a source is a pattern of #1241's D16
+    /// grammar that names its state and may bind (<c>Hold h</c>,
+    /// <c>Booking(rid)</c>, <c>Hold { Until: u }</c>, #744); a <c>never</c>
+    /// claim names states alone.
     /// </summary>
-    private (List<string> Names, bool FromInit) ParseTransitionSources()
+    private (List<string> Names, bool FromInit, List<AstNode>? Patterns) ParseTransitionSources(bool patterns = true)
     {
         var fromInit = false;
+        var written = new List<AstNode>();
         string? Source()
         {
             if (Kind == TokenKind.Init)
@@ -2580,17 +2646,26 @@ public sealed partial class Parser
                 return null;
             }
 
-            var name = Expect(TokenKind.TypeIdentifier, "for the source state",
-                help: "transitions start from a state name, `init`, or a bracketed list: `Draft => ...` or `[Draft, Confirmed] => ...`");
-            if (Kind is TokenKind.LParen or TokenKind.LBrace)
+            if (!patterns)
             {
-                throw Error(
-                    $"a payload pattern on the source state `{name.Value}` is reserved",
-                    Current,
-                    help: $"name the source state without a payload: `{name.Value} => ...`",
-                    code: DiagnosticCodes.ReservedTransitionForm);
+                var name = Expect(TokenKind.TypeIdentifier, "for the source state",
+                    help: "a `never` claim starts from a state name, `init`, or a bracketed list: `never Shipped => ...` or `never [Shipped, Paid] => ...`");
+                if (Kind is TokenKind.LParen or TokenKind.LBrace || (Kind == TokenKind.Identifier && Current.Value != "otherwise"))
+                {
+                    throw Error(
+                        $"a `never` claim names states, found a pattern after `{name.Value}`",
+                        Current,
+                        help: $"name the state alone: `never {name.Value} => ...`");
+                }
+                return name.Value;
             }
-            return name.Value;
+
+            if (!IsTypeNameStart(Kind))
+                Expect(TokenKind.TypeIdentifier, "for the source state",
+                    help: "transitions start from a state, `init`, or a bracketed list: `Draft => ...`, `Hold h => ...` or `[Draft, Confirmed] => ...`");
+            var pattern = BindingOnlyPattern("source");
+            written.Add(pattern);
+            return Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern);
         }
 
         List<string?> names;
@@ -2605,7 +2680,39 @@ public sealed partial class Parser
             names = [Source()];
         }
 
-        return (names.Where(n => n is not null).Select(n => n!).ToList(), fromInit);
+        var binds = written.Any(p => p is not IdentifierExpr);
+        return (names.Where(n => n is not null).Select(n => n!).ToList(), fromInit, binds ? written : null);
+    }
+
+    /// <summary>
+    /// A pattern at a fact's head or an arrow's source (#744): #1241's D16
+    /// arm grammar, read by the same parser as a <c>match</c> arm. It names a
+    /// case and binds names only; a sub-pattern that tests a value (a
+    /// literal, a comparison, a nested case) is reserved (TRULIC1014), since
+    /// a condition on an arrow is its <c>when</c> guard.
+    /// </summary>
+    private AstNode BindingOnlyPattern(string role)
+    {
+        var start = Current;
+        var pattern = TopBinding(InBindingPattern(role, ParseExpr));
+        if (Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern) is null)
+        {
+            throw Error(
+                $"a {role} names a case, found `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(pattern)}`",
+                start,
+                help: role == "source"
+                    ? "start the arrow from a state, and bind its value after it: `Hold h => ...`"
+                    : "name the case, and bind its value after it: `Captured c: ...`");
+        }
+        if (Trulic.Compiler.Analysis.TransitionPatterns.FirstTest(pattern) is { } test)
+        {
+            throw Error(
+                $"a {role} pattern binds names; `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` tests a value, which is reserved",
+                start,
+                help: "bind it to a name and test it in a `when` guard: `... when name == ...`",
+                code: DiagnosticCodes.ReservedTransitionForm);
+        }
+        return pattern;
     }
 
     /// <summary>
@@ -2614,7 +2721,7 @@ public sealed partial class Parser
     /// transition writes no parentheses; <c>Ship()</c> parses and is refused at
     /// analysis, so <c>compile fix</c> can drop them.
     /// </summary>
-    private TransitionEntry ParseTransitionEntry(DocComment? doc = null, bool unionHost = false)
+    private TransitionEntry ParseTransitionEntry(DocComment? doc = null, bool clausesOnlyAllowed = false)
     {
         var loc = Loc;
         var name = Advance(); // TypeIdentifier (dispatched by caller)
@@ -2625,6 +2732,24 @@ public sealed partial class Parser
         {
             parameters = ParseParamListOrEmpty();
             emptyParens = parameters.Count == 0;
+        }
+
+        // `Name(params) because "…" { … }` (§3.6.3, #744): why the transition
+        // exists. The header states it for a block of arrows; an arrow states
+        // its own on the line after it.
+        string? rationale = null;
+        if (Kind == TokenKind.Because)
+        {
+            Advance(); // because
+            rationale = Expect(TokenKind.StringLiteral, "after `because` to state why the transition exists",
+                help: "the reason is a quoted string: `Submit because \"an order is checked first\" { ... }`").Value;
+            if (Kind == TokenKind.Colon)
+            {
+                throw Error(
+                    "a transition's header `because` opens a block of arrows",
+                    Current,
+                    help: $"write `{name.Value} because \"...\" {{ From => To }}`, or put `because` on the line after the arrow");
+            }
         }
 
         if (Kind == TokenKind.Colon)
@@ -2641,7 +2766,7 @@ public sealed partial class Parser
         // A clauses-only transition (#744, Q5): on a shape's or an entity's
         // `on Field` block, the header names a transition of the field's
         // union and the clauses below it add to that transition's arrows.
-        if (!unionHost && Kind != TokenKind.LBrace
+        if (clausesOnlyAllowed && rationale is null && Kind != TokenKind.LBrace
             && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
         {
             var clauses = ParseTransitionClauses();
@@ -2654,14 +2779,14 @@ public sealed partial class Parser
         }
 
         var openingBrace = Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`",
-            help: unionHost
+            help: !clausesOnlyAllowed
                 ? $"a transition is one arrow, `{name.Value}: From => To`, or a block of arrows, `{name.Value} {{ From => To ... }}`"
                 : $"a transition is one arrow, `{name.Value}: From => To`, a block of arrows, `{name.Value} {{ From => To ... }}`, "
                   + "or, when the field's union declares the graph, the clauses it adds (`check …`, `with { … }`) indented below the name");
         SkipNewlines();
 
         var arrows = new List<TransitionArrow>();
-        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init)
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
         {
             arrows.Add(ParseTransitionArrow());
             ConsumeMemberSep();
@@ -2680,7 +2805,7 @@ public sealed partial class Parser
             otherwiseLocation = otherwiseLoc;
             otherwise = ParseExpr();
             ConsumeMemberSep();
-            if (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init || IsOtherwise())
+            if (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore || IsOtherwise())
             {
                 throw Error(
                     $"`otherwise` is the last member of the transition `{name.Value}`",
@@ -2698,6 +2823,7 @@ public sealed partial class Parser
             EmptyParens = emptyParens,
             OtherwiseRejects = otherwise,
             OtherwiseLocation = otherwiseLocation,
+            StatedRationale = rationale,
         });
     }
 
@@ -2740,14 +2866,80 @@ public sealed partial class Parser
     private TransitionArrow ParseTransitionArrow(bool clausesOnly = false)
     {
         var loc = Loc;
-        var (sources, fromInit) = clausesOnly ? (new List<string>(), false) : ParseTransitionSources();
+        var fromAny = false;
+        var targetOmitted = false;
+        List<string> sources = [];
+        List<AstNode>? sourcePatterns = null;
+        var fromInit = false;
+        if (clausesOnly)
+        {
+        }
+        else if (Kind == TokenKind.Underscore)
+        {
+            if (!_inHandles && _transitionsHost != TransitionsHost.WholeRecord)
+            {
+                throw Error(
+                    "a `_` source on a command is reserved",
+                    Current,
+                    help: "list the states the command leaves: `[Draft, Paid] => ...`",
+                    code: DiagnosticCodes.ReservedTransitionForm);
+            }
+            Advance();
+            fromAny = true;
+        }
+        else if (_transitionsHost == TransitionsHost.WholeRecord)
+        {
+            throw Error(
+                "a whole-record `transitions` block has one state, so each arrow starts from `_`",
+                Current,
+                help: "write `_ => with { ... }` or `_ => unchanged`");
+        }
+        else
+        {
+            (sources, fromInit, sourcePatterns) = ParseTransitionSources();
+        }
         AstNode? target = null;
         AstNode? guard = null;
+        IReadOnlyList<FieldAssignment> withUpdates = Array.Empty<FieldAssignment>();
+        var withTrailingComma = false;
+        var emptyWith = false;
+        void ParseWith()
+        {
+            SkipNewlines();
+            Advance(); // with
+            Expect(TokenKind.LBrace, "after `with` to open the field updates");
+            SkipNewlines();
+            withUpdates = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out withTrailingComma);
+            SkipNewlines();
+            Expect(TokenKind.RBrace, "to close the `with` updates");
+            emptyWith = withUpdates.Count == 0;
+        }
         if (!clausesOnly)
         {
             Expect(TokenKind.Arrow, "in the transition",
                 help: "transition arrows are written `Source => Target`");
-            target = ParseTransitionTarget();
+            if (Kind == TokenKind.With)
+            {
+                // `=> with { … }` (#744) keeps the state, and its updates
+                // stand where the target would; the other clauses follow.
+                targetOmitted = true;
+                ParseWith();
+                if (emptyWith)
+                    throw Error("an arrow that names no target sets fields with `with { ... }`", Previous,
+                        help: "name the fields it sets, or write `=> unchanged`");
+            }
+            else
+            {
+                var targetToken = Current;
+                target = ParseTransitionTarget();
+                if (target is not null && _transitionsHost == TransitionsHost.WholeRecord)
+                {
+                    throw Error(
+                        "a whole-record `transitions` block has one state, so an arrow names no target",
+                        targetToken,
+                        help: "write `_ => with { ... }` or `_ => unchanged`");
+                }
+            }
 
             // Each clause may sit on its own line. The newlines before a token
             // that starts no clause stay, as the separator to the next member.
@@ -2764,6 +2956,18 @@ public sealed partial class Parser
             }
         }
 
+        // The arrow's own `because` (§3.6.3, #744) comes right after the
+        // arrow and its `when`, before the clauses: a `because` after a
+        // `check` is that check's.
+        string? rationale = null;
+        if (!clausesOnly && NextPastNewlinesIs(TokenKind.Because))
+        {
+            SkipNewlines();
+            Advance(); // because
+            rationale = Expect(TokenKind.StringLiteral, "after `because` to state why the arrow is taken",
+                help: "the reason is a quoted string: `because \"a reminder never changes the order\"`").Value;
+        }
+
         var checks = new List<CheckClause>();
         while (NextPastNewlinesIs(TokenKind.Check))
         {
@@ -2771,20 +2975,8 @@ public sealed partial class Parser
             checks.Add(ParseCheckClause());
         }
 
-        IReadOnlyList<FieldAssignment> withUpdates = Array.Empty<FieldAssignment>();
-        var withTrailingComma = false;
-        var emptyWith = false;
-        if (NextPastNewlinesIs(TokenKind.With))
-        {
-            SkipNewlines();
-            Advance();
-            Expect(TokenKind.LBrace, "after `with` to open the field updates");
-            SkipNewlines();
-            withUpdates = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out withTrailingComma);
-            SkipNewlines();
-            Expect(TokenKind.RBrace, "to close the `with` updates");
-            emptyWith = withUpdates.Count == 0;
-        }
+        if (!targetOmitted && NextPastNewlinesIs(TokenKind.With))
+            ParseWith();
 
         IReadOnlyList<string> fulfills = Array.Empty<string>();
         if (NextPastNewlinesIs(TokenKind.Fulfills))
@@ -2793,12 +2985,25 @@ public sealed partial class Parser
             fulfills = ParseFulfillsClause();
         }
 
+        if (NextPastNewlinesIs(TokenKind.Because))
+        {
+            SkipNewlines();
+            throw Error(
+                "an arrow's `because` follows the arrow, before its clauses",
+                Current,
+                help: "move it up to the line after the arrow; a `because` after a `check` is that check's");
+        }
+
         return Spanned(new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
         {
+            StatedRationale = rationale,
             WithTrailingComma = withTrailingComma,
             FromInit = fromInit,
+            FromAny = fromAny,
+            TargetOmitted = targetOmitted,
             EmptyWith = emptyWith,
             Guard = guard,
+            SourcePatterns = sourcePatterns,
         });
     }
 
@@ -2810,6 +3015,205 @@ public sealed partial class Parser
             throw Error("a clauses-only transition's `with { }` sets nothing", Previous,
                 help: "drop the empty `with { }`, or name the fields it sets");
         return clauses;
+    }
+
+    /// <summary>
+    /// Whether the member at the cursor is a group of facts (#744),
+    /// <c>Union { Variant[(binding)]: … }</c>, rather than a transition's
+    /// block of arrows, <c>Name { Source =&gt; Target }</c>. A qualified head
+    /// can only mean a union, since a transition's name is one word, and
+    /// <see cref="ParseFactGroup"/> refuses it naming the bare head. Otherwise the
+    /// first member inside tells: a fact names a variant followed by its
+    /// binding, a colon or a brace, and an arrow starts from a source
+    /// followed by <c>=&gt;</c> or a comma. A block with nothing inside is a
+    /// transition's; one named after a union is refused at analysis.
+    /// </summary>
+    private bool IsFactGroupHead()
+    {
+        var i = _pos + 1;
+        var qualified = false;
+        while (TokenAt(i).Kind == TokenKind.Dot && TokenAt(i + 1).Kind == TokenKind.TypeIdentifier)
+        {
+            qualified = true;
+            i += 2;
+        }
+        if (TokenAt(i).Kind != TokenKind.LBrace)
+            return false;
+        if (qualified)
+            return true;
+        i++;
+        while (TokenAt(i).Kind is TokenKind.Newline or TokenKind.DocComment)
+            i++;
+        return IsTypeNameStart(TokenAt(i).Kind) && MemberIsFact(i);
+    }
+
+    /// <summary>
+    /// Whether the member that starts at token <paramref name="i"/> is a
+    /// fact: its head, a pattern (#744, #1241 D16), is followed by a colon or
+    /// by the brace of its block of arrows, where an arrow's source is
+    /// followed by <c>=&gt;</c>. A parenthesised payload, a type argument
+    /// list and a record payload (<c>{ Field: … }</c>) are part of the head.
+    /// </summary>
+    private bool MemberIsFact(int i)
+    {
+        var depth = 0;
+        for (; ; i++)
+        {
+            switch (TokenAt(i).Kind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket:
+                    depth++;
+                    break;
+                case TokenKind.RParen or TokenKind.RBracket:
+                    if (depth-- == 0) return false;
+                    break;
+                case TokenKind.Colon when depth == 0:
+                    return true;
+                case TokenKind.Arrow when depth == 0:
+                    return false;
+                case TokenKind.LBrace when depth == 0:
+                {
+                    // A record payload is `{ Field: …`; a block of arrows is not.
+                    var j = i + 1;
+                    while (TokenAt(j).Kind == TokenKind.Newline) j++;
+                    if (IsAnyName(TokenAt(j).Kind) && TokenAt(j + 1).Kind == TokenKind.Colon)
+                    {
+                        var braces = 0;
+                        for (; ; i++)
+                        {
+                            if (TokenAt(i).Kind == TokenKind.LBrace) braces++;
+                            else if (TokenAt(i).Kind == TokenKind.RBrace && --braces == 0) break;
+                            else if (TokenAt(i).Kind == TokenKind.Eof) return false;
+                        }
+                        break;
+                    }
+                    return true;
+                }
+                case TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof when depth == 0:
+                    return false;
+                case TokenKind.Eof:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>Union { … }</c> (#744): the facts a block takes, one member per
+    /// variant, <c>Variant[(binding)]: Source =&gt; Target</c> or a block of
+    /// arrows, <c>Variant[(binding)] { … }</c>. The group's error union is
+    /// the one its facts' <c>check … rejects E.Member</c> names: a fact is
+    /// refused only through its own check, so no head declares one.
+    /// </summary>
+    private HandlesGroup ParseFactGroup()
+    {
+        var loc = Loc;
+        if (Peek().Kind == TokenKind.Dot)
+        {
+            // A group is headed by its union's bare name (#744), so two
+            // spellings of one union never head two groups of a block.
+            var head = Current;
+            var parts = new List<string> { head.Value };
+            for (var i = _pos + 1; TokenAt(i).Kind == TokenKind.Dot && TokenAt(i + 1).Kind == TokenKind.TypeIdentifier; i += 2)
+                parts.Add(TokenAt(i + 1).Value);
+            var bare = parts[parts.Count - 1];
+            throw Error(
+                $"a fact group is headed by its union's bare name, and `{string.Join(".", parts)}` is qualified",
+                head,
+                help: $"write `{bare} {{ ... }}`; where the module does not see the union by that name, import it: `import Module.Path {{ {bare} }}`");
+        }
+        var union = ParseTypeRefInternal();
+        Expect(TokenKind.LBrace, $"to open the facts of `{union.Format()}`");
+        SkipNewlines();
+        var facts = new List<TransitionEntry>();
+        var outer = _inHandles;
+        _inHandles = true;
+        try
+        {
+            while (true)
+            {
+                var doc = ParseDocComments();
+                if (!IsTypeNameStart(Kind))
+                {
+                    if (doc is not null)
+                        throw Error("a doc comment in a fact group must describe a fact", Current,
+                            help: "move the comment before a variant, or use `//` for a regular comment");
+                    break;
+                }
+                facts.Add(ParseFactEntry(doc));
+                if (!ConsumeMemberSep())
+                    break;
+            }
+        }
+        finally
+        {
+            _inHandles = outer;
+        }
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close the facts of `{union.Format()}`");
+        return Spanned(new HandlesGroup(union, ErrorUnionOfFacts(facts), facts, loc));
+    }
+
+    /// <summary>
+    /// The error union a group's facts reject into: the union the first of
+    /// their checks names (<c>E</c> in <c>rejects E.Member</c>), at that
+    /// check's rejection. Null when no check names one; analysis refuses a
+    /// check that names none (TRULIC2095) and one that names another union.
+    /// It is the union's simple name, the segment before the member, as a
+    /// command's channel takes it (<c>TransitionRejections.ErrorUnionOf</c>):
+    /// a module or alias qualifier names where the union lives, and the
+    /// emitter references the union by the name its declaration is keyed by.
+    /// </summary>
+    private static TypeRef? ErrorUnionOfFacts(IReadOnlyList<TransitionEntry> facts)
+    {
+        foreach (var check in facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
+        {
+            var owner = check.RejectsExpr switch
+            {
+                CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.')[name.Split('.').Length - 2],
+                _ => null,
+            };
+            if (owner is not null)
+                return TypeRef.Simple(owner, check.RejectsExpr.Location);
+        }
+        return null;
+    }
+
+    /// <summary>One fact of a group: its head, a pattern that names the
+    /// case and binds (#744, #1241 D16), and its arrows.</summary>
+    private TransitionEntry ParseFactEntry(DocComment? doc)
+    {
+        var loc = Loc;
+        var head = BindingOnlyPattern("fact's head");
+        var name = Trulic.Compiler.Analysis.TransitionPatterns.StateName(head)!;
+        var binding = head is BindingPattern whole ? whole.Name.Name : null;
+
+        if (Kind == TokenKind.Colon)
+        {
+            Advance();
+            var arrow = ParseTransitionArrow();
+            return Spanned(new TransitionEntry(name, [], [arrow], loc) { Doc = doc, Binding = binding, HeadPattern = head });
+        }
+
+        var openingBrace = Expect(TokenKind.LBrace, $"to open the fact `{name}`",
+            help: $"a fact is one arrow, `{name}: From => To`, or a block of arrows, `{name} {{ From => To ... }}`");
+        SkipNewlines();
+        var arrows = new List<TransitionArrow>();
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
+        {
+            arrows.Add(ParseTransitionArrow());
+            ConsumeMemberSep();
+        }
+        SkipNewlines();
+        ExpectTerminator(TokenKind.RBrace, $"to close the fact `{name}`");
+        return Spanned(new TransitionEntry(name, [], arrows, loc)
+        {
+            Doc = doc,
+            Binding = binding,
+            HeadPattern = head,
+            OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
+        });
     }
 
     /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>
@@ -2824,9 +3228,10 @@ public sealed partial class Parser
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
-        while (Kind == TokenKind.TypeIdentifier)
+        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket)
         {
-            assertions.Add(ParseTransitionVerifyAssertion());
+            // A row of facts (#744) is a sequence the block folds from its seed.
+            assertions.Add(Kind == TokenKind.LBracket ? ParseFactSequenceRow() : ParseTransitionVerifyAssertion());
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2835,6 +3240,38 @@ public sealed partial class Parser
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
+    }
+
+    /// <summary>
+    /// A row of facts (#744): <c>[e1, e2] is …</c>, <c>== …</c> or
+    /// <c>rejects …</c>, folding from the block's seed, or
+    /// <c>[e1, e2] from State is …</c>, folding from a state the row names.
+    /// <c>from</c> is a soft keyword: only here, after the sequence, does the
+    /// word start the state. The state is the row's second input.
+    /// </summary>
+    private VerifyAssertion ParseFactSequenceRow()
+    {
+        var loc = Loc;
+        Advance(); // [
+        SkipNewlines();
+        var events = ParseCommaSepTrailing(ParseExpr, TokenKind.RBracket, out var trailingComma);
+        SkipNewlines();
+        Expect(TokenKind.RBracket, "to close the sequence of facts");
+        var sequence = Spanned(new ListExpr(events, loc) { TrailingComma = trailingComma });
+        SkipNewlines();
+        AstNode? from = null;
+        if (Kind == TokenKind.Identifier && Current.Value == "from")
+        {
+            Advance(); // from
+            SkipNewlines();
+            from = ParsePostfixExpr();
+            SkipNewlines();
+        }
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
+        return Spanned(new VerifyAssertion(from is null ? [sequence] : [sequence, from], expectation, loc)
+        {
+            StartsFromState = from is not null,
+        });
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion(bool forall = false)
@@ -2862,10 +3299,8 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }
 
-    private VerifyBlock ParseProjectionVerifyBlock(
-        string projectionName, TypeRef eventUnion, TypeRef? rejects, DocComment? doc = null)
+    private VerifyBlock ParseProjectionVerifyBlock(DocComment? doc = null)
     {
-        var context = new ProjectionVerifyContext(projectionName, eventUnion, rejects);
         var loc = Loc;
         Advance(); // verify
 
@@ -2875,7 +3310,7 @@ public sealed partial class Parser
         var assertions = new List<VerifyAssertion>();
         while (Kind == TokenKind.LBracket)
         {
-            assertions.Add(ParseProjectionVerifyAssertion(context));
+            assertions.Add(ParseProjectionVerifyAssertion());
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2886,7 +3321,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)
+    private VerifyAssertion ParseProjectionVerifyAssertion()
     {
         var loc = Loc;
         Advance(); // [
@@ -2897,7 +3332,7 @@ public sealed partial class Parser
         var eventList = Spanned(new ListExpr(events, loc) { TrailingComma = eventsTrailingComma });
 
         SkipNewlines();
-        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection, context);
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
         return Spanned(new VerifyAssertion([eventList], expectation, loc));
     }
 }

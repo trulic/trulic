@@ -463,7 +463,7 @@ public static class IntrinsicReceivers
         // sites at one position — the call, and the parenless spelling inside
         // it — and one mistake earns two reports.
         var callTargets = new HashSet<BytesMembers.Site>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {

@@ -440,23 +440,26 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_InProjectionHandler_ProducesTRULIC2097()
+    public void GuardedArm_InAFactsWith_ProducesTRULIC2097()
     {
+        // Re-expressed from a projection handler's `return match state` (#744, D5).
         var module = TrulicParser.Parse("""
             module Test.Guarded
             union Ev { Bump(By: Integer) }
             shape Counter {
               Total: Integer
-            }
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
+              transitions {
+                init {
+                  Total: 0
+                }
 
-              when Bump(evt) {
-                return match state {
-                  _ when evt.By > 0 => state
-                };
+                Ev {
+                  Bump evt: _ => with {
+                    Total: match Total {
+                      _ when evt.By > 0 => Total
+                    }
+                  }
+                }
               }
             }
             """);

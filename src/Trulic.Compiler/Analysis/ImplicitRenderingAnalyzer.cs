@@ -56,7 +56,7 @@ public static class ImplicitRenderingAnalyzer
         if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0)
             return diagnostics;
 

@@ -353,34 +353,40 @@ public class UfcsRewriterTests
     }
 
     [Fact]
-    public void VerifyPredicate_LowersUfcsCallOnSubjectField_InProjectionVerify()
+    public void VerifyPredicate_LowersUfcsCallOnSubjectField_InARowOfFacts()
     {
-        // A projection's verify subject is its state, held in a shape that shares
-        // the projection's name. A UFCS call on a bare state field must lower so
-        // the manifest does not root to `__state.Count.IsPositive()` (a member
-        // call on a primitive, which would not compile).
+        // A row of facts' subject is the shape the block folds. A UFCS call on
+        // a bare field must lower so the manifest does not root to
+        // `__state.Count.IsPositive()` (a member call on a primitive, which
+        // would not compile). Re-expressed from a projection's row (#744, D5).
         var module = TrulicParser.Parse("""
             module Test.Proj
 
             union Ev { Inc(By: Integer) }
 
-            shape Counter { Count: Integer }
+            shape Counter {
+              Count: Integer
 
-            pure IsPositive(n: Integer): Boolean { return n > 0; }
+              transitions {
+                init { Count: 0 }
 
-            projection Counter handles Ev {
-              init { Count: 0, }
-              when Inc(evt) { return state with { Count: state.Count + evt.By }; }
-              verify "u" {
-                [ Ev.Inc { By: 5 } ] is { Count.IsPositive() }
+                Ev {
+                  Inc evt: _ => with { Count: Count + evt.By }
+                }
+
+                verify "u" {
+                  [ Ev.Inc { By: 5 } ] is { Count.IsPositive() }
+                }
               }
             }
+
+            pure IsPositive(n: Integer): Boolean { return n > 0; }
             """);
 
         var rewritten = UfcsRewriter.RewriteModule(module);
 
-        var proj = rewritten.Declarations.OfType<ProjectionDecl>().Single();
-        var predicate = proj.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
+        var block = rewritten.Declarations.OfType<ShapeDecl>().Single().Transitions!;
+        var predicate = block.VerifyBlocks[0].Assertions[0].Expected.PatternItems![0].Predicate!;
         var call = Assert.IsType<CallExpr>(predicate);
         Assert.Equal("IsPositive", Assert.IsType<IdentifierExpr>(call.Target).Name);
         Assert.Equal("Count", Assert.IsType<IdentifierExpr>(call.Arguments[0]).Name);

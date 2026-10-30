@@ -53,7 +53,7 @@ public static class ScalarLiteralOperands
     internal static IReadOnlyList<TargetTypedLiteral> Collect(
         ModuleDecl module, ModuleAnalysis analysis)
     {
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return [];
 
         var found = new List<TargetTypedLiteral>();

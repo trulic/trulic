@@ -1480,7 +1480,7 @@ public static partial class ExpressionEmitter
     {
         var map = new Dictionary<(string, string), string>();
         if (moduleLookup is null) return map;
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
         // As the binder has it (ImportBindings.For): a type an import lists
         // wins its spelling, and two imports under one qualifier that both
         // leave a type out make that spelling name nothing.
@@ -1543,7 +1543,7 @@ public static partial class ExpressionEmitter
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
         if (moduleLookup is null) return map;
 
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
 
         foreach (var import in module.Imports)
         {
@@ -1706,6 +1706,21 @@ public static partial class ExpressionEmitter
         var typeArgument = csharpType == UntypedFragment ? "" : $"<{csharpType}>";
         return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
             + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
+    }
+
+    /// <summary>
+    /// <paramref name="value"/> at the slot the typing pass checked it at,
+    /// where that slot is a union with type cases (#744 with #1241, D8): an
+    /// arrow's target and a row's expected state are such slots, which no
+    /// written type spells. Elsewhere, <see cref="EmitCoerced"/> at
+    /// <paramref name="targetType"/>.
+    /// </summary>
+    internal static string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
+    {
+        if (_typeAnalysis?.Typed.SlotAt(value) is { } slot
+            && EmitAtTypeUnion(value, slot, typeUntypedNone: false) is { } atUnion)
+            return atUnion;
+        return EmitCoerced(value, targetType);
     }
 
     /// <summary>
@@ -2656,11 +2671,11 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). Post-#370 no
-                // analysed program reaches this: a `reject` in a projection
-                // handler requires the projection's `rejects` contract
-                // (TRULIC2095), which supplies the Result context. It stays as
-                // the fail-loud path for codegen invoked without analysis.
+                // (which emitted the invalid `return throw …`). No analysed
+                // program reaches this: a body that holds a `reject` declares
+                // the `rejects` contract that supplies the Result context. It
+                // stays as the fail-loud path for codegen invoked without
+                // analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 else
@@ -2852,7 +2867,7 @@ public static partial class ExpressionEmitter
     /// A qualified target is the common case, not the exception:
     /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
     /// functions class, and a same-module callee too when the host is not a
-    /// function body (a projection handler, a transition, a check).
+    /// function body (a transition, a fact, a check).
     /// </para>
     /// <para>
     /// The name alone cannot settle it, because the propagation map is keyed by
@@ -4395,7 +4410,7 @@ public static partial class ExpressionEmitter
             _ => null,
         };
         // A value member is never called (#1249): analysis refuses its call
-        // form (TRULIC2174), so a call that ends in its name is a function's,
+        // form (TRULIC2175), so a call that ends in its name is a function's,
         // such as an imported `Values()` qualified to its functions class.
         var valueMember = memberName is not null && Analysis.IntrinsicMemberCalls.ZeroArgument(memberName);
         var target = memberName is not null
@@ -5815,6 +5830,14 @@ public static partial class ExpressionEmitter
         return $"{{ IsError: false, Value: {value} }}";
     }
 
+    /// <summary>
+    /// A fact's head or an arrow's source that binds (#744 with #1241, D16),
+    /// emitted as a <c>match</c> arm's pattern is, over the type the typing
+    /// pass matched it against.
+    /// </summary>
+    internal static string EmitTransitionPattern(AstNode pattern) =>
+        EmitPattern(pattern, _typeAnalysis?.Typed.PatternSlotOf(pattern));
+
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
         // A case of a union with type cases matches the wrapper's tag, then
@@ -5978,6 +6001,30 @@ public static partial class ExpressionEmitter
     /// </summary>
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
         union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
+
+    /// <summary>
+    /// The C# type of the value the type case <paramref name="caseName"/> of
+    /// <paramref name="union"/> holds (#1241, D8), spelled as a match arm
+    /// spells it; null where the name is an inline case, or no case. A
+    /// transition's state and a fact member read a type case through it
+    /// (#744).
+    /// </summary>
+    internal static string? TypeCaseValueType(TypeRef union, string caseName)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.BindType(union) is not { } bound
+            || analysis.CaseTypeOf(bound, caseName, analysis.VariantInjectionScope()) is not { } caseType
+            || caseType.Identity is Analysis.BoundTypeIdentity.Case)
+            return null;
+        return CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace);
+    }
+
+    /// <summary>The union <paramref name="union"/> names, as this module's
+    /// analysis resolves it; null for any other type.</summary>
+    internal static UnionDecl? UnionDeclarationOf(TypeRef union) =>
+        _typeAnalysis is { } analysis && analysis.BindType(union) is { } bound
+            ? analysis.ResolvedDeclarationOf(bound)?.Declaration as UnionDecl
+            : null;
 
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {

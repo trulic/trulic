@@ -732,7 +732,7 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>
     /// A value member written as a call (#1249). Analysis refuses it on every
-    /// receiver: TRULIC2174 where the receiver carries the member and
+    /// receiver: TRULIC2175 where the receiver carries the member and
     /// TRULIC2122 where it does not, which
     /// <see cref="TheCallForm_IsTheParenlessFormAndOneSpellingReport"/> and
     /// <see cref="AMemberTheReceiverDoesNotCarry_IsRefusedOnce"/> assert. No
@@ -907,7 +907,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <summary>
     /// The call form of a zero-argument member is its parenless form plus one
     /// report (#1249): the member is a value, so its parentheses are
-    /// TRULIC2174 wherever the receiver carries it, and every other
+    /// TRULIC2175 wherever the receiver carries it, and every other
     /// diagnostic is the parenless form's, whole message and all (#1105). A
     /// receiver that does not carry the member keeps its one refusal.
     /// </summary>

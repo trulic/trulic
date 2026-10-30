@@ -1183,11 +1183,17 @@ public class DocumentationJsonEmitterTests
     }
 
     // =========================================================================
-    // #178 — projections
+    // #178 — read models (re-expressed from projections, #744, D5)
     // =========================================================================
+    //
+    // A read model is its shape's `transitions` block, so the artifact carries
+    // it in that shape's `transitionGraph`: its `handles` groups, its seed and
+    // its rows. Retired with the `projections` array (schema 0.27):
+    // ProjectionHandler_SingleReturnStatement_ReportsSizeOne, a handler's
+    // statement count, which a fact (an arrow) does not have.
 
     [Fact]
-    public void Projection_EmitsNameHandlesAndHandlers()
+    public void ReadModel_EmitsItsHandlesGroup()
     {
         var json = EmitJson("""
             module Test.Projection
@@ -1200,41 +1206,35 @@ public class DocumentationJsonEmitterTests
             shape Dashboard {
               Count: Integer
               Total: Decimal
-            }
 
-            projection Dashboard handles OrderEvent {
-              init {
-                Count: 0,
-                Total: 0.00,
-              }
+              transitions {
+                init {
+                  Count: 0,
+                  Total: 0.00
+                }
 
-              when Submitted(evt) {
-                return state with { Count: state.Count + 1 };
-              }
-
-              when Paid(evt) {
-                return state with { Total: state.Total + evt.Amount };
+                OrderEvent {
+                  Submitted evt: _ => with { Count: Count + 1 }
+                  Paid evt: _ => with { Total: Total + evt.Amount }
+                }
               }
             }
             """);
         var doc = ParseJson(json);
-        var projections = doc.RootElement.GetProperty("modules")[0].GetProperty("projections");
-        Assert.Equal(1, projections.GetArrayLength());
-        var proj = projections[0];
-        Assert.Equal("Dashboard", proj.GetProperty("name").GetString());
-        Assert.Equal("OrderEvent", proj.GetProperty("handles").GetString());
-        var handlers = proj.GetProperty("handlers");
-        Assert.Equal(2, handlers.GetArrayLength());
-        Assert.Equal("Submitted", handlers[0].GetProperty("event").GetString());
-        Assert.Equal("evt", handlers[0].GetProperty("binding").GetString());
-        // #370: a total fold declares no error channel, so the key is absent
+        var graph = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("transitionGraph");
+        var handles = graph.GetProperty("handles");
+        Assert.Equal(1, handles.GetArrayLength());
+        var group = handles[0];
+        Assert.Equal("OrderEvent", group.GetProperty("union").GetString());
+        Assert.Equal(["Submitted", "Paid"], group.GetProperty("facts").EnumerateArray().Select(e => e.GetString()));
+        // #370: a total group declares no error channel, so the key is absent
         // rather than null — consumers distinguish "total" from "rejects null".
-        Assert.False(proj.TryGetProperty("rejects", out _));
+        Assert.False(group.TryGetProperty("rejects", out _));
     }
 
     // #370: the declared error channel surfaces in the artifact.
     [Fact]
-    public void Projection_RejectsContract_EmitsRejectsKey()
+    public void ReadModel_RejectsContract_EmitsRejectsKey()
     {
         var json = EmitJson("""
             module Test.Projection
@@ -1249,27 +1249,132 @@ public class DocumentationJsonEmitterTests
 
             shape Ledger {
               Balance: Integer
-            }
 
-            projection Ledger handles LedgerEvent rejects LedgerError {
-              init {
-                Balance: 0,
-              }
+              transitions {
+                init { Balance: 0 }
 
-              when Withdrawn(evt) {
-                return state with { Balance: state.Balance - evt.Amount };
+                LedgerEvent {
+                  Withdrawn evt: _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                }
               }
             }
             """);
         var doc = ParseJson(json);
-        var proj = doc.RootElement.GetProperty("modules")[0].GetProperty("projections")[0];
-        Assert.Equal("Ledger", proj.GetProperty("name").GetString());
-        Assert.Equal("LedgerEvent", proj.GetProperty("handles").GetString());
-        Assert.Equal("LedgerError", proj.GetProperty("rejects").GetString());
+        var group = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("handles")[0];
+        Assert.Equal("LedgerEvent", group.GetProperty("union").GetString());
+        Assert.Equal("LedgerError", group.GetProperty("rejects").GetString());
+    }
+
+    // A read model's facts are its members, as the Markdown page lists them
+    // (Codex P1 on #1269): each with its binding and its arrows, and each
+    // arrow with the states it is taken from, its target or none, its guard,
+    // its `with` updates and its checks. The variant names alone told a
+    // whole-record read model's reader nothing about what a fact does.
+    [Fact]
+    public void ReadModel_Members_CarryTheirArrows_AsTheMarkdownRowsDo()
+    {
+        var json = EmitJson("""
+            module Test.Members
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Deposited(Amount: Integer)
+              Withdrawn(Amount: Integer)
+              Audited
+            }
+
+            shape Ledger {
+              Balance: Integer
+              Audits: Integer
+
+              transitions {
+                init { Balance: 0, Audits: 0 }
+
+                LedgerEvent {
+                  Deposited evt: _ => with { Balance: Balance + evt.Amount }
+                  Withdrawn evt: _ => with { Balance: Balance - evt.Amount } when evt.Amount > 0
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                  Withdrawn: _ => unchanged
+                  Audited: _ => with { Audits: Audits + 1 }
+                }
+              }
+            }
+
+            union LockResult {
+              Locked
+              LockFailed
+            }
+
+            union Booking {
+              AwaitingLock
+              Locked
+              Failed
+
+              transitions {
+                init AwaitingLock
+                Cancel: [AwaitingLock, Locked] => Failed
+                LockResult {
+                  Locked: AwaitingLock => Locked
+                  Locked: _ => unchanged
+                  LockFailed: AwaitingLock => Failed
+                  LockFailed: _ => unchanged
+                }
+              }
+            }
+            """);
+        DocArtifactSchemaTests.AssertConformsToSchema(json);
+        var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+
+        static string Render(JsonElement member) =>
+            (member.TryGetProperty("binding", out var binding) ? $"{member.GetProperty("name").GetString()}({binding.GetString()})" : member.GetProperty("name").GetString())
+            + ": " + string.Join(" | ", member.GetProperty("arrows").EnumerateArray().Select(arrow =>
+                "[" + string.Join(", ", arrow.GetProperty("from").EnumerateArray().Select(from => from.GetString())) + "]"
+                + (arrow.TryGetProperty("any", out var any) && any.GetBoolean() ? " any" : "")
+                + (arrow.TryGetProperty("to", out var to) ? " => " + to.GetString() : "")
+                + (arrow.TryGetProperty("unchanged", out var unchanged) && unchanged.GetBoolean() ? " => unchanged" : "")
+                + (arrow.TryGetProperty("with", out var with)
+                    ? " with { " + string.Join(", ", with.EnumerateArray().Select(u => $"{u.GetProperty("path").GetString()}: {u.GetProperty("value").GetString()}")) + " }"
+                    : "")
+                + (arrow.TryGetProperty("when", out var when) ? " when " + when.GetString() : "")
+                + (arrow.TryGetProperty("checks", out var checks)
+                    ? string.Concat(checks.EnumerateArray().Select(c => $" check {c.GetProperty("condition").GetString()} rejects {c.GetProperty("rejects").GetString()}"))
+                    : "")));
+
+        var ledger = module.GetProperty("shapes").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Ledger")
+            .GetProperty("transitionGraph").GetProperty("handles")[0];
+        Assert.Equal(
+            [
+                "Deposited(evt): [_] any with { Balance: Balance + evt.Amount }",
+                "Withdrawn(evt): [_] any with { Balance: Balance - evt.Amount } when evt.Amount > 0 check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)",
+                "Withdrawn: [_] any => unchanged",
+                "Audited: [_] any with { Audits: Audits + 1 }",
+            ],
+            ledger.GetProperty("members").EnumerateArray().Select(Render));
+        // The variant names stay where 0.26 put them.
+        Assert.Equal(["Deposited", "Withdrawn", "Audited"], ledger.GetProperty("facts").EnumerateArray().Select(e => e.GetString()));
+
+        // On a block with states, an arrow lists the states it is taken
+        // from: a `_` after `AwaitingLock => …` is taken from the others.
+        var booking = module.GetProperty("unions").EnumerateArray().Single(u => u.GetProperty("name").GetString() == "Booking")
+            .GetProperty("transitionGraph").GetProperty("handles")[0];
+        Assert.Equal(
+            [
+                "Locked: [AwaitingLock] => Locked",
+                "Locked: [Locked, Failed] any => unchanged",
+                "LockFailed: [AwaitingLock] => Failed",
+                "LockFailed: [Locked, Failed] any => unchanged",
+            ],
+            booking.GetProperty("members").EnumerateArray().Select(Render));
     }
 
     [Fact]
-    public void Projection_VerifyBlocks_EmitsVerificationsArray()
+    public void ReadModel_Rows_EmitTheVerificationsArray()
     {
         var json = EmitJson("""
             module Test.ProjectionVerify
@@ -1280,24 +1385,23 @@ public class DocumentationJsonEmitterTests
 
             shape Dashboard {
               Count: Integer
-            }
 
-            projection Dashboard handles OrderEvent {
-              init { Count: 0 }
+              transitions {
+                init { Count: 0 }
 
-              when Submitted(evt) {
-                return state with { Count: state.Count + 1 };
-              }
+                OrderEvent {
+                  Submitted evt: _ => with { Count: Count + 1 }
+                }
 
-              verify "counts submissions" {
-                [ OrderEvent.Submitted { Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Count: 1 }
+                verify "counts submissions" {
+                  [ OrderEvent.Submitted { Id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Count: 1 }
+                }
               }
             }
             """);
         var doc = ParseJson(json);
-        var proj = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("projections")[0];
-        var verifications = proj.GetProperty("verifications");
+        var verifications = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("verifications");
         Assert.Equal(1, verifications.GetArrayLength());
         var v = verifications[0];
         Assert.Equal("counts submissions", v.GetProperty("name").GetString());
@@ -1308,52 +1412,62 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void Projection_NoVerifyBlocks_EmitsEmptyVerificationsArray()
+    public void ReadModel_NoRows_OmitsTheVerificationsArray()
     {
         var json = EmitJson("""
             module Test.NoVerify
 
             union Evt { A }
-            shape State { Count: Integer }
 
-            projection State handles Evt {
-              init { Count: 0 }
-              when A(evt) { return state; }
+            shape State {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                Evt {
+                  A: _ => unchanged
+                }
+              }
             }
             """);
         var doc = ParseJson(json);
-        var proj = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("projections")[0];
-        Assert.Equal(0, proj.GetProperty("verifications").GetArrayLength());
+        var graph = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph");
+        // A `transitions` block carries `verifications` only when it has rows,
+        // so a read model with none carries no empty array.
+        Assert.False(graph.TryGetProperty("verifications", out _));
     }
 
     [Fact]
-    public void Projection_InitBlock_EmitsAssignmentsFromConstructExpr()
+    public void ReadModel_InitRecord_EmitsItsAssignments()
     {
-        // The parser encodes `init { ... }` as a Block with empty Statements
-        // and a ConstructExpr TrailingExpr, so a naive `Statements.Count` is
-        // always 0. The emitter must surface the real assignments.
+        // The record a block's `init { ... }` seeds is the read model's first
+        // state, which the artifact carries as a projection's `init` did.
         var json = EmitJson("""
             module Test.InitFields
 
             union Evt { A(Id: Uuid) }
-            shape State { Count: Integer, Total: Decimal }
 
-            projection State handles Evt {
-              init {
-                Count: 0,
-                Total: 0.00,
-              }
+            shape State {
+              Count: Integer
+              Total: Decimal
 
-              when A(evt) {
-                return state with { Count: state.Count + 1 };
+              transitions {
+                init {
+                  Count: 0,
+                  Total: 0.00
+                }
+
+                Evt {
+                  A evt: _ => with { Count: Count + 1 }
+                }
               }
             }
             """);
         var doc = ParseJson(json);
-        var proj = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("projections")[0];
-        var init = proj.GetProperty("init");
+        var init = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("init");
         Assert.Equal(2, init.GetArrayLength());
         Assert.Equal("Count", init[0].GetProperty("path").GetString());
         Assert.Equal("0", init[0].GetProperty("value").GetString());
@@ -1517,50 +1631,6 @@ public class DocumentationJsonEmitterTests
             .GetProperty("assignments")[0].GetProperty("value").GetString();
         // Source `"a\\b"` → parser value `a\b` → formatter value `"a\\b"`.
         Assert.Equal("\"a\\\\b\"", value);
-    }
-
-    // =========================================================================
-    // Projection handler body size — end-to-end through the emitter
-    // =========================================================================
-
-    [Fact]
-    public void ProjectionHandler_SingleReturnStatement_ReportsSizeOne()
-    {
-        // Exercises the emitter end-to-end: parse a projection whose handler
-        // body is a single explicit return, then assert the emitted count is
-        // exactly 1. Paired with the init-block test which covers the
-        // TrailingExpr-only code path (init blocks are parsed as a Block
-        // with empty Statements and a ConstructExpr on TrailingExpr), so
-        // both sides of `Statements.Count + (TrailingExpr != null ? 1 : 0)`
-        // are covered through real emitter output.
-        var json = EmitJson("""
-            module Test.HandlerBodySize
-
-            union Evt {
-              Tick
-            }
-
-            shape State {
-              Count: Integer
-            }
-
-            projection State handles Evt {
-              init {
-                Count: 0,
-              }
-
-              when Tick(evt) {
-                return state with { Count: state.Count + 1 };
-              }
-            }
-            """);
-
-        var doc = ParseJson(json);
-        var handlers = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("projections")[0].GetProperty("handlers");
-
-        Assert.Equal(1, handlers.GetArrayLength());
-        Assert.Equal(1, handlers[0].GetProperty("statements").GetInt32());
     }
 
     // =========================================================================
@@ -2282,6 +2352,43 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void ReferenceIndex_ResolvesTheUnionAReadModelHandles()
+    {
+        // A read model's `handles` group names the event union it folds
+        // (#744). That is the reference a retired `projection` carried, so
+        // the shape that folds another module's events is its referrer.
+        var json = EmitJson(
+            """
+            module Demo.Events
+            union OrderEvent {
+              Placed(Amount: Integer)
+            }
+            """,
+            """
+            module Demo.Views
+            import Demo.Events
+
+            shape Dashboard {
+              Total: Integer
+              transitions {
+                init { Total: 0 }
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + evt.Amount }
+                }
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var index = doc.RootElement.GetProperty("referenceIndex");
+        Assert.Equal(1, index.GetArrayLength());
+
+        var edge = index[0];
+        Assert.Equal("Demo.Events", edge.GetProperty("module").GetString());
+        Assert.Equal("OrderEvent", edge.GetProperty("name").GetString());
+        Assert.Equal("Demo.Views", edge.GetProperty("referencedBy")[0].GetString());
+    }
+
+    [Fact]
     public void ReferenceIndex_FollowsEveryRejectsChannel_AndAnAliasCheckThatNamesADeclaredMember()
     {
         // A second channel of a `rejects` clause and a check that rejects with
@@ -2539,7 +2646,8 @@ public class DocumentationJsonEmitterTests
     {
         // REQ-7 is fulfilled by a function and its verify block in module
         // A, and by a transition arrow, a transitions-block verify and a
-        // projection verify in module B. The view surfaces one entry that
+        // read model's row block in module B (a projection's verify until
+        // #744 retired it, D5). The view surfaces one entry that
         // lists every site, sorted by (module, kind, owner).
         var json = EmitJson(
             """
@@ -2575,17 +2683,25 @@ public class DocumentationJsonEmitterTests
               }
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-7") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-7") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -2624,9 +2740,9 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("Demo.B", sites[4].GetProperty("module").GetString());
         Assert.Equal("verification", sites[4].GetProperty("kind").GetString());
         Assert.Equal("counts", sites[4].GetProperty("verification").GetString());
-        Assert.Equal("Count", sites[4].GetProperty("projection").GetString());
+        Assert.Equal("Count", sites[4].GetProperty("shape").GetString());
         Assert.False(sites[4].TryGetProperty("function", out _));
-        Assert.False(sites[4].TryGetProperty("shape", out _));
+        Assert.False(sites[4].TryGetProperty("projection", out _));
     }
 
     [Fact]
@@ -2661,17 +2777,25 @@ public class DocumentationJsonEmitterTests
               return n + n;
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-9") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-9") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -2683,8 +2807,9 @@ public class DocumentationJsonEmitterTests
         var shape = module.GetProperty("shapes")[0].GetProperty("transitionGraph").GetProperty("verifications")[0];
         Assert.Equal(["JIRA-42"], shape.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
 
-        var projection = module.GetProperty("projections")[0].GetProperty("verifications")[0];
-        Assert.Equal(["REQ-9"], projection.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
+        // A read model's row block (a projection's verify until #744, D5).
+        var readModel = module.GetProperty("shapes")[1].GetProperty("transitionGraph").GetProperty("verifications")[0];
+        Assert.Equal(["REQ-9"], readModel.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]

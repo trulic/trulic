@@ -53,6 +53,15 @@ public sealed partial class Parser
     /// </summary>
     private int _armPatternDepth;
 
+    /// <summary>
+    /// The pattern a <c>transitions</c> block reads at a fact's head or an
+    /// arrow's source (#744 with #1241, D16), or null outside one. It is the
+    /// arm grammar with no test in it, so a leading comparison operator there
+    /// is refused where it is read (TRULIC1014), and no left operand is
+    /// supplied for it.
+    /// </summary>
+    private string? _bindingPatternRole;
+
     /// <summary>Token index of the most recent reported error, for cascade suppression.</summary>
     private int _lastErrorPos = -1;
 
@@ -404,6 +413,25 @@ public sealed partial class Parser
         finally
         {
             _armPatternDepth--;
+        }
+    }
+
+    /// <summary>Runs <paramref name="production"/> as a binding-only pattern
+    /// of <paramref name="role"/> (<see cref="_bindingPatternRole"/>): an arm
+    /// pattern that is no comparison position.</summary>
+    private T InBindingPattern<T>(string role, Func<T> production)
+    {
+        var outer = _bindingPatternRole;
+        _bindingPatternRole = role;
+        _armPatternDepth++;
+        try
+        {
+            return production();
+        }
+        finally
+        {
+            _armPatternDepth--;
+            _bindingPatternRole = outer;
         }
     }
 

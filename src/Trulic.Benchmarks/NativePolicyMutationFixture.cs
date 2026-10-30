@@ -51,7 +51,7 @@ internal sealed class NativePolicyMutationFixture
             "cli" => ("CliPolicy.trulic", "Trulic.Cli.CliPolicy",
                 "0E82D329D2ECC96B1D0341A83F370E1FE7BE2A481F3925AB2AA232F285E8A9F9", (string?)null),
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
-                "3AC193C4186B9D8DA26EB26832D6A76B308CC77B4879B7FEB12A80E9072E2766", (string?)null),
+                "B35ACFBF8D684DB50F1A1D497BD77AF4C55358FE60FAFAB1F1A298398220DBBF", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
                 "A2A3D063695E2A7F539EDA4A6E3B6CC6C06754753CC58B45B93FB2107A8695E3", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),

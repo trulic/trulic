@@ -201,9 +201,12 @@ internal sealed partial class DocBuilder
         }
         else
         {
-            // Transition (a call) and projection (an event list) inputs render
-            // as a single self-delimiting expression.
+            // Transition (a call) and fact-row (an event list) inputs render
+            // as a single self-delimiting expression; a row of facts that
+            // names its starting state follows the list with `from State`.
             inputs = a.Inputs.Count > 0 ? Expr(a.Inputs[0]) : T("()");
+            if (Trulic.Compiler.Analysis.TransitionFacts.FromStateOf(a) is { } from)
+                inputs = Doc.Concat(inputs, T(" from "), Expr(from));
         }
 
         return Doc.Concat(inputs, T(" "), BuildExpectation(a.Expected));
@@ -312,7 +315,7 @@ internal sealed partial class DocBuilder
                 T(" emits "), DelimitedList("[", "]", events, e.TrailingComma, spaceWhenInline: false));
         }
 
-        return Doc.Concat(T(e.ComparisonOp + " "), Expr(e.EqualityValue!));
+        return Doc.Concat(T(CodeGen.VerifyExpectationFormatter.Keyword(e) + " "), Expr(e.EqualityValue!));
     }
 
     // -------------------------------------------------------------------------
@@ -368,9 +371,17 @@ internal sealed partial class DocBuilder
             var initLine = t.InitLocation?.Line ?? t.Location.Line;
             members.Add(new MemberItem(initLine, initLine, () => T("init " + init)));
         }
+        if (t.InitRecord is { } record)
+        {
+            var initLine = t.InitLocation?.Line ?? t.Location.Line;
+            members.Add(new MemberItem(initLine, initLine,
+                () => Doc.Concat(T("init "), BraceFields(record.Select(BuildFieldAssignment).ToList(), forceBreak: false))));
+        }
         foreach (var e in t.Entries)
             members.Add(new MemberItem(e.Doc?.Location.Line ?? e.Location.Line, e.Location.Line,
                 () => BuildTransitionEntry(e)));
+        foreach (var group in t.Handles)
+            members.Add(new MemberItem(group.Location.Line, group.Location.Line, () => BuildHandlesGroup(group)));
         // A legacy block of retired claims prints as one `never` line per
         // claim (#744); a claim inside it sits on its own line, so each is a
         // member of the block rather than of the retired header. The header
@@ -412,7 +423,16 @@ internal sealed partial class DocBuilder
     /// </summary>
     private Doc BuildTransitionEntry(TransitionEntry e)
     {
-        var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
+        // A fact's head is a pattern (#744, #1241 D16), printed as a
+        // `match` arm's is.
+        var header = e.HeadPattern is { } head ? BuildPattern(head)
+            : e.Binding is { } binding ? T(e.Name + " " + binding)
+            : e.Params.Count == 0 ? T(e.Name)
+            : Doc.Concat(T(e.Name), ParamList(e.Params));
+        // The header's `because` (#744) opens a block, so such a transition
+        // keeps its block even with one arrow.
+        if (e.StatedRationale is { } rationale)
+            header = Doc.Concat(header, T(" because " + Quote(rationale)));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
         if (e.Clauses is { } clauses)
@@ -424,7 +444,7 @@ internal sealed partial class DocBuilder
                 ? header
                 : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
         }
-        else if (e.Arrows.Count == 1 && e.OtherwiseRejects is null
+        else if (e.Arrows.Count == 1 && e.OtherwiseRejects is null && e.StatedRationale is null
             && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
@@ -442,15 +462,36 @@ internal sealed partial class DocBuilder
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
     }
 
+    /// <summary>A group of facts (#744): its union's name and one fact per
+    /// member. Its error union is the one its facts' checks name, so the
+    /// head writes none.</summary>
+    private Doc BuildHandlesGroup(HandlesGroup group)
+    {
+        var header = T(TypeRefText(group.Union));
+        var facts = group.Facts
+            .Select(f => new MemberItem(f.Doc?.Location.Line ?? f.Location.Line, f.Location.Line, () => BuildTransitionEntry(f)))
+            .ToList();
+        return BracedMembers(header, group.Location.Line, facts, group.End?.Line ?? group.Location.Line);
+    }
+
     private Doc BuildTransitionArrow(TransitionArrow arrow)
     {
-        var head = Doc.Concat(
-            T(SourceList(arrow.SourceVariants, arrow.FromInit) + " => "),
-            arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
+        var source = arrow.FromAny ? T("_") : SourceDoc(arrow);
+        // `=> with { … }` (#744): the updates stand where the target would.
+        var head = arrow.TargetOmitted
+            ? Doc.Concat(source, T(" => with "),
+                BraceFields(arrow.WithUpdates.Select(BuildFieldAssignment).ToList(), arrow.WithTrailingComma))
+            : Doc.Concat(
+                source, T(" => "),
+                arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
         if (arrow.Guard is { } guard)
             head = Doc.Concat(head, T(" when "), Expr(guard));
 
-        var extras = ClauseDocs(arrow.Checks, arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
+        var extras = ClauseDocs(arrow.Checks, arrow.TargetOmitted ? [] : arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
+        // The arrow's own `because` (#744) is its first clause: one after a
+        // `check` would be that check's.
+        if (arrow.StatedRationale is { } rationale)
+            extras.Insert(0, T("because " + Quote(rationale)));
         if (extras.Count == 0)
             return head;
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
@@ -480,6 +521,20 @@ internal sealed partial class DocBuilder
         if (e.Because is not null)
             return Doc.Concat(doc, T(" because " + Quote(e.Because)));
         return doc;
+    }
+
+    /// <summary>An arrow's sources as written: a source that binds is a
+    /// pattern (#744, #1241 D16), printed as a <c>match</c> arm's is.</summary>
+    private Doc SourceDoc(TransitionArrow arrow)
+    {
+        if (arrow.SourcePatterns is not { } written)
+            return T(SourceList(arrow.SourceVariants, arrow.FromInit));
+        var parts = written.Select(BuildPattern).ToList();
+        if (arrow.FromInit)
+            parts.Insert(0, T("init"));
+        return parts.Count == 1
+            ? parts[0]
+            : Doc.Concat(T("["), Doc.Join(T(", "), parts), T("]"));
     }
 
     /// <summary>A source list as written: one name bare, several bracketed,

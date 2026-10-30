@@ -26,6 +26,11 @@ namespace Trulic.Verification.Smt;
 /// <c>otherwise</c> no input reaches is dead (<c>Failed</c>).</item>
 /// </list>
 /// <para>
+/// A fact's guarded chain (#744) is read the same way, per state it leaves,
+/// with the fact's binding among the inputs (see <c>CollectFactChains</c>);
+/// a fact is never refused, so it has no fallthrough claim.
+/// </para>
+/// <para>
 /// The inputs are the transition's parameters and the host's fields, each a
 /// free value of its declared type, ranging over what its type admits (the
 /// alias checks and the representable width). A union-typed input ranges over
@@ -88,8 +93,18 @@ internal static class TransitionChainGenerator
                         .ToList();
                     if (chain.All(arrow => arrow.Guard is null)) continue;
                     var from = source == TransitionChains.Init ? "`init`" : $"'{source}'";
+                    // A source that binds (#744, #1241 D16) reads the state
+                    // the arrow leaves: its names are that state's value and
+                    // payload, read from the governed field, or from the
+                    // union value a union's block holds.
+                    var (chainInputs, bindingsOf, sourceEvents) = SourceBindings(
+                        analysis, inputs, chain, source, kind == "union" ? host : null, governed, block, fields!);
                     var hostFacts = new HostFacts(
-                        invariants, source == TransitionChains.Init ? null : governed, source);
+                        invariants, source == TransitionChains.Init ? null : governed, source)
+                    {
+                        Events = sourceEvents,
+                        BindingsOf = bindingsOf,
+                    };
                     for (var i = 0; i < chain.Count; i++)
                     {
                         var index = i;
@@ -103,7 +118,7 @@ internal static class TransitionChainGenerator
                             Claim: ModuleVcClaim.TransitionArrowReachability,
                             Tier: VcTier.Fast,
                             Discharge: (s, ctx) => Discharge(
-                                s, analysis, inputs, hostFacts, chain.Take(index).ToList(), arrow.Guard, ctx.Diagnostics,
+                                s, analysis, chainInputs, hostFacts, chain.Take(index).ToList(), arrow, ctx.Diagnostics,
                                 uncertified,
                                 onSat: (_, _) => null,
                                 onUnsat: () =>
@@ -124,7 +139,7 @@ internal static class TransitionChainGenerator
                         Claim: ModuleVcClaim.TransitionFallthrough,
                         Tier: VcTier.Fast,
                         Discharge: (s, ctx) => Discharge(
-                            s, analysis, inputs, hostFacts, chain, guard: null, ctx.Diagnostics, uncertified,
+                            s, analysis, chainInputs, hostFacts, chain, current: null, ctx.Diagnostics, uncertified,
                             onSat: (rendered, _) =>
                                 $"{context} falls through to `otherwise rejects {rejects}` from {from}"
                                 + (rendered.Length == 0 ? "" : $", e.g. {rendered}"),
@@ -133,8 +148,135 @@ internal static class TransitionChainGenerator
                                 + "for every input one of its arrows' guards holds")));
                 }
             }
+            CollectFactChains(subjects, module, sourceFile, analysis, declaration, host, kind!, fields!, checks!, block);
         }
         return subjects;
+    }
+
+    /// <summary>
+    /// A fact's guarded chains (#744), read as a command's are: the arrows
+    /// of one variant, across every member of the group that names it, that
+    /// leave one state, top down; an arm an earlier unguarded arrow takes
+    /// first is TRULIC2049's and has no VC. The inputs are the host's fields
+    /// and the fact's value, one input that ranges over that variant of the
+    /// handled union: every member's binding, whole, by position or by field,
+    /// is a path into it, so two members that bind the fact as <c>a</c> and
+    /// <c>b</c> read the one value (Codex 4396674802). A fact is never
+    /// refused, so there is no <c>otherwise</c> to reach. The states are the
+    /// block's: a union block's cases, type cases included
+    /// (<see cref="TransitionFacts.StatesOf"/>, Codex 4396674800), a field
+    /// machine's governed union's effective variants, which hold its type
+    /// cases too, and a whole record's one state, <c>_</c>.
+    /// </summary>
+    private static void CollectFactChains(
+        List<ModuleVcSubject> subjects, ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
+        AstNode declaration, string host, string kind, IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks, TransitionsBlock block)
+    {
+        if (block.Handles.Count == 0) return;
+        IReadOnlyList<string?> states;
+        if (block.WholeRecord)
+            states = [null];
+        else if (declaration is UnionDecl union)
+            states = [.. TransitionFacts.StatesOf(union)];
+        else if (block.TargetField is { } field
+                 && fields.FirstOrDefault(f => f.Name == field) is { } governedField
+                 && analysis.EffectiveVariantsOf(analysis.BaseTypeName(governedField.Type)) is { } variants)
+            states = [.. variants.Select(v => v.Name)];
+        else
+            return;
+
+        foreach (var group in block.Handles)
+        {
+            foreach (var variant in TransitionFacts.VariantsNamed(group))
+            {
+                var arrows = TransitionFacts.ArrowsOf(group, variant);
+                if (arrows.All(pair => pair.Arrow.Guard is null) || arrows.Any(pair => pair.Arrow.Inherited)) continue;
+                var member = arrows[0].Fact;
+                // Every member's binding reads the one fact (#744, #1241
+                // D16; Codex 4396674802): a whole binding is the fact's
+                // value, a head that binds by position or by field its
+                // payload, each a path into one input.
+                // Each member's names are its own arrow's (Codex 4397022536,
+                // recheck R4 of 7b3bf025): two members may bind one name in
+                // two shapes, `Captured c` and `Captured(c)`.
+                // A type case's binding reads the value it holds, as a match
+                // arm's does (Codex 4398829154): `Integer n` of
+                // `union Ev(Integer)` is the integer, not the union value.
+                var factUnion = analysis.BaseTypeName(group.Union.Name);
+                var factVariants = analysis.EffectiveVariantsOf(factUnion);
+                var headBindingsOf = new Dictionary<TransitionArrow, IReadOnlyList<CaseBinding>>(ReferenceEqualityComparer.Instance);
+                foreach (var pair in arrows)
+                {
+                    var head = pair.Fact.HeadPattern is { } written && written is not BindingPattern && TransitionPatterns.Binds(written)
+                        ? written
+                        : null;
+                    var own = CaseBindingOf(FactInput, factUnion, variant, pair.Fact.Binding, head, factVariants);
+                    headBindingsOf[pair.Arrow] = own.Names.Count > 0 ? [own] : [];
+                }
+                var bindings = headBindingsOf.Values.SelectMany(own => own).SelectMany(own => own.Names)
+                    .ToHashSet(System.StringComparer.Ordinal);
+                var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                foreach (var f in fields) inputs[f.Name] = f.Type.Name;
+                if (bindings.Count > 0) inputs[FactInput] = group.Union.Name;
+                var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
+                var invariants = checks
+                    .Where(check => !Names(check.Condition).Any(bindings.Contains))
+                    .Select(check => check.Condition)
+                    .ToList();
+                var governed = block.TargetField is { } targetField && !bindings.Contains(targetField)
+                    && fields.Any(f => f.Name == targetField)
+                    ? targetField
+                    : null;
+                var target = TransitionChains.FactChainOwner($"{module.Name}.{host}", group, variant);
+                var context = $"fact '{variant}' of `{group.Union.Name}` in {kind} '{host}'";
+                var uncertified = new UncertifiedOnce(member, context);
+                foreach (var state in states)
+                {
+                    var chain = arrows
+                        .Select(pair => pair.Arrow)
+                        .Where(arrow => TransitionFacts.Leaves(arrow, state)
+                            && !TransitionChains.FactArmShadowed(group, variant, arrow, state))
+                        .ToList();
+                    if (chain.All(arrow => arrow.Guard is null)) continue;
+                    var source = state ?? TransitionChains.Any;
+                    var from = state is null ? "`_`" : $"'{state}'";
+                    var (chainInputs, sourceBindingsOf, sourceEvents) = SourceBindings(
+                        analysis, inputList, chain, source, declaration is UnionDecl ? host : null,
+                        state is null ? null : governed, block, fields);
+                    var hostFacts = new HostFacts(invariants, state is null ? null : governed, source)
+                    {
+                        Events = [.. bindings.Count > 0 ? [(FactInput, variant)] : System.Array.Empty<(string, string)>(),
+                            .. sourceEvents],
+                        BindingsOf = arrow => [
+                            .. headBindingsOf.TryGetValue(arrow, out var own) ? own : [],
+                            .. sourceBindingsOf(arrow)],
+                    };
+                    for (var i = 0; i < chain.Count; i++)
+                    {
+                        var index = i;
+                        var arrow = chain[i];
+                        subjects.Add(new ModuleVcSubject(
+                            EntryName: $"vc.arrow.{host}.{group.Union.Name}.{variant}.{source}.{index}",
+                            SourceFile: sourceFile,
+                            Line: arrow.Location.Line,
+                            Column: arrow.Location.Column,
+                            TargetFunction: target,
+                            Claim: ModuleVcClaim.TransitionArrowReachability,
+                            Tier: VcTier.Fast,
+                            Discharge: (s, ctx) => Discharge(
+                                s, analysis, chainInputs, hostFacts, chain.Take(index).ToList(), arrow, ctx.Diagnostics,
+                                uncertified,
+                                onSat: (_, _) => null,
+                                onUnsat: () =>
+                                    $"an arrow of {context} is never taken from {from}: " +
+                                    (index == 0
+                                        ? "no input satisfies its `when` guard"
+                                        : "the earlier arrows' guards already hold for every input its guard admits"))));
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>The values a guard reads: the host's fields, then the
@@ -151,11 +293,116 @@ internal static class TransitionChainGenerator
     /// <summary>What a shape's or an entity's record brings to a chain: the
     /// host's <c>check</c> conditions, and the governed field (null on a union
     /// or a creation chain), which holds <paramref name="Source"/>.</summary>
-    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source);
+    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source)
+    {
+        /// <summary>The inputs that hold one case (#744): the fact's value,
+        /// the variant the chain is about, and a union block's state where a
+        /// source binds.</summary>
+        public IReadOnlyList<(string Input, string Variant)> Events { get; init; } = [];
+
+        /// <summary>What an arrow's fact head and source bind (#744, #1241
+        /// D16), each over the input it matches. Each arrow's own, read in
+        /// its own guard: siblings may bind one name in two shapes (Codex
+        /// 4397022536).</summary>
+        public System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf { get; init; } = _ => [];
+    }
+
+    /// <summary>
+    /// What one pattern binds over <paramref name="Input"/>, which holds the
+    /// case <paramref name="Case"/> of <paramref name="Union"/> (null: the
+    /// wildcard case): <paramref name="Whole"/> names the whole value, and
+    /// <paramref name="Payload"/> holds the payload's binders, a positional
+    /// slot that binds nothing kept as <c>_</c>. The encoder reads them as a
+    /// match arm does (<see cref="SmtExprEncoder.BindCase"/>; Codex
+    /// 4398829154): a type case's whole binding is the value it holds.
+    /// </summary>
+    private sealed record CaseBinding(
+        string Input, string Union, string? Case, string? Whole, IReadOnlyList<AstNode> Payload)
+    {
+        public IReadOnlyList<string> Names { get; } = [
+            .. Whole is null ? [] : new[] { Whole },
+            .. Payload.Select(item => item is FieldAssignment named ? named.Value : item)
+                .OfType<IdentifierExpr>()
+                .Where(ExpressionTypes.IsBinder)
+                .Select(id => id.Name)];
+    }
+
+    /// <summary>The input a fact's value is read from where its head binds
+    /// by position or by field.</summary>
+    private const string FactInput = "__fact";
+
+    /// <summary>The input a union block's state is read from where a
+    /// source binds.</summary>
+    private const string SourceInput = "__source";
+
+    /// <summary>
+    /// What the sources of <paramref name="chain"/> that leave
+    /// <paramref name="source"/> bind (#744, #1241 D16): each name read from
+    /// the state, the governed field's value on a shape or an entity, or a
+    /// union block's own value, which joins the inputs and holds that state.
+    /// Each arrow's names are its own, read in its own guard, so two arrows
+    /// may bind one name to two readings.
+    /// </summary>
+    private static (List<(string Name, string TypeName)> Inputs,
+        System.Func<TransitionArrow, IReadOnlyList<CaseBinding>> BindingsOf,
+        IReadOnlyList<(string Input, string Variant)> Events)
+        SourceBindings(
+            ModuleAnalysis analysis, IReadOnlyList<(string Name, string TypeName)> inputs, IReadOnlyList<TransitionArrow> chain,
+            string source, string? unionHost, string? governed, TransitionsBlock block, IReadOnlyList<FieldDecl> fields)
+    {
+        var written = chain
+            .Select(arrow => TransitionPatterns.SourceFor(arrow, source))
+            .OfType<AstNode>()
+            .Where(TransitionPatterns.Binds)
+            .ToList();
+        static IReadOnlyList<CaseBinding> None(TransitionArrow arrow) => [];
+        if (written.Count == 0)
+            return ([.. inputs], None, []);
+        var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.Name : null);
+        var baseName = unionHost is not null ? SourceInput : governed;
+        if (stateType is null || baseName is null)
+            return ([.. inputs], None, []);
+        var stateUnion = analysis.BaseTypeName(stateType);
+        var variants = analysis.EffectiveVariantsOf(stateUnion);
+        IReadOnlyList<CaseBinding> BindingsOf(TransitionArrow arrow) =>
+            TransitionPatterns.SourceFor(arrow, source) is { } pattern && TransitionPatterns.Binds(pattern)
+                ? [CaseBindingOf(baseName, stateUnion, TransitionPatterns.StateName(pattern),
+                    pattern is BindingPattern binding ? binding.Name.Name : null, ExpressionTypes.CaseOf(pattern), variants)]
+                : [];
+        if (unionHost is null)
+            return ([.. inputs], BindingsOf, []);
+        return ([.. inputs, (SourceInput, stateType)], BindingsOf, [(SourceInput, source)]);
+    }
+
+    /// <summary>What a pattern over <paramref name="input"/>, the case
+    /// <paramref name="caseName"/> of <paramref name="union"/>, binds: the
+    /// whole value as <paramref name="whole"/>, and the binders of
+    /// <paramref name="shape"/>, the case it writes (by position or by
+    /// field). A slot that tests rather than binds is not this claim's to
+    /// state, as before, so it is dropped; a positional pattern over a type
+    /// case, whose slots no payload field names, binds nothing.</summary>
+    private static CaseBinding CaseBindingOf(
+        string input, string union, string? caseName, string? whole, AstNode? shape,
+        IReadOnlyList<EffectiveVariant>? variants)
+    {
+        var typeCase = variants?.FirstOrDefault(v => v.Name == caseName) is { Holds: not null };
+        IReadOnlyList<AstNode> payload = shape switch
+        {
+            CallExpr call when !typeCase && call.Arguments.Any(ExpressionTypes.IsBinder) =>
+                [.. call.Arguments.Select(argument => ExpressionTypes.IsBinder(argument)
+                    ? argument
+                    : new IdentifierExpr("_", argument.Location))],
+            ConstructExpr construct =>
+                [.. construct.Assignments.Where(assignment =>
+                    assignment.Path.Count == 1 && ExpressionTypes.IsBinder(assignment.Value))],
+            _ => [],
+        };
+        return new CaseBinding(input, union, caseName, whole, payload);
+    }
 
     /// <summary>
     /// Asks whether some input takes the position after <paramref name="priors"/>:
-    /// every prior guard false and <paramref name="guard"/> (true when null)
+    /// every prior guard false and the guard of <paramref name="current"/> (true when null)
     /// holding, over a record <paramref name="host"/> admits. SAT is
     /// <c>Verified</c>; <paramref name="onSat"/> may name the witness. UNSAT
     /// is <c>Failed</c>, named by <paramref name="onUnsat"/>.
@@ -166,7 +413,7 @@ internal static class TransitionChainGenerator
         IReadOnlyList<(string Name, string TypeName)> inputs,
         HostFacts host,
         IReadOnlyList<TransitionArrow> priors,
-        AstNode? guard,
+        TransitionArrow? current,
         List<Diagnostic> diagnostics,
         UncertifiedOnce uncertified,
         System.Func<string, WitnessModel, string?> onSat,
@@ -206,6 +453,38 @@ internal static class TransitionChainGenerator
                 solver.Assert((BoolExpr)ctx.MkApp(
                     encoder.RecogniserFor(state.Const, state.TypeName, host.Source), state.Const));
             }
+            foreach (var (input, variant) in host.Events)
+            {
+                if (consts.FirstOrDefault(c => c.Name == input) is { Variants: not null } bound
+                    && bound.Variants.Any(v => v.Name == variant))
+                {
+                    solver.Assert((BoolExpr)ctx.MkApp(
+                        encoder.RecogniserFor(bound.Const, bound.TypeName, variant), bound.Const));
+                }
+            }
+            // A pattern's names read the value it matched as a match arm
+            // reads it (#744, #1241 D8/D16; Codex 4398829154), each arrow's in
+            // its own guard (Codex 4397022536). A name one arrow binds to two
+            // values (which the binder reports, TRULIC2003) is left out.
+            Dictionary<string, Expr> EnvFor(TransitionArrow arrow)
+            {
+                var bound = new Dictionary<string, Expr?>(System.StringComparer.Ordinal);
+                foreach (var binding in host.BindingsOf(arrow))
+                {
+                    var read = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+                    encoder.BindCase(env[binding.Input], binding.Union, binding.Case, binding.Whole, binding.Payload, read);
+                    foreach (var (name, value) in read)
+                        bound[name] = bound.TryGetValue(name, out var known)
+                            ? known is not null && known.Equals(value) ? known : null
+                            : value;
+                }
+                var own = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
+                foreach (var (name, value) in bound)
+                    if (value is not null)
+                        own[name] = value;
+                return own;
+            }
+            var guard = current?.Guard;
             foreach (var invariant in host.Invariants)
             {
                 try
@@ -221,9 +500,9 @@ internal static class TransitionChainGenerator
             }
 
             foreach (var prior in priors)
-                solver.Assert(ctx.MkNot(Encode(encoder, prior.Guard!, env)));
+                solver.Assert(ctx.MkNot(Encode(encoder, prior.Guard!, EnvFor(prior))));
             if (guard is not null)
-                solver.Assert(Encode(encoder, guard, env));
+                solver.Assert(Encode(encoder, guard, EnvFor(current!)));
             // What each case of a union input carries, read as a match arm
             // reads it, so the witness shows it (#1241). Read before the
             // domain axioms are asserted, so the facts the reads' declared

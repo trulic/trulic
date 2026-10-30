@@ -63,6 +63,11 @@ public class IndexRegistryConvergenceTests
             "keyed by declared TypeRef occurrence", "none",
             "what fields does this occurrence's type have", true,
             "as _aliasByTypeRef: occurrence keying is what lets a hidden aggregate be indexed safely (round 15)"),
+        ["_caseBinderDomains"] = new(
+            "keyed by the case binder's TypeRef occurrence CaseBinderType mints", "none",
+            "which union does a match over this case binder's name match over", true,
+            "as _fieldsByTypeRef, filled at the same site: the occurrence names one case of the "
+            + "domain its pattern was qualified against, so no visibility filter applies (#744)"),
         ["_exampleTypes"] = new(
             "Owner.Example over visible aggregates", "aggregates carrying at least one example",
             "what type does Owner.Example denote", true,

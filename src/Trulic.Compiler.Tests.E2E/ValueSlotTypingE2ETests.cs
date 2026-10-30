@@ -1467,78 +1467,11 @@ public partial class ValueSlotTypingE2ETests
             "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
             + "and this language defines no conversion between them.");
 
-    /// <summary>An annotated <c>let</c> in a projection handler is a slot the
-    /// function walk does not see: its value takes the annotation's check, so
-    /// a seed element the element type refuses is refused there too.</summary>
-    [Fact]
-    public void AWideSeedElementInAHandlersAnnotatedLet_IsRefused() =>
-        AssertRefused("""
-            module Test.Seed
-
-            union Ev {
-              Bump(N: Integer)
-            }
-
-            shape Tally {
-              Items: List<Integer>
-            }
-
-            projection Tally handles Ev {
-              init {
-                Items: [],
-              }
-
-              when Bump(e) {
-                let items: List<Integer> = state.Items.fold([true], acc => x => acc);
-                return state with { Items: items.add(e.N) };
-              }
-
-              verify "one bump" {
-                [Ev.Bump(1)] is { Items: [1] }
-              }
-            }
-            """,
-            DiagnosticCodes.ScalarSlotTypeMismatch,
-            "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
-            + "and this language defines no conversion between them.");
-
-    /// <summary>An annotated <c>let</c> in a projection handler declares the
-    /// type its fold fills, and the handler is a root the function walk does
-    /// not see. The seed is targeted, under an <c>if</c> branch too, so the
-    /// module is clean and compiles.</summary>
-    [Fact]
-    public void AFoldSeedInAHandlersAnnotatedLet_IsTargeted()
-    {
-        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
-            module Test.Seed
-
-            union Ev {
-              Bump(N: Integer)
-            }
-
-            shape Tally {
-              Items: List<Integer>
-            }
-
-            projection Tally handles Ev {
-              init {
-                Items: [],
-              }
-
-              when Bump(e) {
-                let items: List<Integer> = state.Items.fold([], acc => x => acc.add(x));
-                let kept: List<Integer> = if (e.N > 0) { items.fold([], acc => x => acc.add(x)) } else { [] };
-                return state with { Items: kept.add(e.N) };
-              }
-
-              verify "one bump" {
-                [Ev.Bump(1)] is { Items: [1] }
-              }
-            }
-            """)]);
-
-        Assert.Equal("clean", outcome.Status);
-    }
+    // Retired with projections (#744, D5): AWideSeedElementInAHandlersAnnotatedLet_IsRefused
+    // and AFoldSeedInAHandlersAnnotatedLet_IsTargeted pinned an annotated
+    // `let` in a projection handler, a root the function walk did not see. A
+    // read model's fact holds no `let`, so the position is gone; a fold seed
+    // in a fact's `with` value is the field's slot, which the slot owner walks.
 
     /// <summary>A <c>verify … forall</c> row never reaches the host, and the host is the
     /// rule's reason, so an empty seed in one is not refused.</summary>

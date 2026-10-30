@@ -67,7 +67,7 @@ A closed set of named constants, exhaustively matched, compiled to a host `enum`
 _Avoid_: enumeration type, flags, constant set.
 
 **Value member** (and **call member**):
-A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.Head`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2174`, which `trulic compile fix` rewrites.
+A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.Head`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.
 _Avoid_: property, getter, zero-arity call.
 
 **Error**:
@@ -126,7 +126,7 @@ _Avoid_: blocked transition, denied transition, banned path.
 ### Verification
 
 **Verify block**:
-The `verify "Name" { ... }` construct attached to a function, alias, transition, or projection that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
+The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
@@ -156,7 +156,7 @@ A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project v
 _Avoid_: stdlib module, library, snippet.
 
 **Subject** (of a verification block):
-The declaration a verification block is attached to. Functions, transitions, and projections expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+The declaration a verification block is attached to. Functions and transitions expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: target, receiver, function under test.
 
 **Witness**:
@@ -191,7 +191,7 @@ A variant proved — over the declared input domain, including defect-freedom si
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
-The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
+The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -203,17 +203,17 @@ A clause linking a supported verification block, function, or transition to exte
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
-### Events, projections, and governance
+### Events, read models, and governance
 
-**Projection**:
-A pure `(State, Event) -> State` left-fold over an event stream. Declared with `projection <State> handles <EventUnion> { init { ... } when Variant(evt) { ... } }`. Must handle every event variant (exhaustiveness enforced by `TRULIC2029`).
-_Avoid_: reducer, read model, view.
+**Read model**:
+A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
+_Avoid_: reducer, projection, view.
 
 **Typed tag**:
-A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across projections, events, and emitted artifacts.
+A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across read models, events, and emitted artifacts.
 _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary
@@ -369,4 +369,4 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
 >
-> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` projection.
+> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.
