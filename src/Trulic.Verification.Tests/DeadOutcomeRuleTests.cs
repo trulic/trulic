@@ -71,6 +71,24 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     }
 
     [Fact]
+    public void TwoFunctionsOfOneName_AreLeftOut_AndTheRestAreAsked()
+    {
+        // A module mid-edit can declare a name twice. A finding names its
+        // function by name, so neither `Sign` can be told apart: both are
+        // left out, and `Other` is still asked.
+        var sign = DeadElseSource["module Test.Dead\n".Length..];
+        var module = Compiler.Syntax.TrulicParser.Parse(
+            "module Test.Dead\n" + sign + "\n" + sign + "\n" + sign.Replace("Sign", "Other", StringComparison.Ordinal));
+
+        var output = DeadOutcomeRule.Run([module]);
+
+        Assert.Equal(
+            ["Other: else branch (line 48) is unreachable: the conditions on lines 43 and 46 leave no input for it. Remove it."],
+            output.Findings.Select(f => f.Diagnostic.Message));
+        Assert.Equal(["Test.Dead.Other"], output.Dead.Keys);
+    }
+
+    [Fact]
     public void ElseSomeInputReaches_IsNotReported()
     {
         // The rows take only the then side of the inner `if`; `n == 0` takes

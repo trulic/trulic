@@ -70,8 +70,13 @@ public static class DeadOutcomeRule
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
             var gate = new object();
-            var written = modules[i].Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null && Asked(f.Name))
-                .ToDictionary(f => f.Name, StringComparer.Ordinal);
+            // A finding names its function by name, so a name the module
+            // declares twice (a module mid-edit) names neither, and both are
+            // left out.
+            var written = modules[i].Declarations.OfType<FunctionDecl>()
+                .GroupBy(f => f.Name, StringComparer.Ordinal)
+                .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f.Name))
+                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var fn in normalized.Declarations.OfType<FunctionDecl>())
                 if (fn.Body is not null && written.TryGetValue(fn.Name, out var original))
                     work.Add((i, original, fn, normalized, analysis, gate));
