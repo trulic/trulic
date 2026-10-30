@@ -123,7 +123,7 @@ internal static class CheckSatisfiabilityGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.
@@ -169,7 +169,7 @@ internal static class CheckSatisfiabilityGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.

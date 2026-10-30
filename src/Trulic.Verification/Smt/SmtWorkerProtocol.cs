@@ -180,7 +180,7 @@ internal static class SmtWorkerProtocol
     {
         if (request.TestDelayMs > 0)
             Thread.Sleep(request.TestDelayMs);
-        using var context = Z3ContextGate.Create([]);
+        using var context = new Context();
         if (request.Objectives.Count == 0)
             return ExecuteSolver(context, request);
         return ExecuteOptimize(context, request);

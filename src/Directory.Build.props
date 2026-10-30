@@ -54,6 +54,13 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <!-- Thread-pool threads never retire. A thread that ran generated code from a
+       collectible load context and exits after the unload corrupts the GC heap
+       on .NET 10 (ADR-0043). ThreadPoolKeepAliveTests asserts the setting. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.ThreadTimeoutMs" Value="-1" />
+  </ItemGroup>
+
   <!-- Code coverage for test projects (built-in .NET Code Coverage) -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
     <EnableCodeCoverage>true</EnableCodeCoverage>
