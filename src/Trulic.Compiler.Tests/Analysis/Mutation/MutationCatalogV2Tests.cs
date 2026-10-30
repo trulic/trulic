@@ -260,7 +260,8 @@ public class MutationCatalogV2Tests
     {
         // The calls run in order and the first rejection wins: with a = -1
         // and b = 200, `Risky(a) + Risky(b)` rejects Low and the swap rejects
-        // High. So the pair is not symmetric, at the parameter or at the call.
+        // High. So the pair is not symmetric, at the parameter or at the call,
+        // and neither is a pair of arguments that call.
         var variants = Generate("""
             module Probe.TransposeCalls
 
@@ -304,12 +305,34 @@ public class MutationCatalogV2Tests
             {
               return Both(x, y);
             }
+
+            pure Sum(a: Integer, b: Integer): Integer
+              verify "sum" {
+                (1, 2) == 3
+              }
+            {
+              return a + b;
+            }
+
+            pure Feed(n: Integer, m: Integer): Integer
+              rejects RiskError
+              verify "feed" {
+                (1, 2) == 3
+              }
+            {
+              return Sum(Risky(n), Risky(m)) + Sum(n, m);
+            }
             """);
 
         Assert.Contains(
             "(a: Integer, b: Integer) -> (b: Integer, a: Integer)",
             Edits(variants, MutationOp.ParameterTransposition));
         Assert.Contains("Both(x, y) -> Both(y, x)", Edits(variants, MutationOp.ArgumentTransposition));
+        // `Sum` itself is symmetric, but its arguments call `Risky`: with
+        // n = -1 and m = 200 the swap rejects High where the original
+        // rejects Low. `Sum(n, m)` still declines.
+        Assert.Contains("Sum(Risky(n), Risky(m)) -> Sum(Risky(m), Risky(n))", Edits(variants, MutationOp.ArgumentTransposition));
+        Assert.DoesNotContain("Sum(n, m) -> Sum(m, n)", Edits(variants, MutationOp.ArgumentTransposition));
     }
 
     [Fact]

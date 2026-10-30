@@ -663,7 +663,11 @@ internal static class MutationVariantGenerator
                     LogicHasher.NormalForm(written[i]), LogicHasher.NormalForm(written[i + 1]),
                     StringComparison.Ordinal))
                 continue;
+            // Arguments that call run in order, and the first rejection
+            // wins, so a symmetric callee does not make their swap the
+            // original.
             if (callee.Body is not null
+                && CallsNothing(written[i]) && CallsNothing(written[i + 1])
                 && !Shadows(calleeAnalysis, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
                 && ReadsSymmetrically(calleeAnalysis, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
                 continue;

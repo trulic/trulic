@@ -298,7 +298,8 @@ not compile. A pair the function reads symmetrically, up to the order of the
 operands of `==`, `!=`, and of `+` and `*` over numbers (`a + b`), declines,
 because its swap is the original. An operand that calls a function keeps its
 place: the calls run in order and the first rejection wins, so
-`Risky(a) + Risky(b)` still swaps. An imported callee is read through its own
+`Risky(a) + Risky(b)` still swaps, and so does `Sum(Risky(n), Risky(m))` into
+a symmetric `Sum`. An imported callee is read through its own
 module. Symmetry the generator cannot see (`a && b`,
 `a == "x" || b == "x"`, a check that makes two values equal) still derives the
 edit; when the equivalence check refuses it, the survivor needs a row or a

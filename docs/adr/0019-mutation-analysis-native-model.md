@@ -92,8 +92,9 @@ the four-state verification model. This ADR records the native re-derivation.
 > measures again, and says so, until the new catalog is recorded. A
 > transposition declines when the body binds either name again, and when it
 > reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
-> and of `+` and `*` over numbers whose operands call nothing (the first
-> rejection of two calls depends on their order): that swap is the original, and the
+> and of `+` and `*` over numbers whose operands call nothing, and the two
+> arguments at the call call nothing either (the first rejection of two calls
+> depends on their order): that swap is the original, and the
 > equivalence check refuses many of them (an `Integer` overflow is
 > reachable), so each would need a reason in the baseline.
 
