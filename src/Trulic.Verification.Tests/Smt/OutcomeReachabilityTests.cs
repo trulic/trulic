@@ -366,6 +366,27 @@ public class OutcomeReachabilityTests
             (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
     }
 
+    [Fact]
+    public void ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt()
+    {
+        // The emitted body records an if-expression's then side as 1 and its
+        // else side as 0; `where n >= 0` reaches only the else side.
+        var (module, fn, analysis) = Parse("""
+            module Test.Reach
+
+            pure Abs(n: Integer): Integer
+              verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+                (n) == n
+              }
+            {
+              return if (n < 0) { 0 - n } else { n };
+            }
+            """);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(8, 10, BranchSiteKind.If, 0)], reached);
+    }
+
     private const string RoundedSumSource = """
         module Test.Reach
 

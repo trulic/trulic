@@ -515,9 +515,12 @@ public class TrulicCoverageTests : IDisposable
         // The sampler's interpreter and the emitted body must number every
         // outcome alike: an arm by its index, a guard leaf 2i / 2i+1, an
         // if-expression 1 / 0. Each outcome the samples ran is one the branch
-        // table lists, at the same site. Only what ran is credited: no
+        // table lists, at the same site. Only what ran is credited, and the
+        // `where` leaves one side of each two-way decision untaken, so a
+        // swapped number names the other: x > 50 never takes the last arm
+        // (12:11:Match:2) or the if-expression's else (14:24:If:0), and no
         // sample draws x >= 1000, so the second leaf's false side
-        // (13:12:Guard:2) is not.
+        // (13:12:Guard:2) is not run either.
         var run = RunSource("Grade.trulic", """
             module Test.CoverageSampledSites
 
@@ -526,7 +529,7 @@ public class TrulicCoverageTests : IDisposable
                 (1.0) == 0.5
                 (20.0) == 10.0
               }
-              verify "a positive amount at most doubles" forall (x: Decimal) where x > 0.0 && x < 1000000.0 {
+              verify "a positive amount at most doubles" forall (x: Decimal) where x > 50.0 && x < 1000000.0 {
                 (x) <= x * 2.0
               }
             {
@@ -546,8 +549,8 @@ public class TrulicCoverageTests : IDisposable
             site.Location.Line == key.Line && site.Location.Column == key.Column && site.Kind == key.Kind
             && site.Outcomes.Any(o => o.OutcomeId == key.OutcomeId)));
         Assert.Equal(
-            "12:11:Match:0 12:11:Match:1 12:11:Match:2 13:12:Guard:0 13:12:Guard:1 13:12:Guard:3"
-            + " 14:12:Guard:0 14:12:Guard:1 14:24:If:0 14:24:If:1",
+            "12:11:Match:0 12:11:Match:1 13:12:Guard:0 13:12:Guard:1 13:12:Guard:3"
+            + " 14:12:Guard:1 14:24:If:1",
             string.Join(" ", taken.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
     }
 
