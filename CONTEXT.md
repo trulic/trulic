@@ -156,7 +156,7 @@ What establishes that a decision outcome of a body is exercised, strongest first
 _Avoid_: coverage percentage, proof coverage.
 
 **Dead outcome**:
-A decision outcome Z3 proves no legal input reaches, given the function's `check`s, its parameters' alias checks and the conditions on the path: dead code, reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide is not dead; it stays an outcome a row owes.
+A decision outcome Z3 proves no legal input reaches, given the function's `check`s, its parameters' alias checks, the conditions on the path, the `check`s of the functions it calls before the outcome and the earlier rejections that did not fire: dead code, reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide is not dead; it stays an outcome a row owes.
 _Avoid_: unreachable branch (unqualified), unused arm.
 
 **Domain pattern** (also **template**):

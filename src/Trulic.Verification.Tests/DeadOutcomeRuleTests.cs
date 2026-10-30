@@ -89,6 +89,100 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     }
 
     [Fact]
+    public void ThenACalleesCheckExcludes_IsReported_NamingTheCalleesCheck()
+    {
+        // `Id` rejects a negative input through its own check, so where
+        // `Id(n)` returns, `Id(n) < 0` is false: the condition and Id's check
+        // together leave no input for the then side.
+        var run = Run("""
+            module Test.Dead
+
+            error E {
+              Negative
+            }
+
+            pure Id(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "id" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "f" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
+            {
+              if (Id(n) < 0) {
+                return 1;
+              }
+              return 2;
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 25:18 F: then branch (line 25) is unreachable: the condition on line 25 and the check of `Id` on line 9 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `F` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void ThenACalleesRejectionExcludes_IsReported_NamingTheRejection()
+    {
+        // `G` rejects a negative input in its body, so where `G(n)` returns,
+        // `G(n) < 0` is false: the condition and the rejection in `G`
+        // together leave no input for the then side.
+        var run = Run("""
+            module Test.Dead
+
+            error E {
+              Negative
+            }
+
+            pure G(n: Integer): Integer
+              rejects E
+              verify "g" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              if (n < 0) {
+                reject E.Negative;
+              }
+              return n;
+            }
+
+            pure H(n: Integer): Integer
+              rejects E
+              verify "h" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
+            {
+              if (G(n) < 0) {
+                return 1;
+              }
+              return 2;
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 27:17 H: then branch (line 27) is unreachable: the condition on line 27 and the rejection in `G` on line 15 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `H` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
     public void ElseSomeInputReaches_IsNotReported()
     {
         // The rows take only the then side of the inner `if`; `n == 0` takes

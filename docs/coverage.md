@@ -128,6 +128,13 @@ It is an error by default, and `diagnostics` in `trulic.json` can lower it
 (`DeadOutcomeRuleTests.ElseTheGuardsExclude_IsReported_WithTheConditionsThatExcludeIt`,
 `CompileCommandTests.DeadOutcome_FailsTheBuild_ByDefault`,
 `CompileCommandTests.DeadOutcome_LoweredToAWarning_PassesTheBuild_AndLeavesTheDeadLineOutOfTheReport`).
+The message names what Z3 used: the conditions on the path, the function's
+`check`s, its parameters' alias checks, the `check`s of the functions it
+calls before the outcome, and the rejections before it, in a callee, that did
+not fire (``the condition on line 25 and the check of `Id` on line 9``,
+``the condition on line 27 and the rejection in `G` on line 15``;
+`DeadOutcomeRuleTests.ThenACalleesCheckExcludes_IsReported_NamingTheCalleesCheck`,
+`DeadOutcomeRuleTests.ThenACalleesRejectionExcludes_IsReported_NamingTheRejection`).
 Code inside a dead branch is reported once, at the branch
 (`DeadOutcomeRuleTests.CodeInsideADeadBranch_IsReportedOnce_AtTheBranch`). An
 outcome some input reaches, or one Z3 cannot decide, is never reported

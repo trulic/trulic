@@ -303,7 +303,7 @@ public sealed class DeadOutcomeRemovalTests
     public void DeadThenWhoseConditionCallsARejectingFunction_IsLeftAsWritten()
     {
         Assert.Equal(
-            ["F: then branch (line 25) is unreachable: the condition on line 25 leaves no input for it. Remove it."],
+            ["F: then branch (line 25) is unreachable: the condition on line 25 and the check of `Id` on line 9 leave no input for it. Remove it."],
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(DeadThenBehindARejectingCall)]).Findings
                 .Select(f => f.Diagnostic.Message));
 

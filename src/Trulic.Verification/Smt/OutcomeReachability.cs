@@ -25,13 +25,23 @@ internal static class OutcomeReachability
 {
     /// <summary>An outcome no input reaches, with what Z3 used to prove it:
     /// the lines of the conditions on its path, the lines of the function's
-    /// <c>check</c>s, and the aliases whose checks it read.</summary>
+    /// <c>check</c>s, the checks of the callees it called before the outcome
+    /// (by callee, with each check's line), the lines of the earlier
+    /// rejections that did not fire, and the aliases whose checks it read.</summary>
     internal sealed record DeadOutcome(
         OutcomeKey Key,
         OutcomeKey? Parent,
         IReadOnlyList<int> ConditionLines,
         IReadOnlyList<int> CheckLines,
-        IReadOnlyList<string> AliasTypes);
+        IReadOnlyList<string> AliasTypes)
+    {
+        /// <summary>The callee checks Z3 used, as (callee, line), in order.</summary>
+        public IReadOnlyList<(string Callee, int Line)> CalleeChecks { get; init; } = [];
+
+        /// <summary>The earlier rejections Z3 used, as (the inlined callee
+        /// each is in, null in the function itself; its line), in order.</summary>
+        public IReadOnlyList<(string? Callee, int Line)> Rejections { get; init; } = [];
+    }
 
     /// <summary>
     /// The outcomes of <paramref name="fn"/>'s body that the domain of the
@@ -105,7 +115,7 @@ internal static class OutcomeReachability
             .Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null)
             .Select(o => And(ctx, encoding.RowChecks[o.Row]!.Select(c => c.Term)
                 .Concat(o.Path.Select(p => p.Term))
-                .Concat(o.Facts))));
+                .Concat(o.Facts.Select(f => f.Term)))));
 
     /// <summary>
     /// Asks whether some input satisfies the domain and one of
@@ -178,9 +188,9 @@ internal static class OutcomeReachability
     }
 
     /// <summary>
-    /// Re-proves one outcome unreachable with each condition, check and alias
-    /// tracked, and names the ones the unsat core holds. Null when the
-    /// single question is not UNSAT.
+    /// Re-proves one outcome unreachable with each condition, check, alias,
+    /// callee check and earlier rejection tracked, and names the ones the
+    /// unsat core holds. Null when the single question is not UNSAT.
     /// </summary>
     private static DeadOutcome? Explain(SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key)
     {
@@ -188,16 +198,24 @@ internal static class OutcomeReachability
         var observed = encoding.Outcomes.Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null).ToList();
         if (observed.Count != 1) return null;
         var outcome = observed[0];
-        var tracked = new List<(BoolExpr, (IReadOnlyList<int> Lines, int? Check, string? Alias))>();
-        foreach (var (term, lines) in outcome.Path) tracked.Add((term, (lines, null, null)));
-        foreach (var (term, line) in encoding.RowChecks[outcome.Row]!) tracked.Add((term, ([], line, null)));
-        foreach (var (term, type) in encoding.Aliases) tracked.Add((term, ([], null, type)));
-        if (UnsatCoreAnalyzer.Core(ctx, encoding.Domain.Concat(outcome.Facts), tracked) is not { } used) return null;
+        var tracked = new List<(BoolExpr, (IReadOnlyList<int> Lines, int? Check, string? Alias, SmtEncoder.OutcomeFact? Fact))>();
+        foreach (var (term, lines) in outcome.Path) tracked.Add((term, (lines, null, null, null)));
+        foreach (var (term, line) in encoding.RowChecks[outcome.Row]!) tracked.Add((term, ([], line, null, null)));
+        foreach (var (term, type) in encoding.Aliases) tracked.Add((term, ([], null, type, null)));
+        foreach (var fact in outcome.Facts) tracked.Add((fact.Term, ([], null, null, fact)));
+        if (UnsatCoreAnalyzer.Core(ctx, encoding.Domain, tracked) is not { } used) return null;
+        var facts = used.Where(u => u.Fact is not null).Select(u => u.Fact!).ToList();
         return new DeadOutcome(
             key,
             outcome.Parent,
             [.. used.SelectMany(u => u.Lines).Where(l => l > 0).Distinct().Order()],
             [.. used.Where(u => u.Check is not null).Select(u => u.Check!.Value).Distinct().Order()],
-            [.. used.Where(u => u.Alias is not null).Select(u => u.Alias!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
+            [.. used.Where(u => u.Alias is not null).Select(u => u.Alias!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)])
+        {
+            CalleeChecks = [.. facts.Where(f => !f.IsRejection && f.Callee is not null).Select(f => (f.Callee!, f.Line)).Distinct()
+                .OrderBy(c => c.Item1, StringComparer.Ordinal).ThenBy(c => c.Line)],
+            Rejections = [.. facts.Where(f => f.IsRejection && f.Line > 0).Select(f => (f.Callee, f.Line)).Distinct()
+                .OrderBy(r => r.Callee ?? "", StringComparer.Ordinal).ThenBy(r => r.Line)],
+        };
     }
 }

@@ -58,6 +58,16 @@ internal sealed partial class SmtEncoder : IDisposable
     // the enclosing function's clause carries, each add one arm.
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
 
+    // Parallel to _rejectionArms while EncodeOutcomes runs, and null
+    // otherwise: where each arm's rejection is (the inlined callee it is in,
+    // null in the function itself, and its line), so a dead outcome's reason
+    // can name the earlier rejection that made it dead (#1276).
+    private List<(string? Callee, int Line)>? _rejectionArmLines;
+
+    // The callees being inlined, outermost first: the last one is the body
+    // the encoder is in, or none in the function itself.
+    private readonly List<string> _inlinedCallees = new();
+
     // The channels of each function whose body is being encoded, innermost
     // last: a `reject` and a landing are read against the clause of the body
     // they are written in, as the emitted code reads them.
@@ -94,6 +104,10 @@ internal sealed partial class SmtEncoder : IDisposable
     // compares two calls (CompareCalleeRejections) reads them to tell which
     // check rejects first, and with what payload.
     private readonly List<(CheckClause Clause, Environment Frame)> _calleeCheckSources = new();
+
+    // Parallel to _calleeCheckAssumptions: the callee whose check each one
+    // is, so a dead outcome's reason can name it (#1276).
+    private readonly List<string> _calleeCheckOwners = new();
 
     // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
@@ -459,6 +473,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
         _calleeCheckSources.Clear();
+        _calleeCheckOwners.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
         // The obligation list is per-discharge too, and it is the one piece of
@@ -1290,7 +1305,8 @@ internal sealed partial class SmtEncoder : IDisposable
         IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
         List<int>? floors = null, BoolExpr? guard = null,
         List<UnsatCoreAssumption>? tracked = null,
-        List<(CheckClause Clause, Environment Frame)>? sources = null)
+        List<(CheckClause Clause, Environment Frame)>? sources = null,
+        string? owner = null)
     {
         foreach (var check in checks)
         {
@@ -1314,6 +1330,7 @@ internal sealed partial class SmtEncoder : IDisposable
             floors?.Add(_exprEncoder.OverflowObligations.Count);
             // A copy: the callee body binds its locals into the same frame.
             sources?.Add((check, env.Fork()));
+            if (sources is not null) _calleeCheckOwners.Add(owner ?? "");
         }
     }
 
@@ -1494,6 +1511,7 @@ internal sealed partial class SmtEncoder : IDisposable
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
             _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
             trackedRowPreconditions.AddRange(
                 _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1588,6 +1606,7 @@ internal sealed partial class SmtEncoder : IDisposable
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
             _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
             tracked.AddRange(
                 _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1689,6 +1708,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
         _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+        _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
 
         // The left side is the function itself, whose own checks are the
         // antecedent; the right side calls the candidate, so its own checks
@@ -1985,6 +2005,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 {
                     var fails = _ctx.MkAnd(passed, _ctx.MkNot(holds));
                     _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried.Identity));
+                    _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], value.Location.Line));
                 }
                 passed = _ctx.MkAnd(passed, holds);
             }
@@ -2020,6 +2041,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 case RejectStatement reject when _rejectionArms is not null && _channelFrames.Count > 0:
                     // The path leaves as the rejection; its value is never read.
                     _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
+                    _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
                 case IfStatement ifs:
                     // A returning guard's false branch is the rest of this
@@ -2312,7 +2334,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             AssumeChecks(
                 callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources);
+                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources, callee.Name);
         }
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
@@ -2354,12 +2376,14 @@ internal sealed partial class SmtEncoder : IDisposable
                 + "than reasoning about a fixed point, so it is not encoded");
         }
         Expr returned;
+        _inlinedCallees.Add(callee.Name);
         try
         {
             returned = EncodeFunctionBody(callee, callEnv);
         }
         finally
         {
+            _inlinedCallees.RemoveAt(_inlinedCallees.Count - 1);
             _inlining.Remove(callee.Name);
         }
 

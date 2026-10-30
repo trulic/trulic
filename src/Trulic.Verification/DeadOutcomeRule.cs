@@ -180,23 +180,32 @@ public static class DeadOutcomeRule
         };
 
     /// <summary>What Z3 used, from the unsat core: the conditions on the
-    /// path, the function's checks, and the aliases of its parameters.</summary>
+    /// path, the function's checks, the checks of the callees it called
+    /// before the outcome, the earlier rejections that did not fire, and the
+    /// aliases of its parameters.</summary>
     private static string Reason(OutcomeReachability.DeadOutcome outcome, string what)
     {
         var parts = new List<string>();
-        if (outcome.ConditionLines.Count > 0) parts.Add(Lines("condition", outcome.ConditionLines));
-        if (outcome.CheckLines.Count > 0) parts.Add(Lines("check", outcome.CheckLines));
+        if (outcome.ConditionLines.Count > 0) parts.Add(Lines("condition", "conditions", outcome.ConditionLines));
+        if (outcome.CheckLines.Count > 0) parts.Add(Lines("check", "checks", outcome.CheckLines));
+        foreach (var callee in outcome.CalleeChecks.GroupBy(c => c.Callee, StringComparer.Ordinal))
+            parts.Add(Lines($"check of `{callee.Key}`", $"checks of `{callee.Key}`", [.. callee.Select(c => c.Line)]));
+        foreach (var at in outcome.Rejections.GroupBy(r => r.Callee, StringComparer.Ordinal))
+            parts.Add(at.Key is null
+                ? Lines("rejection", "rejections", [.. at.Select(r => r.Line)])
+                : Lines($"rejection in `{at.Key}`", $"rejections in `{at.Key}`", [.. at.Select(r => r.Line)]));
         if (outcome.AliasTypes.Count > 0)
             parts.Add($"the checks of {Join(outcome.AliasTypes.Select(t => $"`{t}`").ToList())}");
         if (parts.Count == 0) return $"no input is left {what}";
         var singular = parts.Count == 1 && outcome.AliasTypes.Count == 0
-            && outcome.ConditionLines.Count + outcome.CheckLines.Count == 1;
+            && outcome.ConditionLines.Count + outcome.CheckLines.Count
+                + outcome.CalleeChecks.Count + outcome.Rejections.Count == 1;
         return $"{Join(parts)} {(singular ? "leaves" : "leave")} no input {what}";
     }
 
-    private static string Lines(string noun, IReadOnlyList<int> lines) => lines.Count == 1
-        ? $"the {noun} on line {lines[0]}"
-        : $"the {noun}s on lines {Join(lines.Select(l => l.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList())}";
+    private static string Lines(string one, string many, IReadOnlyList<int> lines) => lines.Count == 1
+        ? $"the {one} on line {lines[0]}"
+        : $"the {many} on lines {Join(lines.Select(l => l.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList())}";
 
     private static string Join(List<string> items) => items.Count switch
     {

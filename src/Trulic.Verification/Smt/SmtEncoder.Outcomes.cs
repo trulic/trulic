@@ -23,8 +23,18 @@ internal sealed partial class SmtEncoder
         OutcomeKey Key,
         int Row,
         IReadOnlyList<(BoolExpr Term, IReadOnlyList<int> Lines)> Path,
-        IReadOnlyList<BoolExpr> Facts,
+        IReadOnlyList<OutcomeFact> Facts,
         OutcomeKey? Parent);
+
+    /// <summary>
+    /// One fact the code before an outcome establishes, with what states it:
+    /// a callee's <c>check</c> held (<see cref="Callee"/> names the callee and
+    /// <see cref="Line"/> is the check's line), or an earlier rejection did not
+    /// fire (<see cref="IsRejection"/>; <see cref="Callee"/> is the inlined
+    /// callee the rejection is in, null in the function itself, and
+    /// <see cref="Line"/> is the rejection's line).
+    /// </summary>
+    internal sealed record OutcomeFact(BoolExpr Term, string? Callee, int Line, bool IsRejection = false);
 
     /// <summary>
     /// What <see cref="EncodeOutcomes"/> encoded. <see cref="Domain"/> holds
@@ -57,6 +67,7 @@ internal sealed partial class SmtEncoder
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
         _calleeCheckSources.Clear();
+        _calleeCheckOwners.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
         _exprEncoder.DropObligationsSince(0);
@@ -171,6 +182,7 @@ internal sealed partial class SmtEncoder
                 rowChecks[row] = checks;
 
                 _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
+                _rejectionArmLines = rejecting ? new List<(string?, int)>() : null;
                 _modelledLandings.Clear();
                 _exprEncoder.OutcomeEntered = (key, extra, lines) =>
                 {
@@ -179,9 +191,18 @@ internal sealed partial class SmtEncoder
                     if (extra is not null) path.Add((extra, lines));
                     var depth = _exprEncoder.PathDepth;
                     while (open.Count > 0 && open[^1].Depth >= depth) open.RemoveAt(open.Count - 1);
-                    var facts = _calleeCheckAssumptions.Skip(calleeMark)
-                        .Concat((_rejectionArms ?? []).Select(arm => (BoolExpr)_ctx.MkNot(arm.When)))
-                        .ToList();
+                    var facts = new List<OutcomeFact>();
+                    for (var i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
+                        facts.Add(new OutcomeFact(
+                            _calleeCheckAssumptions[i],
+                            _calleeCheckOwners[i],
+                            _calleeCheckSources[i].Clause.Location.Line));
+                    for (var i = 0; i < (_rejectionArms?.Count ?? 0); i++)
+                        facts.Add(new OutcomeFact(
+                            (BoolExpr)_ctx.MkNot(_rejectionArms![i].When),
+                            _rejectionArmLines![i].Callee,
+                            _rejectionArmLines[i].Line,
+                            IsRejection: true));
                     outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null));
                     open.Add((key, depth));
                 };
@@ -199,6 +220,7 @@ internal sealed partial class SmtEncoder
             {
                 _exprEncoder.OutcomeEntered = null;
                 _rejectionArms = null;
+                _rejectionArmLines = null;
                 _exprEncoder.TrimPath(0);
                 _exprEncoder.DropObligationsSince(0);
             }
