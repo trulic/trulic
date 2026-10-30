@@ -463,7 +463,7 @@ public sealed class CompileCommandTests
                     </package>
                   </packages>
                 </coverage>
-                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
             Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
         });
     }
@@ -537,7 +537,7 @@ public sealed class CompileCommandTests
                     </package>
                   </packages>
                 </coverage>
-                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
             Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
         });
     }

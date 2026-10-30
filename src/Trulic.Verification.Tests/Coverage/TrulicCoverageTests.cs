@@ -579,7 +579,7 @@ public class TrulicCoverageTests : IDisposable
                 </package>
               </packages>
             </coverage>
-            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
 
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }
@@ -645,7 +645,7 @@ public class TrulicCoverageTests : IDisposable
                 </package>
               </packages>
             </coverage>
-            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
 
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }
@@ -723,7 +723,7 @@ public class TrulicCoverageTests : IDisposable
                 </package>
               </packages>
             </coverage>
-            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
 
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }
