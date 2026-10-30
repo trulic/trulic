@@ -268,7 +268,7 @@ public static class VerifyRunner
         // row took is reachable, so only the untaken ones are asked of Z3.
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var deadOutput = DeadOutcomeRule.Run(
-            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken);
+            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken: cancellationToken);
         deadOutcomes = deadOutput.Dead;
         AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));

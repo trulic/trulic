@@ -30,6 +30,9 @@ namespace Trulic.Verification;
 /// left without a return) is not applied, so the diagnostic stays without a
 /// fix. Any other dead outcome (a side of an <c>if</c> expression, a guard
 /// leaf, the code after an <c>if</c>) is the author's to remove.</para>
+/// <para><see cref="Plan"/> is the one removal both surfaces apply: this
+/// rewrite, and the editor's quick fix, which checks its result with
+/// <see cref="KeepsAnalysis"/>.</para>
 /// </summary>
 public static class DeadOutcomeRemoval
 {
@@ -71,7 +74,7 @@ public static class DeadOutcomeRemoval
                 if (index >= current.Count) continue;
                 foreach (var finding in group)
                 {
-                    if (Edit(current[index], finding) is not { } edit) continue;
+                    if (Plan(current[index], finding) is not { } edit) continue;
                     var output = Apply(current[index], edit);
                     if (!refused.Add((index, output))) continue;
                     var trial = current.ToList();
@@ -112,14 +115,41 @@ public static class DeadOutcomeRemoval
         return new Analyzed(analysis, analysis.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error));
     }
 
-    /// <summary>A replacement of the text from <c>Start</c> to <c>End</c>
-    /// (exclusive) with <c>Text</c>.</summary>
-    private readonly record struct TextEdit(SourceLocation Start, SourceLocation End, string Text);
-
-    /// <summary>The removal of <paramref name="finding"/>'s outcome, or null
-    /// when it has none.</summary>
-    private static TextEdit? Edit(string source, DeadOutcomeRule.Finding finding)
+    /// <summary>
+    /// Whether <paramref name="after"/>, in place of <paramref name="before"/>
+    /// among <paramref name="others"/>, adds no analysis error: the check a
+    /// removal passes before it is applied.
+    /// </summary>
+    public static bool KeepsAnalysis(
+        string before,
+        string after,
+        IReadOnlyList<ModuleDecl> others,
+        Compiler.Config.TrulicProjectConfig? config = null)
     {
+        ArgumentNullException.ThrowIfNull(others);
+        int? Errors(string source)
+        {
+            var (module, diagnostics) = TrulicParser.TryParse(source);
+            if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return null;
+            var modules = new List<ModuleDecl> { module };
+            modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
+            return SemanticAnalyzer.Analyze(modules, config).Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
+        }
+        return Errors(before) is { } baseline && Errors(after) is { } changed && changed <= baseline;
+    }
+
+    /// <summary>A replacement of the text from <c>Start</c> to <c>End</c>
+    /// (exclusive) with <c>Text</c>: one removal of a dead outcome.</summary>
+    public sealed record Removal(SourceLocation Start, SourceLocation End, string Text);
+
+    /// <summary>The removal of <paramref name="finding"/>'s outcome from
+    /// <paramref name="source"/>, the text its function was parsed from, or
+    /// null when it has none.</summary>
+    public static Removal? Plan(string source, DeadOutcomeRule.Finding finding)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(finding);
         var fn = finding.Function;
         var key = finding.Key;
         var sites = DecisionSites.Of(fn);
@@ -137,20 +167,40 @@ public static class DeadOutcomeRemoval
                 // dropped `else` there would leave the block's end reachable
                 // where it was not, and a body that must return would not.
                 if (live is not null && EndsItsBlock(fn.Body!, ifs) && Inside(live) is var (from, to))
-                    return new TextEdit(ifs.Location, ifEnd, Slice(source, from, to).Trim());
+                    return new Removal(ifs.Location, ifEnd, Dedent(Slice(source, from, to).Trim(), live, ifs));
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
-                    return new TextEdit(thenEnd, ifEnd, "");
+                    return new Removal(thenEnd, ifEnd, "");
                 if (key.OutcomeId == 1 && ifs.ElseBlock is null)
-                    return new TextEdit(ifs.Location, ifEnd, "");
+                    return new Removal(ifs.Location, ifEnd, "");
                 return null;
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)
                 && key.OutcomeId < match.Arms.Count
                 && match.Arms[key.OutcomeId].End is { } armEnd:
-                return new TextEdit(match.Arms[key.OutcomeId].Location, armEnd, "");
+                return new Removal(match.Arms[key.OutcomeId].Location, armEnd, "");
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// The live side's statements, moved out to the <c>if</c>'s own indent:
+    /// every line after the first loses the columns its block indented it by,
+    /// so the editor's edit reads as <c>trulic compile fix</c> formats it.
+    /// </summary>
+    private static string Dedent(string text, Block live, IfStatement ifs)
+    {
+        var first = live.Statements.Count > 0 ? live.Statements[0].Location
+            : live.TrailingExpr?.Location;
+        if (first is not { } at || at.Line == live.Location.Line) return text;
+        var shift = at.Column - ifs.Location.Column;
+        if (shift <= 0) return text;
+        var pad = new string(' ', shift);
+        var lines = text.Split('\n');
+        for (var i = 1; i < lines.Length; i++)
+            if (lines[i].StartsWith(pad, StringComparison.Ordinal))
+                lines[i] = lines[i][shift..];
+        return string.Join('\n', lines);
     }
 
     /// <summary>The text inside a block's braces, as a span.</summary>
@@ -187,8 +237,11 @@ public static class DeadOutcomeRemoval
         return end > start ? source[start..end] : "";
     }
 
-    private static string Apply(string source, TextEdit edit)
+    /// <summary><paramref name="source"/> with <paramref name="edit"/> applied.</summary>
+    public static string Apply(string source, Removal edit)
     {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(edit);
         var start = Offset(source, edit.Start);
         var end = Offset(source, edit.End);
         return source[..start] + edit.Text + source[end..];

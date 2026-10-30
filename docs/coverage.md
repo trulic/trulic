@@ -125,6 +125,21 @@ dead match arm goes. A removal that would add an error is left to the author,
 and the diagnostic stays without a fix
 (`DeadOutcomeRemovalTests`, `CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse`).
 
+The editor reports the same `TRULIC3022`. Each function with a body has a
+dead-outcome entry that the live verification lane asks Z3 about, with the
+same cost and cancellation as a `forall` claim, so a function with only
+`verify` rows is asked too. The entry draws no obligation, and its finding is
+the one `trulic compile` reports
+(`IncrementalDriverTests.ExecuteEntries_OnADeadOutcomeEntry_ReportsWhatTrulicCompileReports`,
+`DeadOutcomeLiveTests.DeadElse_ReachesTheMergedPublishWire_AsTrulicCompileReportsIt`).
+An edit that makes the outcome live clears it
+(`DeadOutcomeLiveTests.AnEditThatMakesTheElseLive_ClearsTheFinding`). The
+quick fix on the diagnostic makes the same removal as `trulic compile fix`
+(`DeadOutcomeLiveTests.QuickFix_RemovesTheDeadElse_AsCompileFixDoes`,
+`DeadOutcomeRemovalTests.Plan_LiftsAMultiLineLiveSide_ToTheIndentOfTheIf_AsTheEditorWritesIt`).
+It is not offered once the function has changed since Z3 answered
+(`DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheFunctionChangedSinceZ3Answered`).
+
 **The mix.** The engine counts each function's outcomes per evidence kind
 (`FunctionCoverage.Mix`) and sums them per module
 (`TrulicCoverage.MixByModule`); no percentage is derived from it. The docs

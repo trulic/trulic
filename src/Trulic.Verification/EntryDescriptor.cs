@@ -18,6 +18,15 @@ public enum EntryKind
 
     /// <summary>Whole-module VC synthesised under ADR-0003.</summary>
     ModuleVc,
+
+    /// <summary>
+    /// The dead-outcome rule over one function body (TRULIC3022, #1276): Z3
+    /// asks which decision outcomes no legal input reaches. It produces no
+    /// <see cref="VerificationResult"/>, only findings
+    /// (<see cref="DriverRun.DeadOutcomes"/>), so the editor shows the
+    /// diagnostic <c>trulic compile</c> reports and draws no obligation for it.
+    /// </summary>
+    DeadOutcomes,
 }
 
 /// <summary>

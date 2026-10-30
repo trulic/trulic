@@ -61,11 +61,19 @@ public class IncrementalDriverTests : IDisposable
             new[] { ("test.trulic", module) });
         var entries = driver.ListEntries();
 
-        var verifyRow = Assert.Single(entries);
-        Assert.Equal(EntryKind.Verify, verifyRow.Kind);
-        Assert.Equal(VcTier.Instant, verifyRow.Tier);
-        Assert.Equal("Test.Single.Double", verifyRow.TargetFunction);
-        Assert.Equal("test.trulic", verifyRow.SourceFile);
+        // The row, and the function's dead-outcome entry (#1276), which the
+        // proof lane answers.
+        Assert.Collection(entries,
+            verifyRow =>
+            {
+                Assert.Equal(EntryKind.Verify, verifyRow.Kind);
+                Assert.Equal(VcTier.Instant, verifyRow.Tier);
+                Assert.Equal("Test.Single.Double", verifyRow.TargetFunction);
+                Assert.Equal("test.trulic", verifyRow.SourceFile);
+            },
+            dead => Assert.Equal(
+                ("dead_outcomes_Double", EntryKind.DeadOutcomes, VcTier.Fast, "Test.Single.Double", "test.trulic", 3, 1),
+                (dead.Name, dead.Kind, dead.Tier, dead.TargetFunction, dead.SourceFile, dead.Line, dead.Column)));
     }
 
     [Fact]
@@ -467,11 +475,13 @@ public class IncrementalDriverTests : IDisposable
         // Function logic unchanged → target hash unchanged (execution caching intact).
         Assert.Equal(targetHashBefore, targetHashAfter);
 
-        // Exactly one entry (the edited row) changed hash; the sibling did not.
+        // The edited row changed hash and its sibling did not. The function's
+        // dead-outcome entry changed too: its rows decide which outcomes it
+        // asks Z3 about (#1276).
         Assert.Equal(entriesBefore.Keys.ToHashSet(), entriesAfter.Keys.ToHashSet());
-        Assert.Equal(2, entriesAfter.Count);
-        var changed = entriesBefore.Keys.Where(k => entriesBefore[k] != entriesAfter[k]).ToList();
-        Assert.Single(changed);
+        Assert.Equal(3, entriesAfter.Count);
+        var changed = entriesBefore.Keys.Where(k => entriesBefore[k] != entriesAfter[k]).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["F_rows_Case2", "dead_outcomes_F"], changed);
     }
 
     [Fact]
@@ -666,7 +676,12 @@ public class IncrementalDriverTests : IDisposable
         driver.ApplyEdit("comment.trulic", after);
 
         var entriesAfter = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
-        Assert.Equal(entriesBefore, entriesAfter);
+        // Every entry but the dead-outcome one: its findings name lines, so
+        // its hash folds in every location of the function (#1276).
+        Assert.Equal(
+            entriesBefore.Where(kv => kv.Key != "dead_outcomes_F"),
+            entriesAfter.Where(kv => kv.Key != "dead_outcomes_F"));
+        Assert.NotEqual(entriesBefore["dead_outcomes_F"], entriesAfter["dead_outcomes_F"]);
     }
 
     [Fact]
@@ -764,7 +779,9 @@ public class IncrementalDriverTests : IDisposable
             """);
         driver.ApplyEdit("new.trulic", module);
 
-        Assert.Single(driver.ListEntries());
+        Assert.Equal(
+            ["H_H_basic:Verify", "dead_outcomes_H:DeadOutcomes"],
+            driver.ListEntries().Select(e => $"{e.Name}:{e.Kind}"));
         Assert.True(driver.CurrentTargetHashes().ContainsKey("Test.New.H"));
     }
 
@@ -785,7 +802,7 @@ public class IncrementalDriverTests : IDisposable
 
         using var driver = IncrementalDriver.Create(
             new[] { ("drop.trulic", module) });
-        Assert.Single(driver.ListEntries());
+        Assert.Equal(2, driver.ListEntries().Count);
 
         driver.RemoveModule("drop.trulic");
 
@@ -816,6 +833,42 @@ public class IncrementalDriverTests : IDisposable
         var verifyResults = run.Results.Where(r => r.EntryName == verifyEntry.Name).ToList();
         var verified = Assert.Single(verifyResults);
         Assert.Equal(VerificationState.Verified, verified.State);
+    }
+
+    [Fact]
+    public void ExecuteEntries_OnADeadOutcomeEntry_ReportsWhatTrulicCompileReports()
+    {
+        // Oracle: the cold runner's TRULIC3022 on the same source (#1276).
+        var path = Path.Combine(_tempDir, "dead.trulic");
+        File.WriteAllText(path, DeadOutcomeRuleTests.DeadElseSource);
+        var cold = VerifyRunner.RunFiles([path], cacheRoot: null).Diagnostics
+            .Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UnreachableOutcome)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}")
+            .ToList();
+        Assert.NotEmpty(cold);
+
+        using var driver = IncrementalDriver.Create(new[] { (path, Parse(DeadOutcomeRuleTests.DeadElseSource)) });
+        var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes);
+        var run = driver.ExecuteEntries(new[] { entry });
+
+        var report = Assert.Single(run.DeadOutcomes);
+        Assert.Equal((entry.Name, "Test.Dead.Sign", path, entry.LogicHash),
+            (report.EntryName, report.TargetFunction, report.SourceFile, report.LogicHash));
+        Assert.Equal(cold, report.Findings.Select(f => $"{f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
+        // The entry produces no result: it is no obligation.
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void ExecuteEntries_OnADeadOutcomeEntryWithNothingDead_ReportsNoFinding()
+    {
+        var source = DeadOutcomeRuleTests.DeadElseSource.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal);
+        using var driver = IncrementalDriver.Create(new[] { ("live.trulic", Parse(source)) });
+        var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes);
+
+        var report = Assert.Single(driver.ExecuteEntries(new[] { entry }).DeadOutcomes);
+
+        Assert.Equal(("Test.Dead.Sign", 0), (report.TargetFunction, report.Findings.Count));
     }
 
     [Fact]

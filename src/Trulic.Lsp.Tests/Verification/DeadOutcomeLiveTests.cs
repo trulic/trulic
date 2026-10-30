@@ -1,0 +1,194 @@
+using System.Collections.Concurrent;
+using System.Threading;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Lsp.Verification;
+using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+/// <summary>
+/// The dead-outcome rule in the editor (TRULIC3022, #1276): each function's
+/// DeadOutcomes entry asks Z3 on the proof lane, the finding reaches the
+/// merged publish payload as <c>trulic compile</c> reports it, and its quick
+/// fix removes what <c>trulic compile fix</c> removes. The function here has
+/// verify rows and no <c>forall</c> claim, so no other entry would have taken
+/// it to Z3.
+/// </summary>
+public class DeadOutcomeLiveTests
+{
+    private const string Uri = "file:///dead.trulic";
+
+    // `trulic compile fix`'s own fixture (CompileFixCommandTests.DeadElse).
+    private const string DeadElse = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "signs" {
+                (-3) == -1
+                (4) == 1
+            }
+        {
+            if (n < 0) {
+                return -1;
+            } else {
+                if (n >= 0) {
+                    return 1;
+                } else {
+                    return 0;
+                }
+            }
+        }
+
+        """;
+
+    private const string Message =
+        "Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.";
+
+    private sealed class RecordingPublisher : ILiveDecorationPublisher
+    {
+        public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();
+        public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
+    }
+
+    [Fact]
+    public async Task DeadElse_ReachesTheMergedPublishWire_AsTrulicCompileReportsIt()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.Equal(
+            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error, 13, 15),
+            (dead.Code!.Value.String, dead.Message, dead.Severity, dead.Range.Start.Line, dead.Range.Start.Character));
+        // The entry is no obligation: no decoration and no result names it.
+        Assert.DoesNotContain(
+            publisher.Notifications.SelectMany(n => n.Decorations),
+            d => d.EntryName.StartsWith("dead_outcomes_", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            coordinator.States.SnapshotForFile(Uri),
+            r => r.EntryName.StartsWith("dead_outcomes_", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnEditThatMakesTheElseLive_ClearsTheFinding()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        // `n > 0` leaves 0 to the else, so it is live.
+        workspace.UpdateDocument(Uri, DeadElse.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal));
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count == 0);
+
+        Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+    }
+
+    [Fact]
+    public async Task QuickFix_RemovesTheDeadElse_AsCompileFixDoes()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
+        Assert.Equal("Remove else branch (line 14)", action.Title);
+        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        Assert.Equal((11, 8, 15, 9, "return 1;"),
+            (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
+        // The document it leaves is `trulic compile fix`'s output
+        // (CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse).
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 1
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    return 1;
+                }
+            }
+
+            """, Apply(DeadElse, edit));
+    }
+
+    [Fact]
+    public async Task QuickFix_IsNotOffered_OnceTheFunctionChangedSinceZ3Answered()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        // The document moves on before the live run sees it: the stored
+        // finding names text that is no longer there, so nothing is offered.
+        workspace.UpdateDocument(Uri, DeadElse.Replace("return 0;", "return 0 + 0;", StringComparison.Ordinal));
+
+        Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
+    }
+
+    private static async Task<List<CodeAction>> DeadOutcomeActionsAsync(
+        TrulicWorkspace workspace, LiveVerificationCoordinator coordinator)
+    {
+        var at = new Position(13, 15);
+        var diagnostic = new LspDiagnostic
+        {
+            Code = DiagnosticCodes.UnreachableOutcome,
+            Message = Message,
+            Range = new LspRange(at, new Position(at.Line, at.Character + 1)),
+        };
+        var handler = new TrulicCodeActionHandler(workspace, () => coordinator);
+        var result = await handler.Handle(
+            new CodeActionParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                Range = new LspRange(at, at),
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
+            },
+            CancellationToken.None);
+        return [.. (result ?? new CommandOrCodeActionContainer())
+            .Where(i => i.IsCodeAction && i.CodeAction!.Diagnostics?.Any(d => d.Code?.String == DiagnosticCodes.UnreachableOutcome) == true)
+            .Select(i => i.CodeAction!)];
+    }
+
+    private static string Apply(string source, TextEdit edit)
+    {
+        int Offset(Position at)
+        {
+            var offset = 0;
+            for (var line = 0; line < at.Line; line++)
+                offset = source.IndexOf('\n', offset) + 1;
+            return offset + at.Character;
+        }
+        var start = Offset(edit.Range.Start);
+        var end = Offset(edit.Range.End);
+        return source[..start] + edit.NewText + source[end..];
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (!condition() && System.DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        Assert.True(condition(), "Timed out waiting for the dead-outcome entry.");
+    }
+}

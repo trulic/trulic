@@ -47,6 +47,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // here they'd never reach the Problems panel.
     private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
         new(StringComparer.Ordinal);
+    // The dead-outcome reports (TRULIC3022, #1276) by file, then by target:
+    // the latest answer of each function's DeadOutcomes entry. Shown only
+    // while the entry still has the hash it was asked with, so a finding
+    // never points at text an edit has moved or changed.
+    private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
+        new(StringComparer.Ordinal);
     private int _disposed;
 
     /// <summary>
@@ -253,6 +259,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
+            _deadOutcomesByFile.Remove(filePath);
             _modules.Remove(filePath);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -281,6 +288,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (!_modules.Remove(filePath)) return;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
+            _deadOutcomesByFile.Remove(filePath);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
             // The store keeps prior results for the closed file so a
@@ -434,8 +442,86 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishDecoration: RecordDecoration,
             publishResult: OnResult,
             publishRunDiagnostics: OnRunDiagnostics,
-            collectProofEvidence: _collectProofEvidence);
+            collectProofEvidence: _collectProofEvidence,
+            publishDeadOutcomes: OnDeadOutcomes);
         return _pool;
+    }
+
+    /// <summary>
+    /// Record each function's latest dead-outcome report (#1276) and
+    /// re-publish the files they name, so a finding appears, moves or clears
+    /// as its entry is answered.
+    /// </summary>
+    private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            foreach (var report in reports)
+            {
+                // A file closed or invalidated meanwhile keeps nothing.
+                if (!_modules.ContainsKey(report.SourceFile)) continue;
+                if (!_deadOutcomesByFile.TryGetValue(report.SourceFile, out var byTarget))
+                    _deadOutcomesByFile[report.SourceFile] = byTarget = new(StringComparer.Ordinal);
+                byTarget[report.TargetFunction] = report;
+                files.Add(report.SourceFile);
+            }
+        }
+        foreach (var file in files)
+            _onResultsChanged?.Invoke(file);
+    }
+
+    /// <summary>
+    /// The reports of <paramref name="filePath"/> whose entry still has the
+    /// hash it was asked with: a function an edit changed, moved or deleted
+    /// shows nothing until its entry is answered again.
+    /// </summary>
+    private List<DeadOutcomeReport> CurrentDeadOutcomes(string filePath)
+    {
+        DriverPool? pool;
+        List<DeadOutcomeReport> reports;
+        lock (_gate)
+        {
+            if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return [];
+            reports = [.. byTarget.Values];
+            pool = _pool;
+        }
+        if (pool is null) return [];
+        var current = new Dictionary<(string, string), ulong>();
+        foreach (var entry in pool.CurrentEntries)
+            if (entry.Kind == EntryKind.DeadOutcomes && string.Equals(entry.SourceFile, filePath, StringComparison.Ordinal))
+                current[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
+        return [.. reports.Where(r => current.TryGetValue((r.EntryName, r.TargetFunction), out var hash) && hash == r.LogicHash)];
+    }
+
+    /// <summary>
+    /// The dead outcomes (TRULIC3022, #1276) the editor's DeadOutcomes entries
+    /// found in <paramref name="filePath"/>, as <c>trulic compile</c> reports
+    /// them, for the server to merge into <c>textDocument/publishDiagnostics</c>.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings).Select(f => f.Diagnostic)];
+    }
+
+    /// <summary>
+    /// The current finding behind a TRULIC3022 diagnostic at
+    /// (<paramref name="line"/>, <paramref name="column"/>) with
+    /// <paramref name="message"/>, and the report it came from, or null when
+    /// none is current. The quick fix reads it, so it removes exactly what
+    /// Z3 proved dead.
+    /// </summary>
+    public (DeadOutcomeReport Report, DeadOutcomeRule.Finding Finding)? DeadOutcomeFindingAt(
+        string filePath, int line, int column, string message)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        foreach (var report in CurrentDeadOutcomes(filePath))
+            foreach (var finding in report.Findings)
+                if (finding.Diagnostic.Location.Line == line && finding.Diagnostic.Location.Column == column
+                    && string.Equals(finding.Diagnostic.Message, message, StringComparison.Ordinal))
+                    return (report, finding);
+        return null;
     }
 
     /// <summary>

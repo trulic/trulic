@@ -43,14 +43,17 @@ public static class DeadOutcomeRule
         IReadOnlyList<Finding> Findings);
 
     /// <summary>
-    /// Asks every function body in <paramref name="modules"/>. Outcomes in
-    /// <paramref name="reachable"/> (by target) are known to be taken and are
-    /// not asked.
+    /// Asks every function body in <paramref name="modules"/>, or only the
+    /// <paramref name="targets"/> (<c>Module.Function</c>) when given: the
+    /// editor asks the functions an edit changed, with the rest of the system
+    /// as context. Outcomes in <paramref name="reachable"/> (by target) are
+    /// known to be taken and are not asked.
     /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable = null,
         int maxParallelSmt = 1,
+        IReadOnlySet<string>? targets = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -60,10 +63,14 @@ public static class DeadOutcomeRule
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var name = modules[i].Name;
+            bool Asked(string function) => targets is null || targets.Contains($"{name}.{function}");
+            if (!modules[i].Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null && Asked(f.Name)))
+                continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
             var gate = new object();
-            var written = modules[i].Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null)
+            var written = modules[i].Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null && Asked(f.Name))
                 .ToDictionary(f => f.Name, StringComparer.Ordinal);
             foreach (var fn in normalized.Declarations.OfType<FunctionDecl>())
                 if (fn.Body is not null && written.TryGetValue(fn.Name, out var original))
@@ -97,6 +104,18 @@ public static class DeadOutcomeRule
             }
         }
         return new Output(dead, findings);
+    }
+
+    /// <summary>
+    /// What a finding was computed from, in one number: the function's
+    /// structure and every location in it. The editor's quick fix checks it
+    /// against the document before it edits, so it never removes code from
+    /// a function that changed after Z3 answered.
+    /// </summary>
+    public static ulong Fingerprint(FunctionDecl function)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
     }
 
     private static CompilerDiagnostic? Describe(

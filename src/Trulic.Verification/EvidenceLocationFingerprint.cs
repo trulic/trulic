@@ -18,6 +18,15 @@ internal static class EvidenceLocationFingerprint
         return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
     }
 
+    /// <summary>Every location in <paramref name="node"/>'s tree, hashed: it
+    /// moves when any part of the node moves.</summary>
+    public static ulong Of(AstNode node)
+    {
+        var text = new StringBuilder();
+        Append(node, text);
+        return LogicHasher.XxHash64(Encoding.UTF8.GetBytes(text.ToString()));
+    }
+
     private static void Append(object? value, StringBuilder text)
     {
         switch (value)

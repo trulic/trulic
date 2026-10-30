@@ -41,6 +41,7 @@ internal sealed class DriverPool : IDisposable
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
+    private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver> _driverFactory;
 
     // Serialises topology mutation (Reconcile) and shard-map reads/routing.
@@ -73,8 +74,10 @@ internal sealed class DriverPool : IDisposable
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null)
     {
+        _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         var count = maxParallelSmt ?? VerificationScheduler.DefaultWorkerCount;
         if (count <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
@@ -223,7 +226,8 @@ internal sealed class DriverPool : IDisposable
             publishDecoration: _publishDecoration,
             publishResult: _publishResult,
             publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags),
-            sharedWorkerPool: _smtPool);
+            sharedWorkerPool: _smtPool,
+            publishDeadOutcomes: reports => _publishDeadOutcomes(reports));
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
         return new Shard(scheduler, memberFiles);

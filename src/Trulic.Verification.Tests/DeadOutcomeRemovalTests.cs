@@ -47,6 +47,45 @@ public sealed class DeadOutcomeRemovalTests
     }
 
     [Fact]
+    public void Plan_LiftsAMultiLineLiveSide_ToTheIndentOfTheIf_AsTheEditorWritesIt()
+    {
+        // The editor's quick fix applies Plan's text as written, with no
+        // formatter after it, so the lifted lines must already sit where
+        // `compile fix` puts them: four columns out, at the `if`'s indent.
+        const string source = """
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 4
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    if (n >= 0) {
+                        let m = n * 2;
+                        return m - n;
+                    } else {
+                        return 0;
+                    }
+                }
+            }
+
+            """;
+        var finding = Assert.Single(DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings);
+
+        var removal = DeadOutcomeRemoval.Plan(source, finding);
+
+        Assert.NotNull(removal);
+        Assert.Equal((12, 9, 17, 10, "let m = n * 2;\n        return m - n;"),
+            (removal!.Start.Line, removal.Start.Column, removal.End.Line, removal.End.Column, removal.Text));
+        var output = DeadOutcomeRemoval.Apply(source, removal);
+        Assert.Equal(Formatted(output), output);
+    }
+
+    [Fact]
     public void DeadThenWithoutElse_RemovesTheStatement()
     {
         var (output, applied) = Fix("""

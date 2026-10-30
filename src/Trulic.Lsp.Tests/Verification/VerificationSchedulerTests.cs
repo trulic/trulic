@@ -375,7 +375,8 @@ public class VerificationSchedulerTests
             publishResult: r => results.Enqueue(r));
 
         await scheduler.ExecuteAllAsync();
-        var gConjecture = driver.ListEntries().Single(e => e.TargetFunction.EndsWith(".G", StringComparison.Ordinal)).Name;
+        var gConjecture = driver.ListEntries().Single(e => e.TargetFunction.EndsWith(".G", StringComparison.Ordinal)
+            && e.Kind == EntryKind.Forall).Name;
         // Do NOT wait for the background cycle to finish: editing while it is
         // still registered is what exercises the pre-lock cancel + salvage. The
         // cycle is registered synchronously by ExecuteAllAsync, so the edit
@@ -500,7 +501,10 @@ public class VerificationSchedulerTests
             """);
         await scheduler.ApplyEditAsync("new.trulic", module);
 
-        Assert.Single(driver.ListEntries());
+        // The row, and G's dead-outcome entry (#1276).
+        Assert.Equal(
+            ["G_G_basic:Verify", "dead_outcomes_G:DeadOutcomes"],
+            driver.ListEntries().Select(e => $"{e.Name}:{e.Kind}"));
     }
 
     private static ModuleDecl Parse(string source)

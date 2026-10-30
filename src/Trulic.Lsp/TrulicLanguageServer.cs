@@ -439,6 +439,10 @@ public static class TrulicLanguageServer
             // no other channel publishes.
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
                 coordinator.RunDiagnosticsForFile(uri)));
+            // Dead outcomes (TRULIC3022, #1276), as the file's DeadOutcomes
+            // entries last found them on the proof lane.
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+                coordinator.DeadOutcomeDiagnosticsForFile(uri)));
         }
 
         // A written type the compiler would infer is greyed, with no code:
@@ -1545,8 +1549,13 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
 
-    public TrulicCodeActionHandler(TrulicWorkspace workspace) => _workspace = workspace;
+    public TrulicCodeActionHandler(TrulicWorkspace workspace, Func<LiveVerificationCoordinator?>? coordinator = null)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator ?? (static () => null);
+    }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override CodeActionRegistrationOptions CreateRegistrationOptions(
@@ -1645,6 +1654,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -1806,6 +1816,70 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (HoldsNodeAt(child, line, column))
                 return true;
         return false;
+    }
+
+    /// <summary>
+    /// "Remove …": the quick fix on a dead outcome, TRULIC3022 (#1276). It
+    /// removes what <c>trulic compile fix</c> removes, by the same
+    /// <see cref="Trulic.Verification.DeadOutcomeRemoval.Plan"/>, from the
+    /// finding the live run stored for the diagnostic. It is offered only while
+    /// that finding is current and the document's function is the one Z3
+    /// answered for, and only where the result analyses as cleanly as the
+    /// document does, so a removal never breaks the system.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || _coordinator() is not { } coordinator) yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
+            var (line, column) = LspPositionConverter.ToTrulic(
+                (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
+            if (coordinator.DeadOutcomeFindingAt(uri, line, column, diagnostic.Message) is not var (report, finding))
+                continue;
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .FirstOrDefault(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal));
+            if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
+                continue;
+            var current = finding with { Function = function };
+            if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
+            var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
+            var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
+                .Select(m => m.Module)
+                .Where(m => !ReferenceEquals(m, module))
+                .ToList();
+            if (!Trulic.Verification.DeadOutcomeRemoval.KeepsAnalysis(source, output, others, _workspace.ProjectConfig))
+                continue;
+            var (startLine, startCharacter) = LspPositionConverter.ToLsp(removal.Start.Line, removal.Start.Column);
+            var (endLine, endCharacter) = LspPositionConverter.ToLsp(removal.End.Line, removal.End.Column);
+            var what = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, @"^[^:]+: (.+?) is unreachable");
+            var title = what.Success ? $"Remove {what.Groups[1].Value}" : "Remove the dead outcome";
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] =
+                        [
+                            new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    startLine, startCharacter, endLine, endCharacter),
+                                NewText = removal.Text,
+                            },
+                        ],
+                    },
+                },
+            });
+        }
     }
 
     /// <summary>
