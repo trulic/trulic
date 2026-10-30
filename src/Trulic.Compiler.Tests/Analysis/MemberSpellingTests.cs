@@ -146,6 +146,47 @@ public sealed class MemberSpellingTests
         Assert.Equal(DiagnosticCodes.MemberSpelling, refusal.Code);
     }
 
+    /// <summary>A case or an imported function named like a value member is
+    /// no spelling report, so a member read after it keeps its own
+    /// report.</summary>
+    [Fact]
+    public void AMemberAfterACaseOrAFunctionNamedLikeAValue_KeepsItsReport()
+    {
+        const string library = """
+            module Probe.Lib
+
+            pure Values(xs: List<Integer>): List<Integer>
+              verify "same" { ([1]) == [1] }
+            {
+              return xs;
+            }
+            """;
+        const string app = """
+            module Probe.App
+
+            import Probe.Lib as L
+
+            union Kind {
+              Text(Body: String)
+              Other
+            }
+
+            pure A(s: String, xs: List<Integer>): Integer {
+              let a = Kind.Text(s).Bogus;
+              let b = L.Values(xs).Lengthx;
+              return 0;
+            }
+            """;
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(library), TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => (d.Code, d.Location.Line))
+            .Order()
+            .ToList();
+
+        Assert.Equal([(DiagnosticCodes.UndeclaredMember, 11), (DiagnosticCodes.UndeclaredMember, 12)], errors);
+    }
+
     /// <summary>The report sits at the name on every receiver spelling: a
     /// parenthesised receiver, a chain, and a path that starts at a
     /// declaration's example.</summary>

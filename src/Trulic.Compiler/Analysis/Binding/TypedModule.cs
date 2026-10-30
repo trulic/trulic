@@ -505,10 +505,14 @@ internal sealed class TypedModule
 
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
-    /// entry through it.</summary>
-    private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End)
+    /// entry through it. A dotted path also keys on its segment count: a path
+    /// the parser builds for an expectation (<c>In.S.Length: &gt; 0</c>) has
+    /// no end, so it and a reader's prefix of it (<c>In.S</c>) share a
+    /// place.</summary>
+    private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {
-        public static SiteKey Of(AstNode node) => new(node.GetType(), node.Location, node.End);
+        public static SiteKey Of(AstNode node) =>
+            new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

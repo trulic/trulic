@@ -6222,12 +6222,24 @@ public static partial class ExpressionEmitter
                 continue;
             var member = assignment.Path[^1];
             var read = EmitScalarMember(receiver, scalar, member);
-            var pattern = assignment.Value is IdentifierExpr binder
+            // A nested scalar pattern, `Text: String { Length: 0 }`, tests
+            // the binder this test declares, so its tests follow this one.
+            var nested = _armMemberTests = [];
+            string pattern;
+            try
+            {
+                pattern = assignment.Value is IdentifierExpr binder
                           && Analysis.Binding.ExpressionTypes.IsBinder(binder)
-                ? BinderPattern(binder, CommonEmitter.EscapeCSharpIdentifier(binder.Name))
-                : EmitPattern(assignment.Value,
-                    Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
+                    ? BinderPattern(binder, CommonEmitter.EscapeCSharpIdentifier(binder.Name))
+                    : EmitPattern(assignment.Value,
+                        Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
+            }
+            finally
+            {
+                _armMemberTests = tests;
+            }
             tests.Add($"{read} is {pattern}");
+            tests.AddRange(nested);
         }
         // The binder spells the subject's type, as every emitted binder does:
         // the host infers no type the table holds.

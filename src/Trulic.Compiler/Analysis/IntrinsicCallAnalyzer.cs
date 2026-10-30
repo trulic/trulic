@@ -92,13 +92,8 @@ public static class IntrinsicCallAnalyzer
         if (receiver is null || member is null) return null;
         if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
         var type = ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        // A path that starts at a value reads a member of it. One that starts
-        // at a type reads a member only past a value it names
-        // (`Holder.Sample.Value.Length()`): `Kind.Text("a")` builds a case,
-        // and `L.Head(xs)` calls an imported function.
         if (site.Node is CallExpr { Target: QualifiedIdentifierExpr called }
-            && !site.Scope.ContainsKey(called.Parts[0]) && !site.Binders.Contains(called.Parts[0])
-            && (called.Parts.Count < 3 || type is null))
+            && !QualifiedCallReadsAValue(called, site, analysis))
         {
             return null;
         }
@@ -110,6 +105,23 @@ public static class IntrinsicCallAnalyzer
             return null;
         }
         return type is not null && analysis.DeclaresMember(type, member) ? null : (member, at);
+    }
+
+    /// <summary>
+    /// Whether the dotted call <paramref name="called"/> reads a member of a
+    /// value. A path that starts at a value reads a member of it. One that
+    /// starts at a type reads a member only past a value it names
+    /// (<c>Holder.Sample.Value.Length()</c>): <c>Kind.Text("a")</c> builds a
+    /// case, and <c>L.Head(xs)</c> calls an imported function.
+    /// </summary>
+    internal static bool QualifiedCallReadsAValue(QualifiedIdentifierExpr called, BoundSite site, ModuleAnalysis analysis)
+    {
+        if (site.Scope.ContainsKey(called.Parts[0]) || site.Binders.Contains(called.Parts[0]))
+            return true;
+        if (called.Parts.Count < 3)
+            return false;
+        var receiver = new QualifiedIdentifierExpr([.. called.Parts.Take(called.Parts.Count - 1)], called.Location);
+        return ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null;
     }
 
     private static bool NeedsParentheses(string name) =>

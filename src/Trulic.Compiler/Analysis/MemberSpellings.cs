@@ -95,8 +95,11 @@ public static class MemberSpellings
     /// <summary>Whether <paramref name="node"/> reads a member off a
     /// receiver the spelling rule reports: a call of a value member
     /// (<c>xs.Last(1)</c>) or an old spelling (<c>xs.head()</c>). What follows
-    /// such a receiver is no second mistake.</summary>
-    internal static bool ReadsAfterASpellingReport(AstNode node)
+    /// such a receiver is no second mistake. A dotted call reads a member
+    /// only where <paramref name="readsAValue"/> says it does: an imported
+    /// function or a case named like a value member is not reported, so what
+    /// follows it keeps its own report.</summary>
+    internal static bool ReadsAfterASpellingReport(AstNode node, Func<QualifiedIdentifierExpr, bool> readsAValue)
     {
         for (var current = node; ;)
         {
@@ -110,7 +113,7 @@ public static class MemberSpellings
                     current = target.Object;
                     break;
                 case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }:
-                    return Reported(path.Parts[^1]) || path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
+                    return (Reported(path.Parts[^1]) && readsAValue(path)) || path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
                 case QualifiedIdentifierExpr path:
                     return path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
                 default:

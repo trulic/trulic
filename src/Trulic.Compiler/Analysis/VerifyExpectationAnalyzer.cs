@@ -69,10 +69,11 @@ public static class VerifyExpectationAnalyzer
             }
             if (!item.ColonBound || item.Predicate is null)
                 continue;
-            var reported = new HashSet<(SourceLocation, string)>();
+            // A chained entry, `length: > 1 && < 3`, writes its path once.
+            var reported = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (entry, at, parent) in NestedEntries(item.Predicate))
-                foreach (var diagnostic in OldSpellingsIn(entry, at, parent))
-                    if (reported.Add((diagnostic.Location, diagnostic.Found!)))
+                if (reported.Add(string.Join(".", entry)))
+                    foreach (var diagnostic in OldSpellingsIn(entry, at, parent))
                         yield return diagnostic;
         }
     }
@@ -93,17 +94,20 @@ public static class VerifyExpectationAnalyzer
     }
 
     /// <summary>The written entries of a nested block, <c>Items: { length: 2 }</c>:
-    /// each equality the parser built, its path, and where the entry starts.
-    /// The parser keeps no count of the segments an entry writes, so only
-    /// its last segment is read, reported at the entry's start, where the
-    /// fix finds the name. A comparison entry stands at its operator, so it
-    /// is not read here.</summary>
+    /// each equality or comparison the parser built, its path, and where it
+    /// stands. The parser keeps no count of the segments an entry writes, so
+    /// only its last segment is read. An equality stands at the entry's
+    /// start, and a comparison (<c>length: &gt; 1</c>) at its operator, just
+    /// after the name and its colon, where the fix finds the name.</summary>
     private static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent)> NestedEntries(
         AstNode predicate) => predicate switch
     {
         BinaryExpr { Operator: "&&" } both => NestedEntries(both.Left).Concat(NestedEntries(both.Right)),
         BinaryExpr { Operator: "==", Left: QualifiedIdentifierExpr { End: null } path } equality
             when path.Location == equality.Location
+            => [(path.Parts, path.Location, path.Parts.Count - 1)],
+        BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "!=", Left: QualifiedIdentifierExpr { End: null } path } comparison
+            when path.Location == comparison.Location
             => [(path.Parts, path.Location, path.Parts.Count - 1)],
         _ => [],
     };

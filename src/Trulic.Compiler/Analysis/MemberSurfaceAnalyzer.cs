@@ -33,7 +33,9 @@ internal static class MemberSurfaceAnalyzer
                 // A member read off a value member written as a call, or off
                 // an old spelling (`xs.head().Value`), follows the spelling
                 // rule's report, which is the one mistake (#1249).
-                if (MemberSpellings.ReadsAfterASpellingReport(site.Node)) continue;
+                if (MemberSpellings.ReadsAfterASpellingReport(
+                        site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
+                    continue;
                 // A member renamed by #1249 names its new spelling, and the fix.
                 // A path the parser built for an expectation (`Items.length: > 2`
                 // reads `Items.length > 2`) stands where its comparison does,

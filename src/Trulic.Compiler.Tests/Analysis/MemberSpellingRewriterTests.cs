@@ -105,13 +105,15 @@ public sealed class MemberSpellingRewriterTests
     }
 
     /// <summary>An expectation's field path reads members as an expression
-    /// does, so an old spelling there is reported at the segment and
-    /// renamed: a field equality, a comparison chain, which repeats the path
-    /// in each comparison, and a nested block.</summary>
+    /// does, so an old spelling there is reported and renamed: a field
+    /// equality, a comparison chain, which repeats the path in each
+    /// comparison, and a nested block's equality and comparison entries.</summary>
     [Theory]
     [InlineData("(2) is { Items.length: 2, Note.text: \"a\" }", "(2) is { Items.Length: 2, Note.Text: \"a\" }", 2)]
     [InlineData("(2) is { Items.length: > 1 && < 3 }", "(2) is { Items.Length: > 1 && < 3 }", 1)]
     [InlineData("(2) is { Items: { length: 2 } }", "(2) is { Items: { Length: 2 } }", 1)]
+    [InlineData("(2) is { Items: { length: > 1 } }", "(2) is { Items: { Length: > 1 } }", 1)]
+    [InlineData("(2) is { Items: { length: > 1 && < 3 } }", "(2) is { Items: { Length: > 1 && < 3 } }", 1)]
     public void AnExpectationPath_IsReportedAndRenamed(string row, string expected, int applied)
     {
         static string Source(string row) => $$"""
@@ -133,7 +135,8 @@ public sealed class MemberSpellingRewriterTests
 
         var reports = SpellingReports(Source(row)).ToList();
         Assert.Equal(applied, reports.Count);
-        Assert.All(reports, report => Assert.Equal(
+        // A comparison entry of a nested block stands at its operator.
+        Assert.All(reports.Where(_ => !row.Contains("{ length: >", StringComparison.Ordinal)), report => Assert.Equal(
             report.Found, Source(row).Split('\n')[report.Location.Line - 1].Substring(report.Location.Column - 1, report.Found!.Length)));
 
         var result = MemberSpellingRewriter.Rewrite(Source(row));
@@ -142,6 +145,29 @@ public sealed class MemberSpellingRewriterTests
         Assert.Equal(applied, result.Applied);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>A path written with a space after a dot is renamed at its
+    /// name, and the search for the name stops where the path ends: a later
+    /// comment that spells the old name stays as written.</summary>
+    [Fact]
+    public void ASpaceAfterADot_IsRenamedAtTheName_AndALaterCommentIsNotEdited()
+    {
+        static string Source(string member) => $$"""
+            module Probe.Fix
+
+            shape Box {
+              Items: List<Integer>
+              check Items. {{member}} > 0 rejects EmptyBox("a box is not empty")
+            }
+
+            // xs.length was the old spelling.
+            """;
+
+        var result = MemberSpellingRewriter.Rewrite(Source("length"));
+
+        Assert.Equal(Source("Length"), result.Output);
+        Assert.Equal(1, result.Applied);
     }
 
     /// <summary>A system of modules is rewritten module by module, each

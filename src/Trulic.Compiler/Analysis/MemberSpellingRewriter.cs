@@ -130,7 +130,8 @@ public static class MemberSpellingRewriter
         {
             if (line < 1 || line > lineStarts.Count || column < 1)
                 continue;
-            if (NameAfter(source, lineStarts[line - 1] + column - 1, name) is { } start)
+            var at = lineStarts[line - 1] + column - 1;
+            if ((NameAfter(source, at, name) ?? NameBeforeAColon(source, at, name)) is { } start)
                 starts.Add(start);
         }
 
@@ -151,20 +152,48 @@ public static class MemberSpellingRewriter
 
     /// <summary>Where <paramref name="name"/> starts at or after
     /// <paramref name="from"/>: the name itself, or the first member access
-    /// <c>.name</c> after it. Null when none does.</summary>
+    /// <c>.name</c> after it in the same dotted path. A path written with a
+    /// space after a dot, <c>Items. length</c>, puts the reported column
+    /// before its name. The search stops where the path ends, so it never
+    /// edits a later comment or string. Null when none does.</summary>
     private static int? NameAfter(string source, int from, string name)
     {
         if (WordAt(source, from) == name)
             return from;
-        for (var dot = source.IndexOf('.', from); dot >= 0; dot = source.IndexOf('.', dot + 1))
+        // A column on the space after a dot reads from that dot.
+        while (from > 0 && source[from - 1] is ' ' or '\t')
+            from--;
+        if (from > 0 && source[from - 1] == '.')
+            from--;
+        for (var at = from; at < source.Length && (IsWordChar(source[at]) || source[at] is '.' or ' ' or '\t'); at++)
         {
-            var start = dot + 1;
+            if (source[at] != '.')
+                continue;
+            var start = at + 1;
             while (start < source.Length && char.IsWhiteSpace(source[start]))
                 start++;
             if (WordAt(source, start) == name)
                 return start;
         }
         return null;
+    }
+
+    /// <summary>Where <paramref name="name"/> starts when it ends just
+    /// before a colon that precedes <paramref name="at"/>: a nested block's
+    /// comparison entry, <c>{ length: &gt; 1 }</c>, is reported at its
+    /// operator. Null when no such name does.</summary>
+    private static int? NameBeforeAColon(string source, int at, string name)
+    {
+        var end = at - 1;
+        while (end >= 0 && source[end] is ' ' or '\t')
+            end--;
+        if (end < 0 || source[end] != ':')
+            return null;
+        end--;
+        while (end >= 0 && source[end] is ' ' or '\t')
+            end--;
+        var start = end - name.Length + 1;
+        return start >= 0 && WordAt(source, start) == name ? start : null;
     }
 
     /// <summary>The length of the empty argument list <c>()</c> that starts

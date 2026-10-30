@@ -180,6 +180,45 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
             row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
+    /// <summary>A scalar pattern nested in a field of another reads the
+    /// member of the value the outer field binds.</summary>
+    [Fact]
+    public void ANestedScalarPattern_ReadsTheOuterFieldsValue()
+    {
+        var run = Run("""
+            module Probe.ScalarPattern
+
+            pure Empty(s: String): Integer
+              verify "rows" {
+                ("") == 1
+                ("a") == 0
+              }
+            {
+              return match s {
+                String { Text: String { Length: 0 } } => 1
+                _ => 0
+              };
+            }
+
+            pure Leap(d: Date): Boolean
+              verify "rows" {
+                ("2024-02-10") == true
+                ("2023-02-10") == false
+              }
+            {
+              return match d {
+                Date { StartOfMonth: Date { DaysInMonth: 29 } } => true
+                _ => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.EntryName.Contains("_rows", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, row => Assert.True(row.State == VerificationState.Verified, $"{row.EntryName}: {row.State} {row.Message}"));
+    }
+
     /// <summary>A declared field named like a value member is read as the
     /// field when the row runs, in an expression and in a pattern.</summary>
     [Fact]
