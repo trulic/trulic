@@ -34,6 +34,13 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
 
+    /// <summary>The calls arrows' targets make, by their bare heads: a head
+    /// that names a state of the block's union builds it there, whatever
+    /// function shares the name (#744; Codex 4408041126).</summary>
+    private readonly Dictionary<AstNode, CallExpr> _targetCalls = new(ByReference.Instance);
+
+    private HashSet<string>? _moduleQualifiers;
+
     /// <summary>The rejection targets rows and checks name. Whether one names
     /// an error kind is the rejection rules' to judge (TRULIC2001, 2103,
     /// 2104), so a target that names nothing raises no hole of its own.</summary>
@@ -50,7 +57,7 @@ internal sealed partial class Typer
     /// <summary>Whether this tree carries no handling form (§4.2): the
     /// source as written, before the rewrite marks each one.</summary>
     private bool Unmarked => _unmarked ??= _analysis.HandlingForms is null
-        && !ExpressionRootEnumerator.Enumerate(_module).Any(root => Marked(root.Node));
+        && !ExpressionRootEnumerator.Enumerate(_module, _analysis.BuiltOver).Any(root => Marked(root.Node));
 
     private static bool Marked(AstNode node) =>
         node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
@@ -64,14 +71,9 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, BoundType> _bindingTypes = new(ByReference.Instance);
     private bool _bindingsPinned;
 
-    /// <summary>The projections no shape of their name gives a state type,
-    /// and the first root that reads a member of that state: the missing
-    /// shape is the one cause, reported once at the projection.</summary>
-    private readonly Dictionary<string, ProjectionDecl> _shapelessStates = new(StringComparer.Ordinal);
-    private readonly List<(ProjectionDecl Projection, AstNode Root)> _shapelessReads = [];
     private AstNode? _root;
 
-    /// <summary>A projection handler's event binding: a value of the event
+    /// <summary>A fact's event binding: a value of the event
     /// union known to be the handled variant, so its members are that
     /// variant's payload fields.</summary>
     private readonly Dictionary<AstNode, (string Name, BoundType Union, string Variant)> _eventBindings = new(ByReference.Instance);
@@ -228,33 +230,6 @@ internal sealed partial class Typer
                 case ShapeDecl shape:
                     Aggregate(shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
                     break;
-                case ProjectionDecl projection:
-                {
-                    var state = ProjectionType(projection);
-                    if (_analysis.BindType(TypeRef.Simple(projection.Name, projection.Location)) is null)
-                        _shapelessStates[projection.Name] = projection;
-                    if (projection.InitBlock.TrailingExpr is ConstructExpr init)
-                        Slot(init, state);
-                    var events = _analysis.BindType(projection.EventUnion);
-                    foreach (var handler in projection.Handlers)
-                    {
-                        _returnSlots[handler.Body] = state;
-                        _rootNames[handler.Body] = new Dictionary<string, BoundType?>(StringComparer.Ordinal)
-                        {
-                            ["state"] = state,
-                            [handler.BindingName] = events,
-                        };
-                        if (events is not null)
-                            _eventBindings[handler.Body] = (handler.BindingName, events, handler.EventVariantName);
-                    }
-                    // A row's `rejects` names a kind of the projection's
-                    // channel, written bare or with its payload.
-                    foreach (var block in projection.VerifyBlocks)
-                        foreach (var assertion in block.Assertions)
-                            if (assertion.Expected.RejectsValue is { } rejected)
-                                Target(rejected);
-                    break;
-                }
                 case EntityDecl entity:
                     Aggregate(entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
                     break;
@@ -418,6 +393,8 @@ internal sealed partial class Typer
             }
             foreach (var arrow in entry.Arrows)
             {
+                ArrowPatterns(null, arrow, state, null);
+                BinderCollisions(entry, null, arrow, transitions.Capabilities);
                 // A guard (#744) is a Boolean over the parameters and the state.
                 if (arrow.Guard is { } guard)
                 {
@@ -429,6 +406,7 @@ internal sealed partial class Typer
                 if (!arrow.Inherited && arrow.TargetVariant is { } target)
                 {
                     Slot(target, state);
+                    TargetCall(target);
                     Self(target, owner);
                 }
                 foreach (var check in arrow.Checks)
@@ -443,6 +421,71 @@ internal sealed partial class Typer
                     Self(update.Value, owner);
                     if (update.Path.Count > 0 && owner is not null)
                         Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                }
+            }
+        }
+        // The record seed (#744): each value is its field's.
+        if (transitions.InitRecord is { } record && owner is not null)
+            foreach (var assignment in record)
+                if (assignment.Path.Count > 0)
+                    Slot(assignment.Value, _analysis.MemberTypeOf(owner, assignment.Path[0]));
+        // A fact (#744) reads the record, or the union value, and its
+        // binding, which is its variant; a check rejects into its group's
+        // channel.
+        foreach (var group in transitions.Handles)
+        {
+            var events = _analysis.BindType(group.Union);
+            var channel = group.Rejects is null ? null : _analysis.BindType(group.Rejects);
+            foreach (var fact in group.Facts)
+            {
+                // A type case's member (#1241, D8) binds the value the case
+                // holds, a value of its type.
+                var held = events is null ? null : _analysis.CaseTypeOf(events, fact.Name, InjectionScope) is { } caseType
+                    && caseType.Identity is not BoundTypeIdentity.Case
+                        ? caseType
+                        : null;
+                void Root(AstNode root)
+                {
+                    Self(root, owner);
+                    if (fact.Binding is { } binding && held is not null)
+                        _rootNames[root][binding] = held;
+                    else if (fact.Binding is { } wholeBinding && events is not null)
+                    {
+                        // The binding is the whole variant (D2 A).
+                        _rootNames[root][wholeBinding] = events;
+                        _eventBindings[root] = (wholeBinding, events, fact.Name);
+                    }
+                }
+                ReservedHeadBinders(fact);
+                foreach (var arrow in fact.Arrows)
+                {
+                    ArrowPatterns(fact, arrow, state, events);
+                    BinderCollisions(fact, fact, arrow, []);
+                    if (arrow.Guard is { } guard)
+                    {
+                        Condition(guard, "a `when` guard");
+                        Root(guard);
+                    }
+                    if (arrow.TargetVariant is { } target)
+                    {
+                        Slot(target, state);
+                        TargetCall(target);
+                        Root(target);
+                    }
+                    foreach (var check in arrow.Checks)
+                    {
+                        Condition(check.Condition, "a `check` condition");
+                        Root(check.Condition);
+                        Root(check.RejectsExpr);
+                        if (channel is not null) Rejection(check.RejectsExpr, channel);
+                        else Target(check.RejectsExpr);
+                    }
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        Root(update.Value);
+                        if (update.Path.Count > 0 && owner is not null)
+                            Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                    }
                 }
             }
         }
@@ -482,10 +525,267 @@ internal sealed partial class Typer
                     Expected = assertion.Expected,
                 };
             }
+            else if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+            {
+                // A sequence of facts (#744) folds from the seed into the
+                // state, or into its group's rejection.
+                var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(_analysis));
+                var events = group is null ? null : _analysis.BindType(group.Union);
+                // The sequence is a list of the group's union, so a type
+                // case's value stands in it as itself (#1241, D8).
+                if (group is not null)
+                    Slot(sequence, _analysis.BindType(new TypeRef("List", [group.Union], sequence.Location)));
+                foreach (var element in sequence.Elements)
+                    Slot(element, events);
+                // A row that names the state it folds from (#744) names one
+                // of the block's states; a whole record has none to name.
+                if (TransitionFacts.FromStateOf(assertion) is { } from && !transitions.WholeRecord)
+                    Slot(from, state);
+                Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
+                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null);
+                continue;
+            }
             Expectation(assertion.Expected, owner, null, transitionRow: true);
         }
         foreach (var block in transitions.ForallBlocks)
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
+    }
+
+    /// <summary>
+    /// A fact's head and an arrow's sources (#744 with #1241, D16): each is
+    /// typed as a <c>match</c> arm's pattern is, over the group's union or
+    /// the block's state, whether or not it binds (Codex 4407730446), so a
+    /// qualifier is resolved rather than read past: one that names nothing
+    /// is TRULIC2157, as in an arm. A bare name is the state's or the
+    /// member's own, which the block's rules check. The names a pattern
+    /// binds are in scope in each of the arrow's roots. A fact's whole-value
+    /// binding (<c>Captured c</c>) keeps its own reading, the union's value
+    /// (<see cref="_eventBindings"/>).
+    /// </summary>
+    private void ArrowPatterns(TransitionEntry? fact, TransitionArrow arrow, BoundType? state, BoundType? events)
+    {
+        if (arrow.Inherited)
+            return;
+        var roots = ArrowRoots(arrow);
+        var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
+        // A fact's head is typed once, with its first arrow.
+        if (fact?.HeadPattern is { } head and not IdentifierExpr && ReferenceEquals(arrow, fact.Arrows[0]))
+            patterns.Add((head, events, head is not BindingPattern));
+        else if (fact?.HeadPattern is { } bound && TransitionPatterns.Binds(bound))
+            patterns.Add((bound, events, bound is not BindingPattern));
+        if (arrow.SourcePatterns is { } sources)
+            foreach (var source in sources)
+                if (source is not IdentifierExpr)
+                    patterns.Add((source, state, true));
+        foreach (var (pattern, subject, seeds) in patterns)
+            _transitionPatterns.Add(new TransitionPattern(pattern, subject, seeds ? roots : []));
+        if (arrow.SourcePatterns is { Count: > 1 } list)
+            _sourceLists.Add(list);
+    }
+
+    /// <summary>
+    /// A source pattern that binds a name the arrow already binds (#744 with
+    /// #1241, D16): the transition's parameter, the fact head's binder, or
+    /// the fact's whole-value binding. The arrow's roots read each name as
+    /// one value, so TRULIC2003 at the source's binder, naming both. Raised
+    /// once the patterns are typed (<see cref="TypeTransitionPatterns"/>).
+    /// </summary>
+    private void BinderCollisions(
+        TransitionEntry entry, TransitionEntry? fact, TransitionArrow arrow, IReadOnlyList<string> capabilities)
+    {
+        if (arrow.Inherited || arrow.SourcePatterns is not { } sources)
+            return;
+        var reserved = Reserved(fact is not null, capabilities);
+        foreach (var source in sources)
+            ReservedBinders(source, "source", reserved);
+        var bound = new List<(string Name, string By)>();
+        foreach (var parameter in entry.Params)
+            bound.Add((parameter.Name, $"the parameter `{parameter.Name}` of `{entry.Name}`"));
+        if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
+        {
+            var spelled = TrulicExpressionFormatter.Format(head);
+            if (fact.Binding is { } whole)
+                bound.Add((whole, $"the head `{spelled}`"));
+            else
+                foreach (var binder in TransitionPatterns.Binders(head))
+                    bound.Add((binder.Name, $"the head `{spelled}`"));
+        }
+        if (bound.Count == 0)
+            return;
+        foreach (var source in sources)
+            foreach (var binder in TransitionPatterns.Binders(source))
+                if (bound.FirstOrDefault(b => string.Equals(b.Name, binder.Name, StringComparison.Ordinal)) is { By: { } by })
+                    _binderCollisions.Add((binder, new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"`{binder.Name}` is bound twice on this arrow: by {by} and by the source "
+                            + $"`{TrulicExpressionFormatter.Format(source)}`; the guard, the target, the checks and the "
+                            + "`with` values read each name as one value",
+                        DiagnosticSeverity.Error,
+                        binder.Location)
+                    {
+                        Help = $"rename the source's binding, so each name the arrow reads names one value",
+                    }));
+    }
+
+    /// <summary>
+    /// The names the generated code already gives an arrow (#744 with
+    /// #1241, D16; local recheck R1): every entry and <c>Apply</c> take the
+    /// host as <c>self</c>, <c>Apply</c> takes the fact as <c>event</c>, and
+    /// an entry takes each capability of the block by its camel-cased name.
+    /// A match arm's binder is renamed away from the same names
+    /// (<see cref="MatchBindingShadowRenamer"/>); a head's or a source's
+    /// binder is the name the arrow reads, so it is refused instead.
+    /// </summary>
+    private static List<(string Name, string What)> Reserved(bool fact, IReadOnlyList<string> capabilities)
+    {
+        var reserved = new List<(string Name, string What)> { ("self", "the host a transition takes") };
+        if (fact)
+            reserved.Add(("event", "the fact `Apply` takes"));
+        foreach (var capability in capabilities)
+        {
+            var what = $"the capability `{capability}` the transition takes";
+            reserved.Add((capability, what));
+            reserved.Add((CodeGen.CommonEmitter.ToCamelCase(capability), what));
+        }
+        return reserved;
+    }
+
+    /// <summary>A fact's head binders against the names <c>Apply</c>
+    /// takes, once per member.</summary>
+    private void ReservedHeadBinders(TransitionEntry fact)
+    {
+        if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
+            ReservedBinders(head, "head", Reserved(fact: true, []));
+    }
+
+    private void ReservedBinders(AstNode pattern, string role, List<(string Name, string What)> reserved)
+    {
+        foreach (var binder in TransitionPatterns.Binders(pattern))
+            if (reserved.FirstOrDefault(r => string.Equals(r.Name, binder.Name, StringComparison.Ordinal)) is { What: { } what })
+                _binderCollisions.Add((binder, new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"`{binder.Name}` names {what}, so the {role} `{TrulicExpressionFormatter.Format(pattern)}` cannot bind it",
+                    DiagnosticSeverity.Error,
+                    binder.Location)
+                {
+                    Help = $"rename the {role}'s binding",
+                }));
+    }
+
+    private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
+
+    /// <summary>The roots of one arrow: its guard, target, checks and
+    /// <c>with</c> values.</summary>
+    private static List<AstNode> ArrowRoots(TransitionArrow arrow)
+    {
+        var roots = new List<AstNode>();
+        if (arrow.Guard is { } guard) roots.Add(guard);
+        if (arrow.TargetVariant is { } target) roots.Add(target);
+        foreach (var check in arrow.Checks)
+        {
+            roots.Add(check.Condition);
+            roots.Add(check.RejectsExpr);
+        }
+        foreach (var update in arrow.WithUpdates)
+            roots.Add(update.Value);
+        return roots;
+    }
+
+    private sealed record TransitionPattern(AstNode Pattern, BoundType? Subject, IReadOnlyList<AstNode> Roots);
+
+    private readonly List<TransitionPattern> _transitionPatterns = [];
+    private readonly List<IReadOnlyList<AstNode>> _sourceLists = [];
+
+    /// <summary>
+    /// Types the patterns <see cref="ArrowPatterns"/> collected, before any
+    /// root: each binder takes the type its position holds, and each root of
+    /// its arrow reads it by that type. The first pattern of a source list
+    /// that binds a name answers for the list; patterns that bind other
+    /// names, or a name at another type, are TRULIC2174.
+    /// </summary>
+    private void TypeTransitionPatterns()
+    {
+        if (_transitionPatterns.Count == 0)
+            return;
+        var walker = new Walker(this, new SiteIndex([]), null, null, null, null,
+            new Dictionary<LetStatement, BoundType>(ByReference.Instance));
+        foreach (var (pattern, subject, roots) in _transitionPatterns)
+        {
+            walker.TransitionPattern(pattern, subject);
+            foreach (var binder in TransitionPatterns.Binders(pattern))
+                foreach (var root in roots)
+                {
+                    if (!_rootNames.TryGetValue(root, out var names))
+                        _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+                    if (_seededBinders.Add((root, binder.Name)))
+                        names[binder.Name] = _typed.TypeOf(binder);
+                }
+        }
+        foreach (var (node, message, code) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node]);
+        foreach (var (node, cascade) in walker.Holes())
+            _typed.RecordHole(node, new TypedModule.Hole(cascade, [node]));
+        foreach (var list in _sourceLists)
+            SourceListBindings(list);
+        foreach (var (binder, diagnostic) in _binderCollisions)
+            _typed.ReportHole(diagnostic, binder, [binder]);
+    }
+
+    private readonly HashSet<(AstNode, string)> _seededBinders = new(RootNameComparer.Instance);
+
+    private sealed class RootNameComparer : IEqualityComparer<(AstNode Root, string Name)>
+    {
+        public static readonly RootNameComparer Instance = new();
+        public bool Equals((AstNode Root, string Name) x, (AstNode Root, string Name) y) =>
+            ReferenceEquals(x.Root, y.Root) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+        public int GetHashCode((AstNode Root, string Name) obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Root) ^ StringComparer.Ordinal.GetHashCode(obj.Name);
+    }
+
+    /// <summary>
+    /// A source list's patterns bind the same names with the same types
+    /// (#744, #1241 D16): the guard, the target and the checks read them
+    /// whichever source the arrow left. TRULIC2174 at the first pattern that
+    /// differs from the first, naming both.
+    /// </summary>
+    private void SourceListBindings(IReadOnlyList<AstNode> sources)
+    {
+        static string Spelled(AstNode pattern) => TrulicExpressionFormatter.Format(pattern);
+        string Names(AstNode pattern) => TransitionPatterns.Binders(pattern) is { Count: > 0 } binders
+            ? string.Join(", ", binders.Select(binder => $"`{binder.Name}`"))
+            : "nothing";
+        var first = sources[0];
+        var firstBinders = TransitionPatterns.Binders(first);
+        foreach (var other in sources.Skip(1))
+        {
+            var binders = TransitionPatterns.Binders(other);
+            var sameNames = binders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal)
+                .SequenceEqual(firstBinders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+            string? message = null;
+            if (!sameNames)
+                message = $"the sources of this arrow bind different names: `{Spelled(first)}` binds {Names(first)}, "
+                    + $"`{Spelled(other)}` binds {Names(other)}; each pattern of a source list binds the same names, "
+                    + "which the guard, the target and the checks read whichever state the arrow leaves";
+            else
+                foreach (var binder in binders)
+                {
+                    var mine = _typed.TypeOf(binder);
+                    var theirs = _typed.TypeOf(firstBinders.First(b => b.Name == binder.Name));
+                    if (mine is null || theirs is null || ModuleAnalysis.SameType(mine, theirs))
+                        continue;
+                    message = $"the sources of this arrow bind `{binder.Name}` at two types: `{binder.Name}` is "
+                        + $"`{theirs.Type.Format()}` in `{Spelled(first)}` and `{mine.Type.Format()}` in `{Spelled(other)}`; "
+                        + "each pattern of a source list binds its names with the same types";
+                    break;
+                }
+            if (message is null)
+                continue;
+            _typed.ReportHole(new Diagnostic(DiagnosticCodes.SourcePatternBindingsDiffer, message, DiagnosticSeverity.Error, other.Location)
+            {
+                Help = "bind the same names in each source, or give the sources that bind otherwise their own arrows",
+            }, other, [other]);
+            return;
+        }
     }
 
     /// <summary>A root that reads <c>self</c>, the shape or entity it
@@ -497,18 +797,15 @@ internal sealed partial class Typer
         names["self"] = owner;
     }
 
-    /// <summary>A projection's state type: the projection itself, which its
-    /// emitter declares under its own name.</summary>
-    private BoundType ProjectionType(ProjectionDecl projection) =>
-        _analysis.BindType(TypeRef.Simple(projection.Name, projection.Location))
-        ?? new BoundType(
-            TypeRef.Simple(projection.Name, projection.Location),
-            new BoundTypeIdentity.Declared(_module.Name, projection.Name),
-            Array.Empty<BoundType>());
-
     private void Slot(AstNode node, BoundType? slot)
     {
         if (slot is not null) _rootSlots[node] = slot;
+    }
+
+    private void TargetCall(AstNode target)
+    {
+        if (target is CallExpr { Target: IdentifierExpr head } call)
+            _targetCalls[head] = call;
     }
 
     /// <summary>A row's input or expected value: the row rules own whether
@@ -540,7 +837,8 @@ internal sealed partial class Typer
     public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
     {
         var typer = new Typer(module, analysis) { _unannotated = unannotated };
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        typer.TypeTransitionPatterns();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())
@@ -550,9 +848,6 @@ internal sealed partial class Typer
                 typer.TypeRoot(root);
             }
         typer.TypeForallBindings();
-        foreach (var (projection, root) in typer._shapelessReads)
-            typer._typed.ReportHole(TypeNotInferred(projection,
-                $"the state of `{projection.Name}` has no type: declare `shape {projection.Name}` with its fields"), root, [root]);
         return typer._typed;
     }
 
@@ -566,7 +861,9 @@ internal sealed partial class Typer
         var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
         foreach (var name in root.Scope.Keys)
         {
-            env = env.SetItem(name, subjectFields.ContainsKey(name)
+            // A transition's root reads the fields of its record bare (#744),
+            // where no parameter, binding or binder of the arrow takes the name.
+            env = env.SetItem(name, subjectFields.ContainsKey(name) || root.HostFields?.Contains(name) == true
                 ? new Symbol.Field(name)
                 : Capabilities.Resolve(name) is not null && root.Types?.ContainsKey(name) != true
                     ? new Symbol.Capability(name)
@@ -1001,6 +1298,9 @@ internal sealed partial class Typer
             // type is the cause, and its own rule reports it.
             Symbol.Parameter { Name: var name } => _current is { } site
                 && site.Types.TryGetValue(name, out var declared) && _analysis.BindType(declared) is null,
+            // A transition's field (#744) the same way: its declared type.
+            Symbol.Field { Name: var field } => _current is { } fieldSite
+                && fieldSite.Types.TryGetValue(field, out var fieldType) && _analysis.BindType(fieldType) is null,
             _ => false,
         };
 
@@ -1014,20 +1314,6 @@ internal sealed partial class Typer
                 _ => false,
             }
             && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
-
-        /// <summary>Whether <paramref name="node"/> reads a member of a
-        /// projection state no shape declares; the first read records it.</summary>
-        private bool ReadsShapelessState(AstNode node)
-        {
-            if (node is not MemberAccessExpr access
-                || _typed.TypeOf(access.Object)?.Identity is not BoundTypeIdentity.Declared { ModuleName: var owner, Name: var name }
-                || owner != typer._module.Name
-                || !typer._shapelessStates.TryGetValue(name, out var projection))
-                return false;
-            if (!typer._shapelessReads.Any(read => ReferenceEquals(read.Projection, projection)))
-                typer._shapelessReads.Add((projection, typer._root!));
-            return true;
-        }
 
         /// <summary>Every node the walk could not type, and whether it is a
         /// cascade: one that reports nothing of its own, or one with a hole
@@ -1185,7 +1471,11 @@ internal sealed partial class Typer
                     {
                         _typed.RecordSymbol(node, symbol);
                         if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        {
                             PathPrefixes(path, env);
+                            if (env.TryGetValue(path.Parts[0], out var head))
+                                _typed.RecordPathHead(path, head);
+                        }
                     }
                     else
                         named = false;
@@ -1247,7 +1537,7 @@ internal sealed partial class Typer
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
-                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
+                        || typer.UntypedBindingUse(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
                         : node is MatchExpr ? "the arms of this `match` share no type"
@@ -1257,7 +1547,14 @@ internal sealed partial class Typer
                     && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
                     _typed.RecordConversion(node, conversion, expected);
                 else
+                {
                     _typed.RecordConversion(node, Conversion.None.Instance);
+                    // A value its slot's type does not take (#744 with
+                    // #1241, D16): a reader that weighs two readings of a
+                    // name asks where one of them does not fit.
+                    if (expected is not null && type is not null)
+                        _typed.RecordMisfit(node, expected);
+                }
                 if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
                 if (node is BinaryExpr binary)
                     OperandReads(binary);
@@ -1692,6 +1989,12 @@ internal sealed partial class Typer
             }
             if (InstantiatedBinding(node) is { } instantiated)
                 return instantiated;
+            // A target that builds a state is a value of the state's union,
+            // whatever function shares its head's name (#744; Codex
+            // 4408041126): the spelling's synthesis below reads the function.
+            if (node is CallExpr { Target: IdentifierExpr built } && typer._targetCalls.ContainsKey(built)
+                && _typed.SymbolOf(built) is Symbol.Variant state)
+                return _analysis.Relocate(state.Owner, node.Location);
             if (_current is { } site
                 && ExpressionTypes.Synthesize(
                     node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)
@@ -2345,7 +2648,12 @@ internal sealed partial class Typer
                     var outer = _current;
                     _current = sites.Find(target) ?? _current;
                     if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
+                    {
                         _typed.RecordSymbol(target, symbol);
+                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member
+                            && env.TryGetValue(path.Parts[0], out var head))
+                            _typed.RecordPathHead(path, head);
+                    }
                     else
                         Hole(target, typer._rejectionTargets.Contains(target)
                             ? null
@@ -2533,7 +2841,15 @@ internal sealed partial class Typer
         private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
         {
             _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
-            var fields = _analysis.ConstructFields(construct.Type);
+            // A bare case of the slot's union, `Checking { Rid: rid, Nights: n }`
+            // (#744, local recheck R2), fills its payload fields as the call
+            // form fills its arguments.
+            var fields = _analysis.ConstructFields(construct.Type)
+                ?? (!construct.Type.Name.Contains('.') && construct.Type.TypeArgs.Count == 0
+                    && typer.VariantOf(construct.Type.Name, type) is Symbol.Variant { Owner: var owner, Name: var variant }
+                    && owner.TypeArguments.Count == 0
+                        ? _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant)
+                        : null);
             BoundType? key = null, entry = null;
             if (Argument(type, "Map", 0, 2) is { } mapKey)
             {
@@ -2762,6 +3078,16 @@ internal sealed partial class Typer
         }
 
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
+
+        /// <summary>A fact's head or an arrow's source (#744, #1241 D16),
+        /// typed as a <c>match</c> arm's pattern over
+        /// <paramref name="subject"/>.</summary>
+        public void TransitionPattern(AstNode pattern, BoundType? subject)
+        {
+            var binders = new HashSet<AstNode>(ExpressionTypes.ArmBindingIdentifiers(pattern), ByReference.Instance);
+            _patternEnv = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
+            Pattern(pattern, subject, binders, null);
+        }
 
         /// <summary>Whether the arm being typed is one the emitter drops
         /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool)"/>): a
@@ -3262,10 +3588,22 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
-            // A function of the name is the function (probe 763): the call
-            // is no construction, whatever the slot.
+            // An arrow's target whose head names a state of the block's
+            // union builds it, whatever function shares the name, as the
+            // rewriter and the emitter build it (#744; Codex 4408041126):
+            // its payload is the state's.
+            IdentifierExpr id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
+                && TransitionTargets.ConstructsState(
+                    targetCall, name => SlotState(name, expected) is not null,
+                    _moduleQualifiers ??= UfcsRewriter.ModuleQualifiers(_module)) =>
+                SlotState(id.Name, expected),
+            // Anywhere else, a function of the name is the function (probe
+            // 763): the call is no construction, whatever the slot.
+            // A type case's name called is its type's constructor
+            // (`Instant("…")`), whose value enters the case through the
+            // slot's conversion, as any value of the type does (#1241, D8).
             IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
-                && VariantOf(id.Name, expected) is Symbol.Variant slotted => slotted,
+                && VariantOf(id.Name, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
             QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
@@ -3572,7 +3910,8 @@ internal sealed partial class Typer
     };
 
     /// <summary>The variant a bare name denotes: the one the slot's union
-    /// declares, else the one visible union that declares it.</summary>
+    /// declares, else the one visible union that declares it inline. A type
+    /// case is the union's only at the union's slot.</summary>
     private Symbol? VariantOf(string name, BoundType? slot)
     {
         if (slot is not null
@@ -3587,6 +3926,18 @@ internal sealed partial class Typer
         }
         return found;
     }
+
+    private bool IsTypeCase(Symbol.Variant variant) =>
+        _analysis.VariantDomainOf(variant.Owner, InjectionScope)?.TypeCaseOf(variant.Name) is not null;
+
+    /// <summary>The inline state <paramref name="name"/> of the slot's own
+    /// union, or null: a type case's name called is its type's constructor
+    /// (#1241, D8).</summary>
+    private Symbol.Variant? SlotState(string name, BoundType slot) =>
+        _analysis.VariantDomainOf(slot, InjectionScope) is { } domain && domain.Declares(name)
+        && domain.TypeCaseOf(name) is null
+            ? new Symbol.Variant(_analysis.ResolveBaseType(slot)?.Base ?? slot, name)
+            : null;
 
     private Dictionary<string, List<BoundType>>? _variantOwners;
 
@@ -3610,7 +3961,12 @@ internal sealed partial class Typer
                         || !seen.Add(type.Identity)
                         || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
                         continue;
-                    foreach (var name in domain.EffectiveVariants.Select(v => v.Name))
+                    // A type case is named by its type, and a call of that
+                    // name is the type's own value (`Instant("…")`): it
+                    // enters the case only at a slot of its union, which
+                    // VariantOf reads before this index (#1241, D8).
+                    foreach (var name in domain.EffectiveVariants
+                                 .Where(v => UnionCases.TypeOf(v) is null).Select(v => v.Name))
                     {
                         if (!_variantOwners.TryGetValue(name, out var owners))
                             _variantOwners[name] = owners = [];

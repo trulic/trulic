@@ -457,9 +457,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                         break;
 
                     // Transition verifies group under the declaring shape /
-                    // entity (TargetFunction = Module.Decl), and projection
-                    // verifies under the projection — both emitted by
-                    // ManifestEmitter.
+                    // entity / union (TargetFunction = Module.Decl), as
+                    // ManifestEmitter emits them.
                     case ShapeDecl s when s.Transitions is { } st:
                         if (st.VerifyBlocks.Count > 0)
                             AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
@@ -477,9 +476,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
                             AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.VerifyBlocks, targetHashes);
                         AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.ForallBlocks,
                             targetHashes, evidenceLocationFingerprint);
-                        break;
-                    case ProjectionDecl p when p.VerifyBlocks.Count > 0:
-                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, p.Name, p.VerifyBlocks, targetHashes);
                         break;
                 }
             }

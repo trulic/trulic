@@ -46,7 +46,6 @@ Trulic constructs that surface in the document outline.
 - **`Function`**
 - **`TypeAlias`**
 - **`Tag`**
-- **`Projection`**
 - **`Field`**
 - **`Variant`**
 - **`Member`**
@@ -62,7 +61,6 @@ The LSP protocol symbol kinds the outline uses.
 - **`Function`**
 - **`TypeParameter`**
 - **`Key`**
-- **`Event`**
 - **`Field`**
 - **`EnumMember`**
 
@@ -89,10 +87,10 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 
 How each outline construct renders as an LSP symbol kind: unions and
 error sets are enums (closed variant sets), traits are interfaces,
-aliases borrow TypeParameter, tags borrow Key, projections borrow
-Event — the protocol has no closer kinds for those three.
+aliases borrow TypeParameter and tags borrow Key — the protocol has no
+closer kinds for those two.
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 3/3
 
 **Verified behaviors:**
 
@@ -106,7 +104,6 @@ Event — the protocol has no closer kinds for those three.
   - `OutlineDecl.Function` == LspSymbolKind.Function
   - `OutlineDecl.TypeAlias` == LspSymbolKind.TypeParameter
   - `OutlineDecl.Tag` == LspSymbolKind.Key
-  - `OutlineDecl.Projection` == LspSymbolKind.Event
   - `OutlineDecl.Field` == LspSymbolKind.Field
   - `OutlineDecl.Variant` == LspSymbolKind.EnumMember
   - `OutlineDecl.Member` == LspSymbolKind.EnumMember

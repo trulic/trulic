@@ -159,6 +159,65 @@ public class TransitionDecorationTests
         Assert.Contains("union 'OrderStatus' declares its graph", hit.Message, StringComparison.Ordinal);
     }
 
+    private const string PayEvent = """
+        union PayEvent {
+          Captured
+          Refunded
+        }
+        """;
+
+    /// <summary>
+    /// A fact's arrow that enters a state is an edge of the union's graph,
+    /// which the union declares once: the union's <c>never</c>, reachability
+    /// and diagrams would not see it. A fact that keeps the state adds to the
+    /// shape's record only, so it stays.
+    /// </summary>
+    [Theory]
+    [InlineData("Captured: _ => Paid", "Captured")]
+    [InlineData("Captured: Paid => Paid", "Captured")]
+    [InlineData("Refunded: Draft => Draft\n          with { PaidAmount: 0 }", "Refunded")]
+    public void AFactArrowThatEntersAStateInADecoratingBlock_IsTRULIC2003_NamingTheUnion(string arrow, string fact)
+    {
+        var others = fact == "Captured" ? "Refunded: _ => unchanged" : "Captured: _ => unchanged";
+        var hit = Assert.Single(Errors(Order($$"""
+                init { Status: Draft, Total: 5, PaidAmount: 0 }
+                PayEvent {
+                  {{arrow}}
+                  {{others}}
+                }
+
+                verify "facts" {
+                  [PayEvent.Captured] is { Status: OrderStatus.Paid }
+                }
+            """, PayEvent)));
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, hit.Code);
+        Assert.Equal(
+            $"fact '{fact}' of `PayEvent` in the `transitions on Status` block of shape 'Order' enters a state, "
+            + "but union 'OrderStatus' declares its graph in its own `transitions` block; this block adds clauses only, "
+            + "and a fact that enters a state is an arrow of that graph",
+            hit.Message);
+        Assert.Equal(
+            "keep the state here (`=> unchanged`, or `=> with { ... }`), or give union 'OrderStatus' a transition "
+            + "for the move and call it from the code that takes the fact",
+            hit.Help);
+    }
+
+    [Fact]
+    public void AFactThatKeepsTheStateInADecoratingBlock_AnalysesClean()
+    {
+        Assert.Empty(Errors(Order("""
+                init { Status: Draft, Total: 5, PaidAmount: 0 }
+                PayEvent {
+                  Captured: _ => with { PaidAmount: Total }
+                  Refunded: _ => unchanged
+                }
+
+                verify "facts" {
+                  [PayEvent.Captured] is { PaidAmount: 5 }
+                }
+            """, PayEvent)));
+    }
+
     [Fact]
     public void ASecondDecoratingBlock_IsTRULIC2003()
     {
@@ -636,5 +695,65 @@ public class TransitionDecorationTests
             }
             """)), d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.StartsWith("Field 'Status' of shape 'Order' is governed by its 'transitions on Status' block", hit.Message, StringComparison.Ordinal);
+    }
+    /// <summary>
+    /// A decorating block in another module over a union with type cases
+    /// (#744 with #1241, D8; Codex on ef640db8): the union's arrow
+    /// <c>Go: Idle =&gt; Card { Number: 1 }</c> enters its type case, which
+    /// the union's module's typed table reads. The shape's module inherits
+    /// the arrow, and its graph checks read the same table, so the target is
+    /// no unrecognised state there.
+    /// </summary>
+    [Fact]
+    public void ADecoratingBlock_InAnotherModule_ReadsTheCaseAnInheritedTargetEnters()
+    {
+        var seats = """
+            module Cross.Seats
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Seat(Card) {
+              Idle
+              Taken
+
+              transitions {
+                init Idle
+                Go: Idle => Card { Number: 1 }
+                Sit: Card => Taken
+
+                verify "seat" {
+                  Go(Idle) == Card { Number: 1 }
+                  Sit(Card { Number: 1 }) == Taken
+                }
+              }
+            }
+            """;
+        var booking = """
+            module Cross.Booking
+
+            import Cross.Seats { Seat, Card }
+
+            shape Booking {
+              State: Seat
+              Count: Integer
+
+              transitions on State {
+                Go
+                  with { Count: Count + 1 }
+
+                verify "go" {
+                  Go(Booking { State: Seat.Idle, Count: 0 }) is { Count: 1 }
+                }
+              }
+            }
+            """;
+
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(seats), TrulicParser.Parse(booking)]);
+
+        var errors = analysis.ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0,
+            string.Join("\n", errors.Select(e => $"{e.ModuleName} {e.Diagnostic.Code} {e.Diagnostic.Location.Line}:{e.Diagnostic.Location.Column} {e.Diagnostic.Message}")));
     }
 }

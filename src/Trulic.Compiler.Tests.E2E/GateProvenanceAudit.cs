@@ -782,10 +782,31 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one guarded union machine and one guarded field machine, run through their "
                 + "entries and verify rows, with a reordered chain as the control"),
+            ["TransitionHandlesExecutionTests"] = new(
+                NoClaim, "",
+                "a read model, a union machine and two field machines with facts, driven through "
+                + "the generated Initial, Apply and Replay and their verify rows, with a rejecting "
+                + "fact and a state-seeded machine that has no Replay as the controls"),
+            ["TransitionClaimShowcaseE2ETests"] = new(
+                NoClaim, "",
+                "one showcase module, its transition claims run through the proof dispatcher, "
+                + "with every other claim of the module as the control that nothing is refused"),
             ["TransitionHostApiExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine and one field machine, driven through the generated Can, "
                 + "Command, Apply, Replay, Name and Parse members, with refused commands as the control"),
+            ["TransitionValueTargetE2ETests"] = new(
+                NoClaim, "",
+                "one union machine and one field machine whose targets compute the type case they "
+                + "enter (a function's result, bare and module-qualified, an `if` and a `match`), "
+                + "analysed clean and run through their verify rows"),
+            ["TypeCaseRowExpectationE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D8 found in #744's ship-plan: a row's expected value over a "
+                + "field whose union lists a scalar, a built-in, a record or a list case, in a function's "
+                + "row, a nested path, a command's row and a row of facts, each with a row that must fail "
+                + "as the control; a built-in's constructor call beside a union listing it, and at that "
+                + "union's slot, run through their verify rows"),
             ["LifecycleAcceptanceTests"] = new(
                 NoClaim, "",
                 "one probe, the #744 lifecycle, counted and analysed, and its rendered page pinned "

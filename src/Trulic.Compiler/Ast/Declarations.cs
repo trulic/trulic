@@ -330,6 +330,8 @@ public record TagApplication(
 /// A <c>transitions</c> block. On a shape or an entity it governs the field
 /// <see cref="TargetField"/> names (<c>transitions on Status</c>); on a union
 /// <see cref="TargetField"/> is null and the whole union value is the state.
+/// On a shape or an entity with no field named (<see cref="WholeRecord"/>),
+/// the whole record is the state, one node with no graph.
 /// </summary>
 public record TransitionsBlock(
     string? TargetField,
@@ -343,8 +345,87 @@ public record TransitionsBlock(
     /// <summary>The state an <c>init X</c> member declares as the entry, or null.</summary>
     public string? InitState { get; init; }
 
-    /// <summary>Where <see cref="InitState"/> was written.</summary>
+    /// <summary>Where <see cref="InitState"/> or <see cref="InitRecord"/> was written.</summary>
     internal SourceLocation? InitLocation { get; init; }
+
+    /// <summary>
+    /// The record an <c>init { Field: value, … }</c> member seeds (#744): the
+    /// whole first value of a shape's or an entity's block, every field set.
+    /// It gives the block <c>Initial</c> and <c>Replay</c>; on a field
+    /// machine the governed field's value is also the start node. Null when
+    /// the block writes no record seed.
+    /// </summary>
+    public IReadOnlyList<FieldAssignment>? InitRecord { get; init; }
+
+    /// <summary>
+    /// The state the block starts in (#744): the <see cref="InitState"/> an
+    /// <c>init State</c> member names, or, on a field machine, the case the
+    /// value its <see cref="InitRecord"/> gives the governed field enters
+    /// (<see cref="StartStateOf"/>). Null when the block declares neither.
+    /// After analysis a seed that enters a type case reads its case off
+    /// <see cref="SeededCase"/>.
+    /// </summary>
+    public string? StartState => StartStateOf(null);
+
+    /// <summary>
+    /// The value a field machine's <see cref="InitRecord"/> gives the
+    /// governed field, or null: the record's own field, read from it, so a
+    /// method and no second position of the value in the tree.
+    /// </summary>
+    internal AstNode? SeedValue() =>
+        TargetField is { } governed
+            ? InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value
+            : null;
+
+    /// <summary>
+    /// The case the governed field's seed enters when it is a value of a
+    /// type case's type (<c>Spot: Card { Number: 1 }</c>, <c>Spot: [1, 2]</c>;
+    /// #744 with #1241, D8), as the typed table reads it at the union slot.
+    /// Analysis writes it on the modules it returns, as it writes
+    /// <see cref="TransitionArrow.EnteredCase"/>; null before analysis and
+    /// for a seed whose spelling names its case. Derived from the seed, so no
+    /// part of the Logic Hash nor of the parsed tree's dump: internal.
+    /// </summary>
+    internal string? SeededCase { get; init; }
+
+    /// <summary>
+    /// The state the block starts in, with <paramref name="entered"/>
+    /// reading the case a type case's value enters off the typed table
+    /// before analysis has written <see cref="SeededCase"/> (Codex
+    /// 4404134725). A seed names its case as a target does: a name
+    /// (<c>Draft</c>, <c>Status.Draft</c>), a case's payload
+    /// (<c>Held(1)</c>, <c>Status.Held(1)</c>, <c>Held { Amount: 1 }</c>), or
+    /// a type case's value, whose case the typed table reads. A seed that
+    /// names no case reads as the name it spells, which analysis refuses
+    /// where it is no case of the union (TRULIC2006).
+    /// </summary>
+    public string? StartStateOf(Func<AstNode, string?>? entered) =>
+        InitState ?? SeededCase ?? (SeedValue() is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
+
+    /// <summary>The case a value's spelling names: a name, a call's callee,
+    /// a record literal's type; the last segment of a qualified one.</summary>
+    internal static string? SpelledCase(AstNode value) => value switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qualified => qualified.Parts[^1],
+        CallExpr { Target: var callee and (IdentifierExpr or QualifiedIdentifierExpr) } => SpelledCase(callee),
+        ConstructExpr { Type.Name: var name } => name.Substring(name.LastIndexOf('.') + 1),
+        _ => null,
+    };
+
+    /// <summary>
+    /// True on a shape's or an entity's block that names no field
+    /// (<c>transitions { … }</c>, #744): the whole record is the state, every
+    /// field is governed, and every arrow's source is <c>_</c>.
+    /// </summary>
+    public bool WholeRecord { get; init; }
+
+    /// <summary>
+    /// The block's facts (#744): one group per union whose variants are
+    /// inputs, headed by the union's name, <c>Union { … }</c>. A fact has
+    /// already happened, so every (state, variant) pair is covered.
+    /// </summary>
+    public IReadOnlyList<HandlesGroup> Handles { get; init; } = [];
 
     /// <summary>
     /// The block's <c>verify … forall</c> claims (#744), each over the
@@ -434,6 +515,20 @@ public record TransitionsBlock(
     }
 }
 
+/// <summary>
+/// A group of facts, <c>Union { … }</c> (#744): each member is a fact, a
+/// variant of <see cref="Union"/> with its arrows. A fact is refused only
+/// through its own <c>check … rejects E.Member</c>; <see cref="Rejects"/> is
+/// that <c>E</c>, the owner the group's first such check names, at that
+/// check's rejection, and null when no check names one.
+/// </summary>
+public record HandlesGroup(
+    TypeRef Union,
+    TypeRef? Rejects,
+    IReadOnlyList<TransitionEntry> Facts,
+    SourceLocation Location
+) : AstNode(Location);
+
 public record TransitionEntry(
     string Name,
     IReadOnlyList<ParamDecl> Params,
@@ -443,6 +538,13 @@ public record TransitionEntry(
 {
     public DocComment? Doc { get; init; }
     internal SourceLocation? OpeningBraceLocation { get; init; }
+
+    /// <summary>
+    /// The rationale the header states, <c>Submit because "…" { … }</c>
+    /// (§3.6.3, #744): why the transition exists. Documentation only, so it
+    /// is no part of the Logic Hash. Null when the header states none.
+    /// </summary>
+    public string? StatedRationale { get; init; }
 
     /// <summary>
     /// True when the source wrote an empty parameter list (<c>Ship()</c>), a
@@ -481,6 +583,23 @@ public record TransitionEntry(
     public TransitionArrow? Clauses { get; init; }
 
     /// <summary>
+    /// On a fact (a member of a <see cref="HandlesGroup"/>, #744): the name
+    /// that binds the whole value the member takes, <c>Captured c: …</c>
+    /// (the name a <see cref="BindingPattern"/> head binds), or null. A fact
+    /// takes no parameters.
+    /// </summary>
+    public string? Binding { get; init; }
+
+    /// <summary>
+    /// On a fact (#744): the head as written, a pattern of #1241's D16
+    /// grammar that binds only (<c>Captured</c>, <c>Captured c</c>,
+    /// <c>Captured(amount)</c>, <c>Captured { Amount: a }</c>,
+    /// <c>List&lt;Money&gt; xs</c>). <see cref="Name"/> is the case it names;
+    /// null on a transition, and on a fact built by no parser.
+    /// </summary>
+    public AstNode? HeadPattern { get; init; }
+
+    /// <summary>
     /// On a decorating block's transition (#744, Q5): the index, in its
     /// union's block's <see cref="TransitionsBlock.Entries"/>, of the
     /// transition it takes, which links each overload of a name to its own.
@@ -506,10 +625,48 @@ public record TransitionArrow(
     public bool WithTrailingComma { get; init; }
 
     /// <summary>
+    /// The rationale the arrow states, <c>because "…"</c> right after the
+    /// arrow and its <c>when</c> (§3.6.3, #744). A <c>because</c> after a
+    /// <c>check</c> is that check's. Documentation only, so it is no part of
+    /// the Logic Hash. Null when the arrow states none.
+    /// </summary>
+    public string? StatedRationale { get; init; }
+
+    /// <summary>
+    /// The type case a target enters when the target is a value of its type
+    /// (<c>=&gt; c</c>, <c>=&gt; Card { Number: 1 }</c>; #744 with #1241, D8),
+    /// as the typed table reads it at the union slot. Analysis writes it on
+    /// the modules it returns; null for a target that names its state, and
+    /// before analysis. Derived from the target, so no part of the Logic Hash.
+    /// </summary>
+    public string? EnteredCase { get; init; }
+
+    /// <summary>
+    /// The sources as written, one per <see cref="SourceVariants"/> entry,
+    /// when any of them is a pattern that binds (#744, #1241 D16):
+    /// <c>Hold h =&gt; …</c>, <c>[Booking(rid), Checking(rid, _)] =&gt; …</c>.
+    /// A source that names its state alone is its name. Null when every
+    /// source names its state alone.
+    /// </summary>
+    public IReadOnlyList<AstNode>? SourcePatterns { get; init; }
+
+    /// <summary>
     /// True when the source is <c>init</c>: a creation arrow, which enters its
     /// target from no state. <see cref="SourceVariants"/> is then empty.
     /// </summary>
     public bool FromInit { get; init; }
+
+    /// <summary>
+    /// True when the source is <c>_</c> (#744): every state.
+    /// <see cref="SourceVariants"/> is then empty.
+    /// </summary>
+    public bool FromAny { get; init; }
+
+    /// <summary>
+    /// True when the arrow writes <c>=&gt; with { … }</c> (#744): it keeps
+    /// the state, as <c>unchanged</c> does, and names no target.
+    /// </summary>
+    public bool TargetOmitted { get; init; }
 
     /// <summary>
     /// True when the source wrote an empty <c>with { }</c>, a retired spelling
@@ -623,9 +780,18 @@ public record VerifyAssertion(
     /// <c>(args)</c> (ADR-0012). Both desugar to the same <see cref="Inputs"/>;
     /// the flag lets the formatter render the row back in the form the author
     /// chose. Only meaningful for function and forall rows (transition
-    /// and projection rows name their subject explicitly).
+    /// rows name their subject explicitly).
     /// </summary>
     public bool SubjectExplicit { get; init; }
+
+    /// <summary>
+    /// True when the parser read a row of facts that names the state it
+    /// folds from (<c>[e1] from Paid is …</c>, #744); its second input is
+    /// that state. Set only by the parser, never read off the inputs' shape:
+    /// a function row such as <c>(["a"], "x") == …</c> has the same shape
+    /// and is no row of facts.
+    /// </summary>
+    public bool StartsFromState { get; init; }
 
     /// <summary>
     /// The head <c>ParseTransitionVerifyAssertion</c> synthesizes for a row in a
@@ -674,6 +840,15 @@ public record VerifyExpectation(
     /// meaningful when <see cref="TaggedWith"/> is non-null.
     /// </summary>
     public bool NotTagged { get; init; }
+
+    /// <summary>
+    /// True when the source wrote the row's keyword as <c>is value</c> or
+    /// <c>is not value</c>, which mean <c>== value</c> and <c>!= value</c>
+    /// (<see cref="ComparisonOp"/> holds the operator). The formatter and the
+    /// page write the keyword back as written (#744; local review N6); no
+    /// other reader looks at it, and it is out of the Logic Hash.
+    /// </summary>
+    public bool SpelledIs { get; init; }
 }
 
 /// <summary>
@@ -682,8 +857,7 @@ public record VerifyExpectation(
 /// predicate expression such as <c>Total &gt; 50.00</c> or
 /// <c>Items.contains(x)</c> (<see cref="Predicate"/> set). Exactly one of the
 /// two is non-null. Bare identifiers inside a predicate resolve as members of
-/// the verify subject (the function result, transition entity, or projection
-/// state).
+/// the verify subject (the function result or the transitions host).
 /// </summary>
 public record VerifyPatternItem(
     FieldAssignment? Field,
@@ -796,24 +970,16 @@ public record FieldAliasMapping(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
-// Projections
+// Retired: projection (#744)
 // ---------------------------------------------------------------------------
 
 /// <summary>
-/// A verified read model: a left fold of an event union into a state shape
-/// that shares the projection's name (§3.14).
+/// A retired <c>projection</c> declaration (#744, D4 A). The parser keeps it
+/// only so <c>TRULIC2160</c> can name it and <c>trulic compile fix</c> can
+/// merge it into the shape of its name (<see cref="Analysis.ProjectionMergeRewriter"/>);
+/// <c>SemanticAnalyzer</c> drops it before any other pass. A read model is a
+/// shape's <c>transitions</c> block that <c>handles</c> its union.
 /// </summary>
-/// <param name="Rejects">
-/// The declared error channel (#370), written <c>rejects &lt;ErrorUnion&gt;</c>
-/// after the <c>handles</c> clause — the same spelling a function uses after
-/// its return type. <c>null</c> (the default) means the fold is TOTAL: the
-/// emitted <c>Apply</c> returns the state itself, and any reject-capable
-/// operation in <c>init</c> or a <c>when</c> handler is
-/// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>.
-/// When present the fold's result type becomes <c>Result&lt;State, E&gt;</c>
-/// and <c>Replay</c> SHORT-CIRCUITS on the first rejection: the events after
-/// it are never applied and the read model is not advanced.
-/// </param>
 public record ProjectionDecl(
     string Name,
     TypeRef EventUnion,

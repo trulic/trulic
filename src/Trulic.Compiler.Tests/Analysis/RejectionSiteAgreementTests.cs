@@ -23,11 +23,17 @@ public class RejectionSiteAgreementTests
 {
     public static readonly TheoryData<string, string, bool> Cells = Cross();
 
+    /// <summary>
+    /// The host axis held a projection handler beside the function until #744
+    /// retired <c>projection</c> (D5). Its replacement, a fact, cannot call a
+    /// rejecting function or conversion at all (TRULIC2141), so it has no site
+    /// for the two passes to agree on, and the axis keeps the function alone.
+    /// </summary>
     private static TheoryData<string, string, bool> Cross()
     {
         var data = new TheoryData<string, string, bool>();
         foreach (var spelling in new[] { "conversion", "call" })
-            foreach (var host in new[] { "function", "projection-handler" })
+            foreach (var host in new[] { "function" })
                 foreach (var handled in new[] { true, false })
                     data.Add(spelling, host, handled);
         return data;
@@ -99,38 +105,13 @@ public class RejectionSiteAgreementTests
             ? "SkippedByDaylightSaving => fallback\n    AmbiguousByDaylightSaving => fallback"
             : "Unreadable => fallback";
         var value = handled ? $"match {call} {{\n    {kinds}\n    moment => moment\n  }}" : call;
-        var body = host == "function"
-            ? $$"""
-                pure F(local: LocalDateTime, zone: Zone, fallback: Instant): Instant
-                  rejects BookingFault
-                {
-                  return {{value}};
-                }
-                """
-            : $$"""
-                shape Seen {
-                  Last: Instant
-                }
-
-                union Ev {
-                  Tick(At: LocalDateTime)
-                }
-
-                projection Seen handles Ev rejects BookingFault {
-                  init {
-                    Last: Instant("1999-01-01T00:00:00Z"),
-                  }
-
-                  when Tick(evt) {
-                    let local = evt.At;
-                    let zone = Zone.Of("Europe/Stockholm");
-                    let fallback = state.Last;
-                    return Seen {
-                      Last: {{value.Replace("\n", "\n      ", StringComparison.Ordinal)}},
-                    };
-                  }
-                }
-                """;
+        var body = $$"""
+            pure F(local: LocalDateTime, zone: Zone, fallback: Instant): Instant
+              rejects BookingFault
+            {
+              return {{value}};
+            }
+            """;
         return $$"""
             module Agree
 

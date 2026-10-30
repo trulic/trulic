@@ -1,0 +1,31 @@
+module Snapshot.ReadModels
+
+// Pins the emitted host API for a read model whose `handles` group declares
+// NO `rejects`: the fold stays total, so `Apply` returns the bare record and
+// `Replay` is the plain left fold over a sequence of facts from `Initial`.
+// Re-expressed from a projection (#744, D5).
+
+union CounterEvent {
+  Incremented(By: Integer)
+  Reset
+}
+
+shape Counter {
+  Total: Integer
+
+  transitions {
+    init { Total: 0 }
+
+    CounterEvent {
+      Incremented evt: _ => with { Total: Total + evt.By }
+      Reset: _ => with { Total: 0 }
+    }
+
+    verify "accumulates then resets" {
+      [
+        CounterEvent.Incremented { By: 3 },
+        CounterEvent.Reset,
+      ] is { Total: 0 }
+    }
+  }
+}

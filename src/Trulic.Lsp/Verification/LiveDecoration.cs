@@ -37,7 +37,7 @@ public enum LiveDecorationState
 /// </summary>
 /// <param name="EntryName">Stable identifier matching <see cref="VerificationResult.EntryName"/>.</param>
 /// <param name="SourceFile">Path to the originating <c>.trulic</c> file; lets the coordinator route a decoration to its document without a separate lookup.</param>
-/// <param name="TargetFunction">Module-qualified FQN of the owning function / transition / projection; lets the client match obligations to a target exactly instead of prefix-matching the entry name.</param>
+/// <param name="TargetFunction">Module-qualified FQN of the owning function or transitions host; lets the client match obligations to a target exactly instead of prefix-matching the entry name.</param>
 /// <param name="Line">1-based source line of the entry's anchor.</param>
 /// <param name="Column">1-based source column of the entry's anchor.</param>
 /// <param name="State">The four-state outcome + Running + Unknown.</param>

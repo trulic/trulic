@@ -32,7 +32,7 @@ internal static class GenericTypeArgumentSpellingAnalyzer
             }
         }
 
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             CheckConstructions(root.Node, analysis, diagnostics);
         return diagnostics;
     }

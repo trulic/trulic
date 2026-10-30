@@ -326,20 +326,17 @@ public sealed class MutationRunnerTests : IDisposable
         var report = runner.Run(Baseline(source));
 
         // Lamp's two check variants: the check's relational swap and the
-        // rejection-kind swap (TooBright → TooDim, identical payloads). The
-        // third is the arrow's target swap (#744), which the kept transition
-        // row kills. The fourth steps MakeLamp's `LampState.Off` value to
+        // rejection-kind swap (TooBright → TooDim, identical payloads).
+        // `Off => On` is a plain arrow (#744), whose target the mutation step
+        // does not step. The third steps MakeLamp's `LampState.Off` value to
         // `On` (#755); MakeLamp's own row judges it, so nothing is disqualified.
-        Assert.Equal(4, report.Variants.Count);
-        var swap = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
-        Assert.Equal(2, swap.DisqualifiedRowCount);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, swap.Outcome);
+        Assert.Equal(3, report.Variants.Count);
+        Assert.DoesNotContain(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
         var step = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.VariantValueStep);
         Assert.Equal("Probe.MutationClosure.MakeLamp", step.Variant.TargetFqn);
         Assert.Equal(0, step.DisqualifiedRowCount);
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, step.Outcome);
-        var checkEdits = report.Variants
-            .Where(v => v.Variant.Op is not (MutationOp.ArrowTargetSwap or MutationOp.VariantValueStep)).ToList();
+        var checkEdits = report.Variants.Where(v => v.Variant.Op != MutationOp.VariantValueStep).ToList();
         Assert.Equal(2, checkEdits.Count);
         Assert.All(checkEdits, v =>
         {

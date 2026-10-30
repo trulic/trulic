@@ -22,7 +22,7 @@ internal static class MemberSurfaceAnalyzer
             VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
         var importedTypesByQualifier =
             CodeGen.ExpressionEmitter.BuildImportedTypesByQualifier(module, moduleLookup);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
@@ -124,9 +124,6 @@ internal static class MemberSurfaceAnalyzer
             && receiver is not null
             && analysis.ResolveBaseType(receiver) is { AliasHops: > 0 })
             return null;
-        if (member.Object is IdentifierExpr id
-            && StateMemberBelongsToAnotherOwner(id.Name, member.MemberName, site, module))
-            return null;
         if (receiver is not null
             && analysis.ResolveBaseType(receiver) is { Base: var receiverBase }
             && MapEntry.FieldOf(receiverBase, member.MemberName) is not null)
@@ -204,9 +201,6 @@ internal static class MemberSurfaceAnalyzer
         {
             if (temporalMembers.ContainsKey(new TemporalMembers.Site(
                     path.Location, path.End, count - 1)))
-                continue;
-            if (count == 2
-                && StateMemberBelongsToAnotherOwner(path.Parts[0], path.Parts[1], site, module))
                 continue;
             var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
             if (count == path.Parts.Count && called)
@@ -449,60 +443,6 @@ internal static class MemberSurfaceAnalyzer
     private static SourceLocation SegmentLocation(QualifiedIdentifierExpr path, int index) =>
         new(path.Location.Line,
             path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
-
-    /// <summary>
-    /// Whether a member of <c>state</c> answers to an owner other than this
-    /// one. Two cases, and they are opposite.
-    /// <para>
-    /// Inside a <c>when</c> handler the accumulator IS a value, and its fields
-    /// are the ones the projection's <c>init</c> block assigns — a state shape
-    /// the module need not declare — so a member that block assigns is declared
-    /// by Trulic after all.
-    /// </para>
-    /// <para>
-    /// Inside the <c>init</c> block the IMPLICIT accumulator is not a value at
-    /// all (see <see cref="Binding.CodeRootKind.ProjectionInit"/>), so
-    /// <see cref="UndefinedReferenceAnalyzer"/> refuses the name and owns the
-    /// whole construct. A member refusal beside it would name a field the state
-    /// shape does declare, which is why this decline is not left to the type
-    /// resolution above. The two owners align exactly: that analyzer refuses the
-    /// name only while it is UNBOUND, which is when this one stands aside.
-    /// </para>
-    /// <para>
-    /// So the position alone does not decide. An author may bind <c>state</c>
-    /// inside <c>init</c> — a <c>match</c> arm payload, a lambda parameter — and
-    /// then it is an ordinary value whose members this analyzer owns.
-    /// <see cref="BoundSite.Binders"/> is the instrument its own remarks
-    /// prescribe for a declining branch, because it answers "is this name bound
-    /// HERE" at the site rather than for the root.
-    /// An unbound receiver in a lowered <c>verify</c> row stays refused
-    /// here on purpose, which <c>VerifyRowStateScopeTests</c> holds in both
-    /// directions.
-    /// </para>
-    /// <para>
-    /// The <c>init</c> block is matched by LOCATION, because
-    /// <see cref="BoundSite.Root"/> can be a reconstructed tree.
-    /// </para>
-    /// </summary>
-    private static bool StateMemberBelongsToAnotherOwner(
-        string receiver,
-        string member,
-        BoundSite site,
-        ModuleDecl module)
-    {
-        if (receiver != "state")
-            return false;
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        if (!site.Binders.Contains(receiver)
-            && projections.Any(candidate => candidate.InitBlock.Location == site.Root.Location))
-            return true;
-        if (!site.Scope.TryGetValue(receiver, out var stateType))
-            return false;
-        var projection = projections.SingleOrDefault(candidate => candidate.Name == stateType);
-        return projection?.InitBlock.TrailingExpr is ConstructExpr init
-            && init.Assignments.Any(assignment =>
-                assignment.Path.Count > 0 && assignment.Path[0] == member);
-    }
 
     private static bool ResolvesFunction(
         FunctionDecl function,

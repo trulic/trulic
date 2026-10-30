@@ -19,10 +19,10 @@ public partial class VerificationRuntimeBenchmarks
         Enumerable.Range(1, 4).Select(row =>
             ($"Vault_vault_lifecycle_Case{row}", "Bench.Transitions.Vault", "transitions.trulic")).ToArray();
 
-    private static readonly (string Entry, string Target, string File)[] ProjectionRows =
+    private static readonly (string Entry, string Target, string File)[] ReadModelRows =
     [
-        ("AccountSummary_accumulates_deposits_and_withdrawals", "Bench.Projections.AccountSummary", "projections.trulic"),
-        ("AccountSummary_freeze_leaves_the_balance_untouched", "Bench.Projections.AccountSummary", "projections.trulic"),
+        ("AccountSummary_accumulates_deposits_and_withdrawals", "Bench.ReadModels.AccountSummary", "read-models.trulic"),
+        ("AccountSummary_freeze_leaves_the_balance_untouched", "Bench.ReadModels.AccountSummary", "read-models.trulic"),
     ];
 
     private void AssertRowPopulation(IEnumerable<(string Entry, string Target, string File)> actual,

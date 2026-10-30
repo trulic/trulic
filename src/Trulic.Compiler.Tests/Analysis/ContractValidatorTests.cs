@@ -710,77 +710,57 @@ public class ContractValidatorTests
     }
 
     // =========================================================================
-    // Projection verification obligation (#262)
+    // Fact verification obligation (#262)
     // =========================================================================
+    //
+    // Re-expressed from the projection handlers' obligation (#744, D5): a
+    // fact that moves the state owes a row of facts that takes it, as a
+    // handler that did more than `return state;` owed a verify event list.
 
-    /// <summary>An accumulating handler body — non-trivial.</summary>
-    private static Block NonTrivialHandlerBody()
-    {
-        var withUpdate = new WithExpr(
-            new IdentifierExpr("state", Loc),
-            [new FieldAssignment(new[] { "Count" },
-                new BinaryExpr(
-                    new MemberAccessExpr(new IdentifierExpr("state", Loc), "Count", Loc),
-                    "+",
-                    new LiteralExpr(LiteralKind.Integer, "1", Loc),
-                    Loc),
-                Loc)],
-            Loc);
-        return new Block([new ReturnStatement(withUpdate, Loc)], null, Loc);
-    }
+    /// <summary>A read model over <c>OrderEvent</c>: <c>Submitted</c> and
+    /// <c>PaymentCaptured</c> written by the caller, <c>InventoryReserved</c>
+    /// unchanged, and the rows given.</summary>
+    private IReadOnlyList<Diagnostic> ValidateFacts(string submitted, string captured, string rows) =>
+        ValidateSource($$"""
+            module Test.Facts
 
-    /// <summary>The trivial passthrough body: exactly <c>return state;</c>.</summary>
-    private static Block TrivialPassthroughBody() =>
-        new([new ReturnStatement(new IdentifierExpr("state", Loc), Loc)], null, Loc);
+            union OrderEvent {
+              Submitted(N: Integer)
+              PaymentCaptured(N: Integer)
+              InventoryReserved
+            }
 
-    private static VerifyAssertion ProjectionVerifyAssertion(params string[] eventVariantNames)
-    {
-        var elements = eventVariantNames
-            .Select<string, AstNode>(name => new ConstructExpr(
-                new TypeRef($"OrderEvent.{name}", [], Loc),
-                [], Loc))
-            .ToArray();
-        return new VerifyAssertion(
-            [new ListExpr(elements, Loc)],
-            new VerifyExpectation(
-                null,
-                [new VerifyPatternItem(
-                    new FieldAssignment(new[] { "Count" },
-                        new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-                    null, Loc)],
-                null, null, null, Loc),
-            Loc);
-    }
+            shape Dashboard {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                OrderEvent {
+                  Submitted evt: _ => {{submitted}}
+                  PaymentCaptured evt: _ => {{captured}}
+                  InventoryReserved: _ => unchanged
+                }
+            {{rows}}
+              }
+            }
+            """);
+
+    private const string Moves = "with { Count: Count + 1 }";
 
     [Fact]
-    public void Projection_NonTrivialHandler_Verified_NoError()
+    public void Fact_ThatMoves_Verified_NoError()
     {
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
-            [MakeVerifyBlock("ok", ProjectionVerifyAssertion("Submitted"))],
-            Loc);
-
-        var diagnostics = ValidateModule(projection);
+        var diagnostics = ValidateFacts(Moves, "unchanged",
+            "    verify \"ok\" { [OrderEvent.Submitted { N: 1 }] is { Count: 1 } }");
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
     [Fact]
-    public void Projection_NonTrivialHandler_NoVerify_ProducesTRULIC3001()
+    public void Fact_ThatMoves_NoRow_ProducesTRULIC3001()
     {
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
-            [], Loc);
-
-        var diagnostics = ValidateModule(projection);
+        var diagnostics = ValidateFacts(Moves, "unchanged", "");
 
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.MissingHappyPathVerification &&
@@ -789,97 +769,43 @@ public class ContractValidatorTests
     }
 
     [Fact]
-    public void Projection_TrivialPassthroughHandler_NoVerify_NoError()
+    public void Fact_Unchanged_NoRow_NoError()
     {
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [new WhenHandler("InventoryReserved", "evt", TrivialPassthroughBody(), Loc)],
-            [], Loc);
-
-        var diagnostics = ValidateModule(projection);
+        var diagnostics = ValidateFacts("unchanged", "unchanged", "");
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
     [Fact]
-    public void Projection_MultiEventVerify_CoversAllMentionedHandlers()
+    public void Fact_RowOfSeveralFacts_CoversEveryFactItTakes()
     {
-        // A single verify case with a list of events covers every handler
-        // whose variant appears in the list. Adopters don't have to write
-        // one verify per handler when one fold already touches all of them.
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [
-                new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),
-                new WhenHandler("PaymentCaptured", "evt", NonTrivialHandlerBody(), Loc),
-            ],
-            [MakeVerifyBlock("multi", ProjectionVerifyAssertion("Submitted", "PaymentCaptured"))],
-            Loc);
-
-        var diagnostics = ValidateModule(projection);
+        // One row whose sequence takes both facts covers both: adopters don't
+        // have to write one row per fact when one fold already takes them all.
+        var diagnostics = ValidateFacts(Moves, Moves,
+            "    verify \"multi\" { [OrderEvent.Submitted { N: 1 }, OrderEvent.PaymentCaptured { N: 1 }] is { Count: 2 } }");
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
     [Fact]
-    public void Projection_PositionalCallEventForm_CountsAsCoverage()
+    public void Fact_PositionalCallForm_CountsAsCoverage()
     {
-        // A verify event written as the union's positional factory call
-        // (`OrderEvent.Submitted(arg)`) parses as a CallExpr whose target is
-        // a qualified identifier. The validator must credit this form so
-        // adopters who write fielded events via positional syntax don't get
-        // false-positive TRULIC3001s on handlers that are actually exercised.
-        var callEvent = new CallExpr(
-            new QualifiedIdentifierExpr(new[] { "OrderEvent", "Submitted" }, Loc),
-            [new LiteralExpr(LiteralKind.Integer, "1", Loc)],
-            Loc);
-        var assertion = new VerifyAssertion(
-            [new ListExpr(new AstNode[] { callEvent }, Loc)],
-            new VerifyExpectation(
-                null,
-                [new VerifyPatternItem(
-                    new FieldAssignment(new[] { "Count" },
-                        new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
-                    null, Loc)],
-                null, null, null, Loc),
-            Loc);
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
-            [MakeVerifyBlock("ok", assertion)],
-            Loc);
-
-        var diagnostics = ValidateModule(projection);
+        // A fact written as the union's positional factory call
+        // (`OrderEvent.Submitted(1)`) parses as a CallExpr whose target is a
+        // qualified identifier. The tally credits it, so a fact a row takes
+        // is not a false-positive TRULIC3001.
+        var diagnostics = ValidateFacts(Moves, "unchanged",
+            "    verify \"ok\" { [OrderEvent.Submitted(1)] is { Count: 1 } }");
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
     }
 
     [Fact]
-    public void Projection_MixOfHandlers_OnlyNonTrivialUnverifiedFires()
+    public void Fact_MixOfFacts_OnlyTheUntakenOneThatMovesFires()
     {
-        // Two handlers — one non-trivial without verify (should fire), one
-        // trivial passthrough (exempt). Exactly one TRULIC3001.
-        var projection = new ProjectionDecl(
-            "Dashboard",
-            new TypeRef("OrderEvent", [], Loc),
-            null,
-            new Block([], null, Loc),
-            [
-                new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),
-                new WhenHandler("InventoryReserved", "evt", TrivialPassthroughBody(), Loc),
-            ],
-            [], Loc);
-
-        var diagnostics = ValidateModule(projection);
+        // `Submitted` moves and no row takes it (fires); `InventoryReserved`
+        // is unchanged (exempt). Exactly one TRULIC3001.
+        var diagnostics = ValidateFacts(Moves, "unchanged", "");
 
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
         Assert.Contains(diagnostics, d =>

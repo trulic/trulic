@@ -31,8 +31,7 @@ internal static class GovernanceViews
         string Function,        // owning function for a function and a function verification; empty otherwise
         string? Verification,   // verify-block name when Kind == "verification"
         string? Shape,          // shape/entity name when Kind == "transition" or for a transitions-block verification
-        string? Transition,     // "Source -> Target" when Kind == "transition"
-        string? Projection = null); // projection name for a projection verification
+        string? Transition);    // "Source -> Target" when Kind == "transition"
 
     /// <summary>One tag and every site where it's declared, applied, or
     /// propagated. Always reflects the current module graph; nothing
@@ -95,11 +94,6 @@ internal static class GovernanceViews
 
             foreach (var union in module.Declarations.OfType<UnionDecl>())
                 CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions);
-
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                foreach (var vb in projection.VerifyBlocks)
-                    foreach (var req in vb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, projection.Name));
         }
 
         return byId
@@ -256,8 +250,16 @@ internal static class GovernanceViews
 
     internal static string FormatArrow(TransitionArrow arrow)
     {
-        var sources = string.Join("|", arrow.SourceVariants);
-        var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
+        // A whole record's arrow (#744) starts from `_` and enters no state;
+        // an arrow that names no state keeps its own.
+        var sources = arrow.FromAny ? "_"
+            : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
+        // A value that enters a type case (#744 with #1241, D8) names the case.
+        var target = arrow.TargetVariant is { } written ? arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(written)
+            : arrow.WithUpdates.Count > 0
+                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+                : "unchanged";
         // A guarded arrow (#744) is told apart from its siblings by its guard.
         return arrow.Guard is { } guard
             ? $"{sources} -> {target} when {TrulicExpressionFormatter.Format(guard)}"
@@ -316,7 +318,6 @@ internal static class GovernanceViews
             .ThenBy(a => a.Verification ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Shape ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Transition ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(a => a.Projection ?? string.Empty, StringComparer.Ordinal)
             .ToList();
 
     private static List<TagApplicationSite> SortSites(IEnumerable<TagApplicationSite> sites) =>

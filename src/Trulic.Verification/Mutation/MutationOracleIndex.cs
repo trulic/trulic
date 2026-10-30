@@ -247,7 +247,7 @@ internal sealed class MutationOracleIndex
     /// Locate every verify assertion by the (target FQN, line, column) key
     /// the manifest stamps on its entry — the same positions
     /// <c>ManifestEmitter</c> emits rows for: function blocks, shape/entity
-    /// transition blocks, and projection blocks.
+    /// transition blocks and union transition blocks.
     /// </summary>
     private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind);
 
@@ -274,9 +274,6 @@ internal sealed class MutationOracleIndex
                         break;
                     case UnionDecl union when union.Transitions is not null:
                         Add(index, $"{module.Name}.{union.Name}", union.Transitions.VerifyBlocks, MutationSubjectKind.Union);
-                        break;
-                    case ProjectionDecl projection:
-                        Add(index, $"{module.Name}.{projection.Name}", projection.VerifyBlocks, MutationSubjectKind.Projection);
                         break;
                 }
             }

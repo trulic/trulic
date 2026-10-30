@@ -26,8 +26,18 @@ shape Point {
 shape Counter {
   Total: Integer
 
-  example Zero {
-    Total: 0
+  // A read model's fact: one call on a field of the record, one on the
+  // event payload. Re-expressed from a projection handler (#744, D5).
+  transitions {
+    init { Total: 0 }
+
+    Ev {
+      Tick evt: _ => with { Total: Total.Double() + evt.G.Double() }
+    }
+
+    verify "folds each tick" {
+      [Ev.Tick(3)] is { Total: 6 }
+    }
   }
 }
 
@@ -38,15 +48,6 @@ pure IsPositive(p: Point): Boolean
   }
 {
   return p.X > 0 && p.Y > 0;
-}
-
-/// Adds one.
-pure Bump(s: Counter): Counter
-  verify "adds one" {
-    (Counter.Zero) is { Total: 1 }
-  }
-{
-  return Counter { Total: s.Total + 1 };
 }
 
 /// Doubles.
@@ -61,19 +62,3 @@ pure Double(n: Integer): Integer
 // The refined alias's `check`, over the implicit subject `value`.
 type PositivePoint: Point
   check value.IsPositive() rejects E.Bad("not positive")
-
-// The projection handler: one call on `state`, one on the event payload.
-projection Counter handles Ev {
-  init {
-    Total: 0,
-  }
-
-  when Tick(evt) {
-    let bumped = state.Bump();
-    return Counter { Total: bumped.Total + evt.G.Double() };
-  }
-
-  verify "folds each tick" {
-    [Ev.Tick(3)] is { Total: 7 }
-  }
-}

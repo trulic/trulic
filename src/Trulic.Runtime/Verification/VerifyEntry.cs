@@ -35,7 +35,7 @@ namespace Trulic.Runtime.Verification;
 /// <see cref="IVerificationRunContext"/>.
 /// </param>
 /// <param name="TargetFunction">
-/// Fully-qualified name of the function (or transition / projection)
+/// Fully-qualified name of the function (or transitions host)
 /// the verify exercises. Used by the runtime distinct-trace aggregator
 /// (#42) to group sibling verify rows under the same obligation:
 /// after execution the runtime checks that the count of distinct

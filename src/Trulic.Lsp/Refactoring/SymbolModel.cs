@@ -9,7 +9,7 @@ public enum SymbolKind
     /// <summary>A named type: shape, entity, union, error, trait, or type alias.</summary>
     Type,
 
-    /// <summary>A pure / contextual / extern function, or a projection.</summary>
+    /// <summary>A pure / contextual / extern function.</summary>
     Function,
 
     /// <summary>A field of a shape, entity, trait, or variant payload. Scoped by container type.</summary>

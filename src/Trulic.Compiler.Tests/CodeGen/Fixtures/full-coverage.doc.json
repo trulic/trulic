@@ -322,7 +322,71 @@
             }
           ],
           "examples": [],
-          "transitionGraph": null
+          "transitionGraph": {
+            "handles": [
+              {
+                "union": "OrderEvent",
+                "facts": [
+                  "OrderPlaced"
+                ],
+                "members": [
+                  {
+                    "name": "OrderPlaced",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Total",
+                            "value": "Total + 1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "init": [
+              {
+                "path": "Total",
+                "value": "0"
+              }
+            ],
+            "wholeRecord": true,
+            "transitions": [],
+            "never": [],
+            "verifications": [
+              {
+                "name": "counts placements",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "[OrderEvent.OrderPlaced { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" }]"
+                    ],
+                    "inputTypes": [
+                      "List<OrderEvent>"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Total",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fulfills": [
+                  "SPEC-COUNT-001"
+                ]
+              }
+            ]
+          }
         }
       ],
       "entities": [
@@ -629,52 +693,6 @@
           ]
         }
       ],
-      "projections": [
-        {
-          "name": "OrderCount",
-          "handles": "OrderEvent",
-          "init": [
-            {
-              "path": "Total",
-              "value": "0"
-            }
-          ],
-          "handlers": [
-            {
-              "event": "OrderPlaced",
-              "binding": "evt",
-              "statements": 1
-            }
-          ],
-          "verifications": [
-            {
-              "name": "counts placements",
-              "assertions": [
-                {
-                  "inputs": [
-                    "[OrderEvent.OrderPlaced { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" }]"
-                  ],
-                  "inputTypes": [
-                    "List<OrderEvent>"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Total",
-                        "value": "1"
-                      }
-                    ]
-                  }
-                }
-              ],
-              "fulfills": [
-                "SPEC-COUNT-001"
-              ]
-            }
-          ]
-        }
-      ],
       "trust": []
     }
   ],
@@ -708,7 +726,7 @@
           "module": "Test.FullCoverage",
           "kind": "verification",
           "verification": "counts placements",
-          "projection": "OrderCount"
+          "shape": "OrderCount"
         }
       ]
     },

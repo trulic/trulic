@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Refuses calls whose required capabilities the enclosing function or
-/// transition block does not hold (TRULIC2119). The language reference 4.4
+/// transition block does not hold (TRULIC2119). A block's record seed and
+/// its facts (#744) hold none: the fold takes no capability. The language reference 4.4
 /// states the scope boundary; ContextualCapabilityThreadingTests pins it.
 /// <see cref="Binding.CodeRootEnumerator"/> owns evaluated roots and
 /// <see cref="ModuleAnalysis.CallCallee"/> resolves the callee.
@@ -30,7 +31,7 @@ public static class CallCapabilityAnalyzer
                 ? function.Capabilities
                 : System.Array.Empty<string>();
 
-            foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function))
+            foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                     Check(function, function.Name, held, call, analysis, diagnostics);
         }
@@ -39,24 +40,80 @@ public static class CallCapabilityAnalyzer
         {
             var host = declaration switch
             {
-                ShapeDecl shape => (shape.Name, shape.Fields, shape.Transitions),
-                EntityDecl entity => (entity.Name, entity.Fields, entity.Transitions),
-                UnionDecl union => (union.Name, Fields: (IReadOnlyList<FieldDecl>)[], union.Transitions),
+                ShapeDecl shape => (Kind: "shape", shape.Name, shape.Fields, shape.Transitions),
+                EntityDecl entity => (Kind: "entity", entity.Name, entity.Fields, entity.Transitions),
+                UnionDecl union => (Kind: "union", union.Name, Fields: (IReadOnlyList<FieldDecl>)[], union.Transitions),
                 _ => default,
             };
             if (host.Transitions is not { } transitions) continue;
-            foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions))
+            var blockName = transitions.TargetField is { } governed ? $"{host.Name}.{governed}" : host.Name;
+            var facts = FactRoots(transitions);
+            var calls = TransitionTargets.CallsBy(analysis);
+            foreach (var root in Binding.CodeRootEnumerator.TransitionRoots(module, host.Name, host.Fields, transitions, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                 {
-                    // The target head constructs a state variant; only its payload can call a function.
-                    if (root.Kind == Binding.CodeRootKind.TransitionTarget && ReferenceEquals(call, root.Node))
+                    // A target whose head constructs a state calls no
+                    // function there, whatever function shares the state's
+                    // name: only its payload can (Codex 4408041126). A target
+                    // that calls a function (`Idle => Build()`,
+                    // `=> n.Build()`, `=> Lib.Held(1)`) calls it like any
+                    // other code, and the callee resolution answers for it
+                    // (Codex 4406570139).
+                    if (root.Kind == Binding.CodeRootKind.TransitionTarget && ReferenceEquals(call, root.Node)
+                        && call.Target is IdentifierExpr or QualifiedIdentifierExpr && !calls(call))
                         continue;
-                    Check(transitions, $"{host.Name}.{transitions.TargetField}", transitions.Capabilities,
-                        call, analysis, diagnostics);
+                    // The fold (#744) — `Initial`, `Apply`, `Replay` — takes
+                    // the record and the facts and nothing else, so the
+                    // seed and a fact hold no capability whatever the
+                    // block's `using [...]` says.
+                    var position = root.Kind == Binding.CodeRootKind.TransitionInit
+                        ? new FoldPosition(
+                            $"The `init` of {host.Kind} '{host.Name}' calls",
+                            "The record seed holds no capability: `Initial` takes no argument.",
+                            "Write the seed from values and functions that require no capability.")
+                        : facts.TryGetValue(root.Node, out var fact)
+                            ? new FoldPosition(
+                                $"Fact '{fact}' of {host.Kind} '{host.Name}' calls",
+                                "A fact holds no capability: `Apply` and `Replay` take only the record and its facts.",
+                                "Call a function that requires no capability; a fact reads its payload and the record.")
+                            : (FoldPosition?)null;
+                    Check(transitions, blockName, position is null ? transitions.Capabilities : [],
+                        call, analysis, diagnostics, position);
                 }
         }
 
         return diagnostics;
+    }
+
+    /// <summary>Where in a fold a call sits, in the refusal's own words.</summary>
+    private readonly record struct FoldPosition(string Subject, string Holder, string Help);
+
+    /// <summary>
+    /// Each node a fact's arrow roots (#744) — its guard, its checks and their
+    /// rejections, its target and its <c>with</c> values — mapped to the
+    /// fact's name. These are the nodes
+    /// <see cref="Binding.CodeRootEnumerator.TransitionRoots"/> yields for a
+    /// fact, so a root is a fact's exactly when its node is here.
+    /// </summary>
+    private static Dictionary<AstNode, string> FactRoots(TransitionsBlock transitions)
+    {
+        var roots = new Dictionary<AstNode, string>(ByReference.Instance);
+        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        {
+            foreach (var arrow in fact.Arrows)
+            {
+                if (arrow.Guard is { } guard) roots[guard] = fact.Name;
+                foreach (var check in arrow.Checks)
+                {
+                    roots[check.Condition] = fact.Name;
+                    roots[check.RejectsExpr] = fact.Name;
+                }
+                if (arrow.TargetVariant is { } target) roots[target] = fact.Name;
+                foreach (var update in arrow.WithUpdates) roots[update.Value] = fact.Name;
+            }
+            if (fact.OtherwiseRejects is { } otherwise) roots[otherwise] = fact.Name;
+        }
+        return roots;
     }
 
     private static IEnumerable<CallExpr> Calls(AstNode root)
@@ -86,7 +143,8 @@ public static class CallCapabilityAnalyzer
         IReadOnlyList<string> held,
         CallExpr call,
         ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        FoldPosition? position = null)
     {
         // One resolution answers both halves, so the name this message carries
         // is the name the index resolved rather than a second reading of the
@@ -101,10 +159,12 @@ public static class CallCapabilityAnalyzer
             return;
 
         var function = caller as FunctionDecl;
-        var subject = function is not null ? $"Function '{callerName}' calls" : $"Transitions on '{callerName}' call";
-        var holder = function is not null ? HolderClause(function)
-            : held.Count == 0 ? "The block declares no capability."
-            : $"The block declares `using [{string.Join(", ", held)}]`.";
+        var subject = position?.Subject
+            ?? (function is not null ? $"Function '{callerName}' calls" : $"Transitions on '{callerName}' call");
+        var holder = position?.Holder
+            ?? (function is not null ? HolderClause(function)
+                : held.Count == 0 ? "The block declares no capability."
+                : $"The block declares `using [{string.Join(", ", held)}]`.");
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.CallerLacksCalleeCapability,
@@ -114,9 +174,9 @@ public static class CallCapabilityAnalyzer
             DiagnosticSeverity.Error,
             call.Location)
         {
-            Help = function is not null ? Remedy(function, missing)
+            Help = position?.Help ?? (function is not null ? Remedy(function, missing)
                 : $"Add {Quoted(missing)} to the `using [...]` clause of '{callerName}', or call a "
-                + "function that requires no capability.",
+                + "function that requires no capability."),
         });
     }
 
@@ -162,4 +222,13 @@ public static class CallCapabilityAnalyzer
             $"Declare '{caller.Name}' as `contextual` with `using [{string.Join(", ", missing)}]`, "
             + "or call a function that requires no capability.",
     };
+
+    /// <summary>AST nodes are records, so two equal subtrees compare equal;
+    /// a root is matched by identity.</summary>
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 }

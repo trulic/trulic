@@ -147,12 +147,14 @@ public class CompletionContractTests
     {
         // #744: inside a transitions block the members, the clauses and the
         // union's states are offered; a type is never what a block holds.
+        // A group of facts is headed by its union's name (PR 4), so no
+        // keyword opens one; `from` names the state a row of facts folds from.
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
         Assert.Equal(
             ["init", "never", "ever", "unchanged", "verify", "using", "check", "rejects", "with",
-             "because", "fulfills", "NotAllowed", "when", "otherwise"],
+             "because", "fulfills", "NotAllowed", "when", "otherwise", "from"],
             completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label));
         Assert.Equal(
             ["Open", "Closed"],
@@ -171,6 +173,40 @@ public class CompletionContractTests
 
         Assert.Contains(completions, c => c.Label == "Closed" && c.Kind == CompKind.EnumMember);
         Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
+    }
+
+    [Fact]
+    public void InsideAFactGroup_SuggestsTheVariantsOfItsUnion()
+    {
+        // A fact group (#744) holds one member per variant of the union that
+        // heads it, so its variants are offered there, before the states its
+        // arrows name.
+        var source = TransitionsSource
+            .Replace("union Door {", "union Bell {\n  Rang\n  Hushed\n}\n\nunion Door {", StringComparison.Ordinal)
+            .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
+        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 16, 7);
+
+        Assert.Equal(
+            [("Rang", "Bell"), ("Hushed", "Bell"), ("Open", "Door"), ("Closed", "Door")],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => (c.Label, c.Detail)));
+    }
+
+    [Fact]
+    public void InsideAFactGroup_SuggestsTypeCases_AsMembersAndAsStates()
+    {
+        // A type case (#744 with #1241, D8) is a member of a group over its
+        // union and a state of a block over its union, named by its type in
+        // both, so it is offered with the inline cases, type cases first.
+        var source = TransitionsSource
+            .Replace("union Door {", "shape Card {\n  Number: Integer\n}\n\nshape Chime {\n  Tone: Integer\n}\n\nunion Bell(Chime) {\n  Rang\n}\n\nunion Door(Card) {", StringComparison.Ordinal)
+            .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
+        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 23, 7);
+
+        Assert.Equal(
+            [("Chime", "Bell"), ("Rang", "Bell"), ("Card", "Door"), ("Open", "Door"), ("Closed", "Door")],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => (c.Label, c.Detail)));
     }
 
     [Fact]
@@ -216,12 +252,83 @@ public class CompletionContractTests
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
-        // `ever`, `unchanged`, `NotAllowed` and `otherwise` are read by
-        // position, not reserved.
-        string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise"];
+        // `ever`, `unchanged`, `NotAllowed`, `otherwise` and `from` (a row
+        // of facts' start state, #744) are read by position, not reserved.
+        string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise", "from"];
         foreach (var keyword in completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label))
             Assert.True(
                 Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),
                 $"transitions completion suggests '{keyword}', which neither lexes as a keyword nor is a contextual word");
+    }
+
+    [Fact]
+    public void OnAnArrow_SuggestsTheNamesItsHeadAndSourceBind()
+    {
+        // A fact's head and an arrow's source are patterns (#744 with #1241,
+        // D16): the names they bind are in scope on that arrow alone.
+        const string source = """
+            module Test.Patterns
+
+            union Ev {
+              Bumped(By: Integer)
+            }
+
+            union St {
+              Idle
+              Holding(Count: Integer)
+
+              transitions {
+                init Idle
+                Ev {
+                  Bumped(amount): Holding(count) => Holding(count + amount)
+                  Bumped: Idle => unchanged
+                }
+              }
+            }
+            """;
+        var workspace = WorkspaceWith("file:///p.trulic", source);
+
+        var onArrow = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 14, 49);
+        Assert.Contains(onArrow, c => c.Label == "amount" && c.Kind == CompKind.Variable);
+        Assert.Contains(onArrow, c => c.Label == "count" && c.Kind == CompKind.Variable);
+
+        var elsewhere = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 15, 23);
+        Assert.DoesNotContain(elsewhere, c => c.Label is "amount" or "count");
+    }
+
+    [Fact]
+    public void OnAnArrowsClauseBelowIt_SuggestsTheNamesItsHeadAndSourceBind()
+    {
+        // The usual layout writes an arrow's `with` and `check` on the lines
+        // below it, where its names are in scope too (#744 with #1241, D16;
+        // local review N4 of c90d0c02).
+        const string source = """
+            module Test.Patterns
+
+            union Ev {
+              Bumped(By: Integer)
+            }
+
+            shape Tally {
+              Total: Integer
+
+              transitions {
+                init { Total: 0 }
+                Ev {
+                  Bumped(amount) {
+                    _ => unchanged
+                      with { Total: Total + amount }
+                  }
+                }
+              }
+            }
+            """;
+        var workspace = WorkspaceWith("file:///p.trulic", source);
+
+        var onClause = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 15, 33);
+        Assert.Contains(onClause, c => c.Label == "amount" && c.Kind == CompKind.Variable);
+
+        var afterTheBlock = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 18, 5);
+        Assert.DoesNotContain(afterTheBlock, c => c.Label == "amount");
     }
 }

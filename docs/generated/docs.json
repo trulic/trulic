@@ -422,7 +422,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -497,7 +496,6 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "projections": [],
       "trust": []
     },
     {
@@ -820,7 +818,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -925,7 +922,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -2755,7 +2751,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -3045,7 +3040,130 @@
             }
           ],
           "examples": [],
-          "transitionGraph": null
+          "transitionGraph": {
+            "handles": [
+              {
+                "union": "OrderEvent",
+                "facts": [
+                  "OrderSubmitted",
+                  "PaymentCaptured",
+                  "InventoryReserved"
+                ],
+                "members": [
+                  {
+                    "name": "OrderSubmitted",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "CustomerId",
+                            "value": "evt.CustomerId"
+                          },
+                          {
+                            "path": "OrdersSubmitted",
+                            "value": "OrdersSubmitted + 1"
+                          },
+                          {
+                            "path": "LastActivityAt",
+                            "value": "Some(evt.At)"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "PaymentCaptured",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "TotalPaid",
+                            "value": "TotalPaid + evt.Amount"
+                          },
+                          {
+                            "path": "LastActivityAt",
+                            "value": "Some(evt.At)"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "InventoryReserved",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "unchanged": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "init": [
+              {
+                "path": "CustomerId",
+                "value": "Uuid.Empty"
+              },
+              {
+                "path": "OrdersSubmitted",
+                "value": "0"
+              },
+              {
+                "path": "TotalPaid",
+                "value": "0.00"
+              },
+              {
+                "path": "LastActivityAt",
+                "value": "None"
+              }
+            ],
+            "wholeRecord": true,
+            "transitions": [],
+            "never": [],
+            "verifications": [
+              {
+                "name": "counts submissions and accumulates payments",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "[OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-01T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 20.00, At: \"2026-01-02T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 5.50, At: \"2026-01-03T00:00:00Z\" }]"
+                    ],
+                    "inputTypes": [
+                      "List<OrderEvent>"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "OrdersSubmitted",
+                          "value": "1"
+                        },
+                        {
+                          "path": "TotalPaid",
+                          "value": "25.50"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         },
         {
           "name": "PaymentLedger",
@@ -3060,7 +3178,132 @@
             }
           ],
           "examples": [],
-          "transitionGraph": null
+          "transitionGraph": {
+            "handles": [
+              {
+                "union": "OrderEvent",
+                "rejects": "LedgerError",
+                "facts": [
+                  "OrderSubmitted",
+                  "PaymentCaptured",
+                  "InventoryReserved"
+                ],
+                "members": [
+                  {
+                    "name": "OrderSubmitted",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Submitted",
+                            "value": "true"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "PaymentCaptured",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Received",
+                            "value": "Received + evt.Amount"
+                          }
+                        ],
+                        "checks": [
+                          {
+                            "anchor": "#/shapes/PaymentLedger/handles/OrderEvent/PaymentCaptured/0/check/0",
+                            "condition": "Submitted",
+                            "rejects": "LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "InventoryReserved",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "unchanged": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "init": [
+              {
+                "path": "Submitted",
+                "value": "false"
+              },
+              {
+                "path": "Received",
+                "value": "0.00"
+              }
+            ],
+            "wholeRecord": true,
+            "transitions": [],
+            "never": [],
+            "verifications": [
+              {
+                "name": "accumulates captures made after submission",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "[OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-01T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }]"
+                    ],
+                    "inputTypes": [
+                      "List<OrderEvent>"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Received",
+                          "value": "12.50"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "a capture before submission aborts the replay; the later submission never rescues it",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "[OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }, OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-03T00:00:00Z\" }]"
+                    ],
+                    "inputTypes": [
+                      "List<OrderEvent>"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "LedgerError.PaymentBeforeSubmission",
+                      "valueType": "LedgerError"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       ],
       "entities": [],
@@ -3179,152 +3422,6 @@
                     "kind": "rejects",
                     "value": "OrderError.InvalidStateTransition",
                     "valueType": "OrderError"
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "projections": [
-        {
-          "name": "CustomerDashboard",
-          "handles": "OrderEvent",
-          "init": [
-            {
-              "path": "CustomerId",
-              "value": "Uuid.Empty"
-            },
-            {
-              "path": "OrdersSubmitted",
-              "value": "0"
-            },
-            {
-              "path": "TotalPaid",
-              "value": "0.00"
-            },
-            {
-              "path": "LastActivityAt",
-              "value": "None"
-            }
-          ],
-          "handlers": [
-            {
-              "event": "OrderSubmitted",
-              "binding": "evt",
-              "statements": 1
-            },
-            {
-              "event": "PaymentCaptured",
-              "binding": "evt",
-              "statements": 1
-            },
-            {
-              "event": "InventoryReserved",
-              "binding": "evt",
-              "statements": 1
-            }
-          ],
-          "verifications": [
-            {
-              "name": "counts submissions and accumulates payments",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "[OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-01T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 20.00, At: \"2026-01-02T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 5.50, At: \"2026-01-03T00:00:00Z\" }]"
-                  ],
-                  "inputTypes": [
-                    "List<OrderEvent>"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "OrdersSubmitted",
-                        "value": "1"
-                      },
-                      {
-                        "path": "TotalPaid",
-                        "value": "25.50"
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "PaymentLedger",
-          "handles": "OrderEvent",
-          "rejects": "LedgerError",
-          "init": [
-            {
-              "path": "Submitted",
-              "value": "false"
-            },
-            {
-              "path": "Received",
-              "value": "0.00"
-            }
-          ],
-          "handlers": [
-            {
-              "event": "OrderSubmitted",
-              "binding": "evt",
-              "statements": 1
-            },
-            {
-              "event": "PaymentCaptured",
-              "binding": "evt",
-              "statements": 2
-            },
-            {
-              "event": "InventoryReserved",
-              "binding": "evt",
-              "statements": 1
-            }
-          ],
-          "verifications": [
-            {
-              "name": "accumulates captures made after submission",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "[OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-01T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }]"
-                  ],
-                  "inputTypes": [
-                    "List<OrderEvent>"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Received",
-                        "value": "12.50"
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "a capture before submission aborts the replay; the later submission never rescues it",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "[OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }, OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-03T00:00:00Z\" }]"
-                  ],
-                  "inputTypes": [
-                    "List<OrderEvent>"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": "LedgerError.PaymentBeforeSubmission",
-                    "valueType": "LedgerError"
                   }
                 }
               ]
@@ -3637,7 +3734,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -4007,7 +4103,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -4514,7 +4609,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -4598,7 +4692,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -5203,7 +5296,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -5647,7 +5739,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "acceptedSurvivor",
@@ -6047,7 +6138,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -6129,7 +6219,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "contextualDefault",
@@ -7076,7 +7165,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "acceptedSurvivor",
@@ -7415,7 +7503,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -7779,7 +7866,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -8797,7 +8883,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "acceptedSurvivor",
@@ -8954,7 +9039,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -10876,7 +10960,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -12182,7 +12265,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -12562,7 +12644,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "acceptedSurvivor",
@@ -13972,7 +14053,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": [
         {
           "kind": "acceptedSurvivor",
@@ -14411,7 +14491,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -14925,7 +15004,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -15763,7 +15841,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -15907,9 +15984,6 @@
               "name": "Tag"
             },
             {
-              "name": "Projection"
-            },
-            {
               "name": "Field"
             },
             {
@@ -15957,10 +16031,6 @@
               "kind": "inline"
             },
             {
-              "name": "Projection",
-              "kind": "inline"
-            },
-            {
               "name": "Field",
               "kind": "inline"
             },
@@ -16000,9 +16070,6 @@
               "name": "Key"
             },
             {
-              "name": "Event"
-            },
-            {
               "name": "Field"
             },
             {
@@ -16036,10 +16103,6 @@
             },
             {
               "name": "Key",
-              "kind": "inline"
-            },
-            {
-              "name": "Event",
               "kind": "inline"
             },
             {
@@ -16165,13 +16228,13 @@
         },
         {
           "name": "SymbolRendering",
-          "docs": "How each outline construct renders as an LSP symbol kind: unions and\nerror sets are enums (closed variant sets), traits are interfaces,\naliases borrow TypeParameter, tags borrow Key, projections borrow\nEvent — the protocol has no closer kinds for those three.",
+          "docs": "How each outline construct renders as an LSP symbol kind: unions and\nerror sets are enums (closed variant sets), traits are interfaces,\naliases borrow TypeParameter and tags borrow Key — the protocol has no\ncloser kinds for those two.",
           "kind": "pure",
           "returns": "LspSymbolKind",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
             "rejections": [],
             "missing": []
           },
@@ -16305,19 +16368,6 @@
                 },
                 {
                   "inputs": [
-                    "OutlineDecl.Projection"
-                  ],
-                  "inputTypes": [
-                    "OutlineDecl"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LspSymbolKind.Event",
-                    "valueType": "LspSymbolKind"
-                  }
-                },
-                {
-                  "inputs": [
                     "OutlineDecl.Field"
                   ],
                   "inputTypes": [
@@ -16360,7 +16410,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -19037,7 +19086,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -20715,7 +20763,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -22238,7 +22285,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -22346,7 +22392,6 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "projections": [],
       "trust": []
     },
     {
@@ -22828,7 +22873,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     },
     {
@@ -23612,7 +23656,6 @@
           ]
         }
       ],
-      "projections": [],
       "trust": []
     }
   ],

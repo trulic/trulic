@@ -19,7 +19,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// Every declaration kind that can carry a <c>reject</c> is exercised in one
 /// module — a function body, a function precondition <c>check … rejects</c>, a
-/// transition arrow's <c>check … rejects</c>, and a projection handler — plus
+/// transition arrow's <c>check … rejects</c>, and a read model's fact
+/// <c>check … rejects</c> (re-expressed from a projection handler, #744 D5) — plus
 /// the verify blocks whose <c>rejects</c> and <c>emits</c> expectations the
 /// verification manifest lowers, an <c>emit</c> statement, and a plain union
 /// value in return position.
@@ -129,30 +130,23 @@ public class QualifiedVariantReferenceE2ETests
 
         shape Counter {
           Total: Integer
-        }
 
-        projection Counter handles Ev rejects SharedError {
-          init {
-            Total: 0,
-          }
+          transitions {
+            init { Total: 0 }
 
-          when Started(evt) {
-            if (evt.N < 0) {
-              reject {{q}}SharedError.Boom;
+            Ev {
+              Started evt: _ => with { Total: Total + evt.N }
+                check evt.N >= 0 rejects {{q}}SharedError.Boom
+              Stopped: _ => unchanged
             }
-            return state with { Total: state.Total + evt.N };
-          }
 
-          when Stopped(evt) {
-            return state;
-          }
+            verify "accumulates" {
+              [Ev.Started { N: 2 }] is { Total: 2 }
+            }
 
-          verify "accumulates" {
-            [Ev.Started { N: 2 }] is { Total: 2 }
-          }
-
-          verify "rejects a negative step" {
-            [Ev.Started { N: 0 - 1 }] rejects {{q}}SharedError.Boom
+            verify "rejects a negative step" {
+              [Ev.Started { N: 0 - 1 }] rejects {{q}}SharedError.Boom
+            }
           }
         }
         """;

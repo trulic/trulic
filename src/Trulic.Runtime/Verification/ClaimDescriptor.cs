@@ -33,7 +33,7 @@ namespace Trulic.Runtime.Verification;
 /// source span, so it cannot become a navigable row.
 /// </param>
 /// <param name="TargetFunction">
-/// Fully-qualified name of the function (or transition / projection) the claim
+/// Fully-qualified name of the function (or transitions host) the claim
 /// constrains.
 /// </param>
 public sealed record ClaimDescriptor(

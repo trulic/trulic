@@ -188,23 +188,21 @@ pure AnonymizeEmail(email: @PII String): @Public String
 }
 
 // -----------------------------------------------------------------------------
-// Projection — read-side state computed from events
+// Read model — read-side state computed from events (#744)
 // -----------------------------------------------------------------------------
 
 shape OrderCount {
   Total: Integer
-}
 
-projection OrderCount handles OrderEvent {
-  init {
-    Total: 0,
-  }
+  transitions {
+    init { Total: 0 }
 
-  when OrderPlaced(evt) {
-    return state with { Total: state.Total + 1 };
-  }
+    OrderEvent {
+      OrderPlaced: _ => with { Total: Total + 1 }
+    }
 
-  verify "counts placements" fulfills("SPEC-COUNT-001") {
-    [ OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Total: 1 }
+    verify "counts placements" fulfills("SPEC-COUNT-001") {
+      [ OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Total: 1 }
+    }
   }
 }

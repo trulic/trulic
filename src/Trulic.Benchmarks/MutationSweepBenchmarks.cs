@@ -50,7 +50,6 @@ public class MutationSweepBenchmarks
             ("Bench.MutationLib.Take", "RejectionKindSwap", MutationVariantOutcome.DistinguishedByAnalysis, 0, false, false),
             ("Bench.MutationApp.Lamp", "RelationalSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Lamp", "RejectionKindSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
-            ("Bench.MutationApp.Lamp", "ArrowTargetSwap", MutationVariantOutcome.DistinguishedByRowFailure, 1, true, true),
             ("Bench.MutationApp.Subtotal", "ArithmeticSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
             ("Bench.MutationApp.Grade", "GuardDeletion", MutationVariantOutcome.DistinguishedByRowFailure, 3, true, true),
             ("Bench.MutationApp.Grade", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 3, true, true),
@@ -88,7 +87,7 @@ public class MutationSweepBenchmarks
                 throw new InvalidOperationException($"Sweep variant {index} changed identity, outcome, execution, or denominator membership.");
             }
         }
-        if (report.DenominatorSize != 8 || report.DistinguishedCount != 6 || report.IndistinguishableCount != 2)
+        if (report.DenominatorSize != 7 || report.DistinguishedCount != 5 || report.IndistinguishableCount != 2)
             throw new InvalidOperationException("Sweep report counters disagree with its variants.");
     }
 
@@ -120,8 +119,8 @@ public class MutationSweepBenchmarks
             variant => variant with { Outcome = MutationVariantOutcome.Indistinguishable });
         cases.Add(("swapped outcomes with unchanged counts", ReplaceVariant(swapped, 3,
             variant => variant with { Outcome = MutationVariantOutcome.DistinguishedByRowFailure })));
-        var swappedIdentities = ReplaceVariant(report, 0, _ => report.Variants[6]);
-        cases.Add(("swapped identities with unchanged states", ReplaceVariant(swappedIdentities, 6,
+        var swappedIdentities = ReplaceVariant(report, 0, _ => report.Variants[5]);
+        cases.Add(("swapped identities with unchanged states", ReplaceVariant(swappedIdentities, 5,
             _ => report.Variants[0])));
 
         foreach (var (name, changed) in cases)

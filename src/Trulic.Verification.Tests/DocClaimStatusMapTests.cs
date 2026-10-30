@@ -367,10 +367,11 @@ public class DocClaimStatusMapTests
     }
 
     [Fact]
-    public void Rollup_IncludesProjectionClaims_WhoseOwnerIsTheProjection()
+    public void Rollup_IncludesFactRowClaims_WhoseOwnerIsTheReadModel()
     {
-        // The third owner the driver emits rows for, same shape as the
-        // transition case: TargetFunction is the projection, not a function.
+        // A row of facts, re-expressed from a projection's row (#744, D5):
+        // same shape as the transition case, TargetFunction is the read
+        // model's record, not a function.
         var module = ParseAnalyzed("""
             module T
 
@@ -380,25 +381,23 @@ public class DocClaimStatusMapTests
 
             shape Counter {
               Total: Integer
-            }
 
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
+              transitions {
+                init { Total: 0 }
 
-              when Added(evt) {
-                return state with { Total: state.Total + evt.Amount };
-              }
+                Ev {
+                  Added evt: _ => with { Total: Total + evt.Amount }
+                }
 
-              verify "counts" {
-                [
-                  Ev.Added { Amount: 1 },
-                ] is { Total: 1 }
+                verify "counts" {
+                  [
+                    Ev.Added { Amount: 1 },
+                  ] is { Total: 1 }
+                }
               }
             }
             """);
-        var block = module.Declarations.OfType<ProjectionDecl>().Single().VerifyBlocks.Single();
+        var block = TransitionVerify(module);
         var row = new VerificationResult("verify_Counter_counts", "T.trulic",
             block.Assertions[0].Location.Line, block.Assertions[0].Location.Column,
             VerificationState.Failed, TargetFunction: "T.Counter");
@@ -488,7 +487,10 @@ public class DocClaimStatusMapTests
         // added there grows this set and fails here, instead of having its
         // rows silently dropped and a module read `verified` while one of its
         // claims failed. The walk covers FunctionDecl, TypeAliasDecl, the
-        // TransitionsBlock reached through ShapeDecl / EntityDecl, and ProjectionDecl.
+        // TransitionsBlock reached through ShapeDecl / EntityDecl. ProjectionDecl
+        // still carries verify blocks, but only so TRULIC2160 can name it and
+        // `compile fix` can merge it (#744 D5): analysis drops it, so no row
+        // is emitted under it.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.GetProperties().Any(pr =>
                 pr.PropertyType == typeof(IReadOnlyList<VerifyBlock>)))

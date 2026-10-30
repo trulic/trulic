@@ -319,14 +319,14 @@ public class MatchEncodingTests
 
     /// <summary>
     /// A type case whose held type has no equality the solver can state (a
-    /// union with a payload, or a type that holds the union again) refuses
+    /// union whose payload is a `List`, or a type that holds the union again) refuses
     /// rather than proving a claim that reads only which case each value is.
     /// </summary>
     [Theory]
     [InlineData(
-        "union Inner {\n  Num(Value: Integer)\n}\n\nunion Outer(Inner)\n\n",
-        "Inner.Num(1)",
-        "`Inner` has no declared equality")]
+        "union Inner {\n  Num(Values: List<Integer>)\n}\n\nunion Outer(Inner)\n\n",
+        "Inner.Num([1])",
+        "`List` has no declared equality")]
     [InlineData(
         "shape Node {\n  Next: Outer\n}\n\nunion Outer(Node) {\n  End\n}\n\n",
         "Outer.End",

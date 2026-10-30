@@ -433,6 +433,12 @@ public sealed partial class Parser
                 // it is a missing left-hand operand (#483).
                 if (_patternContextDepth > 0)
                     return ParseComparisonPattern();
+                if (_bindingPatternRole is { } role)
+                    throw Error(
+                        $"a {role} pattern binds names; a comparison (`{Current.Value} ...`) tests a value, which is reserved",
+                        Current,
+                        help: "bind it to a name and test it in a `when` guard: `... when name >= ...`",
+                        code: DiagnosticCodes.ReservedTransitionForm);
 
                 throw Error(
                     $"expected an expression, found {DescribeActual(Current)}",
