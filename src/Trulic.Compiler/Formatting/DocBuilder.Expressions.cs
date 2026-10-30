@@ -112,7 +112,7 @@ internal sealed partial class DocBuilder
     private Doc BuildBinary(BinaryExpr b)
     {
         // A comparison pattern in a field or payload position, `Width: > 3`.
-        if (ComparisonPatterns.IsLeadingOperatorPattern(b))
+        if (_patternDepth > 0 && ComparisonPatterns.IsLeadingOperatorPattern(b))
             return BuildPattern(b);
         var p = OpPrec(b.Operator);
         var left = ParenIf(b.Left, Prec(b.Left) < p || IsBlockBodied(b.Left) || IsAdditiveRoundedOperand(b, b.Left));
@@ -182,12 +182,26 @@ internal sealed partial class DocBuilder
     /// arms (#289). A comparison pattern (<c>&gt;= 100.00</c>) parses to a binary
     /// with a synthetic <c>_</c> left operand; render it without the placeholder
     /// so <c>&gt;= 100.00</c> round-trips rather than leaking as <c>_ &gt;= 100.00</c>.</summary>
-    private Doc BuildPattern(AstNode pattern) =>
-        ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading
-            ? Doc.Concat(
+    private Doc BuildPattern(AstNode pattern)
+    {
+        if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } leading)
+            return Doc.Concat(
                 T(leading.Operator + " "),
-                ParenIf(leading.Operand, NeedsParenthesesAsComparisonOperand(leading.Operand)))
-            : Expr(pattern);
+                ParenIf(leading.Operand, NeedsParenthesesAsComparisonOperand(leading.Operand)));
+        _patternDepth++;
+        try
+        {
+            return Expr(pattern);
+        }
+        finally
+        {
+            _patternDepth--;
+        }
+    }
+
+    /// <summary>How many patterns the printer is inside. Only there is a
+    /// relational binary over <c>_</c> the parser's comparison pattern.</summary>
+    private int _patternDepth;
 
     /// <summary>
     /// A comparison pattern's operand that needs parentheses.
