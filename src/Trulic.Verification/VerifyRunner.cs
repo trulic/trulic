@@ -171,6 +171,10 @@ public static class VerifyRunner
 
         IReadOnlyList<SkippedClaim> skippedClaims = Array.Empty<SkippedClaim>();
         AnalysisResult? analysisResult = null;
+        IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> claimOutcomes =
+            new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
+        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> deadOutcomes =
+            new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
@@ -182,6 +186,8 @@ public static class VerifyRunner
                 BranchTables = branchTables,
                 SkippedClaims = skippedClaims,
                 Analysis = analysisResult,
+                ClaimOutcomes = claimOutcomes,
+                DeadOutcomes = deadOutcomes,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
@@ -258,6 +264,15 @@ public static class VerifyRunner
         // satisfies the static check with N identical rows.
         AddDiagnostics(null, TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
 
+        // Phase 7b: the dead-outcome rule (TRULIC3022, #1276). An outcome a
+        // row took is reachable, so only the untaken ones are asked of Z3.
+        var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
+        var deadOutput = DeadOutcomeRule.Run(
+            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken);
+        deadOutcomes = deadOutput.Dead;
+        AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
+            new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
+
         // Phase 8: Property-based verification (#200, #268). Walk every
         // `verify … forall` attached to a function and discharge it
         // through the SMT engine, falling back to the randomised sampler
@@ -269,7 +284,6 @@ public static class VerifyRunner
         // seeds the sampler reproducibly; it is computed even when
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
-        var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
         // A function whose own verify row failed skips its proofs and
         // conjectures (Q48): the row already fails the run. An Unverified row
@@ -293,6 +307,7 @@ public static class VerifyRunner
                 cancellationToken: cancellationToken);
         cache?.Flush();
         skippedClaims = propertyOutput.Skipped;
+        claimOutcomes = propertyOutput.ClaimOutcomes;
         AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
         {
@@ -520,6 +535,34 @@ public static class VerifyRunner
             map[key] = r;
         }
         return map;
+    }
+
+    /// <summary>
+    /// The outcomes the executed verify rows took, by the target whose body
+    /// holds each (a row of one function takes its callees' outcomes too),
+    /// joined to the emitted branch table by branch id.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> OutcomesTakenByRows(
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables)
+    {
+        var siteById = new Dictionary<int, (string Target, Trulic.Compiler.CodeGen.EmittedBranchSite Site)>();
+        foreach (var (target, sites) in branchTables)
+            foreach (var site in sites)
+                siteById[site.BranchId] = (target, site);
+        var taken = new Dictionary<string, HashSet<Coverage.OutcomeKey>>(StringComparer.Ordinal);
+        foreach (var row in results)
+        {
+            if (row.BranchPath is null) continue;
+            foreach (var step in row.BranchPath)
+            {
+                if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
+                if (!taken.TryGetValue(at.Target, out var set))
+                    taken[at.Target] = set = new HashSet<Coverage.OutcomeKey>();
+                set.Add(Coverage.OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+            }
+        }
+        return taken.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<Coverage.OutcomeKey>)kv.Value, StringComparer.Ordinal);
     }
 
     /// <summary>The functions (<c>Module.Function</c>) with a verify row that failed.</summary>

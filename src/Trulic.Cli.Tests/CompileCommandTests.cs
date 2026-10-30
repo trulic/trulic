@@ -412,6 +412,140 @@ public sealed class CompileCommandTests
         });
     }
 
+    private const string ProvenElseModule = """
+        module Test.Verify.Abs
+
+        pure Abs(n: Integer): Integer
+          verify "negative input flips sign" {
+            (-5) == 5
+          }
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+        """;
+
+    [Fact]
+    public void Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine()
+    {
+        InTempWorkspace(ProvenElseModule, dir =>
+        {
+            // The else line is reached by the proof alone (#1276): it counts
+            // in hits, so a tool reading hits sees no red, and it says why.
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, _) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.Abs" line-rate="1" branch-rate="1" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.Abs.Abs" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="12" hits="1" branch="false" />
+                            <line number="14" hits="1" branch="false" proven="true" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
+    private const string DeadElseModule = """
+        module Test.Verify.Dead
+
+        pure Sign(n: Integer): Integer
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
+          }
+        {
+          if (n < 0) {
+            return -1;
+          } else {
+            if (n >= 0) {
+              return 1;
+            } else {
+              return 0;
+            }
+          }
+        }
+        """;
+
+    private const string DeadElseMessage =
+        "Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.";
+
+    [Fact]
+    public void DeadOutcome_FailsTheBuild_ByDefault()
+    {
+        InTempWorkspace(DeadElseModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains($"ERR TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void DeadOutcome_LoweredToAWarning_PassesTheBuild_AndLeavesTheDeadLineOutOfTheReport()
+    {
+        InTempWorkspace(DeadElseModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3022": "warning" }""");
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            Assert.Contains($"WRN TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.Dead" line-rate="1" branch-rate="1" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.Dead.Sign" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="10" hits="1" branch="false" />
+                            <line number="12" hits="1" branch="true" condition-coverage="100% (1/1)" />
+                            <line number="13" hits="1" branch="false" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
+    // The 200-column test console wraps long lines; joined, they are whole.
+    private static string Unwrapped(string output) =>
+        output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+
     [Fact]
     public void EmptyRoot_ExitsOne_WithTrulic4014()
     {

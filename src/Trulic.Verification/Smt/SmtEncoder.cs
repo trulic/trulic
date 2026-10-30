@@ -5,6 +5,8 @@ using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
 
@@ -25,7 +27,7 @@ namespace Trulic.Verification.Smt;
 /// <see cref="Context"/>; callers dispose the result so native resources
 /// are released even when the discharge throws.</para>
 /// </summary>
-internal sealed class SmtEncoder : IDisposable
+internal sealed partial class SmtEncoder : IDisposable
 {
     private readonly Context _ctx;
 
@@ -123,6 +125,10 @@ internal sealed class SmtEncoder : IDisposable
     // obligation side must still check. And no timeline literal is encoded, so
     // these constants are the only concrete anchors a timeline proof has.
     private readonly List<BoolExpr> _representableInputBounds = new();
+
+    // How many function bodies are being encoded now: 1 inside the function
+    // under encoding, more inside an inlined callee.
+    private int _bodyDepth;
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
@@ -1883,6 +1889,7 @@ internal sealed class SmtEncoder : IDisposable
         var channels = framed ? RejectionChannels.Of(fn, _analysis.RejectionDomains) : null;
         if (framed)
             _channelFrames.Add(channels!);
+        _bodyDepth++;
         try
         {
             var value = EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType))
@@ -1894,6 +1901,7 @@ internal sealed class SmtEncoder : IDisposable
         }
         finally
         {
+            _bodyDepth--;
             if (framed)
                 _channelFrames.RemoveAt(_channelFrames.Count - 1);
         }
@@ -2027,15 +2035,23 @@ internal sealed class SmtEncoder : IDisposable
                     // Guard each branch's overflow obligations by its reachability
                     // condition so an unreachable branch's arithmetic can't refuse a
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
-                    _exprEncoder.PushPathGuard(bcond);
+                    var conditionLine = new[] { ifs.Condition.Location.Line };
+                    _exprEncoder.PushPathGuard(bcond, conditionLine);
                     Expr? thenE;
-                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType); }
+                    try
+                    {
+                        _exprEncoder.OutcomeEntered?.Invoke(
+                            OutcomeKey.At(ifs.Location, BranchSiteKind.If, 1), null, []);
+                        thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType);
+                    }
                     finally { _exprEncoder.PopPathGuard(); }
 
-                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond), conditionLine);
                     Expr? elseE;
                     try
                     {
+                        _exprEncoder.OutcomeEntered?.Invoke(
+                            OutcomeKey.At(ifs.Location, BranchSiteKind.If, 0), null, []);
                         elseE = ifs.ElseBlock is { } elseBlock
                             ? EncodeBlock(elseBlock, localEnv, resultBaseType)
                             : EncodeBlock(block, localEnv.Fork(), resultBaseType, index + 1);

@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.Coverage;
+using Trulic.Verification.Smt;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// The dead-outcome rule (#1276, <see cref="DiagnosticCodes.UnreachableOutcome"/>):
+/// a decision outcome Z3 proves no legal input reaches is dead code, and the
+/// compiler reports it with a remove-it message instead of asking for a row
+/// no input can make. Shared by <c>trulic compile</c>, which skips the
+/// outcomes its rows took, and <c>trulic compile fix</c>, which removes the
+/// outcomes it can (DeadOutcomeRemoval).
+/// <para>One diagnostic per dead outcome whose enclosing outcome is live: the
+/// code inside a dead branch is dead because the branch is. A guard leaf
+/// whose arm is dead is the arm's finding. A match arm the pattern shadowing
+/// rules already drop from the emitted switch is theirs.</para>
+/// </summary>
+public static class DeadOutcomeRule
+{
+    /// <summary>One reported dead outcome.</summary>
+    /// <param name="ModuleIndex">Index of the module in the run's module list.</param>
+    /// <param name="Function">The function, as written (pre-normalization), so its locations are the source's.</param>
+    /// <param name="Key">The dead outcome.</param>
+    /// <param name="Diagnostic">The TRULIC3022 diagnostic.</param>
+    public sealed record Finding(int ModuleIndex, FunctionDecl Function, OutcomeKey Key, CompilerDiagnostic Diagnostic);
+
+    /// <summary>
+    /// <see cref="Dead"/>: every outcome Z3 proved dead, by target
+    /// (<c>Module.Function</c>), nested ones included, for the coverage
+    /// report. <see cref="Findings"/>: the outcomes reported.
+    /// </summary>
+    public sealed record Output(
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Dead,
+        IReadOnlyList<Finding> Findings);
+
+    /// <summary>
+    /// Asks every function body in <paramref name="modules"/>. Outcomes in
+    /// <paramref name="reachable"/> (by target) are known to be taken and are
+    /// not asked.
+    /// </summary>
+    public static Output Run(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? reachable = null,
+        int maxParallelSmt = 1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var externTaint = ExternTaintAnalyzer.Analyze(modules);
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate)>();
+        for (var i = 0; i < modules.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var analysis = ModuleAnalysis.Build(normalized, modules);
+            var gate = new object();
+            var written = modules[i].Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null)
+                .ToDictionary(f => f.Name, StringComparer.Ordinal);
+            foreach (var fn in normalized.Declarations.OfType<FunctionDecl>())
+                if (fn.Body is not null && written.TryGetValue(fn.Name, out var original))
+                    work.Add((i, original, fn, normalized, analysis, gate));
+        }
+
+        var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
+        SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
+        {
+            var (module, _, fn, normalized, analysis, gate) = work[w];
+            var target = $"{modules[module].Name}.{fn.Name}";
+            var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
+            lock (gate)
+                answers[w] = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint, known);
+        }, cancellationToken);
+
+        var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+        var findings = new List<Finding>();
+        for (var w = 0; w < work.Count; w++)
+        {
+            if (answers[w].Count == 0) continue;
+            var (module, written, _, _, _, _) = work[w];
+            var keys = answers[w].Select(d => d.Key).ToHashSet();
+            dead[$"{modules[module].Name}.{written.Name}"] = keys;
+            var sites = DecisionSites.Of(written);
+            foreach (var outcome in answers[w])
+            {
+                if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
+                if (Describe(written, sites, keys, outcome) is { } diagnostic)
+                    findings.Add(new Finding(module, written, outcome.Key, diagnostic));
+            }
+        }
+        return new Output(dead, findings);
+    }
+
+    private static CompilerDiagnostic? Describe(
+        FunctionDecl fn,
+        DecisionSites sites,
+        HashSet<OutcomeKey> dead,
+        OutcomeReachability.DeadOutcome outcome)
+    {
+        var key = outcome.Key;
+        var site = new SourceLocation(key.Line, key.Column);
+        switch (key.Kind)
+        {
+            case BranchSiteKind.If when sites.Ifs.TryGetValue(site, out var ifNode):
+            {
+                var (what, at) = (ifNode, key.OutcomeId) switch
+                {
+                    (IfStatement s, 1) => ("then branch", s.ThenBlock.Location),
+                    (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location),
+                    (IfStatement s, _) => (
+                        $"code after the `if` on line {s.Location.Line}",
+                        sites.Following.GetValueOrDefault(s)?.Location ?? s.Location),
+                    (IfExpr e, 1) => ("then branch", e.ThenBranch.Location),
+                    (IfExpr e, _) => ("else branch", e.ElseBranch.Location),
+                    _ => ("branch", site),
+                };
+                return Report(fn, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it.");
+            }
+            case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
+            {
+                if (key.OutcomeId >= match.Arms.Count
+                    || !MatchArmSubsumption.LiveArms(match).Any(a => a.Index == key.OutcomeId))
+                    return null;
+                var arm = match.Arms[key.OutcomeId];
+                return Report(fn, arm.Location,
+                    $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it.");
+            }
+            case BranchSiteKind.Guard when sites.Guards.TryGetValue(site, out var guarded):
+            {
+                if (dead.Contains(OutcomeKey.At(guarded.Match.Location, BranchSiteKind.Match, guarded.Arm)))
+                    return null;
+                var leaves = ExpressionEmitter.GuardLeaves(guarded.Match.Arms[guarded.Arm].Guard!);
+                if (key.OutcomeId / 2 >= leaves.Count) return null;
+                var leaf = leaves[key.OutcomeId / 2];
+                var (verdict, side) = key.OutcomeId % 2 == 0 ? ("always true", "false") : ("never true", "true");
+                return Report(fn, leaf.Location,
+                    $"{fn.Name}: guard condition (line {leaf.Location.Line}) is {verdict}: {Reason(outcome, $"that makes it {side}")}. Remove it.");
+            }
+            default:
+                return null;
+        }
+    }
+
+    private static CompilerDiagnostic Report(FunctionDecl fn, SourceLocation at, string message) =>
+        new(DiagnosticCodes.UnreachableOutcome, message, DiagnosticSeverity.Error, at)
+        {
+            Help = $"Z3 proves that no input of `{fn.Name}` reaches this code; a verify row cannot take it.",
+        };
+
+    /// <summary>What Z3 used, from the unsat core: the conditions on the
+    /// path, the function's checks, and the aliases of its parameters.</summary>
+    private static string Reason(OutcomeReachability.DeadOutcome outcome, string what)
+    {
+        var parts = new List<string>();
+        if (outcome.ConditionLines.Count > 0) parts.Add(Lines("condition", outcome.ConditionLines));
+        if (outcome.CheckLines.Count > 0) parts.Add(Lines("check", outcome.CheckLines));
+        if (outcome.AliasTypes.Count > 0)
+            parts.Add($"the checks of {Join(outcome.AliasTypes.Select(t => $"`{t}`").ToList())}");
+        if (parts.Count == 0) return $"no input is left {what}";
+        var singular = parts.Count == 1 && outcome.AliasTypes.Count == 0
+            && outcome.ConditionLines.Count + outcome.CheckLines.Count == 1;
+        return $"{Join(parts)} {(singular ? "leaves" : "leave")} no input {what}";
+    }
+
+    private static string Lines(string noun, IReadOnlyList<int> lines) => lines.Count == 1
+        ? $"the {noun} on line {lines[0]}"
+        : $"the {noun}s on lines {Join(lines.Select(l => l.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList())}";
+
+    private static string Join(List<string> items) => items.Count switch
+    {
+        1 => items[0],
+        _ => $"{string.Join(", ", items.Take(items.Count - 1))} and {items[^1]}",
+    };
+}

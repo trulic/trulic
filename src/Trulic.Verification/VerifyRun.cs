@@ -62,6 +62,22 @@ public sealed record VerifyRun(
     public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
 
     /// <summary>
+    /// The body outcomes each <c>verify … forall</c> claim credits, keyed
+    /// <c>TargetFunction::EntryName</c>
+    /// (<see cref="Smt.ProofConjectureDispatcher.Output.ClaimOutcomes"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
+
+    /// <summary>
+    /// Every decision outcome Z3 proved no legal input reaches, by target
+    /// (<c>Module.Function</c>), nested ones included
+    /// (<see cref="DeadOutcomeRule.Output.Dead"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> DeadOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>trulic compile</c>'s exit code.
     /// </summary>

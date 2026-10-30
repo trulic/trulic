@@ -52,12 +52,11 @@ public class LspPolicyCorpusTests
         // that reaches it fails here.
         var run = VerifyRunner.RunFiles(DogfoodFiles());
 
-        var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
-            run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
         Assert.NotEmpty(coverage);
 
         var unhitLines = coverage
-            .SelectMany(f => f.Lines.Where(l => l.Hits == 0).Select(l => $"{f.Target} line {l.Line}"))
+            .SelectMany(f => f.Lines.Where(l => l.Hits == 0 && l.Evidence != Trulic.Verification.Coverage.CoverageEvidence.Dead).Select(l => $"{f.Target} line {l.Line}"))
             .ToList();
         var untakenOutcomes = coverage
             .SelectMany(f => f.Lines.Where(l => l.CoveredOutcomes < l.TotalOutcomes)

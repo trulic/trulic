@@ -223,6 +223,7 @@
 | TRULIC3019 | ExternMissingJustification |
 | TRULIC3020 | UnprovenLanding |
 | TRULIC3021 | LandingSoundnessAlarm |
+| TRULIC3022 | UnreachableOutcome |
 
 ## 4xxx — Configuration (trulic.json)
 

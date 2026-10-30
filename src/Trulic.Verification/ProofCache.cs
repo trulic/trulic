@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification;
 
@@ -25,7 +26,15 @@ public sealed record CachedClaim(
     VerificationFailureReason? Reason = null,
     ProofEvidenceReport? ProofEvidence = null,
     ulong? ProofEvidenceLocationFingerprint = null,
-    int? SampledCases = null);
+    int? SampledCases = null,
+    IReadOnlyList<CachedOutcome>? ReachedOutcomes = null);
+
+/// <summary>
+/// One body outcome a cached claim credits (#1276), named by its decision's
+/// index in the body's fixed pre-order rather than by its line, so a hit on a
+/// body whose lines moved still names the right outcome.
+/// </summary>
+public sealed record CachedOutcome(int Decision, BranchSiteKind Kind, int OutcomeId);
 
 /// <summary>A cached claim paired with its cache key (the claim hash).</summary>
 public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);

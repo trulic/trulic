@@ -26,6 +26,12 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The one golden-file harness, linked as in the other test projects:
+         DeadOutcomeRuleTests pins the TRULIC3022 message under
+         MessageSnapshots/ with it. -->
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\GoldenFile.cs" Link="Testing\GoldenFile.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- VerificationExecutionOutputTests reads the execution core's OWN build
          output, not the copy the test bin collects, so it can see what an
          adopter of that package would restore. -->

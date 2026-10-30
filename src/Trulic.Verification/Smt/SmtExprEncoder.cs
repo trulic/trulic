@@ -6,6 +6,8 @@ using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Smt;
 
@@ -111,6 +113,23 @@ internal sealed class SmtExprEncoder
     /// <summary>Every rounded value encoded so far, in encoding order.</summary>
     public IReadOnlyList<Rounding> Roundings => _roundings;
 
+    // The domain axioms that state only what the host's rounding of a value
+    // is (its range, its distance from the exact value, its monotone facts).
+    // The host's rounding satisfies each of them for every exact value, so a
+    // question that reads no rounded value is unchanged without them.
+    private readonly HashSet<uint> _roundingAxiomIds = new();
+
+    /// <summary>Whether <paramref name="axiom"/> is a domain axiom that states
+    /// only what a rounded value is, which the host's rounding satisfies for
+    /// every exact value it rounds.</summary>
+    internal bool StatesRoundingOnly(BoolExpr axiom) => _roundingAxiomIds.Contains(axiom.Id);
+
+    private void MarkRoundingAxiomsSince(int mark)
+    {
+        for (var i = mark; i < _domainAxioms.Count; i++)
+            _roundingAxiomIds.Add(_domainAxioms[i].Id);
+    }
+
     /// <summary>
     /// Encode an inexact <c>Decimal</c> <c>+ - *</c> as the host's rounding
     /// <c>rnd(t)</c> of its exact result <c>t</c> (R2.11) instead of refusing
@@ -150,6 +169,7 @@ internal sealed class SmtExprEncoder
         var rounding = new Rounding(real, app, places, mode);
         _roundings.Add(rounding);
         _roundingByApp[app.Id] = rounding;
+        var axiomMark = _domainAxioms.Count;
         SeedBaseType(app, "Decimal");
         // Every host rounding is monotone and keeps zero, so it keeps the
         // sign; and it keeps each constant the exact result is built from.
@@ -184,6 +204,7 @@ internal sealed class SmtExprEncoder
         foreach (var operand in OperandsUnder(real))
             if (Kept(operand, places))
                 RecordMonotone(rounding, operand);
+        MarkRoundingAxiomsSince(axiomMark);
         return app;
     }
 
@@ -210,8 +231,10 @@ internal sealed class SmtExprEncoder
         var real = bound is IntExpr whole ? _ctx.MkInt2Real(whole) : bound;
         if (!_domainAxiomSeen.Add(("monotone", _ctx.MkEq(rounding.Rounded, real).Id)))
             return;
+        var mark = _domainAxioms.Count;
         _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(rounding.Exact, real), _ctx.MkGe(rounding.Rounded, real)));
         _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(rounding.Exact, real), _ctx.MkLe(rounding.Rounded, real)));
+        MarkRoundingAxiomsSince(mark);
     }
 
     /// <summary>Whether <paramref name="value"/> is one the rounding keeps:
@@ -389,21 +412,54 @@ internal sealed class SmtExprEncoder
     // ever guarded by itself.
     private readonly List<BoolExpr> _pathStack = new();
 
+    // Parallel to _pathStack: the source lines each guard was written on, so a
+    // reader of an unsat core can name the conditions it used.
+    private readonly List<IReadOnlyList<int>> _pathLines = new();
+
     /// <summary>Push the condition that reaches the code encoded until the
     /// matching <see cref="PopPathGuard"/>. Pushed here for a short-circuit
     /// operand, and by SmtEncoder when it lowers an if-statement to a
     /// value.</summary>
-    public void PushPathGuard(BoolExpr guard)
+    public void PushPathGuard(BoolExpr guard) => PushPathGuard(guard, []);
+
+    /// <summary><see cref="PushPathGuard(BoolExpr)"/>, naming the source lines
+    /// the guard states.</summary>
+    internal void PushPathGuard(BoolExpr guard, IReadOnlyList<int> lines)
     {
         ArgumentNullException.ThrowIfNull(guard);
         _pathStack.Add(guard);
+        _pathLines.Add(lines);
     }
 
     /// <summary>Pop the most recently pushed branch guard.</summary>
     public void PopPathGuard()
     {
-        if (_pathStack.Count > 0) _pathStack.RemoveAt(_pathStack.Count - 1);
+        if (_pathStack.Count > 0)
+        {
+            _pathStack.RemoveAt(_pathStack.Count - 1);
+            _pathLines.RemoveAt(_pathLines.Count - 1);
+        }
     }
+
+    /// <summary>The guards pushed now, outermost first, each with the lines it
+    /// states.</summary>
+    internal IReadOnlyList<(BoolExpr Term, IReadOnlyList<int> Lines)> PathTerms() =>
+        _pathStack.Select((term, i) => (term, _pathLines[i])).ToList();
+
+    /// <summary>
+    /// Called as the encoder enters each decision outcome it encodes (an
+    /// <c>if</c> side, a match arm, a guard leaf's false or true side), with
+    /// the outcome, an extra condition the outcome adds beyond the pushed path
+    /// guards (a guard leaf's value, or its negation), and the lines that
+    /// condition states. The path guards that reach it are
+    /// <see cref="PathTerms"/> at the time of the call. Null when no caller
+    /// reads outcome reachability.
+    /// </summary>
+    internal Action<OutcomeKey, BoolExpr?, IReadOnlyList<int>>? OutcomeEntered { get; set; }
+
+    // The leaves of the match guard being encoded, by reference, with the key
+    // of the leaf's false outcome (its true outcome is the next id).
+    private readonly Dictionary<AstNode, OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The conjunction of the branch conditions that reach the point
     /// being encoded, or null at the top level. An inlined callee's <c>check</c>
@@ -837,6 +893,11 @@ internal sealed class SmtExprEncoder
         // A landing reads the value itself, before a conversion to a union
         // case wraps it (#1241, D8).
         Encoded?.Invoke(node, term);
+        if (OutcomeEntered is not null && _guardLeaves.TryGetValue(node, out var leaf) && term is BoolExpr holds)
+        {
+            OutcomeEntered(leaf, (BoolExpr)_ctx.MkNot(holds), [node.Location.Line]);
+            OutcomeEntered(leaf with { OutcomeId = leaf.OutcomeId + 1 }, holds, [node.Location.Line]);
+        }
         return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
@@ -854,7 +915,10 @@ internal sealed class SmtExprEncoder
     internal void TrimPath(int depth)
     {
         if (depth >= 0 && depth < _pathStack.Count)
+        {
             _pathStack.RemoveRange(depth, _pathStack.Count - depth);
+            _pathLines.RemoveRange(depth, _pathLines.Count - depth);
+        }
     }
 
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
@@ -1163,7 +1227,7 @@ internal sealed class SmtExprEncoder
         // encoded outside the guard — its own arithmetic is not guarded by
         // itself, the rule `EncodeIfExpr` follows for a branch condition.
         var left = ToBool(Encode(b.Left, env));
-        PushPathGuard(isAnd ? left : (BoolExpr)_ctx.MkNot(left));
+        PushPathGuard(isAnd ? left : (BoolExpr)_ctx.MkNot(left), [b.Left.Location.Line]);
         Expr right;
         try { right = Encode(b.Right, env); }
         finally { PopPathGuard(); }
@@ -1446,14 +1510,23 @@ internal sealed class SmtExprEncoder
         // its overflow obligations by the branch condition (its negation for the
         // else). An overflow in an unreachable branch is then discharged under an
         // unsatisfiable guard and can't refuse a real proof (ADR-0009).
-        PushPathGuard(bcond);
+        var conditionLine = new[] { ife.Condition.Location.Line };
+        PushPathGuard(bcond, conditionLine);
         Expr thenE;
-        try { thenE = Encode(ife.ThenBranch, env); }
+        try
+        {
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 1), null, []);
+            thenE = Encode(ife.ThenBranch, env);
+        }
         finally { PopPathGuard(); }
 
-        PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+        PushPathGuard((BoolExpr)_ctx.MkNot(bcond), conditionLine);
         Expr elseE;
-        try { elseE = Encode(ife.ElseBranch, env); }
+        try
+        {
+            OutcomeEntered?.Invoke(OutcomeKey.At(ife.Location, BranchSiteKind.If, 0), null, []);
+            elseE = Encode(ife.ElseBranch, env);
+        }
         finally { PopPathGuard(); }
 
         return Ite(bcond, thenE, elseE);
@@ -2215,9 +2288,13 @@ internal sealed class SmtExprEncoder
         var conditions = new List<BoolExpr>(match.Arms.Count);
         var bodies = new List<Expr>(match.Arms.Count);
         var unmatchedSoFar = new List<BoolExpr>(match.Arms.Count);
+        // The lines of the conditions that decide which arm is reached: an
+        // arm's pattern (unless it matches every subject) and its guard.
+        var conditionLines = new List<int>(match.Arms.Count);
 
-        foreach (var arm in match.Arms)
+        for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
         {
+            var arm = match.Arms[armIndex];
             var bindings = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var pattern = PatternPredicate(arm.Pattern, subject, bindings);
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
@@ -2229,22 +2306,34 @@ internal sealed class SmtExprEncoder
             // real proof (ADR-0009), and a callee's check or a landing in the
             // body is a fact only where the body runs.
             var reached = Conjoin(unmatchedSoFar, pattern);
-            PushPathGuard(reached);
+            if (!pattern.IsTrue) conditionLines.Add(arm.Location.Line);
+            var reachedLines = conditionLines.ToArray();
+            PushPathGuard(reached, reachedLines);
             BoolExpr? guard = null;
+            var leaves = arm.Guard is not null && OutcomeEntered is not null
+                ? ExpressionEmitter.GuardLeaves(arm.Guard)
+                : [];
             try
             {
+                for (var leaf = 0; leaf < leaves.Count; leaf++)
+                    _guardLeaves[leaves[leaf]] = OutcomeKey.At(arm.Guard!.Location, BranchSiteKind.Guard, 2 * leaf);
                 if (arm.Guard is not null)
                     guard = EncodeBool(arm.Guard, armEnv);
             }
             finally
             {
+                foreach (var leaf in leaves)
+                    _guardLeaves.Remove(leaf);
                 PopPathGuard();
             }
             var condition = guard is null ? pattern : (BoolExpr)_ctx.MkAnd(pattern, guard);
-            PushPathGuard(guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard));
+            PushPathGuard(
+                guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard),
+                arm.Guard is null ? reachedLines : [.. reachedLines, arm.Guard.Location.Line]);
             Expr body;
             try
             {
+                OutcomeEntered?.Invoke(OutcomeKey.At(match.Location, BranchSiteKind.Match, armIndex), null, []);
                 body = Encode(ArmValue(arm), armEnv);
             }
             finally
@@ -2255,6 +2344,7 @@ internal sealed class SmtExprEncoder
             conditions.Add(condition);
             bodies.Add(body);
             unmatchedSoFar.Add((BoolExpr)_ctx.MkNot(condition));
+            if (arm.Guard is not null) conditionLines.Add(arm.Guard.Location.Line);
         }
 
         // The value of a subject no arm matched. The closer above has

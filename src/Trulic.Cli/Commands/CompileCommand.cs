@@ -196,8 +196,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         ResultOutput.WriteResultReports(reports, run.Results);
         if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
         {
-            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
-                run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
             if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
                 Directory.CreateDirectory(coverageDirectory);
             File.WriteAllText(

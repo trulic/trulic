@@ -1,0 +1,187 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Testing;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// The dead-outcome rule (#1276, TRULIC3022) through the whole pipeline: an
+/// outcome Z3 proves no legal input reaches is reported once, at the
+/// outermost dead outcome, with what made it dead; an outcome Z3 cannot
+/// decide, or one some input reaches, is never reported. Each case pins the
+/// whole diagnostic.
+/// </summary>
+public sealed class DeadOutcomeRuleTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("trulic-dead-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private VerifyRun Run(string source)
+    {
+        var path = Path.Combine(_dir, "Dead.trulic");
+        File.WriteAllText(path, source);
+        return VerifyRunner.RunFiles([path]);
+    }
+
+    /// <summary>Every TRULIC3022 diagnostic of the run, whole, one per line.</summary>
+    private static string Dead(VerifyRun run) => string.Join("\n", run.Diagnostics
+        .Where(d => d.Code == DiagnosticCodes.UnreachableOutcome)
+        .Select(d => $"{d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}"));
+
+    private static string Lines(params string[] lines) => string.Join("\n", lines);
+
+    internal const string DeadElseSource = """
+        module Test.Dead
+
+        pure Sign(n: Integer): Integer
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
+          }
+        {
+          if (n < 0) {
+            return -1;
+          } else {
+            if (n >= 0) {
+              return 1;
+            } else {
+              return 0;
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ElseTheGuardsExclude_IsReported_WithTheConditionsThatExcludeIt()
+    {
+        Assert.Equal(
+            Lines(
+                "Error 14:12 Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
+            ),
+            Dead(Run(DeadElseSource)));
+    }
+
+    [Fact]
+    public void ElseSomeInputReaches_IsNotReported()
+    {
+        // The rows take only the then side of the inner `if`; `n == 0` takes
+        // the else, so it is an untaken outcome, not a dead one.
+        Assert.Equal("", Dead(Run(DeadElseSource.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public void CodeInsideADeadBranch_IsReportedOnce_AtTheBranch()
+    {
+        var run = Run("""
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+                if (n < 0) {
+                  if (n > 5) {
+                    return 7;
+                  }
+                  return 0;
+                }
+                return 1;
+              }
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 12:16 Sign: then branch (line 12) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void ArmTheEarlierArmsCover_IsReported()
+    {
+        var run = Run("""
+            module Test.Dead
+
+            pure Size(n: Integer): Integer
+              verify "sizes" {
+                (12) == 2
+                (3) == 1
+              }
+            {
+              return match n {
+                _ when n >= 10 => 2
+                _ when n < 10 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        // The false side of the second guard is dead too: an input that
+        // reaches it fails the first guard, so it is below 10.
+        Assert.Equal(
+            Lines(
+                "Error 11:12 Size: guard condition (line 11) is always true: the conditions on lines 10 and 11 leave no input that makes it false. Remove it."
+                + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it.",
+                "Error 12:5 Size: match arm 3 (line 12) is unreachable: the conditions on lines 10 and 11 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void OutcomeZ3CannotDecide_IsNotReported()
+    {
+        // Relational match patterns are outside the encoder: the last arm is
+        // unreachable, but Z3 is never asked, so it stays an obligation.
+        var run = Run("""
+            module Test.Dead
+
+            pure Size(n: Integer): String
+              verify "sizes" {
+                (12) == "big"
+                (3) == "small"
+              }
+            {
+              return match n {
+                >= 10 => "big"
+                < 10 => "small"
+                _ => "never"
+              };
+            }
+            """);
+
+        Assert.Equal("", Dead(run));
+    }
+
+    [Fact]
+    public void RenderedMessage_MatchesSnapshot()
+    {
+        var run = Run(DeadElseSource);
+        var diagnostics = run.Diagnostics.Where(d => d.Code == DiagnosticCodes.UnreachableOutcome).ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(diagnostics, DeadElseSource, "verification-unreachable-outcome.trulic");
+
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
+                "MessageSnapshots", "verification-unreachable-outcome.snap"),
+            rendered,
+            "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
+    }
+}

@@ -4,7 +4,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
-
+using Trulic.Verification.Coverage;
 using Trulic.Verification.VerificationPolicy;
 using RuntimeClaimKind = Trulic.Runtime.Verification.ClaimKind;
 
@@ -60,6 +60,16 @@ public static class ProofConjectureDispatcher
     {
         /// <summary>The claims the run did not discharge, because their function's rows failed (Q48).</summary>
         public IReadOnlyList<SkippedClaim> Skipped { get; init; } = [];
+
+        /// <summary>
+        /// The body outcomes each claim credits, keyed
+        /// <c>TargetFunction::EntryName</c>: for a proven claim, those its
+        /// domain reaches (<see cref="OutcomeReachability.ReachedByClaim"/>).
+        /// A claim that credits nothing has no entry; an empty list credits
+        /// the body's lines and no decision outcome.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> ClaimOutcomes { get; init; } =
+            new Dictionary<string, IReadOnlyList<OutcomeKey>>();
     }
 
     /// <summary>
@@ -295,6 +305,7 @@ public static class ProofConjectureDispatcher
                             collectProofEvidence, verifiedProofQuerySink is not null, seed,
                             entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
+                        capturedFn,
                         capturedModule.Name,
                         claimKey,
                         capturedSource.Name,
@@ -322,7 +333,8 @@ public static class ProofConjectureDispatcher
                     FromCache(hit, work[i].SourceFile, work[i].Line, work[i].Column, collectProofEvidence),
                     hit.BlockName,
                     VerifiedProofQuery: null,
-                    WasMiss: false);
+                    WasMiss: false,
+                    Reached: FromCache(hit.ReachedOutcomes, work[i].Function));
             }
             else
             {
@@ -338,6 +350,7 @@ public static class ProofConjectureDispatcher
 
         var results = new List<VerificationResult>(work.Count);
         var diagnostics = new List<Diagnostic>();
+        var claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(StringComparer.Ordinal);
         for (var i = 0; i < work.Count; i++)
         {
             var slot = slots[i];
@@ -347,8 +360,11 @@ public static class ProofConjectureDispatcher
                 cache?.PutClaim(
                     claim.ModuleName,
                     claim.ClaimKey,
-                    ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint));
+                    ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint)
+                        with { ReachedOutcomes = ToCache(slot.Reached, claim.Function) });
             }
+            if (slot.Reached is { } reached)
+                claimOutcomes[$"{claim.TargetFunction}::{claim.EntryName}"] = reached;
 
             if (slot.VerifiedProofQuery is not null)
             {
@@ -369,10 +385,32 @@ public static class ProofConjectureDispatcher
         foreach (var (name, keys) in moduleKeys)
             cache?.ReconcileModule(name, keys);
 
-        return new Output(results, diagnostics) { Skipped = skipped };
+        return new Output(results, diagnostics) { Skipped = skipped, ClaimOutcomes = claimOutcomes };
+    }
+
+    // The cache names an outcome by its decision's place in the body, not by
+    // its line, because a hit can land on a body whose lines moved.
+    private static IReadOnlyList<CachedOutcome>? ToCache(IReadOnlyList<OutcomeKey>? reached, FunctionDecl? fn)
+    {
+        if (reached is null || fn is null) return null;
+        var sites = DecisionSites.Of(fn);
+        return [.. reached.Select(k => (Index: sites.IndexOf(k), k))
+            .Where(p => p.Index is not null)
+            .Select(p => new CachedOutcome(p.Index!.Value, p.k.Kind, p.k.OutcomeId))];
+    }
+
+    private static IReadOnlyList<OutcomeKey>? FromCache(IReadOnlyList<CachedOutcome>? reached, FunctionDecl? fn)
+    {
+        if (reached is null || fn is null) return null;
+        var sites = DecisionSites.Of(fn);
+        return [.. reached
+            .Select(c => (Cached: c, Key: sites.KeyAt(c.Decision, c.OutcomeId)))
+            .Where(p => p.Key is { } key && key.Kind == p.Cached.Kind)
+            .Select(p => p.Key!.Value)];
     }
 
     private readonly record struct ClaimWork(
+        FunctionDecl? Function,
         string ModuleName,
         ulong ClaimKey,
         string LiveBlockName,
@@ -389,7 +427,8 @@ public static class ProofConjectureDispatcher
         VerificationResult Result,
         string BlockName,
         string? VerifiedProofQuery,
-        bool WasMiss);
+        bool WasMiss,
+        IReadOnlyList<OutcomeKey>? Reached = null);
 
     /// <summary>
     /// One forall claim: Z3 first; when Z3 refuses, the sampler answers
@@ -444,7 +483,15 @@ public static class ProofConjectureDispatcher
             Reason: reason,
             Witness: dischargeResult.Witness,
             ProofEvidence: dischargeResult.ProofEvidence);
-        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true);
+        // A proof credits the outcomes its domain reaches (#1276); a failed
+        // one credits nothing, its counterexample is a missing row.
+        IReadOnlyList<OutcomeKey>? reached = null;
+        if (state == VerificationState.Verified)
+        {
+            lock (analysisGate)
+                reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis);
+        }
+        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached);
     }
 
     /// <summary>

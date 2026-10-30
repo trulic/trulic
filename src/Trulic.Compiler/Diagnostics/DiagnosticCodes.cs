@@ -315,6 +315,19 @@ public static class DiagnosticCodes
     /// </summary>
     public const string LandingSoundnessAlarm = "TRULIC3021";
 
+    /// <summary>
+    /// Z3 proves a decision outcome of a function body unreachable (#1276): an
+    /// <c>if</c> side, a match arm or a guard leaf's side that no legal input
+    /// takes, given the function's <c>check</c>s, its parameters' alias checks
+    /// and the conditions on the outcome's path. Dead code is a bug, so the
+    /// default severity is <c>error</c>; overridable per the band-3 rules in
+    /// <c>ConfigSeverityPolicy.trulic</c>. Where removing the outcome still
+    /// compiles, <c>trulic compile fix</c> removes it. An outcome Z3 cannot
+    /// decide is never reported. A match arm an earlier arm shadows by its
+    /// pattern alone is <see cref="UnreachableMatchArm"/>'s.
+    /// </summary>
+    public const string UnreachableOutcome = "TRULIC3022";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
