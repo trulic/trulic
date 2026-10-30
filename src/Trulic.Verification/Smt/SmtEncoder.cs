@@ -160,7 +160,7 @@ internal sealed class SmtEncoder : IDisposable
         ArgumentNullException.ThrowIfNull(analysis);
 
         _function = function;
-        _ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+        _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
         _ownsContext = true;
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
         _analysis = analysis;
