@@ -1764,9 +1764,12 @@ public static partial class ExpressionEmitter
             return container;
         }
         // A list literal the slot types (a byte string at an alias over
-        // `Bytes`) is built at the chain's terminal type below.
+        // `Bytes`) is built at the chain's terminal type below, and so is a
+        // `None` the slot types, which this branch would emit as the alias's
+        // own `default`, unchecked.
         if (targetType is not null
             && value is not ListExpr
+            && !IsUntypedNone(value)
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
@@ -1789,17 +1792,14 @@ public static partial class ExpressionEmitter
             && targetAnalysis.ResolveBaseType(boundTarget) is { AliasHops: > 0 } targetResolution
             && (SourceTypeOf(value) is null
                 || value is ListExpr or SomeExpr
+                || IsUntypedNone(value)
                 || value is LiteralExpr { Kind: LiteralKind.String } literal
                 && CommonEmitter.EmitStringLiteralScalar(
                     targetResolution.Base.Type.Name, EmitLiteral(literal)) is not null))
         {
-            var converted = EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone);
-            for (var i = targetResolution.AliasPath.Count - 2; i >= 0; i--)
-            {
-                converted = $"({CommonEmitter.SpellBoundType(
-                    targetResolution.AliasPath[i], BoundTypeNamespace)})({converted})";
-            }
-            return converted;
+            // A `None` is typed at the base: a bare `default` cast to the
+            // alias would be the alias's own `default`, which runs no check.
+            return LandUpThePath(EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone: true), targetResolution);
         }
 
         // An intrinsic call at an alias over a list takes the alias's base
@@ -1889,9 +1889,10 @@ public static partial class ExpressionEmitter
         }
         if (EmitAliasedContainer(value, target) is { } container)
             return container;
-        // A list literal the slot types is built at the chain's terminal
-        // type below, as at the written-type overload.
+        // A list literal or a `None` the slot types is built at the chain's
+        // terminal type below, as at the written-type overload.
         if (value is not ListExpr
+            && !IsUntypedNone(value)
             && _typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && LandingAt(value, source, target, analysis) is { } conversion
@@ -1909,10 +1910,8 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis is { } targetAnalysis
             && targetAnalysis.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
         {
-            var converted = EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone);
-            for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-                converted = $"({CommonEmitter.SpellBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
-            return converted;
+            // A `None` is typed at the base, as at the written-type overload.
+            return LandUpThePath(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true), resolved);
         }
         return EmitCoercedCore(value, target.Type, typeUntypedNone);
     }
@@ -2153,10 +2152,10 @@ public static partial class ExpressionEmitter
             // before `.Add`, as EmitReceiver gives any other receiver.
             var addedTo = ReceiverStaysBare(receiver) ? emittedReceiver : $"({emittedReceiver})";
             var added = $"{addedTo}.Add({EmitListElement(argument, new ListElement(element, element.Type))})";
-            return resolved.AliasHops > 0 ? RewrapAlias(added, resolved) : added;
+            return resolved.AliasHops > 0 ? LandUpThePath(added, resolved) : added;
         }
         var list = EmitListForElement(value, new ListElement(element, element.Type), emitElement, emitCount);
-        return list is not null && resolved.AliasHops > 0 ? RewrapAlias(list, resolved) : list;
+        return list is not null && resolved.AliasHops > 0 ? LandUpThePath(list, resolved) : list;
     }
 
     /// <summary>
@@ -3662,7 +3661,7 @@ public static partial class ExpressionEmitter
         }
         // An alias over the container is a wrapper around it: the source
         // reads through each of its hops, and the result lands back through
-        // each of the target's.
+        // each of the target's, as a scalar's does (#751).
         if (sourceResolution!.AliasHops > 0 || targetResolution!.AliasHops > 0)
         {
             if (ConvertContainerValue(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, analysis, depth)
@@ -3670,9 +3669,7 @@ public static partial class ExpressionEmitter
             {
                 return null;
             }
-            for (var i = targetResolution!.AliasHops - 1; i >= 0; i--)
-                inner = $"({CommonEmitter.SpellBoundType(targetResolution.AliasPath[i], BoundTypeNamespace)})({inner})";
-            return inner;
+            return LandUpThePath(inner, targetResolution!);
         }
         var item = $"__compare{depth}";
         if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement]
@@ -3813,11 +3810,9 @@ public static partial class ExpressionEmitter
               && NumericPayloadConversion("", payloadType, element) is not null
                 ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!
                 : EmitCoerced(some.Value, element, typeUntypedNone: true);
-        var converted =
-            $"{EmittedTypeNames.Option}.Some<{CommonEmitter.SpellBoundType(element, BoundTypeNamespace)}>({payload})";
-        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-            converted = $"({CommonEmitter.SpellBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
-        return converted;
+        return LandUpThePath(
+            $"{EmittedTypeNames.Option}.Some<{CommonEmitter.SpellBoundType(element, BoundTypeNamespace)}>({payload})",
+            resolved);
     }
 
     /// <summary>
@@ -5408,6 +5403,22 @@ public static partial class ExpressionEmitter
         if (fieldResolution is not null)
             replacement = RewrapAlias(replacement, fieldResolution);
         return $"{collectionName} = {replacement}";
+    }
+
+    /// <summary>
+    /// A value built at the base of <paramref name="resolution"/> (a list
+    /// literal, a <c>Some</c>, a <c>None</c>, a literal of the base) landed up
+    /// the alias path, innermost first (#751): each alias with a check is a
+    /// landing (<see cref="LandAt"/>), which rejects through the enclosing
+    /// function's clause where it carries the check's rejection, and is the
+    /// plain conversion elsewhere. Analysis reads the same value as a landing
+    /// (<see cref="Analysis.LandingSites.LiteralTypedAsAlias"/>).
+    /// </summary>
+    private static string LandUpThePath(string value, Analysis.ResolvedBoundType resolution)
+    {
+        for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
+            value = LandAt(resolution.AliasPath[i], value);
+        return value;
     }
 
     private static string RewrapAlias(string value, Analysis.ResolvedBoundType resolution)

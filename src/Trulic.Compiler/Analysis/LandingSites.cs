@@ -52,16 +52,47 @@ internal static class LandingSites
         AstNode node, ModuleAnalysis analysis)
     {
         var typed = analysis.Typed;
+        if (typed.IsOperand(node))
+            return [];
+        if (LiteralTypedAsAlias(node, analysis) is { } literal)
+            return Checked(literal.TargetLandings, analysis);
         if (!typed.HasConversionEntry(node)
-            || typed.IsOperand(node)
             || typed.SlotAt(node) is not { } slot
             || typed.TypeOf(node) is not { } type
             || ModuleAnalysis.SameType(type, slot)
             || Binding.ConversionLattice.Spelling(typed.ConversionAt(node), type, slot, analysis)
                 is not { TargetLandings.Count: > 0 } conversion)
             return [];
+        return Checked(conversion.TargetLandings, analysis);
+    }
+
+    /// <summary>
+    /// A literal the slot types as an alias itself (#751): <c>[]</c>,
+    /// <c>None</c>, <c>Some(…)</c>, a list literal or an empty map at an alias
+    /// over a container takes the slot's type, so it converts nothing, and the
+    /// host still builds the alias from it, running every check up the chain.
+    /// It lands at each alias of the chain as a conversion from the base
+    /// would, innermost first. Null for any other node, and for a literal in
+    /// a comparison, which takes the other operand's type and builds no
+    /// alias value.
+    /// </summary>
+    internal static BoundTypeConversion? LiteralTypedAsAlias(AstNode node, ModuleAnalysis analysis)
+    {
+        if (node is not (ListExpr or NoneExpr or SomeExpr or ConstructExpr { Type.Name: "Map" or "Set" or "List" })
+            || analysis.Typed.IsOperand(node)
+            || analysis.Typed.SlotAt(node) is not { } slot
+            || analysis.Typed.TypeOf(node) is not { } type
+            || !ModuleAnalysis.SameType(type, slot)
+            || analysis.ResolveBaseType(type) is not { AliasHops: > 0 } resolution)
+            return null;
+        return Binding.ConversionLattice.Spelling(
+            new Binding.Conversion.ToAlias(resolution.AliasHops), resolution.Base, type, analysis);
+    }
+
+    private static List<(TypeAliasDecl, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
+    {
         var found = new List<(TypeAliasDecl, ModuleDecl)>();
-        foreach (var landing in conversion.TargetLandings)
+        foreach (var landing in landings)
             if (analysis.DeclarationOf(landing) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } declaration)
                 found.Add((alias, declaration.Module));
         return found;

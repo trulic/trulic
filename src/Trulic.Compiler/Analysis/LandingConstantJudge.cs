@@ -33,7 +33,10 @@ namespace Trulic.Compiler.Analysis;
 /// ordinal, over a string with no surrogate pair (where <c>length</c> counts
 /// code points and the host counts UTF-16 units, the judge does not guess). A
 /// list literal is read for its <c>length</c>, also where an item is no
-/// constant, and for <c>contains</c> of a constant. A
+/// constant, for <c>contains</c> of a constant, and for <c>all</c> and
+/// <c>any</c>, whose predicate is read for each item. <c>None</c> and
+/// <c>Some(…)</c> are read under <c>==</c> and <c>!=</c>, a <c>Some</c> also
+/// where its payload is no constant. A
 /// check this judge cannot evaluate (another call or member, a division)
 /// leaves the landing to the proof gate, like any other value, a call over
 /// constants among them.
@@ -121,14 +124,6 @@ internal static class LandingConstantJudge
                     Judge(node, alias);
             if (aliases && !handled && LandingSites.AliasCalled(node, analysis) is { } called)
                 Judge(((CallExpr)node).Arguments[0], called.Alias);
-            // A list literal the slot types as the alias itself (`[]` at an
-            // alias over a list) converts nothing, so no conversion lands it;
-            // the host still builds the alias from it.
-            if (aliases && !inComparison && !handled && node is ListExpr
-                && LandingSites.ConversionLandingsAt(node, analysis).Count == 0
-                && analysis.Typed.TypeOf(node) is { } listType
-                && analysis.DeclarationOf(listType) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } typedAs })
-                Judge(node, typedAs);
             switch (node)
             {
                 case ConstructExpr { OptionAliasWrap: false } construct
@@ -300,7 +295,7 @@ internal static class LandingConstantJudge
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{(constant is ListValue ? $"`{Excerpt(value)}`" : Render(constant))} is not a valid {alias.Name}: it fails `{TrulicExpressionFormatter.Format(check.Condition)}`{named}. "
+            $"{(constant is ListValue or OptionValue ? $"`{Excerpt(value)}`" : Render(constant))} is not a valid {alias.Name}: it fails `{TrulicExpressionFormatter.Format(check.Condition)}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)
@@ -397,10 +392,16 @@ internal static class LandingConstantJudge
     }
 
     /// <summary>The value the judge reads <paramref name="node"/> as at an
-    /// alias: a <see cref="ConstantOf"/> constant, or a list literal whose
-    /// items need not all be constants (its length is known).</summary>
-    private static object? JudgedValueOf(AstNode node, bool isDecimal) =>
-        node is ListExpr ? Evaluate(node, NoScope) as ListValue : ConstantOf(node, isDecimal);
+    /// alias: a <see cref="ConstantOf"/> constant, a list literal whose
+    /// items need not all be constants (its length is known), or <c>None</c>
+    /// or a <c>Some(…)</c> whose payload need not be one (it is not
+    /// <c>None</c>).</summary>
+    private static object? JudgedValueOf(AstNode node, bool isDecimal) => node switch
+    {
+        ListExpr => Evaluate(node, NoScope) as ListValue,
+        NoneExpr or SomeExpr => Evaluate(node, NoScope) as OptionValue,
+        _ => ConstantOf(node, isDecimal),
+    };
 
     private static readonly IReadOnlyDictionary<string, object> NoScope =
         new Dictionary<string, object>(StringComparer.Ordinal);
@@ -421,6 +422,10 @@ internal static class LandingConstantJudge
     /// <summary>A record literal nested in a field: the fields it sets to a
     /// value the judge reads.</summary>
     private sealed record RecordValue(IReadOnlyDictionary<string, object> Fields);
+
+    /// <summary><c>None</c>, or <c>Some(…)</c> with its payload's value, null
+    /// where the judge does not read the payload.</summary>
+    private sealed record OptionValue(bool IsSome, object? Payload);
 
     /// <summary>The host value of <paramref name="node"/> with each name of
     /// <paramref name="scope"/> bound (<c>value</c> for an alias's check, the
@@ -464,6 +469,8 @@ internal static class LandingConstantJudge
                         _ => null,
                     }),
                 ListExpr list => new ListValue(list.Elements.Select(item => Evaluate(item, scope)).ToList()),
+                NoneExpr => new OptionValue(false, null),
+                SomeExpr { NoPayload: false } some => new OptionValue(true, Evaluate(some.Value, scope)),
                 ConstructExpr { OptionAliasWrap: false, Type.Name: not ("Map" or "Set" or "List") } construct
                     when construct.Assignments.All(a => a.Path.Count == 1) =>
                     new RecordValue(FieldsOf(construct.Assignments)),
@@ -504,6 +511,8 @@ internal static class LandingConstantJudge
     {
         if (receiver is ListValue list)
         {
+            if (member is "all" or "any" && arguments is [LambdaExpr predicate])
+                return Quantified(member == "all", list, predicate, scope);
             if (arguments.Count == 0)
                 return member == "length" ? (long)list.Items.Count : null;
             if (member != "contains" || arguments.Count != 1 || Evaluate(arguments[0], scope) is not { } sought
@@ -528,6 +537,40 @@ internal static class LandingConstantJudge
         };
     }
 
+    /// <summary><c>all</c> (<paramref name="universal"/>) or <c>any</c> over
+    /// a list literal, the predicate read for each item with its parameter
+    /// bound: an item that decides it answers, and every item read answers
+    /// the rest; an empty list is <c>true</c> for <c>all</c> and <c>false</c>
+    /// for <c>any</c>. Null where an item or the predicate is not read and no
+    /// item decides it.</summary>
+    private static bool? Quantified(bool universal, ListValue list, LambdaExpr predicate, IReadOnlyDictionary<string, object> scope)
+    {
+        var unread = false;
+        foreach (var item in list.Items)
+        {
+            if (item is null)
+            {
+                unread = true;
+                continue;
+            }
+            var bound = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var entry in scope)
+                bound[entry.Key] = entry.Value;
+            bound[predicate.Parameter] = item;
+            switch (Evaluate(predicate.Body, bound))
+            {
+                case bool holds when holds != universal:
+                    return holds;
+                case bool:
+                    break;
+                default:
+                    unread = true;
+                    break;
+            }
+        }
+        return unread ? null : universal;
+    }
+
     private static bool HasSurrogate(string text)
     {
         foreach (var c in text)
@@ -538,6 +581,12 @@ internal static class LandingConstantJudge
 
     private static object? Binary(string op, object? left, object? right)
     {
+        if (left is OptionValue lo && right is OptionValue ro && op is "==" or "!=")
+        {
+            // Two Somes compare by payload; a Some and a None never match.
+            var same = lo.IsSome && ro.IsSome ? Binary("==", lo.Payload, ro.Payload) as bool? : lo.IsSome == ro.IsSome;
+            return same is not { } equal ? null : op == "==" ? equal : !equal;
+        }
         if (left is string ls && right is string rs)
             return op switch
             {

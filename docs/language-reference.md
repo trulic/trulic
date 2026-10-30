@@ -2047,9 +2047,13 @@ with the host's own `long` and `decimal` arithmetic, a `String` literal,
 whose `length`, `contains`, `startsWith`, `endsWith` and `==` it reads as the
 runtime does, and a list literal, whose `length` it reads even where an item
 is no constant (`[n]` has one item) and whose `contains` of a constant it
-reads where an item matches or every item is a constant. A list literal the
-slot types as the alias itself (`let none: Items = [];`) is judged at that
-alias too. A constant that fails a check of its alias fails on every path,
+reads where an item matches or every item is a constant, and `all` and `any`
+over its items (over no item, `all` holds and `any` does not), and `None` and
+`Some(…)` under `==` and `!=`. A literal the slot types as the alias itself
+(`let none: Items = [];`, `let p: Present = None;`) lands there like any other
+value: the host builds the alias from it and runs its checks, so it is judged,
+it rejects through a clause that carries the rejection, and otherwise it owes
+the gate's proof. A constant that fails a check of its alias fails on every path,
 so it is **`TRULIC2173`**, an error, even when the function's clause carries
 the rejection and whether or not a row reaches it: write `reject` for a
 rejection the function means to raise. A check the build cannot evaluate on
