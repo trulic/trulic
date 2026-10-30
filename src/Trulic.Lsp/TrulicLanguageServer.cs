@@ -1839,7 +1839,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {
-        if (diagnostics is null || _coordinator() is not { } coordinator) yield break;
+        // A project that lowers TRULIC3022 keeps its dead outcomes, as
+        // `trulic compile fix` does.
+        if (diagnostics is null || _coordinator() is not { } coordinator
+            || !Trulic.Verification.DeadOutcomeRemoval.Removes(_workspace.ProjectConfig))
+            yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         foreach (var diagnostic in diagnostics)

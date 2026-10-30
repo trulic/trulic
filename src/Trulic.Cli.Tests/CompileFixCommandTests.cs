@@ -135,6 +135,23 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void Check_OnADeadOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite()
+    {
+        // A lowered TRULIC3022 keeps the outcome: `compile` passes on it, so
+        // `compile fix --check`, the CI step after it, passes too.
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3022": "warning" } }""");
+        var path = Write("a.trulic", DeadElse);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse()
     {
         var path = Write("a.trulic", DeadElse);

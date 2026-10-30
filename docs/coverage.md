@@ -138,6 +138,12 @@ diagnostic, with no fix
 (`DeadOutcomeRemovalTests.DeadThenWhoseConditionCallsARejectingFunction_IsLeftAsWritten`,
 `DeadOutcomeRemovalTests.DeadElseWhoseConditionCanOverflow_IsLeftAsWritten`,
 `DeadOutcomeRemovalTests.DeadArmWhoseGuardCallsARejectingFunction_IsLeftAsWritten`).
+A project that lowers `TRULIC3022` in `trulic.json` keeps its dead outcomes
+on purpose, so neither `compile fix` nor the quick fix removes one, and
+`compile fix --check` passes where `compile` does
+(`DeadOutcomeRemovalTests.ADeadOutcomeTheProjectLowered_IsKept`,
+`CompileFixCommandTests.Check_OnADeadOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite`,
+`DeadOutcomeLiveTests.QuickFix_IsNotOffered_WhenTrulicJsonLowersTheCode`).
 
 The editor reports the same `TRULIC3022`. Each function with a body has a
 dead-outcome entry that the live verification lane asks Z3 about, with the

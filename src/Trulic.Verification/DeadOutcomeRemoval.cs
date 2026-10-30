@@ -38,6 +38,9 @@ namespace Trulic.Verification;
 /// left without a return) is not applied, so the diagnostic stays without a
 /// fix. Any other dead outcome (a side of an <c>if</c> expression, a guard
 /// leaf, the code after an <c>if</c>) is the author's to remove.</para>
+/// <para>A project that lowers <see cref="DiagnosticCodes.UnreachableOutcome"/>
+/// in <c>trulic.json</c> keeps its dead outcomes on purpose, so nothing is
+/// removed (<see cref="Removes"/>).</para>
 /// <para><see cref="Plan"/> is the one removal both surfaces apply: this
 /// rewrite, and the editor's quick fix, which checks its result with
 /// <see cref="KeepsAnalysis"/>.</para>
@@ -66,6 +69,8 @@ public static class DeadOutcomeRemoval
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sources);
+        if (!Removes(config))
+            return [.. sources.Select(source => new RewriteResult(source, 0))];
         var current = sources.ToList();
         var applied = new int[sources.Count];
         // A removal that did not compile is not tried again on a later pass.
@@ -99,6 +104,21 @@ public static class DeadOutcomeRemoval
             if (!changed) break;
         }
         return [.. current.Select((output, i) => new RewriteResult(applied[i] == 0 ? sources[i] : output, applied[i]))];
+    }
+
+    /// <summary>
+    /// Whether a dead outcome is removed under <paramref name="config"/>: only
+    /// while <see cref="DiagnosticCodes.UnreachableOutcome"/> stays an error.
+    /// A project that lowers it or turns it off keeps the outcome, so
+    /// <c>compile fix</c> and the editor's quick fix leave it alone and
+    /// <c>compile fix --check</c> passes on what <c>compile</c> passes.
+    /// </summary>
+    public static bool Removes(Compiler.Config.TrulicProjectConfig? config)
+    {
+        if (config is null) return true;
+        var probe = new Diagnostic(DiagnosticCodes.UnreachableOutcome, "", DiagnosticSeverity.Error, new SourceLocation(1, 1));
+        return Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(probe, config, out var configured)
+            && configured.Severity == DiagnosticSeverity.Error;
     }
 
     private sealed record Analyzed(AnalysisResult Analysis, int Errors);

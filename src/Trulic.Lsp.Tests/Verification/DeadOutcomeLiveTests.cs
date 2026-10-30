@@ -178,6 +178,23 @@ public class DeadOutcomeLiveTests
         Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
     }
 
+    [Fact]
+    public async Task QuickFix_IsNotOffered_WhenTrulicJsonLowersTheCode()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
+
+        // A lowered TRULIC3022 keeps the outcome, as `trulic compile fix`
+        // keeps it (CompileFixCommandTests.Check_OnADeadOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite).
+        workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.Warning);
+
+        Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
+    }
+
     private static async Task<List<CodeAction>> DeadOutcomeActionsAsync(
         TrulicWorkspace workspace, LiveVerificationCoordinator coordinator)
     {

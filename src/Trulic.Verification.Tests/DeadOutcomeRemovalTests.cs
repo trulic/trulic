@@ -413,6 +413,56 @@ public sealed class DeadOutcomeRemovalTests
         Assert.Equal(cannotFail, DeadOutcomeRemoval.CannotFail(returned.Value));
     }
 
+    private static Compiler.Config.TrulicProjectConfig Configured(Compiler.Config.ConfigSeverityOverride severity) =>
+        Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, Compiler.Config.ConfigSeverityOverride>
+            {
+                [Compiler.Diagnostics.DiagnosticCodes.UnreachableOutcome] = severity,
+            },
+        };
+
+    [Theory]
+    [InlineData(Compiler.Config.ConfigSeverityOverride.Warning)]
+    [InlineData(Compiler.Config.ConfigSeverityOverride.Info)]
+    [InlineData(Compiler.Config.ConfigSeverityOverride.None)]
+    public void ADeadOutcomeTheProjectLowered_IsKept(Compiler.Config.ConfigSeverityOverride severity)
+    {
+        var source = DeadOutcomeRuleTests.DeadElseSource;
+
+        var result = DeadOutcomeRemoval.Rewrite([source], Configured(severity)).Single();
+
+        Assert.False(DeadOutcomeRemoval.Removes(Configured(severity)));
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
+    [Fact]
+    public void ADeadOutcomeTheProjectKeepsAnError_IsRemoved()
+    {
+        var result = DeadOutcomeRemoval.Rewrite(
+            [DeadOutcomeRuleTests.DeadElseSource], Configured(Compiler.Config.ConfigSeverityOverride.Error)).Single();
+
+        Assert.True(DeadOutcomeRemoval.Removes(Configured(Compiler.Config.ConfigSeverityOverride.Error)));
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(Formatted("""
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+                return 1;
+              }
+            }
+            """), Formatted(result.Output));
+    }
+
     [Fact]
     public void NothingDead_LeavesTheSourceAsWritten()
     {
