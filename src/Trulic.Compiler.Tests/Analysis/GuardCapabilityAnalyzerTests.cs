@@ -150,7 +150,7 @@ public class GuardCapabilityAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
     }
 
-    // The parser spells `CauseId.text` as one dotted name, not as a member
+    // The parser spells `CauseId.Text` as one dotted name, not as a member
     // access over an identifier, so the capability read is the HEAD of a
     // qualified name. It is the same read and the same refusal.
     [Fact]
@@ -162,7 +162,7 @@ public class GuardCapabilityAnalyzerTests
             contextual Describe(s: Status): Integer
               using [CauseId] {
               return match s {
-                Confirmed(owner) when owner == CauseId.text => 1
+                Confirmed(owner) when owner == CauseId.Text => 1
                 _ => 2
               };
             }
@@ -178,9 +178,9 @@ public class GuardCapabilityAnalyzerTests
     // not a capability in scope, the capability outside the guard, and a
     // capability the scope does not hold.
     [Theory]
-    [InlineData("using [CauseId]", "when s == Status.Pending", "CauseId.text")]
-    [InlineData("using [CauseId]", "when owner == \"x\"", "CauseId.text")]
-    [InlineData("", "when owner == CauseId.text", "\"x\"")]
+    [InlineData("using [CauseId]", "when s == Status.Pending", "CauseId.Text")]
+    [InlineData("using [CauseId]", "when owner == \"x\"", "CauseId.Text")]
+    [InlineData("", "when owner == CauseId.Text", "\"x\"")]
     public void DottedNameInGuard_NotACapabilityRead_IsSilent(string usingClause, string guard, string body)
     {
         var module = TrulicParser.Parse($$"""
@@ -203,8 +203,8 @@ public class GuardCapabilityAnalyzerTests
     // binds nothing, and the guard reads the capability, bare or as the head
     // of a dotted name. A lowercase binder is the value the guard reads.
     [Theory]
-    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.text == \"x\" => 1", true)]
-    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId.text == \"x\" => 1", true)]
+    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.Text == \"x\" => 1", true)]
+    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId.Text == \"x\" => 1", true)]
     [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(causeId) when causeId.Text == \"x\" => 1", false)]
     [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(causeId) when causeId == \"x\" => 1", false)]
     public void ANameSpelledLikeTheCapability_InAPayload_IsACase_SoTheGuardReadsTheCapability(
@@ -237,7 +237,7 @@ public class GuardCapabilityAnalyzerTests
             contextual F(s: Status, c: Cfg): String
               using [CauseId] {
               return match s {
-                Confirmed(owner) when owner == c.Name && s != Status.Pending => CauseId.text
+                Confirmed(owner) when owner == c.Name && s != Status.Pending => CauseId.Text
                 _ => "other"
               };
             }

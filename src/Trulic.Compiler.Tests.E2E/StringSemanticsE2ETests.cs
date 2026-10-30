@@ -10,7 +10,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Round-trip pins for the canonical string model (#375): <c>.length</c> counts
+/// Round-trip pins for the canonical string model (#375): <c>.Length</c> counts
 /// Unicode code points, ordering is by code point (§3.1.2, ADR-0032) and
 /// search is ordinal, and NFC normalization happens at the two sanctioned
 /// ingest seams — the generated boundary parsers and source string literals at
@@ -39,7 +39,7 @@ public sealed class StringSemanticsE2ETests
                 ("abc") == 3
               }
             {
-              return s.length;
+              return s.Length;
             }
             """, "Test.StrLen.StrLenFunctions", "Len");
 
@@ -63,13 +63,13 @@ public sealed class StringSemanticsE2ETests
             pure Count(items: List<Integer>): Integer
               verify "counts elements" { ([1, 2, 3]) == 3 }
             {
-              return items.length;
+              return items.Length;
             }
 
             pure Parts(s: String, sep: String): Integer
               verify "counts split parts" { ("a,b", ",") == 2 }
             {
-              return s.split(sep).length;
+              return s.split(sep).Length;
             }
             """);
         var functions = assembly.GetType("Test.LenKinds.LenKindsFunctions")!;
@@ -174,7 +174,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrOrd
 
             type Code: String
-              check value.length > 0 rejects InvalidCode("must be non-empty")
+              check value.Length > 0 rejects InvalidCode("must be non-empty")
             """);
 
         var codeType = assembly.GetType("Test.StrOrd.Code");
@@ -207,7 +207,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrNfc
 
             type Tag: String
-              check value.length == 4 rejects InvalidLength("must be 4 code points")
+              check value.Length == 4 rejects InvalidLength("must be 4 code points")
             """);
 
         var tagType = assembly.GetType("Test.StrNfc.Tag")!;
@@ -230,7 +230,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrBad
 
             type Tag: String
-              check value.length > 0 rejects InvalidLength("must be non-empty")
+              check value.Length > 0 rejects InvalidLength("must be non-empty")
             """);
 
         var tagType = assembly.GetType("Test.StrBad.Tag")!;
@@ -275,7 +275,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrEmoji
 
             type Reaction: String
-              check value.length == 1 rejects InvalidReaction("exactly one code point")
+              check value.Length == 1 rejects InvalidReaction("exactly one code point")
             """);
 
         var reactionType = assembly.GetType("Test.StrEmoji.Reaction")!;
@@ -304,7 +304,7 @@ public sealed class StringSemanticsE2ETests
             pure PartCount(s: String, sep: String): Integer
               verify "split part count" { ("a,b", ",") == 2 }
             {
-              return s.split(sep).length;
+              return s.split(sep).Length;
             }
 
             pure Second(s: String, sep: String): String
@@ -397,7 +397,7 @@ public sealed class StringSemanticsE2ETests
             pure Whole(s: String): String
               verify "whole range" { ("a😀bc") == "a😀bc" }
             {
-              return s.slice(0, s.length);
+              return s.slice(0, s.Length);
             }
             """, "Test.StrWhole.StrWholeFunctions", "Whole");
         Assert.Equal("a😀bc", (string)whole.Invoke(null, ["a😀bc"])!);
@@ -414,7 +414,7 @@ public sealed class StringSemanticsE2ETests
             pure IsCountryCode(value: String): Boolean
               verify "accepts two code points" { ("SE") == true }
             {
-              return value.length == 2;
+              return value.Length == 2;
             }
 
             pure HasCountryCode(value: Code): Boolean
@@ -527,7 +527,7 @@ public sealed class StringSemanticsE2ETests
             module Test.AliasSort
 
             type Code: String
-              check value.length > 0 rejects InvalidCode("must be non-empty")
+              check value.Length > 0 rejects InvalidCode("must be non-empty")
 
             pure Sorted(items: List<Code>): List<Code>
               verify "sorts codes" { (["b", "a"]) == ["a", "b"] }

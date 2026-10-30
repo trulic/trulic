@@ -502,7 +502,7 @@ internal sealed class TypedModule
     /// <summary>The type of the first <paramref name="parts"/> segments of the
     /// path that starts at <paramref name="at"/>: the receiver of a member
     /// the path reaches on the way (<c>Box.Full.Items</c> in
-    /// <c>Box.Full.Items.head.Value</c>).</summary>
+    /// <c>Box.Full.Items.Head.Value</c>).</summary>
     internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
         _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
 
@@ -535,15 +535,20 @@ internal sealed class TypedModule
     /// synthesized without an end, which no parsed node lacks, so a written
     /// <c>self.Field</c> keeps its own place.
     /// </para>
+    /// <para>
+    /// A dotted path also keys on its segment count: a path the parser
+    /// builds for an expectation (<c>In.S.Length: &gt; 0</c>) has no end, so
+    /// it and a reader's prefix of it (<c>In.S</c>) share a place (#1249).
+    /// </para>
     /// </summary>
-    private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End)
+    private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {
         public static SiteKey Of(AstNode node) => node is MemberAccessExpr
             {
                 Object: IdentifierExpr { Name: "self", End: null },
             }
-            ? new(typeof(IdentifierExpr), node.Location, node.End)
-            : new(node.GetType(), node.Location, node.End);
+            ? new(typeof(IdentifierExpr), node.Location, node.End, 0)
+            : new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

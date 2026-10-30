@@ -62,7 +62,7 @@ public class ZoneProjectionE2ETests
             (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == Date("2026-02-28")
           }
         {
-          return at.in(zone).Date.endOfMonth;
+          return at.in(zone).Date.EndOfMonth;
         }
 
         /// How many days the month of an instant has.
@@ -71,7 +71,7 @@ public class ZoneProjectionE2ETests
             (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == 28
           }
         {
-          return at.in(zone).Date.daysInMonth;
+          return at.in(zone).Date.DaysInMonth;
         }
 
         /// The first day of the month an instant falls in.
@@ -80,7 +80,7 @@ public class ZoneProjectionE2ETests
             (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == Date("2026-02-01")
           }
         {
-          return at.in(zone).Date.startOfMonth;
+          return at.in(zone).Date.StartOfMonth;
         }
 
         /// Midnight of the civil day an instant falls on.
@@ -89,7 +89,7 @@ public class ZoneProjectionE2ETests
             (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == LocalDateTime("2026-02-11T00:00:00")
           }
         {
-          return at.in(zone).startOfDay;
+          return at.in(zone).StartOfDay;
         }
 
         /// The year and the day of the year an instant falls on.
@@ -222,7 +222,7 @@ public class ZoneProjectionE2ETests
     }
 
     /// <summary>
-    /// A leap year moves `endOfMonth` and `daysInMonth`, so both are read on
+    /// A leap year moves `EndOfMonth` and `DaysInMonth`, so both are read on
     /// one, against the same rule.
     /// </summary>
     [Fact]

@@ -438,7 +438,7 @@ public class RefactoringEdgeCaseTests
             }
 
             type Bounded: List<Wrapper>
-              check value.length < 10 rejects SizeError.TooBig(10)
+              check value.Length < 10 rejects SizeError.TooBig(10)
             """;
         var workspace = Workspace(("file:///alias.trulic", source));
         var graph = workspace.GetSymbolGraph();

@@ -1046,10 +1046,10 @@ public class SymbolGraphTests
     /// does not reference.
     /// </summary>
     [Theory]
-    [InlineData("L.Fault.Bad(why) => why.length", false)]
-    [InlineData("L.Fault.Bad { Why: why } => why.length", false)]
-    [InlineData("L.Fault.Bad(why) => why.length", true)]
-    [InlineData("L.Fault.Bad { Why: why } => why.length", true)]
+    [InlineData("L.Fault.Bad(why) => why.Length", false)]
+    [InlineData("L.Fault.Bad { Why: why } => why.Length", false)]
+    [InlineData("L.Fault.Bad(why) => why.Length", true)]
+    [InlineData("L.Fault.Bad { Why: why } => why.Length", true)]
     public void References_HandlingFormQualifiedKind_UnderASelectiveImport_ReachesTheCalleesVariant(
         string arm, bool localUnion)
     {

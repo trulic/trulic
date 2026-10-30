@@ -138,5 +138,5 @@ pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>
   }
 {
   let totals = Totals(rows);
-  return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
+  return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
 }

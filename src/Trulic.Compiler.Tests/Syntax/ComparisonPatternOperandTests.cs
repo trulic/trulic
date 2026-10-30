@@ -74,7 +74,7 @@ public class ComparisonPatternOperandTests
         "rows[0]",              // indexer
         "rows[0].Qty",          // indexer, then a member
         "(1 + 2)",              // parenthesized expression
-        "(1 + 2).length",       // parenthesized expression, then a member
+        "(1 + 2).Length",       // parenthesized expression, then a member
         "Row { X: 1 }",         // construction — ParseTypeIdentExpr reads the block
     ];
 
@@ -370,7 +370,7 @@ public class ComparisonPatternOperandTests
             module Test.Operand
 
             pure Fn(w: Integer): Map<String, Integer> {
-              return Map<String, Integer> { "a".length: 1 };
+              return Map<String, Integer> { "a".Length: 1 };
             }
             """);
         Assert.NotNull(module);

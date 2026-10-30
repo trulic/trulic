@@ -83,7 +83,7 @@ public class VerifyExpectationAnalyzerTests
 
             pure Check(o: Order): Order
               verify "bad" {
-                (Order { Total: 40.00, Items: [1] }) is { Items.length > 0 }
+                (Order { Total: 40.00, Items: [1] }) is { Items.Length > 0 }
               }
             {
               return o;
@@ -102,7 +102,7 @@ public class VerifyExpectationAnalyzerTests
 
             pure Check(o: Order): Order
               verify "ok" {
-                (Order { Total: 40.00, Items: [1] }) is { Items.length + 1 > 1 }
+                (Order { Total: 40.00, Items: [1] }) is { Items.Length + 1 > 1 }
               }
             {
               return o;
@@ -125,5 +125,38 @@ public class VerifyExpectationAnalyzerTests
             }
             """);
         Assert.Empty(diags);
+    }
+
+    /// <summary>A comparison on a path of three or more segments that ends in
+    /// a built-in member reads the member of the value the path names. The
+    /// parser builds the path at the comparison, so the path and its prefix
+    /// share a place, and the typed table keeps them apart (#1249).</summary>
+    [Fact]
+    public void ADeepPathComparison_ReadsTheMemberOfItsPrefix()
+    {
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test
+
+            shape Inner {
+              Items: List<Integer>
+              S: String
+            }
+
+            shape Order {
+              In: Inner
+            }
+
+            pure Make(n: Integer): Order
+              verify "ex" {
+                (2) is { In.S.Length: > 0 }
+                (2) is { In.Items.Length: >= 2 }
+                (2) is { In.Items: { Length: > 1 } }
+              }
+            {
+              return Order { In: Inner { Items: List.Repeat(1, n), S: "a" } };
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Empty(errors);
     }
 }

@@ -35,10 +35,10 @@ internal sealed class SmtExprEncoder
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     // Universally-true facts about projections encoded as uninterpreted
-    // functions — specifically `length >= 0` (and collection-size
-    // non-negativity) for a built-in `.length` / `.count` / `.size` projection
+    // functions — specifically `Length >= 0` (and collection-size
+    // non-negativity) for a built-in `.Length` / `.count` / `.size` projection
     // that fell back to the name heuristic (#500). Without them the solver
-    // treats `Content.length` as a free integer and can satisfy `== -1`,
+    // treats `Content.Length` as a free integer and can satisfy `== -1`,
     // reporting an uninhabited type as inhabited. Callers assert these
     // alongside the formula they build. De-duplicated by rendered term so a
     // projection encoded twice contributes one axiom.
@@ -1665,9 +1665,9 @@ internal sealed class SmtExprEncoder
     /// The reason a member cannot be modelled, or <c>null</c> when it can
     /// (ADR-0028, ADR-0029).
     /// <para>
-    /// ONE table, consulted by both spellings. A member reached as a call
-    /// (`xs.reverse()`) and the same member reached as a projection
-    /// (`xs.reverse`) must give the same answer: when only the call form
+    /// ONE table, consulted by both paths. A member reached as a call
+    /// (`s.slice(0, 1)`) and a member reached as a projection
+    /// (`xs.Reverse`) must give the same answer: when only the call form
     /// refused, the parenless form fell through to an uninterpreted projection
     /// and Z3 ANSWERED a claim the encoder cannot model — a counter-example on
     /// a construct that should have declined (#729).
@@ -1686,7 +1686,7 @@ internal sealed class SmtExprEncoder
     internal static readonly IReadOnlyDictionary<string, string> NameKeyedRefusals =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["reverse"] =
+            ["Reverse"] =
                 "Z3's sequence theory has no reverse, and a recursive definition over an "
                 + "unbounded sequence returns unknown — which reports unverified and fails the "
                 + "build rather than declining (ADR-0028)",
@@ -1694,8 +1694,8 @@ internal sealed class SmtExprEncoder
             // would not help. Naming the array first described a model this
             // encoder does not build — the same mistake as a refusal that named
             // the Z3 sort `Seq` where the user wrote `List`.
-            ["keys"] = MapHasNoStructure,
-            ["values"] = MapHasNoStructure,
+            ["Keys"] = MapHasNoStructure,
+            ["Values"] = MapHasNoStructure,
             ["toLower"] = NoCaseAxioms,
             ["toUpper"] = NoCaseAxioms,
             ["startsWith"] =
@@ -1707,14 +1707,14 @@ internal sealed class SmtExprEncoder
             ["slice"] =
                 "`slice` selects `String` code points, but `String` encodes as an "
                 + "uninterpreted sort with no sequence structure (ADR-0028)",
-            ["last"] =
-                "`last` returns an `Option` from a `List`, and the encoder has no term that "
+            ["Last"] =
+                "`Last` returns an `Option` from a `List`, and the encoder has no term that "
                 + "relates that option to the final sequence element (ADR-0028)",
-            ["distinct"] =
-                "`distinct` applies Trulic declared equality while it traverses a `List`, "
+            ["Distinct"] =
+                "`Distinct` applies Trulic declared equality while it traverses a `List`, "
                 + "which the sequence encoding cannot express (ADR-0028)",
-            ["flatten"] =
-                "`flatten` concatenates a nested `List`, but the encoder does not retain "
+            ["Flatten"] =
+                "`Flatten` concatenates a nested `List`, but the encoder does not retain "
                 + "nested sequence structure (ADR-0028)",
             ["remove"] =
                 "`remove` changes a `Map`, but a `Map` encodes as an uninterpreted sort with "
@@ -1771,11 +1771,11 @@ internal sealed class SmtExprEncoder
         // receiver, which is #827's own objection on a different member set.
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
 
-        // Only the TEMPORAL half of that ordering is pinnable: every name the
-        // table below is keyed on is rejected as a field name by the parser, so
-        // no legal module crosses the two.
-        // `EncoderTypeContextTests.AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName`
-        // gates that, and goes red the day the crossing becomes expressible.
+        // The ordering holds for this table too: since #1249 a value member
+        // is PascalCase, so a shape may declare a field `Reverse` or `Keys`,
+        // and that field is read as declared.
+        // `EncoderTypeContextTests.AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName_OrLosesToTheDeclaredField`
+        // pins it.
         if (RefusalReasonFor(memberName) is { } named) return named;
 
         // Reading a component off a time value is CIVIL CONVERSION, and civil
@@ -1807,7 +1807,7 @@ internal sealed class SmtExprEncoder
         // defect. An uninterpreted sort still carries its Trulic name, so a
         // shape or entity receiver is unaffected, and `Int` is the only other
         // sort the question arises for: `Real` and `Bool` carry names with no
-        // members at all, and a `List`'s `.length` is answered below off the
+        // members at all, and a `List`'s `.Length` is answered below off the
         // sequence itself.
         var receiverBase = BaseTypeOf(obj);
         if (receiverBase is null && obj.Sort is IntSort)
@@ -1823,15 +1823,21 @@ internal sealed class SmtExprEncoder
         if (ProjectionRefusal(receiverBase, memberName) is { } reason)
             throw new EncoderRefusalException($"`{memberName}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
 
-        // `.length` over a SEQUENCE is the sequence's own length, not an
+        // `.Length` over a SEQUENCE is the sequence's own length, not an
         // uninterpreted projection of it. Both spellings must reach the same
-        // term: `xs.take(n).length` encodes through the member-intrinsic path
-        // as `seq.len`, and leaving the parenless `xs.length` on `Field_length`
+        // term: `xs.take(n).Length` encodes through the member-intrinsic path
+        // as `seq.len`, and leaving the parenless `xs.Length` on `Field_length`
         // made the two disagree — Z3 then produced a "counter-example" that was
         // really the encoder modelling one member two ways (#729).
         // Guarded on the SORT, not the CLR type: a seq-sorted constant comes
         // back as a plain Expr, so an `is SeqExpr` test silently never fires.
-        if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
+        // `seq.len` is a mathematical integer with no upper bound, so a
+        // length is an UNBOUNDED intermediate. Comparing two lengths is free;
+        // doing arithmetic on one meets ADR-0009's Integer-range obligation
+        // and refuses until the proof bounds it with a `where` clause or a
+        // `check` precondition. That is the existing mechanism for any
+        // unbounded intermediate, not a rule this member invents.
+        if (obj.Sort is SeqSort && string.Equals(memberName, "Length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 
         // A field of a conditional record (an `if`, a `match`, a
@@ -2031,7 +2037,7 @@ internal sealed class SmtExprEncoder
     // so a user-declared shape field that happens to share one of these names
     // (resolved to its declared type) is unaffected.
     private static bool IsSizeProjection(string memberName) =>
-        memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
+        memberName is "Length" or "count" or "Count" or "size" or "Size";
 
     private (Sort Sort, bool NonNegative, IntWidth Width, string? BaseType) ResolveProjectionRange(
         string declaringType, string memberName)
@@ -2551,8 +2557,10 @@ internal sealed class SmtExprEncoder
     /// names the pattern introduces.
     /// </summary>
     /// <remarks>
-    /// Four forms are encoded: the wildcard, a literal, a bare variant, and a
-    /// variant with payload bindings in either spelling. A payload sub-pattern
+    /// Five forms are encoded: the wildcard, a literal, a bare variant, a
+    /// variant with payload bindings in either spelling, and a field pattern
+    /// over a built-in scalar, whose fields read the member as its member
+    /// access does. A payload sub-pattern
     /// that is itself a pattern — a nested variant, a literal inside a payload —
     /// is NOT encoded: matching it needs a recogniser over the payload's own
     /// sort, which this tier does not mint, so it refuses with the form named
@@ -2585,6 +2593,23 @@ internal sealed class SmtExprEncoder
             var recogniser = (BoolExpr)_ctx.MkApp(RecogniserFor(subject, owner, variant), subject);
             BindPayload(subject, owner, variant, payload, bindings);
             return recogniser;
+        }
+
+        // A field over a built-in scalar reads its member as `subject.member`
+        // does, and refuses where that read refuses (#1249).
+        if (ScalarMemberPatterns.IsScalarPattern(pattern))
+        {
+            var fields = new List<BoolExpr>();
+            foreach (var field in ((ConstructExpr)pattern).Assignments)
+            {
+                if (ExpressionTypes.IsWildcard(field.Value)) continue;
+                var member = EncodeProjection(subject, field.Path[^1]);
+                if (field.Value is IdentifierExpr binder && ExpressionTypes.IsBinder(binder))
+                    bindings[binder.Name] = member;
+                else
+                    fields.Add(PatternPredicate(field.Value, member, bindings));
+            }
+            return fields.Count == 0 ? _ctx.MkTrue() : _ctx.MkAnd(fields);
         }
 
         throw new EncoderUnknownException(
@@ -3422,7 +3447,7 @@ internal sealed class SmtExprEncoder
     /// </summary>
     /// <remarks>
     /// Recorded as DOMAIN AXIOMS (#500), so every discharging caller conjoins
-    /// them with the formula it builds — the same seam a <c>.length</c>
+    /// them with the formula it builds — the same seam a <c>.Length</c>
     /// projection's non-negativity travels through. Recorded once per (subject
     /// term, union): two matches over one subject share the recognisers, so a
     /// second copy would say nothing new.

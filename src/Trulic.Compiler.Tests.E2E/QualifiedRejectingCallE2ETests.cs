@@ -97,8 +97,8 @@ public class QualifiedRejectingCallE2ETests
         new("binary-operand", "", "CALL(ARG) + 1", 5),
         new("call-argument", "", "CALL(CALL(ARG))", 8),
         new("if-condition", "let big = if (CALL(ARG) > 3) { 1 } else { 0 };", "big", 1),
-        new("member-receiver", "let t = CALL(ARG).text;", "t.length", 1),
-        new("list-element", "let xs = [CALL(ARG)];", "xs.length", 1),
+        new("member-receiver", "let t = CALL(ARG).Text;", "t.Length", 1),
+        new("list-element", "let xs = [CALL(ARG)];", "xs.Length", 1),
         new("match-subject", "", "match CALL(ARG) {\n    4 => 5\n    _ => 0\n  }", 5, HandlingForm: true),
     ];
 
@@ -286,7 +286,7 @@ public class QualifiedRejectingCallE2ETests
             ("") rejects E.Bad
           }
         {
-          if (s.length == 0) {
+          if (s.Length == 0) {
             reject E.Bad("empty");
           }
           return 255;

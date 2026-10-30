@@ -109,7 +109,7 @@ public class TrulicExpressionFormatterTests
     [InlineData("items[0]", "items[0]")]
     [InlineData("order.Items[idx]", "order.Items[idx]")]
     [InlineData("OrderError.Invalid(reason)", "OrderError.Invalid(reason)")]
-    [InlineData("value.length", "value.length")]
+    [InlineData("value.Length", "value.Length")]
     public void CallsAndAccess_Roundtrip(string source, string expected) =>
         Assert.Equal(expected, Roundtrip(source));
 

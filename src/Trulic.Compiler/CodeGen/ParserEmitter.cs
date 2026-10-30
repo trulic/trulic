@@ -990,7 +990,7 @@ public static class ParserEmitter
         // Container base type (e.g. `type NonEmptyItems: List<Item>`): coerce the
         // untyped boundary input (IReadOnlyList / IReadOnlyDictionary) structurally
         // — parsing each element — so the alias accepts the same shape as a field
-        // of that type and its own checks (e.g. value.length > 0) can run.
+        // of that type and its own checks (e.g. value.Length > 0) can run.
         if ((registry.IsBuiltIn(baseType, "List") || registry.IsBuiltIn(baseType, "Map"))
             && baseType.TypeArgs.Count > 0)
         {

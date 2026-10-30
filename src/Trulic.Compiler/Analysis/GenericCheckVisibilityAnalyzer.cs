@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis;
 /// declaration's type parameters — a <em>bare</em> <c>T</c> — is <em>opaque</em>
 /// inside a check. Parametricity permits only type-agnostic operations on it:
 /// equality (<c>==</c> / <c>!=</c>, per §3.7.5) and passing it as an
-/// argument. Container operations such as <c>Items.length</c> are unaffected
+/// argument. Container operations such as <c>Items.Length</c> are unaffected
 /// because their receiver is <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c>, not a
 /// bare <c>T</c>, and their result is <c>T</c>-free.
 ///
@@ -28,7 +28,7 @@ namespace Trulic.Compiler.Analysis;
 /// </list>
 ///
 /// <para>So <c>Page&lt;T&gt;</c>'s <c>PageNumber &gt;= 1</c> and
-/// <c>Items.length &lt;= PageSize</c> stay legal, while <c>Range&lt;T&gt;</c>'s
+/// <c>Items.Length &lt;= PageSize</c> stay legal, while <c>Range&lt;T&gt;</c>'s
 /// <c>Start &lt;= End</c> (where <c>Start</c> / <c>End</c> are <c>T</c>) is
 /// rejected. This is the load-bearing rule that makes a generic envelope's
 /// verification obligation dischargeable <em>once per declaration</em> with
@@ -312,7 +312,7 @@ public static class GenericCheckVisibilityAnalyzer
             DiagnosticCodes.TypeParamCheckOperation,
             $"{ctx.Kind} '{ctx.DeclName}' applies {operation} to a value of type parameter "
                 + $"'{typeParam}' in `{rendered}`; a type-parameter value is opaque — only type-agnostic "
-                + "operations (equality, and container operations like `.length` whose result is "
+                + "operations (equality, and container operations like `.Length` whose result is "
                 + "type-parameter-free) are allowed, not ordering, arithmetic, member access, or indexing",
             DiagnosticSeverity.Error,
             at.Location)

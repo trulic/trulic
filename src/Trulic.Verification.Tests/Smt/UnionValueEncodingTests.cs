@@ -433,13 +433,13 @@ public class UnionValueEncodingTests
               verify "z" {
                 (Reply.Empty) == 0
               }
-              verify "a built text reads its body" forall (s: String) where s.length < 5 {
-                (Text(s)) == s.length
+              verify "a built text reads its body" forall (s: String) where s.Length < 5 {
+                (Text(s)) == s.Length
               }
             {
               return match r {
                 Empty => 0
-                Text(body) => body.length
+                Text(body) => body.Length
                 Code(value) => value
               };
             }

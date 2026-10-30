@@ -67,8 +67,8 @@ public static class IntrinsicReceivers
         "fold", "reduce",
         "any", "exists", "some", "all", "forall", "every",
         "sum", "count", "min", "max",
-        "head", "firstOrNone",
-        "take", "drop", "reverse",
+        "Head", "FirstOrNone",
+        "take", "drop", "Reverse",
         // The element-membership test. A map's element is an entry, which no
         // expression builds, so a `Map` does not carry it (#1099).
         "contains",
@@ -79,14 +79,14 @@ public static class IntrinsicReceivers
     /// TRULIC2122 refuses them.
     /// </summary>
     private static readonly string[] UntypedOnAString =
-        ["head", "firstOrNone", "filter", "sort", "map", "min", "max"];
+        ["Head", "FirstOrNone", "filter", "sort", "map", "min", "max"];
 
     /// <summary>
     /// The sequence members a <c>Map</c> does not carry (Decision #1098), and
     /// <c>contains</c>, whose argument is an entry, which no expression builds
     /// (Decision #1099). TRULIC2122 refuses them.
     /// </summary>
-    private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse", "contains"];
+    private static readonly string[] UntypedOnAMap = ["Head", "FirstOrNone", "Reverse", "contains"];
 
     /// <summary>
     /// The migration a refusal names when a member a receiver once carried is
@@ -132,10 +132,10 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
+        ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
             .. SequenceMembers.Except(UntypedOnAString)]),
-        ("List", ["add", "get", "set", "length", "last", "distinct", "flatten", .. SequenceMembers]),
-        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove",
+        ("List", ["add", "get", "set", "Length", "Last", "Distinct", "Flatten", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "Keys", "Length", "set", "Values", "remove",
             .. SequenceMembers.Except(UntypedOnAMap)]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
         // own `Add(TimeSpan)`, so each of these four compiles and runs and the
@@ -195,9 +195,9 @@ public static class IntrinsicReceivers
             ["startsWith"] = [new(1, "(\"a\")")],
             ["endsWith"] = [new(1, "(\"a\")")],
             ["slice"] = [new(2, "(0, 1)")],
-            ["last"] = [new(0, "()")],
-            ["distinct"] = [new(0, "()")],
-            ["flatten"] = [new(0, "()")],
+            ["Last"] = [new(0, "()")],
+            ["Distinct"] = [new(0, "()")],
+            ["Flatten"] = [new(0, "()")],
             ["remove"] = [new(1, "(\"a\")")],
             ["get"] = [new(1, "(0)"), new(1, "(\"a\")")],
             ["set"] = [new(2, "(0, 1)"), new(2, "(\"a\", 1)")],
@@ -221,13 +221,13 @@ public static class IntrinsicReceivers
             ["split"] = [new(1, "(\",\")")],
             ["toLower"] = [new(1, "(Locale.Invariant)")],
             ["toUpper"] = [new(1, "(Locale.Invariant)")],
-            ["head"] = [new(0, "()")],
-            ["firstOrNone"] = [new(0, "()")],
-            ["length"] = [new(0, "()")],
-            ["text"] = [new(0, "()")],
-            ["reverse"] = [new(0, "()")],
-            ["keys"] = [new(0, "()")],
-            ["values"] = [new(0, "()")],
+            ["Head"] = [new(0, "()")],
+            ["FirstOrNone"] = [new(0, "()")],
+            ["Length"] = [new(0, "()")],
+            ["Text"] = [new(0, "()")],
+            ["Reverse"] = [new(0, "()")],
+            ["Keys"] = [new(0, "()")],
+            ["Values"] = [new(0, "()")],
             ["in"] = [new(1, "(Zone.Of(\"UTC\"))")],
             ["at"] = [new(1, "(Zone.Of(\"UTC\"))")],
             ["atEarlier"] = [new(1, "(Zone.Of(\"UTC\"))")],
@@ -329,7 +329,7 @@ public static class IntrinsicReceivers
     /// <para>
     /// The universal projections are LEFT OUT: an author who wrote a member
     /// this receiver has no answer for is helped by the operations it does
-    /// have, and <c>text</c> is on every receiver, so naming it in every list
+    /// have, and <c>Text</c> is on every receiver, so naming it in every list
     /// says nothing about this one. The message states it where the list is
     /// empty, which is the one place it is the whole answer.
     /// </para>
@@ -459,7 +459,7 @@ public static class IntrinsicReceivers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        // A call's own target is visited too; without this `m.head()` is two
+        // A call's own target is visited too; without this `m.Head()` is two
         // sites at one position — the call, and the parenless spelling inside
         // it — and one mistake earns two reports.
         var callTargets = new HashSet<BytesMembers.Site>();
@@ -533,7 +533,7 @@ public static class IntrinsicReceivers
     /// The member accesses a qualified path spells after its head, one for each
     /// segment from the second on, each over the path before it. A path that
     /// starts at a built-in type name is TRULIC2110's until a rendering
-    /// (<c>.text</c>) turns it into a <c>String</c>, so only the segments after
+    /// (<c>.Text</c>) turns it into a <c>String</c>, so only the segments after
     /// that rendering are given.
     /// </summary>
     private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
@@ -617,7 +617,7 @@ public static class IntrinsicReceivers
             return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
         }
         // A receiver the declared reading cannot type is typed by its bound
-        // type: an intrinsic result (`xs.head`, #1036), an entry's field
+        // type: an intrinsic result (`xs.Head`, #1036), an entry's field
         // (`kv.Value`, #1133), an `Option`'s `Value` or a conditional.
         var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
             ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));

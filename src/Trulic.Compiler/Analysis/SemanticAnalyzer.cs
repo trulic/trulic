@@ -586,7 +586,7 @@ public sealed class SemanticAnalyzer
 
         // Phase 13: advisory `if`-reject → `check` precondition suggestions
         // (#209). Runs on the original AST — the suggested rewrite mirrors the
-        // author's surface syntax (e.g. `order.Items.length`), which UFCS
+        // author's surface syntax (e.g. `order.Items.Length`), which UFCS
         // lowering would have rewritten into a static call.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module));

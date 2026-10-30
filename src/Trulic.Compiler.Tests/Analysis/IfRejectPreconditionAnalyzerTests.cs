@@ -41,7 +41,7 @@ public class IfRejectPreconditionAnalyzerTests
     // bare or as the head of a dotted name.
     [Theory]
     [InlineData("CauseId != CauseId || n < 0")]
-    [InlineData("CauseId.text == \"x\" || n < 0")]
+    [InlineData("CauseId.Text == \"x\" || n < 0")]
     public void ConditionReadingACapability_Declines(string condition)
     {
         Assert.Empty(Analyze(CapabilityGuard(condition)));
@@ -66,8 +66,8 @@ public class IfRejectPreconditionAnalyzerTests
             pure AddItem(order: Order): Order
               rejects OrderError
             {
-              if (order.Items.length >= 10) {
-                reject OrderError.TooManyItems(order.Items.length + 1, 10);
+              if (order.Items.Length >= 10) {
+                reject OrderError.TooManyItems(order.Items.Length + 1, 10);
               }
               return order;
             }
@@ -76,7 +76,7 @@ public class IfRejectPreconditionAnalyzerTests
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.IfRejectShouldBePrecondition, d.Code);
         Assert.Equal(DiagnosticSeverity.Info, d.Severity);
-        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length + 1, 10)", d.Message);
+        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length + 1, 10)", d.Message);
         Assert.Equal(6, d.Location.Line);
     }
 
@@ -168,7 +168,7 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure AddItem(order: Order): Order
             {
-              let n = order.Items.length;
+              let n = order.Items.Length;
               if (n >= 10) {
                 reject OrderError.TooManyItems(n, 10);
               }
@@ -178,7 +178,7 @@ public class IfRejectPreconditionAnalyzerTests
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
-        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length, 10)", d.Message);
+        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length, 10)", d.Message);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure AddItem(order: Order): Order
             {
-              let n = order.Items.length;
+              let n = order.Items.Length;
               if (n >= 10) {
                 reject OrderError.TooMany(Some(n));
               }
@@ -201,7 +201,7 @@ public class IfRejectPreconditionAnalyzerTests
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.LetBoundIfRejectShouldBePrecondition, d.Code);
-        Assert.Contains("check order.Items.length < 10 rejects OrderError.TooMany(Some(order.Items.length))", d.Message);
+        Assert.Contains("check order.Items.Length < 10 rejects OrderError.TooMany(Some(order.Items.Length))", d.Message);
     }
 
     [Fact]
@@ -214,7 +214,7 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure AddItem(order: Order): Order
             {
-              let n = order.Items.length;
+              let n = order.Items.Length;
               let n = order.Total;
               if (n >= 10) {
                 reject OrderError.TooManyItems(n, 10);
@@ -282,7 +282,7 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure AddItem(order: Order): Order
             {
-              let n = order.Items.length;
+              let n = order.Items.Length;
               if (n >= 10) {
                 reject OrderError.TooManyItems(n, 10);
               }
@@ -299,9 +299,9 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure Do(order: Order): Order
             {
-              if (order.Items.length >= 10) {
+              if (order.Items.Length >= 10) {
                 emit OrderEvent.Rejected(order.Id);
-                reject OrderError.TooManyItems(order.Items.length, 10);
+                reject OrderError.TooManyItems(order.Items.Length, 10);
               }
               return order;
             }
@@ -334,8 +334,8 @@ public class IfRejectPreconditionAnalyzerTests
 
             pure Do(order: Order): Order
             {
-              if (order.Items.length >= 10) {
-                reject OrderError.TooManyItems(order.Items.length, 10);
+              if (order.Items.Length >= 10) {
+                reject OrderError.TooManyItems(order.Items.Length, 10);
               }
               let total = order.Total;
               if (total < 0.0) {

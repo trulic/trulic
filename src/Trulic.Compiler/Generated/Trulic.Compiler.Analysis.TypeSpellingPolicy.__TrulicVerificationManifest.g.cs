@@ -21,7 +21,7 @@ internal static class __TrulicVerificationManifest
             Line: 19,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 20,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 21,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -111,7 +111,7 @@ internal static class __TrulicVerificationManifest
             Line: 22,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -141,7 +141,7 @@ internal static class __TrulicVerificationManifest
             Line: 23,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -171,7 +171,7 @@ internal static class __TrulicVerificationManifest
             Line: 24,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -201,7 +201,7 @@ internal static class __TrulicVerificationManifest
             Line: 25,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -231,7 +231,7 @@ internal static class __TrulicVerificationManifest
             Line: 26,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -261,7 +261,7 @@ internal static class __TrulicVerificationManifest
             Line: 29,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -291,7 +291,7 @@ internal static class __TrulicVerificationManifest
             Line: 30,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -321,7 +321,7 @@ internal static class __TrulicVerificationManifest
             Line: 31,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -351,7 +351,7 @@ internal static class __TrulicVerificationManifest
             Line: 32,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -381,7 +381,7 @@ internal static class __TrulicVerificationManifest
             Line: 33,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -411,7 +411,7 @@ internal static class __TrulicVerificationManifest
             Line: 34,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -441,7 +441,7 @@ internal static class __TrulicVerificationManifest
             Line: 35,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -471,7 +471,7 @@ internal static class __TrulicVerificationManifest
             Line: 38,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -501,7 +501,7 @@ internal static class __TrulicVerificationManifest
             Line: 39,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -531,7 +531,7 @@ internal static class __TrulicVerificationManifest
             Line: 40,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -561,7 +561,7 @@ internal static class __TrulicVerificationManifest
             Line: 41,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -591,7 +591,7 @@ internal static class __TrulicVerificationManifest
             Line: 42,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 6229280283955940068UL,
+            LogicHash: 8742738673405793924UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -621,7 +621,7 @@ internal static class __TrulicVerificationManifest
             Line: 72,
             Column: 5,
             Block: "the one rename",
-            LogicHash: 16704660014745099854UL,
+            LogicHash: 5908205487950805113UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -651,7 +651,7 @@ internal static class __TrulicVerificationManifest
             Line: 73,
             Column: 5,
             Block: "the one rename",
-            LogicHash: 16704660014745099854UL,
+            LogicHash: 5908205487950805113UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -681,7 +681,7 @@ internal static class __TrulicVerificationManifest
             Line: 74,
             Column: 5,
             Block: "the one rename",
-            LogicHash: 16704660014745099854UL,
+            LogicHash: 5908205487950805113UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -711,7 +711,7 @@ internal static class __TrulicVerificationManifest
             Line: 75,
             Column: 5,
             Block: "the one rename",
-            LogicHash: 16704660014745099854UL,
+            LogicHash: 5908205487950805113UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

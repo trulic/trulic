@@ -119,7 +119,7 @@ public class TypeUnionTests
     {
         var errors = Errors(Shapes + """
             pure Use(ps: List<Pay>): Integer {
-              return ps.length;
+              return ps.Length;
             }
 
             pure F(cards: List<Card>): Integer {
@@ -212,7 +212,7 @@ public class TypeUnionTests
             pure Size(a: Amount): Integer {
               return match a {
                 Integer n => n
-                List<Integer> xs => xs.length
+                List<Integer> xs => xs.Length
               };
             }
             """);
@@ -229,7 +229,7 @@ public class TypeUnionTests
             pure Size(a: Amount): Integer {
               return match a {
                 Integer n => n
-                List<Integer> xs => xs.length
+                List<Integer> xs => xs.Length
                 List<Integer> ys => 0
               };
             }

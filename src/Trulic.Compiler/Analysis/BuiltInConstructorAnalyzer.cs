@@ -23,7 +23,7 @@ namespace Trulic.Compiler.Analysis;
 /// <c>UndefinedReferenceAnalyzer</c> reports nothing here. A member the runtime
 /// happens to expose otherwise passes analysis, passes Roslyn, and throws or
 /// answers wrongly at run time. <c>Zone.Named</c> is the one that matters,
-/// because emitted code calls it. One member name survives. It is <c>.text</c>,
+/// because emitted code calls it. One member name survives. It is <c>.Text</c>,
 /// the rendering §3.12 gives every value.
 /// </para>
 /// <para>
@@ -260,15 +260,15 @@ public static class BuiltInConstructorAnalyzer
 
     /// <summary>
     /// Whether the path is a constructor plus the RENDERING §3.12 gives every
-    /// value — <c>Zone.Utc.text</c> — followed by any members of that
+    /// value — <c>Zone.Utc.Text</c> — followed by any members of that
     /// <c>String</c>. The members after the rendering are the string's, so the
     /// intrinsic rules judge them (#809).
     /// <para>
     /// Read from <see cref="IntrinsicMemberCalls.UniversalProjection"/>, which
     /// answers "does this name lower without reading the receiver's type".
     /// The wider "is this name an intrinsic" answers a DIFFERENT question. It
-    /// says yes for <c>length</c>, <c>map</c> and <c>in</c> as well.
-    /// <c>Zone.Utc.length</c> would emit <c>TrulicString.Length</c> over a
+    /// says yes for <c>Length</c>, <c>map</c> and <c>in</c> as well.
+    /// <c>Zone.Utc.Length</c> would emit <c>TrulicString.Length</c> over a
     /// zone.
     /// </para>
     /// </summary>

@@ -53,7 +53,7 @@ public class ForeignVariantPatternE2ETests
           }
         {
           return match evt {
-            Ev.Bumped(amount) => amount.length
+            Ev.Bumped(amount) => amount.Length
             _ => 0
           };
         }

@@ -220,7 +220,7 @@ public class TransitionTypeCaseTests
     /// and a guarded one none once a row ends with it in its target.
     /// </summary>
     [Theory]
-    [InlineData("List<Integer>", "List<Integer> xs: _ => with { Total: Total + xs.length() }", "[[1, 2, 3]] is { Total: 3 }")]
+    [InlineData("List<Integer>", "List<Integer> xs: _ => with { Total: Total + xs.Length }", "[[1, 2, 3]] is { Total: 3 }")]
     [InlineData("Integer", "Integer n: _ => with { Total: Total + n }", "[2, Ev.Stop, 3] is { Total: 5 }")]
     [InlineData("Card", "Card c: _ => with { Total: Total + c.Number }", "[Card { Number: 2 }] is { Total: 2 }")]
     public void ARowOfFacts_CreditsTheTypeCaseEachValueEnters(string held, string member, string row)
@@ -234,7 +234,7 @@ public class TransitionTypeCaseTests
 
     [Theory]
     [InlineData("Integer", "Integer n: Running => Idle when n > 0\n      Integer: _ => unchanged", "[Ev.Go, 2] == Idle", "[Ev.Go, 0] == Running")]
-    [InlineData("List<Integer>", "List<Integer> xs: Running => Idle when xs.length() > 1\n      List<Integer> rest: _ => unchanged", "[Ev.Go, [1, 2]] == Idle", "[Ev.Go, [1]] == Running")]
+    [InlineData("List<Integer>", "List<Integer> xs: Running => Idle when xs.Length > 1\n      List<Integer> rest: _ => unchanged", "[Ev.Go, [1, 2]] == Idle", "[Ev.Go, [1]] == Running")]
     public void ARowOfFacts_EndingWithATypeCasesValue_CreditsItsGuardedTarget(string held, string member, string moves, string stays)
     {
         var source = StMachine(AllFacts + "\n      " + member)
@@ -251,7 +251,7 @@ public class TransitionTypeCaseTests
     /// whose union holds a case of its type, as <c>Card { … }</c> does.</summary>
     [Theory]
     [InlineData("Integer", "Integer n", "n > 0", "Integer", "2", "0")]
-    [InlineData("List<Integer>", "List<Integer> xs", "xs.length() > 1", "List<Integer> rest", "[1, 2]", "[1]")]
+    [InlineData("List<Integer>", "List<Integer> xs", "xs.Length > 1", "List<Integer> rest", "[1, 2]", "[1]")]
     public void ARowsFirstFact_WrittenAsAnUnspelledTypeCaseValue_NamesTheGroupWhoseUnionHoldsIt(
         string held, string head, string guard, string member, string moving, string staying)
     {

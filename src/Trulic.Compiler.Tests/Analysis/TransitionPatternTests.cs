@@ -68,7 +68,7 @@ public class TransitionPatternTests
         "      Captured(amount): _ => with { Total: Total + amount }\n"
         + "      Adjusted { Amount: a, Reason: _ }: _ => with { Total: Total + a, Count: Count + 1 }\n"
         + "      Chargeback cb: _ => with { Total: Total - cb.Amount }\n"
-        + "      List<Integer> xs: _ => with { Total: Total + xs.length() }\n"
+        + "      List<Integer> xs: _ => with { Total: Total + xs.Length }\n"
         + "      Voided: _ => with { Total: 0 }";
 
     private static string Facts(string facts) => Ledger.Replace("{{facts}}", facts, StringComparison.Ordinal);
@@ -423,9 +423,9 @@ public class TransitionPatternTests
     /// twin reads <c>c.Amount</c> outside the shadow and stays retired.
     /// </summary>
     [Theory]
-    [InlineData("Total + c + Items.map(c => c.Amount).length()", false)]
+    [InlineData("Total + c + Items.map(c => c.Amount).Length", false)]
     [InlineData("Total + c + match Last { Some(c) => c.Amount, None => 0 }", false)]
-    [InlineData("Total + c.Amount + Items.map(c => c.Amount).length()", true)]
+    [InlineData("Total + c.Amount + Items.map(c => c.Amount).Length", true)]
     public void AReadUnderABinderThatRebindsTheHeadsName_IsNotTheHeadsRead(string total, bool retired)
     {
         var source = $$"""

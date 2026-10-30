@@ -49,7 +49,7 @@ public class LandingRunFailureTests : IDisposable
             module Run.Probe
 
             type Code: String
-              check value.length == 3 rejects Malformed("a code has three letters")
+              check value.Length == 3 rejects Malformed("a code has three letters")
 
             pure CodeLength(): Integer
               verify "rows" {
@@ -57,7 +57,7 @@ public class LandingRunFailureTests : IDisposable
               }
             {
               let code: Code = "ab";
-              return code.Value.length;
+              return code.Value.Length;
             }
             """);
 
@@ -65,7 +65,7 @@ public class LandingRunFailureTests : IDisposable
 
         var error = Assert.Single(run.Diagnostics, d => d.Code == SureFailure);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.StartsWith("\"ab\" is not a valid Code: it fails `value.length == 3`", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("\"ab\" is not a valid Code: it fails `value.Length == 3`", error.Message, StringComparison.Ordinal);
         // The error points at the landing (`"ab"`), not at a row.
         Assert.Equal(11, error.Location.Line);
         Assert.Equal(20, error.Location.Column);

@@ -209,7 +209,7 @@ public class CivilLiteralTextTests
                 () == "{{text}}"
               }
             {
-              return {{type}}("{{text}}").text;
+              return {{type}}("{{text}}").Text;
             }
             """)]);
 

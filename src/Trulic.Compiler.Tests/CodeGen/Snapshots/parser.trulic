@@ -9,7 +9,7 @@ module Snapshot.Parsers
 tag PII
 
 type Code: String
-  check value.length == 3 rejects InvalidCode("Code must be 3 characters")
+  check value.Length == 3 rejects InvalidCode("Code must be 3 characters")
 
 union Method {
   Cash

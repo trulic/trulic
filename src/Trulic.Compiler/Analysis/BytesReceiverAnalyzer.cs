@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 ///
 /// <para>A byte string is a small binary VALUE — a digest, a key, a salt, a
 /// signature. It is not a sequence a rule maps, folds, sorts or extends, so
-/// <c>map</c>, <c>fold</c>, <c>add</c>, <c>head</c> and the rest name no
+/// <c>map</c>, <c>fold</c>, <c>add</c>, <c>Head</c> and the rest name no
 /// operation on one. <see cref="BytesMembers"/> owns the members it DOES
 /// carry, and this rule reads the refusal off that table.</para>
 ///
@@ -50,6 +50,9 @@ public static class BytesReceiverAnalyzer
         foreach (var entry in BytesMembers.Collect(module, analysis))
         {
             if (!entry.Value.Refused) continue;
+            // A value member given an argument is the spelling rule's alone
+            // (TRULIC2175, #1249): it says the member is a value.
+            if (entry.Value.Member is { Arity: 0 } value && IntrinsicMemberCalls.ZeroArgument(value.Name)) continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.BytesMemberReceiver,
                 Message(entry.Value),

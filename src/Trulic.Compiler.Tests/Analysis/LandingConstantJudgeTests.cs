@@ -64,15 +64,15 @@ public class LandingConstantJudgeTests
     [InlineData("Boolean", "value", "true")]
     [InlineData("Boolean", "!value", "false")]
     [InlineData("Boolean", "value == true || value != true", "false")]
-    [InlineData("String", "value.length() >= 3", "\"aaa\"")]
-    [InlineData("String", "value.length == 2 || value.length == 5", "\"aa\"")]
+    [InlineData("String", "value.Length >= 3", "\"aaa\"")]
+    [InlineData("String", "value.Length == 2 || value.Length == 5", "\"aa\"")]
     [InlineData("String", "value.startsWith(\"ab\")", "\"ab\"")]
     [InlineData("String", "value.endsWith(\"z\")", "\"z\"")]
     [InlineData("String", "value.contains(\"@\")", "\"@\"")]
     [InlineData("String", "value == \"draft\"", "\"draft\"")]
     // A text with an escape is not copied; the run of letters is.
-    [InlineData("String", "value.startsWith(\"x\\ty\") || value.length() == 1", "\"a\"")]
-    [InlineData("String", "value != \"\" && value.length() <= 3", "\"aaa\"")]
+    [InlineData("String", "value.startsWith(\"x\\ty\") || value.Length == 1", "\"a\"")]
+    [InlineData("String", "value != \"\" && value.Length <= 3", "\"aaa\"")]
     public void AnAcceptedConstant_IsTheFirstCandidateEveryCheckAccepts(string baseType, string check, string expected)
     {
         Assert.Equal(expected, LandingConstantJudge.AcceptedConstant(Alias(baseType, check), baseType));
@@ -83,7 +83,7 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "value / 2 == 1")]
     [InlineData("Decimal", "value / 2.0 > 100.0")]
     // A length over 64 is no run the fix writes.
-    [InlineData("String", "value.length() > 100")]
+    [InlineData("String", "value.Length > 100")]
     // A member the judge does not read, with and without an argument.
     [InlineData("String", "value.toUpper() == \"A\"")]
     [InlineData("String", "value.indexOf(\"a\") == 0")]
@@ -93,7 +93,7 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "value > 99999999999999999999")]
     [InlineData("Decimal", "value > 99999999999999999999999999999999.0")]
     // A length that is no whole number gives no run.
-    [InlineData("String", "value.length() == 2.5")]
+    [InlineData("String", "value.Length == 2.5")]
     public void NoAcceptedConstant_WhereTheJudgeFindsNone(string baseType, string check) =>
         Assert.Null(LandingConstantJudge.AcceptedConstant(Alias(baseType, check), baseType));
 
@@ -150,7 +150,7 @@ public class LandingConstantJudgeTests
     [InlineData("Integer", "!(value / 2 == 0)", "4")]
     [InlineData("Integer", "value / 2 == 0 && value > 0", "4")]
     [InlineData("Integer", "value / 2 == 0 || value > 0", "4")]
-    [InlineData("String", "value.length() == 2", "\"a👍\"")]
+    [InlineData("String", "value.Length == 2", "\"a👍\"")]
     [InlineData("String", "value.toUpper() == \"A\"", "\"a\"")]
     [InlineData("String", "value.startsWith(value.toUpper())", "\"a\"")]
     [InlineData("String", "value == 1", "\"a\"")]

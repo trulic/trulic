@@ -100,7 +100,7 @@ public class DocumentationJsonEmitterTests
 
             pure Check(id: String): String
               rejects UserError
-              check id.length > 0 rejects UserError.NotFound
+              check id.Length > 0 rejects UserError.NotFound
             {
               return id;
             }
@@ -3125,12 +3125,12 @@ public class DocumentationJsonEmitterTests
 
             shape Order {
               Items: List
-              check "non-empty" Items.length > 0 rejects EmptyOrder
+              check "non-empty" Items.Length > 0 rejects EmptyOrder
             }
 
             pure AddItem(order: String): String
               rejects OrderError
-              check "within-cap" order.length < 10 rejects OrderError.TooMany
+              check "within-cap" order.Length < 10 rejects OrderError.TooMany
             {
               return order;
             }

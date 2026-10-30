@@ -1532,7 +1532,12 @@ public sealed class ConjectureSampler
                 var armEnv = env;
                 if (ExpressionTypes.TopBinder(arm.Pattern) is { } binder)
                     armEnv = new Dictionary<string, object>(env, env.Comparer) { [binder.Name] = subject };
-                else if (!PatternTakes(arm.Pattern, subject)) continue;
+                else
+                {
+                    var bindings = new Dictionary<string, object>(env, env.Comparer);
+                    if (!PatternTakes(arm.Pattern, subject, bindings)) continue;
+                    armEnv = bindings;
+                }
                 if (arm.Guard is not null)
                 {
                     var guard = Eval(arm.Guard, armEnv);
@@ -1566,10 +1571,13 @@ public sealed class ConjectureSampler
         }
 
         /// <summary>
-        /// Whether an arm's pattern takes <paramref name="subject"/>.
+        /// Whether an arm's pattern takes <paramref name="subject"/>, adding
+        /// the names it binds to <paramref name="bindings"/>.
         /// </summary>
         /// <remarks>
-        /// Two forms: the wildcard and a literal. A lowercase name at the top
+        /// Three forms: the wildcard, a literal, and a field pattern over a
+        /// built-in scalar, whose fields this tier reads as it reads the member
+        /// access. A lowercase name at the top
         /// of an arm binds the subject (#1241, D16), which
         /// <see cref="EvalMatch"/> reads before this, with a child
         /// environment that holds the name. Every other form (a case, a
@@ -1577,7 +1585,7 @@ public sealed class ConjectureSampler
         /// being read as a catch-all and taking arms the emitted program does
         /// not, in the matching-too-often direction.
         /// </remarks>
-        private bool PatternTakes(AstNode pattern, object subject)
+        private bool PatternTakes(AstNode pattern, object subject, Dictionary<string, object> bindings)
         {
             // The wildcard is spelled as an identifier, so it is asked first —
             // and it is asked of the binder's owner, not by matching on `_`.

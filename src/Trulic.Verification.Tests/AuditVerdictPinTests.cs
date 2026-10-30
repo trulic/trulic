@@ -521,10 +521,10 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// <c>.length</c> is an <c>Integer</c>, and it lowers to the C# type of
+    /// <c>.Length</c> is an <c>Integer</c>, and it lowers to the C# type of
     /// <c>Integer</c> (#1083, #973). So a product the language types as 64-bit
     /// stays 64-bit with five elements, and the row verifies. This pin was an
-    /// <c>Unverified</c> overflow at 32 bits while <c>.length</c> lowered to
+    /// <c>Unverified</c> overflow at 32 bits while <c>.Length</c> lowered to
     /// an <c>int</c>.
     /// </summary>
     [Fact]
@@ -536,7 +536,7 @@ public class AuditVerdictPinTests : IDisposable
             pure Scaled(xs: List<Integer>): Integer
               verify "five" { ([1, 2, 3, 4, 5]) == 5000000000000 }
             {
-              return xs.length * 1000000 * 1000000;
+              return xs.Length * 1000000 * 1000000;
             }
             """);
 

@@ -119,7 +119,7 @@ public class LoweredRootReferenceSilenceTests
             ([1, -2, 3].filter(x => x > 0)) == [1, 3]
           }
         {
-          return xs.filter(x => x > 0).length;
+          return xs.filter(x => x > 0).Length;
         }
 
         /// Reads the number a box holds.
@@ -160,7 +160,7 @@ public class LoweredRootReferenceSilenceTests
         pure Pass(o: Order): Order
           verify "bare subject members in a predicate" {
             (Order.Small) is {
-              Items.length: 2,
+              Items.Length: 2,
               Total: > 1,
               Items.contains(1),
             }
@@ -491,7 +491,7 @@ public class LoweredRootReferenceSilenceTests
                 (filter([1, -2, 3], x => x > 0)) == 2
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """)]).Diagnostics;
 

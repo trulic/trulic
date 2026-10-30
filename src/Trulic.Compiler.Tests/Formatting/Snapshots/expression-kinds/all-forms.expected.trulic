@@ -61,7 +61,7 @@ pure Access(cart: Cart, values: List<Integer>): Integer
     let nested = values[cart.Owner.Height + 1];
     let mapped = values.map(x => x + 1);
     let folded = values.fold(0, a => b => a + b);
-    let counted = values.length;
+    let counted = values.Length;
     return width + first + nested + counted;
 }
 
@@ -178,7 +178,7 @@ pure Cases(color: Color, box: Box, held: Option<Color>, many: Option<List<Intege
         Box b { Width: w } => w
     };
     let typed = match many {
-        Some(List<Integer> xs) => xs.length
+        Some(List<Integer> xs) => xs.Length
         _ => 0
     };
     return bound + wrapped + shaped + typed;

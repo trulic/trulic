@@ -13,7 +13,7 @@
           "checks": [
             {
               "anchor": "#/types/Code/check/0",
-              "condition": "value.length > 0",
+              "condition": "value.Length > 0",
               "rejects": "EmptyCode",
               "rejection": "Code.EmptyCode"
             }

@@ -3361,7 +3361,7 @@ public class TaintAnalyzerTests
 
         pure Keep(secret: @PII String): @PII String
           rejects Fault
-          check secret.length > 0 rejects Fault.Gone(secret)
+          check secret.Length > 0 rejects Fault.Gone(secret)
         {
           return secret;
         }
@@ -3386,7 +3386,7 @@ public class TaintAnalyzerTests
 
         pure Probe(input: String): Integer
           rejects Miss
-          check input.length > 0 rejects Miss.Absent(input)
+          check input.Length > 0 rejects Miss.Absent(input)
         {
           return 1;
         }

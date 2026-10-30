@@ -61,9 +61,9 @@ public class TransitionFieldPathTests
         ["intrinsic on a nested field path"] = "Meas.Flags.contains(1)",
         ["UFCS call on a field"] = "Meas.Twice() > 100",
         // #614 repros 1 and 3.
-        ["lambda call on a field"] = "Lines.filter(q => q > amount).length > 0",
+        ["lambda call on a field"] = "Lines.filter(q => q > amount).Length > 0",
         // #614 repro 2: the receiver is a parameter, the field is in the lambda.
-        ["field inside a lambda on a parameter"] = "tags.filter(q => q > Cutoff).length > 0",
+        ["field inside a lambda on a parameter"] = "tags.filter(q => q > Cutoff).Length > 0",
         // Color Color: `Core: Core`. `X` is not a variant, so the path is a
         // member path and roots on the field.
         ["Color Color member path"] = "Core.X > 5",
@@ -74,8 +74,8 @@ public class TransitionFieldPathTests
         // Color Color: `Bytes: Bytes`. `Empty` is a built-in value of the
         // field's own type, so `Bytes.Empty` keeps the static reading on a
         // longer path too (#1094), beside the field read itself.
-        ["Color Color built-in value"] = "Bytes.Empty.length < Bytes.length",
-        ["Color Color built-in value, rendered"] = "Uuid.Empty.text != Uuid.text",
+        ["Color Color built-in value"] = "Bytes.Empty.Length < Bytes.Length",
+        ["Color Color built-in value, rendered"] = "Uuid.Empty.Text != Uuid.Text",
         // The other half of the Color Color rule: `Gate` names a visible union
         // that declares `Open`, but the field `Gate: Lever` has another type,
         // so the path is a member path and roots on the field.
@@ -83,7 +83,7 @@ public class TransitionFieldPathTests
         // #614 repro 2: a lambda on a parameter list that reads only a
         // parameter, joined to a field, beside a `String` field.
         ["field and a lambda on a parameter that reads a parameter"] =
-            "Level > 2 && tags.filter(q => q < amount).length > 0",
+            "Level > 2 && tags.filter(q => q < amount).Length > 0",
     };
 
     private sealed record Position(string Slot, string Arrow, string Rows);
@@ -102,7 +102,7 @@ public class TransitionFieldPathTests
             """),
         ["rejects payload"] = new("CheckClause.RejectsExpr", """
             Idle => Live(true)
-              check tags.length < 2
+              check tags.Length < 2
                 rejects Err.Bad { Flag: {E} }
             """, """
             Go(Gauge.Hi, 4, [2]) is { Stage: Stage.Live(true) }
@@ -139,7 +139,7 @@ public class TransitionFieldPathTests
             """, WithRows),
         ["lambda body in a with value"] = new("TransitionArrow.WithUpdates", """
             Idle => Live(true)
-              with { Ok: [0].filter(z => {E}).length > 0 }
+              with { Ok: [0].filter(z => {E}).Length > 0 }
             """, WithRows),
         ["call argument in a with value"] = new("TransitionArrow.WithUpdates", """
             Idle => Live(true)
@@ -397,7 +397,7 @@ public class TransitionFieldPathTests
                   transitions on Stage {
                     Go {
                       Idle => Live
-                        with { Bytes: Bytes.Empty, Uuid: Uuid.Empty, N: Bytes.Empty.length + Bytes.length }
+                        with { Bytes: Bytes.Empty, Uuid: Uuid.Empty, N: Bytes.Empty.Length + Bytes.Length }
                     }
 
                     verify "go" {

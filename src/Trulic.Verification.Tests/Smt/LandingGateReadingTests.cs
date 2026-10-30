@@ -24,9 +24,8 @@ public class LandingGateReadingTests
     // states the contract on its own.
     private const string Unproven = "TRULIC3020";
 
-    private const string LengthRefused =
-        "`length` is refused: its receiver does not encode as a sequence, so the sequence theory "
-        + "this member is discharged under does not apply";
+    private static readonly string ReverseRefused =
+        "`Reverse` is refused: " + global::Trulic.Verification.Smt.SmtExprEncoder.RefusalReasonFor("Reverse");
 
     // One run of the module, shared by the tests: each only reads it.
     private static readonly Lazy<VerifyRun> SharedRun = new(() => RunModule(cache: null));
@@ -54,7 +53,7 @@ public class LandingGateReadingTests
         module Gate.Reading
 
         type Code: String
-          check value.length() == 3 rejects BadCode("three letters")
+          check value.Length == 3 rejects BadCode("three letters")
 
         type WireId: Integer
           check value >= 0 rejects OutOfRange("a wire id is not negative")
@@ -100,7 +99,7 @@ public class LandingGateReadingTests
         pure LetUnread(s: String): Integer
           verify "rows" { ("abc") == 3 }
         {
-          let n = s.length();
+          let n = s.Reverse.Length;
           let w: WireId = n;
           return w.Value;
         }
@@ -281,6 +280,15 @@ public class LandingGateReadingTests
           }
           return 0;
         }
+
+        type Tag: String
+          check value.startsWith("#") rejects BadTag("a tag starts with #")
+
+        pure TagOf(s: String): Tag
+          verify "rows" { ("#a") == "#a" }
+        {
+          return s;
+        }
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -311,8 +319,23 @@ public class LandingGateReadingTests
     [Fact]
     public void AChecksZ3DoesNotRead_IsRefused_NamingTheAlias()
     {
-        AssertRefused("CodeOf", 34, 10,
-            $"cannot prove that `s` is a valid Code: Z3 does not read the checks of Code ({LengthRefused}).");
+        AssertRefused("TagOf", 238, 10,
+            "cannot prove that `s` is a valid Tag: Z3 does not read the checks of Tag (`startsWith` is refused: "
+            + "`startsWith` inspects `String` code points, but `String` encodes as an uninterpreted sort with no "
+            + "sequence structure (ADR-0028)).");
+    }
+
+    /// <summary>A string's <c>Length</c> is a projection Z3 reads, never
+    /// negative (#500), so a check over it is read. The string itself is an
+    /// opaque value to Z3, so the message says a value was found without
+    /// showing Z3's internal name for it (#1249).</summary>
+    [Fact]
+    public void AnOpaqueCounterexample_IsNotShown()
+    {
+        Assert.Equal(VerificationState.Failed, LandingAt("CodeOf", 34, 10).State);
+        Assert.Equal(
+            "`s` may not be a valid Code: Z3 found a value of it, which fails `value.Length == 3` (Code.BadCode).",
+            UnprovenAt(34, 10).Message);
     }
 
     [Theory]
@@ -339,7 +362,7 @@ public class LandingGateReadingTests
     public void ALetZ3DoesNotRead_IsNamedWithItsInitializer()
     {
         AssertRefused("LetUnread", 51, 19,
-            $"cannot prove that `n` is a valid WireId: Z3 does not read the value of `n`, `s.length()` ({LengthRefused}).");
+            $"cannot prove that `n` is a valid WireId: Z3 does not read the value of `n`, `s.Reverse.Length` ({ReverseRefused}).");
     }
 
     [Theory]
@@ -453,7 +476,7 @@ public class LandingGateReadingTests
             Assert.Equal(Rows(first), Rows(replayed));
             Assert.Equal(Errors(first), Errors(replayed));
             Assert.Equal(Rows(_run), Rows(first));
-            Assert.Equal(13, first.Diagnostics.Count(d => d.Code == Unproven));
+            Assert.Equal(14, first.Diagnostics.Count(d => d.Code == Unproven));
         }
         finally
         {

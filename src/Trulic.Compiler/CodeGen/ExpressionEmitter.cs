@@ -1024,7 +1024,10 @@ public static partial class ExpressionEmitter
     private static string EmitArmSelector(MatchExpr match)
     {
         var arms = LiveArms(match).Select(live =>
-            $"{EmitArmPattern(match, live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+        {
+            var (pattern, when) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
+            return $"{pattern}{when} => {live.Index}";
+        });
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
         return $"({EmitMatchSubject(match)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
@@ -1524,8 +1527,8 @@ public static partial class ExpressionEmitter
     /// parameter, a <c>let</c>, a lambda or pattern binder — is <b>not
     /// registered at all</b>. A dotted name is a member path exactly when its
     /// head is a value, and the emitter cannot tell the two apart from the
-    /// segments alone: `Contact.Email.length` over a field named `Contact`
-    /// reads identically to `Contact.Email.length` under
+    /// segments alone: `Contact.Email.Length` over a field named `Contact`
+    /// reads identically to `Contact.Email.Length` under
     /// `import Probe.Contact`. Stripping the wrong one re-binds the reference —
     /// to a static member that may well compile, silently changing what the
     /// expression means. So the binder (<see cref="Analysis.Binding.BoundNames"/>) owns
@@ -1597,7 +1600,7 @@ public static partial class ExpressionEmitter
     /// full module path is preferred over its last segment. Returns
     /// <paramref name="parts"/> unchanged when no prefix names an import whose
     /// next segment is a type it exports, which leaves member paths that merely
-    /// start with an uppercase name (<c>Items.length</c>) untouched.
+    /// start with an uppercase name (<c>Items.Length</c>) untouched.
     /// </summary>
     internal static IReadOnlyList<string> StripImportQualifier(IReadOnlyList<string> parts)
         => StripImportQualifier(parts, _importedTypesByQualifier);
@@ -1666,7 +1669,7 @@ public static partial class ExpressionEmitter
     public static void SetSuccessReturnType(TypeRef? typeRef) => _successReturnType = typeRef;
 
     /// <summary>
-    /// Per-emit counter giving each <c>.head()</c>/<c>.firstOrNone()</c> lowering
+    /// Per-emit counter giving each <c>.Head</c>/<c>.FirstOrNone</c> lowering
     /// a unique <c>__seqN</c> pattern variable. Two such calls in one statement
     /// sharing a fixed name collide (CS0128).
     /// Monotonic within one emit so the names stay unique across nested bodies;
@@ -1680,7 +1683,11 @@ public static partial class ExpressionEmitter
 
     /// <summary>Resets the <c>__seqN</c> temp counter so a fresh emit produces
     /// deterministic names (golden stability). Called at each emit entry.</summary>
-    public static void ResetSeqCounter() => _seqTempCounter = 0;
+    public static void ResetSeqCounter()
+    {
+        _seqTempCounter = 0;
+        _scalarPatternCounter = 0;
+    }
 
     /// <summary>
     /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
@@ -2295,7 +2302,7 @@ public static partial class ExpressionEmitter
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
         CallExpr call => EmitCall(call),
-        // `.length` is an intrinsic, not a host member: it lowers to the
+        // `.Length` is an intrinsic, not a host member: it lowers to the
         // runtime's TrulicString.Length overloads so a string counts Unicode
         // code points (#375) while lists, maps, and arrays keep their element
         // count — the emitter has no receiver types, so C# overload resolution
@@ -2309,34 +2316,35 @@ public static partial class ExpressionEmitter
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
         // A member on a `Bytes` receiver whose lowering the general path would
-        // get wrong: `.reverse` gives a byte string back where the collection
+        // get wrong: `.Reverse` gives a byte string back where the collection
         // path gives a list, and an alias-typed receiver needs its wrapper
         // peeled, which no static helper's argument conversion reaches past
-        // one hop. Ordered before `length` and the zero-argument route for
+        // one hop. Ordered before `Length` and the zero-argument route for
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "length" } ma => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
-        // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
+        MemberAccessExpr { MemberName: "Length" } ma when !ReadsDeclaredMember(ma) => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
+        // `.Text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
-        // `.length` it is a compiler-known projection, not a host member: a
-        // passthrough would emit `x.text` and reach CS1061, and on a mapped host
+        // `.Length` it is a compiler-known projection, not a host member: a
+        // passthrough would emit `x.Text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "text" } tx =>
+        MemberAccessExpr { MemberName: "Text" } tx when !ReadsDeclaredMember(tx) =>
             EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
         // Every OTHER zero-argument intrinsic, written without parentheses.
-        // `length` and `text` are spelled out above because they lower to a
+        // `Length` and `Text` are spelled out above because they lower to a
         // helper rather than through EmitCall; the rest lower exactly as their
         // call form does, so they are routed to it instead of being given a
         // second lowering here. Without this they reached the passthrough below
         // and emitted a C# member that does not exist — CS1061 on a program
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
-        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
+        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName) && !ReadsDeclaredMember(ma)
             => EmitZeroArgumentIntrinsic(ma),
         MemberAccessExpr ma => DeclaredMember(
-            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName),
+            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName,
+            declared: ReadsDeclaredMember(ma)),
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -3029,6 +3037,7 @@ public static partial class ExpressionEmitter
         // keeps the static reading and C# refuses a static member read
         // through an instance (CS0176).
         var start = 1;
+        var typeHeaded = false;
         string path;
         if (count >= 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
@@ -3062,6 +3071,7 @@ public static partial class ExpressionEmitter
                         ? declaredType
                         : CommonEmitter.MapType(parts[0]);
             start = stripped + 1;
+            typeHeaded = !valueHeaded;
         }
         // Every segment after the head is a member access, whatever the root
         // (#823, #809), and each one is lowered in turn: a time component
@@ -3071,15 +3081,21 @@ public static partial class ExpressionEmitter
         // declared member it names. A segment that takes an argument is
         // refused in analysis (TRULIC2120), so it never reaches this loop.
         for (var i = start; i < count; i++)
-            path = LowerSegment(qid, i, path);
+            path = LowerSegment(qid, i, path, staticMember: typeHeaded && i == start);
         return path;
     }
+
+    /// <summary>Whether a member access reads a member the receiver's own
+    /// declaration gives it, which wins over a built-in member of the same
+    /// spelling (#1249): a shape that declares <c>Text</c> reads its field.</summary>
+    private static bool ReadsDeclaredMember(MemberAccessExpr access) =>
+        SourceTypeOf(access.Object) is { } receiver && _typeAnalysis?.DeclaresMember(receiver, access.MemberName) == true;
 
     /// <summary>One member segment of a qualified path over the receiver
     /// emitted so far: a time component or a byte string's member through
     /// its table, an intrinsic through its lowering, any other member as the
     /// declared member it names.</summary>
-    private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver)
+    private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver, bool staticMember = false)
     {
         if (TemporalShapeOf(path, index) is { } temporal)
             return FormatTemporal(temporal, UnwrapMemberReceiver(path, index, receiver));
@@ -3090,12 +3106,18 @@ public static partial class ExpressionEmitter
             return FormatTemporal(bytesShape, receiver);
         }
         var segment = path.Parts[index];
+        // A segment read off a type (a case, an example, a static member) or
+        // one the receiver declares is that member, whatever it is spelled:
+        // `ScalarClass.Text` is a case, not the rendering of a type (#1249).
+        if (staticMember
+            || SourceTypeOf(path, index) is { } owner && _typeAnalysis?.DeclaresMember(owner, segment) == true)
+            return DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment, declared: true);
         if (Analysis.IntrinsicMemberCalls.IsReserved(segment))
             receiver = UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
-            "length" => EmitLength(receiver, SourceTypeOf(path, index)),
-            "text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
+            "Length" => EmitLength(receiver, SourceTypeOf(path, index)),
+            "Text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default,
                        IntrinsicTypesOf(
@@ -3187,9 +3209,9 @@ public static partial class ExpressionEmitter
     /// time table has no row for is refused in analysis, and an emitter run on
     /// that refused program must still produce a file the C# parser reads.
     /// </summary>
-    private static string DeclaredMember(string receiver, string member)
+    private static string DeclaredMember(string receiver, string member, bool declared = false)
     {
-        if (_callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
+        if (!declared && _callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
             throw new UnlowerableMemberException(member);
         return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
     }
@@ -4069,15 +4091,15 @@ public static partial class ExpressionEmitter
         new(".get", ".Get", MemberLoweringRoute.Native, MemberContractOwner.Other),
         new(".set", ".Set", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".remove", ".Remove", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
-        new(".distinct", ".Distinct", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".Distinct", ".Distinct", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".map", ".Select", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".filter", ".Where", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".sort", ".TrulicSortBy", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".take", "Take", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
         new(".drop", "Drop", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
-        new(".reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
-        new(".keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".Reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".Keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".Values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".fold", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".reduce", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".any", ".Any", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
@@ -4093,16 +4115,16 @@ public static partial class ExpressionEmitter
         new(".count", ".TrulicCount", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".min", ".TrulicMinBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".max", ".TrulicMaxBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
-        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
-        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
-        new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".Head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".FirstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
         new(".slice", null, MemberLoweringRoute.Slice, MemberContractOwner.IntrinsicSignature),
         new(".startsWith", null, MemberLoweringRoute.StartsWith, MemberContractOwner.IntrinsicSignature),
         new(".endsWith", null, MemberLoweringRoute.EndsWith, MemberContractOwner.IntrinsicSignature),
-        new(".flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
+        new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
     /// <summary>How one compile-time constructor lowers: the argument count it
@@ -4254,7 +4276,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static readonly HashSet<string> IntrinsicMethodNames = new(
         MemberLowerings.Select(lowering => lowering.Suffix.TrimStart('.'))
-            .Concat(new[] { "length", "text" })
+            .Concat(new[] { "Length", "Text" })
             .Concat(Analysis.TemporalMembers.CallNames),
         StringComparer.Ordinal);
 
@@ -4381,24 +4403,18 @@ public static partial class ExpressionEmitter
                 projectionShape, projectionReceiver, EmitResolvedReceiver(call.Arguments[0]));
         }
 
-        // Property-style call syntax on the length intrinsic (`x.length()`):
-        // the target already lowered to `TrulicString.Length(x)`, so appending
-        // an argument list would double-invoke it.
-        if (call.Arguments.Count == 0
-            && (call.Target is MemberAccessExpr { MemberName: "length" or "text" }
-                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp }
-                   && qp[qp.Count - 1] is "length" or "text"))
-        {
-            return Emit(call.Target);
-        }
-
         var memberName = call.Target switch
         {
             MemberAccessExpr member => member.MemberName,
             QualifiedIdentifierExpr path => path.Parts[^1],
             _ => null,
         };
+        // A value member is never called (#1249): analysis refuses its call
+        // form (TRULIC2175), so a call that ends in its name is a function's,
+        // such as an imported `Values()` qualified to its functions class.
+        var valueMember = memberName is not null && Analysis.IntrinsicMemberCalls.ZeroArgument(memberName);
         var target = memberName is not null
+            && !valueMember
             && Analysis.IntrinsicMemberCalls.IsReserved(memberName)
             && EmitCallReceiver(call.Target, unwrapAliases: true) is { } memberReceiver
                 ? $"{memberReceiver}.{CommonEmitter.EscapeCSharpIdentifier(memberName)}"
@@ -4429,7 +4445,8 @@ public static partial class ExpressionEmitter
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, Args);
 
-        if (TryEmitMemberIntrinsic(target, Args, call.Arguments, slots,
+        if (!valueMember
+            && TryEmitMemberIntrinsic(target, Args, call.Arguments, slots,
                 IntrinsicTypesOf(call, null, call.Arguments)) is { } memberIntrinsic)
             return memberIntrinsic;
 
@@ -4446,7 +4463,7 @@ public static partial class ExpressionEmitter
     /// or <c>null</c> when the target names none of them.
     /// <para>
     /// Extracted from <see cref="EmitCall"/> so the parenless spelling of a
-    /// zero-argument intrinsic (<c>xs.head</c>) reaches the same lowering as
+    /// zero-argument intrinsic (<c>xs.Head</c>) reaches the same lowering as
     /// its call form without a second copy of these rules. It takes the target
     /// already emitted, because that is what the suffix rules match on, and
     /// because re-entering <see cref="EmitCall"/> from the member-access case
@@ -4578,11 +4595,11 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
-            "last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
-            "distinct" => $"{value}.Distinct()",
+            "Head" or "FirstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
+            "Last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
+            "Distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
-            "flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
+            "Flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
     }
@@ -5150,7 +5167,7 @@ public static partial class ExpressionEmitter
     /// its signature first stays verbatim there, and the host refuses it.
     /// </summary>
     internal static readonly HashSet<string> LoweredBeforeTheirSignature =
-        new(StringComparer.Ordinal) { "head", "firstOrNone" };
+        new(StringComparer.Ordinal) { "Head", "FirstOrNone" };
 
     private static string? TypedIntrinsicName(AstNode target)
     {
@@ -5507,8 +5524,8 @@ public static partial class ExpressionEmitter
                 // expression (CS0103), unlike a switch expression where the
                 // discard pattern is spelled `_`. A subject is never null, so the
                 // type pattern over `object` matches every value.
-                var pattern = isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern);
-                var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
+                var (pattern, guard) = EmitArm(
+                    () => isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern), arm.Guard);
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
             sb.AppendLine($"{indent}    {{");
@@ -5764,9 +5781,7 @@ public static partial class ExpressionEmitter
         sb.AppendLine("        {");
         foreach (var (arm, armIndex) in liveArms)
         {
-            var hasGuard = arm.Guard is not null;
-            var pattern = EmitArmPattern(match, arm.Pattern);
-            var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
+            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
             var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
@@ -5867,6 +5882,7 @@ public static partial class ExpressionEmitter
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
         // type was qualified to the backing record `Union.Variants.Variant` by
         // UfcsRewriter. A wildcard binding (`_`) stays a discard.
+        ConstructExpr ctor when EmitScalarMemberPattern(ctor, target) is { } scalar => scalar,
         ConstructExpr ctor => EmitVariantPropertyPattern(ctor),
         // `Option` is consumed by `match` (§3.9.6), but it is a STRUCT with
         // `IsSome`/`Value` rather than a generated union with backing records —
@@ -6195,6 +6211,103 @@ public static partial class ExpressionEmitter
         _ => null,
     };
 
+    /// <summary>
+    /// The member tests of the field patterns over a built-in scalar in the
+    /// arm being emitted (#1249). A C# pattern cannot call the member a field
+    /// reads, so the pattern binds the scalar and the arm's <c>when</c> tests
+    /// each member. Null outside an arm.
+    /// </summary>
+    [System.ThreadStatic]
+    private static List<string>? _armMemberTests;
+
+    [System.ThreadStatic]
+    private static int _scalarPatternCounter;
+
+    /// <summary>An arm's pattern, emitted by <paramref name="emit"/>, and
+    /// its <c>when</c> clause: the member tests its scalar field patterns
+    /// add, then <paramref name="guard"/>.</summary>
+    private static (string Pattern, string When) EmitArm(Func<string> emit, AstNode? guard)
+    {
+        var outer = _armMemberTests;
+        _armMemberTests = [];
+        try
+        {
+            var pattern = emit();
+            var tests = _armMemberTests;
+            if (guard is not null)
+                tests.Add(tests.Count == 0 ? EmitGuard(guard) : $"({EmitGuard(guard)})");
+            return (pattern, tests.Count == 0 ? "" : $" when {string.Join(" && ", tests)}");
+        }
+        finally
+        {
+            _armMemberTests = outer;
+        }
+    }
+
+    /// <summary>
+    /// A field pattern over a built-in scalar, <c>String { Length: 0 }</c>
+    /// (#1249): a binder of the scalar, with one test in the arm's
+    /// <c>when</c> for each field. Each field reads the member as its member
+    /// access emits it, never the host member. Null for any other pattern.
+    /// </summary>
+    private static string? EmitScalarMemberPattern(ConstructExpr ctor, Analysis.BoundType? target)
+    {
+        if (!Analysis.ScalarMemberPatterns.IsScalarPattern(ctor) || _typeAnalysis is not { } analysis)
+            return null;
+        var tests = _armMemberTests
+            ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
+        // The subject's type, alias included: the pattern's head names the
+        // scalar the alias renames, and the binder holds the subject itself.
+        var written = target ?? analysis.Typed.TypeOf(ctor);
+        var scalar = analysis.BuiltInType(ctor.Type.Name, ctor.Location);
+        var value = $"__m{_scalarPatternCounter++}";
+        var receiver = UnwrapAlias(
+            value, written is null ? 0 : analysis.ResolveBaseType(written)?.AliasHops ?? 0);
+        foreach (var assignment in ctor.Assignments)
+        {
+            if (assignment.Value is IdentifierExpr { Name: "_" })
+                continue;
+            var member = assignment.Path[^1];
+            var read = EmitScalarMember(receiver, scalar, member);
+            // A nested scalar pattern, `Text: String { Length: 0 }`, tests
+            // the binder this test declares, so its tests follow this one.
+            var nested = _armMemberTests = [];
+            string pattern;
+            try
+            {
+                pattern = assignment.Value is IdentifierExpr binder
+                          && Analysis.Binding.ExpressionTypes.IsBinder(binder)
+                    ? BinderPattern(binder, CommonEmitter.EscapeCSharpIdentifier(binder.Name))
+                    : EmitPattern(assignment.Value,
+                        Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
+            }
+            finally
+            {
+                _armMemberTests = tests;
+            }
+            tests.Add($"{read} is {pattern}");
+            tests.AddRange(nested);
+        }
+        // The binder spells the subject's type, as every emitted binder does:
+        // the host infers no type the table holds.
+        return $"{(written is null ? UntypedFragment : CommonEmitter.ResolveType(written))} {value}";
+    }
+
+    /// <summary>The member <paramref name="member"/> of a scalar
+    /// <paramref name="receiver"/>, lowered as its member access lowers: a time
+    /// member through its table, <c>Length</c> and <c>Text</c> through their
+    /// helpers.</summary>
+    private static string EmitScalarMember(string receiver, Analysis.BoundType scalar, string member) =>
+        Analysis.TemporalMembers.Of(scalar.Type.Name, member) is { Arity: 0 } temporal
+            ? FormatTemporal(temporal.Shape, receiver)
+            : member switch
+            {
+                "Length" => EmitLength(receiver, scalar),
+                "Text" => EmitTextProjection(receiver, scalar),
+                _ => throw new InvalidOperationException(
+                    $"a pattern reads no member `{member}` of a `{scalar.Type.Name}`"),
+            };
+
     private static string EmitVariantPropertyPattern(ConstructExpr ctor)
     {
         var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
@@ -6304,14 +6417,17 @@ public static partial class ExpressionEmitter
         for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             var row = table.Rows[rowIndex];
-            var patterns = row.Patterns
-                .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
-                .ToList();
-            var patternStr = patterns.Count == 1
-                ? patterns[0]
-                : $"({string.Join(", ", patterns)})";
+            var (patternStr, when) = EmitArm(() =>
+            {
+                var patterns = row.Patterns
+                    .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
+                    .ToList();
+                return patterns.Count == 1
+                    ? patterns[0]
+                    : $"({string.Join(", ", patterns)})";
+            }, null);
             var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result, emitResult);
-            sb.AppendLine($"            {patternStr} => {recordedResult},");
+            sb.AppendLine($"            {patternStr}{when} => {recordedResult},");
         }
         sb.Append("        }");
         return sb.ToString();

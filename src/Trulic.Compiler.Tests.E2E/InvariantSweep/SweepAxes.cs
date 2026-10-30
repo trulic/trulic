@@ -139,7 +139,7 @@ internal static class SweepAxes
         // spelling (#1241, D8b): `List<Subject> xs =>`.
         new("type-case-pattern", "TypeCasePattern.Type",
             r => $"union Wrap(List<{r.TypeName}>)\n\npure Use(w: Wrap): Integer\n{SmokeRow($"([{r.Value}]) == 1")}\n"
-                + $"{{\n  return match w {{\n    List<{r.TypeName}> xs => xs.length\n  }};\n}}"),
+                + $"{{\n  return match w {{\n    List<{r.TypeName}> xs => xs.Length\n  }};\n}}"),
         new("error-payload", "ErrorDecl.Variants.Fields.Type", r => $"error Wrap {{\n  W(V: {r.TypeName})\n}}"),
         new("trait-field", "TraitDecl.Fields.Type", r => $"trait Holder {{\n  V: {r.TypeName}\n}}"),
         new("tag-field", "TagDecl.Fields.Type", r => $"tag Holder {{\n  V: {r.TypeName}\n}}"),

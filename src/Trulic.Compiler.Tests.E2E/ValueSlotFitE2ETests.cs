@@ -45,12 +45,12 @@ public class ValueSlotFitE2ETests
             }
             shape Blob {
               Data: Bytes
-              check Data.take(1).length() > 0 rejects BadBlob.Empty
+              check Data.take(1).Length > 0 rejects BadBlob.Empty
             }
             pure Size(b: Blob): Integer
               verify "counts" { (Blob { Data: Bytes.FromHex("0102") }) == 2 }
             {
-              return b.Data.length();
+              return b.Data.Length;
             }
             """], withActual: true);
         Assert.Equal(["base: Pass", "widens: Pass", "halves: Pass", "counts: Pass"], rows);
@@ -105,7 +105,7 @@ public class ValueSlotFitE2ETests
         }
         shape Blob {
           Data: Bytes
-          check Data.take(1 / 2).length() > 0 rejects BadBlob.Empty
+          check Data.take(1 / 2).Length > 0 rejects BadBlob.Empty
           example E {
             Data: Bytes.FromHex("0102")
           }

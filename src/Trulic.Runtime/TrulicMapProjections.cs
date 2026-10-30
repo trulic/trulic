@@ -4,7 +4,7 @@ using System.Linq;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// Compile targets for the map read-back intrinsics `keys` and `values`
+/// Compile targets for the map read-back intrinsics `Keys` and `Values`
 /// (#729).
 /// <para>
 /// Both enumerate in ascending key order, which is the order

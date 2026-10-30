@@ -3,10 +3,10 @@ module Probe
 rationale {
   A zero-arity intrinsic on a path whose ROOT is a declaration name. The
   example `Subject.Sample` roots the path, so no value binds its head. The
-  emitter wrote `.head` and `.reverse` as host members (CS1061) while the
+  emitter wrote `.Head` and `.Reverse` as host members (CS1061) while the
   same members on a value lowered (#823). Every segment now lowers, and a
-  member the String does not carry, such as `.keys`, is TRULIC2122. `head`
-  and `firstOrNone` read a List here: a String does not carry them (#1098).
+  member the String does not carry, such as `.Keys`, is TRULIC2122. `Head`
+  and `FirstOrNone` read a List here: a String does not carry them (#1098).
 }
 
 shape Subject {
@@ -24,8 +24,8 @@ pure Length(): Integer
     () == 3
   }
 {
-  let first = Subject.Sample.Items.head;
-  let maybe = Subject.Sample.Items.firstOrNone;
-  let back = Subject.Sample.Label.reverse;
-  return Subject.Sample.Label.length;
+  let first = Subject.Sample.Items.Head;
+  let maybe = Subject.Sample.Items.FirstOrNone;
+  let back = Subject.Sample.Label.Reverse;
+  return Subject.Sample.Label.Length;
 }

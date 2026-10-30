@@ -571,7 +571,7 @@ public class FunctionEmitterTests
     public void ExternFunction_WithCheckClause_EmitsGuardBeforeTry()
     {
         // Full CSharpEmitter path (not the bare FunctionEmitter helper): the
-        // `.length -> .Length` member mapping happens in the pre-emit rewrite.
+        // `.Length -> .Length` member mapping happens in the pre-emit rewrite.
         var module = TrulicParser.Parse("""
             extern module Test.Externs impl "x.cs"
 
@@ -580,7 +580,7 @@ public class FunctionEmitterTests
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
-              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
@@ -644,8 +644,8 @@ public class FunctionEmitterTests
 
             pure AddItem(items: String, item: String): String
               rejects OrderError
-              check items.length < 10
-                rejects OrderError.TooManyItems(items.length + 1, 10)
+              check items.Length < 10
+                rejects OrderError.TooManyItems(items.Length + 1, 10)
             {
               return items;
             }
@@ -720,7 +720,7 @@ public class FunctionEmitterTests
             contextual Process(input: String): String
               rejects E
               using [Moment]
-              check input.length > 0
+              check input.Length > 0
                 rejects E.Bad
             {
               emit MyEvent.Created;

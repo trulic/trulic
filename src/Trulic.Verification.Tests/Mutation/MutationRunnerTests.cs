@@ -235,7 +235,7 @@ public sealed class MutationRunnerTests : IDisposable
 
             pure Unique(values: WorkValues): List<Integer>
               verify "unique" { ([1, 2, 1]) == [1, 2] }
-            { return values.distinct(); }
+            { return values.Distinct; }
 
             pure Without(values: WorkIndex): Map<String, Integer>
               verify "without" { (Map<String, Integer> { "a": 1 }) == Map<String, Integer> { } }

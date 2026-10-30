@@ -328,7 +328,7 @@ public class ZoneTests
     }
 
     /// <summary>
-    /// `.text` renders a zone as the identifier it was built from, so a
+    /// `.Text` renders a zone as the identifier it was built from, so a
     /// diagnostic and a domain string name the same zone.
     /// </summary>
     [Theory]

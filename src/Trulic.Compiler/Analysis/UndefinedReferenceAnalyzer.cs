@@ -63,10 +63,10 @@ public static class UndefinedReferenceAnalyzer
         ["Select"] = "map",
         ["Where"] = "filter",
         ["Aggregate"] = "fold",
-        ["First"] = "head",
-        ["FirstOrDefault"] = "firstOrNone",
+        ["First"] = "Head",
+        ["FirstOrDefault"] = "FirstOrNone",
         ["OrderBy"] = "sort",
-        ["Count"] = "length",
+        ["Count"] = "Length",
         ["Append"] = "add",
         ["Sum"] = "sum",
         ["Min"] = "min",
@@ -271,7 +271,9 @@ public static class UndefinedReferenceAnalyzer
                     || typed && root.Scope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
-                CheckMemberCall(member, target.Location, context);
+                CheckMemberCall(
+                    member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context,
+                    arguments: ((CallExpr)site.Node).Arguments.Count > 0);
                 continue;
             }
 
@@ -505,7 +507,7 @@ public static class UndefinedReferenceAnalyzer
         /// Whether <paramref name="head"/> — the first segment of a dotted name
         /// — denotes ANYTHING at all. The question is deliberately "matches
         /// nothing", not "is not a value": <c>Status.Draft</c>,
-        /// <c>Contact.Email.length</c>, <c>L.SharedError.Boom</c> and
+        /// <c>Contact.Email.Length</c>, <c>L.SharedError.Boom</c> and
         /// <c>Probe.Lib.Ev.Tick</c> are all legal and root at four different
         /// kinds of name.
         /// </summary>
@@ -1119,7 +1121,7 @@ public static class UndefinedReferenceAnalyzer
                 return;
 
             case MemberAccessExpr member:
-                CheckMemberCall(member, context);
+                CheckMemberCall(member, context, arguments: call.Arguments.Count > 0);
                 Walk(member.Object, scope, context);
                 break;
 
@@ -1252,7 +1254,7 @@ public static class UndefinedReferenceAnalyzer
     /// CS0103 over generated code (#636).
     /// <para>
     /// The refusal criterion is "matches nothing at all". The segments alone
-    /// never say which kind of name a head is — <c>Contact.Email.length</c>
+    /// never say which kind of name a head is — <c>Contact.Email.Length</c>
     /// over a field named <c>Contact</c> is textually identical to the same
     /// path under <c>import Probe.Contact</c> — so every source a legal head
     /// can come from is consulted and any one match is enough.
@@ -1322,16 +1324,32 @@ public static class UndefinedReferenceAnalyzer
             target.Location));
     }
 
-    private static void CheckMemberCall(MemberAccessExpr member, Context context) =>
-        CheckMemberCall(member.MemberName, member.Location, context);
+    private static void CheckMemberCall(MemberAccessExpr member, Context context, bool arguments) =>
+        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments);
 
-    private static void CheckMemberCall(string memberName, SourceLocation location, Context context)
+    /// <param name="arguments">Whether the call passes an argument, which a
+    /// value member's fix cannot drop.</param>
+    private static void CheckMemberCall(
+        string memberName, SourceLocation location, SourceLocation nameAt, Context context, bool arguments)
     {
         // Intrinsic member calls and UFCS calls to known functions (which may
         // stay member-shaped when the receiver type can't be inferred) are the
         // two legitimate member-call forms.
         if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
             return;
+        // A member renamed by #1249 names its new spelling, and the fix.
+        if (MemberSpellings.CurrentOf(memberName) is not null)
+        {
+            context.Diagnostics.Add(MemberSpellings.OldSpelling(memberName, nameAt));
+            return;
+        }
+        // A time member that takes no argument is a value (`d.Year`), and no
+        // function answers the call.
+        if (TemporalMembers.All.Any(row => row.Arity == 0 && row.Name == memberName))
+        {
+            context.Diagnostics.Add(MemberSpellings.CallSpelling(memberName, nameAt, arguments: arguments));
+            return;
+        }
 
         string? suggestion;
         if (LinqSynonyms.TryGetValue(memberName, out var synonym))

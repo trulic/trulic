@@ -20,9 +20,9 @@ namespace Trulic.Compiler.Analysis;
 /// them) or a string literal. The arithmetic is the host's: <c>long</c> with
 /// overflow checks for an <c>Integer</c> base and <c>decimal</c> for a
 /// <c>Decimal</c> one, so a value and a bound compare as the emitted check
-/// compares them. A string is read as the runtime reads it: <c>length</c>,
+/// compares them. A string is read as the runtime reads it: <c>Length</c>,
 /// <c>contains</c>, <c>startsWith</c>, <c>endsWith</c> and <c>==</c>, all
-/// ordinal, over a string with no surrogate pair (where <c>length</c> counts
+/// ordinal, over a string with no surrogate pair (where <c>Length</c> counts
 /// code points and the host counts UTF-16 units, the judge does not guess). A
 /// check this judge cannot evaluate (another call or member, a division)
 /// leaves the landing to the proof gate, like any other value, a call over
@@ -279,7 +279,7 @@ internal static class LandingConstantJudge
                     when decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) => d,
                 LiteralExpr { Kind: LiteralKind.Boolean } literal => literal.RawValue == "true",
                 LiteralExpr { Kind: LiteralKind.String } literal when !HasSurrogate(literal.RawValue) => literal.RawValue,
-                MemberAccessExpr { MemberName: "length" } member => Evaluate(member.Object, value) is string text
+                MemberAccessExpr { MemberName: "Length" } member => Evaluate(member.Object, value) is string text
                     ? (long)text.Length
                     : null,
                 CallExpr { Target: MemberAccessExpr member } call => StringMember(
@@ -322,7 +322,7 @@ internal static class LandingConstantJudge
         if (receiver is not string text)
             return null;
         if (arguments.Count == 0)
-            return member == "length" ? (long)text.Length : null;
+            return member == "Length" ? (long)text.Length : null;
         if (arguments.Count != 1 || Evaluate(arguments[0], value) is not string other)
             return null;
         return member switch

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// The value → text projection behind Trulic's <c>.text</c> intrinsic: the one
+/// The value → text projection behind Trulic's <c>.Text</c> intrinsic: the one
 /// EXPLICIT, machine-independent rendering a domain may ask for.
 ///
 /// <para>Implicit rendering is refused (<c>TRULIC2106</c>) because
@@ -19,7 +19,7 @@ namespace Trulic.Runtime;
 /// Trulic literal spelling, the text IS that spelling, so it parses back to the
 /// same value through the generated boundary parser. That round trip is what
 /// makes the choice of format a decision rather than a preference — it ties
-/// <c>.text</c> to the same accepted-format table the boundary and the literal
+/// <c>.Text</c> to the same accepted-format table the boundary and the literal
 /// rule already share.</para>
 ///
 /// <para>Rendering routes through <see cref="InvariantFormat"/>, the runtime's
@@ -67,7 +67,7 @@ public static class TrulicText
             + "conversion that bypassed its non-null contract."),
 
         // Trulic spells the boolean literals lowercase (§3.1.1); C#'s
-        // `ToString` gives "True". `.text` uses the language's spelling, so the
+        // `ToString` gives "True". `.Text` uses the language's spelling, so the
         // result reads back as the literal that denotes it.
         bool b => b ? "true" : "false",
 
@@ -79,7 +79,7 @@ public static class TrulicText
         DateTimeOffset instant => instant.ToString("o", CultureInfo.InvariantCulture),
 
         // A string is already text. Returned unchanged rather than quoted:
-        // `.text` yields the VALUE's text, not its source spelling.
+        // `.Text` yields the VALUE's text, not its source spelling.
         string s => s,
 
         // A Trulic enum member renders as its declared wire string: the alias

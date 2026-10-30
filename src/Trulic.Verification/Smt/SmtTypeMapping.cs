@@ -11,7 +11,7 @@ namespace Trulic.Verification.Smt;
 ///   <item><c>Boolean</c> → Z3 <see cref="BoolSort"/></item>
 ///   <item><c>Decimal</c> → Z3 <see cref="RealSort"/></item>
 ///   <item><c>List</c> → a Z3 sequence sort over one opaque element (#729,
-///   ADR-0028), so <c>length</c>, <c>take</c> and <c>drop</c> discharge. A
+///   ADR-0028), so <c>Length</c>, <c>take</c> and <c>drop</c> discharge. A
 ///   wider sort is NOT a wider equality: a sequence has a structural <c>=</c>
 ///   in Z3, and the policy beside this mapping still answers
 ///   <c>Inexpressible</c> at a sequence, so two lists are never related. See

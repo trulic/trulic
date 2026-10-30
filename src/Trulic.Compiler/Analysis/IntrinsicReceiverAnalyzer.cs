@@ -77,7 +77,7 @@ public static class IntrinsicReceiverAnalyzer
         {
             return $"'{refusal.Member}' is not a member of {subject}. "
                 + (entry is null ? $"'{refusal.Receiver}'" : "An entry")
-                + " carries no intrinsic member; every value carries 'text'.";
+                + " carries no intrinsic member; every value carries 'Text'.";
         }
 
         var suggestion = Suggestion(refusal.Member, carried);

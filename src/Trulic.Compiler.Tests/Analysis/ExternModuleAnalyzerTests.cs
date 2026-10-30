@@ -55,7 +55,7 @@ public class ExternModuleAnalyzerTests
             }
 
             public extern Derive(password: String, salt: Bytes): String
-              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
               verify "vector" {
                 ("pw", Bytes.FromString("saltsalt")) == "x"
               }
@@ -78,7 +78,7 @@ public class ExternModuleAnalyzerTests
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
-              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
               verify "vector" {
                 ("pw", Bytes.FromString("saltsalt")) == "x"
               }

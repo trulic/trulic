@@ -251,7 +251,7 @@ public class TyperTests
               verify "one" { (1) == 1 }
             {
               let tags = [];
-              return tags.add(n).length();
+              return tags.add(n).Length;
             }
             """);
         for (var attempt = 0; attempt < 8; attempt++)
@@ -498,7 +498,7 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("evt.Items.last", "Option", "Integer")]
+    [InlineData("evt.Items.Last", "Option", "Integer")]
     [InlineData("evt.Items", "List", "Integer")]
     public void AnEventPayloadField_KeepsItsElement(string read, string type, string element)
     {
@@ -787,16 +787,47 @@ public class TyperTests
         Assert.Equal(["Integer", "Quantity"], reads.Select(read => Name(typed.TypeOf(read))));
     }
 
-    /// <summary>A destructure reads the subject's own declared fields. A
-    /// built-in scalar declares none, and its host member answers otherwise
-    /// than Trulic (`Length` counts UTF-16 units, `.length` code points), so a
-    /// member pattern over one is refused (#688, #680, #1241).</summary>
+    /// <summary>A field pattern over a built-in scalar reads the member the
+    /// same access reads, at the type the access has (#1249): a binder takes
+    /// that type, so <c>String { Length: n }</c> binds an <c>Integer</c> and
+    /// <c>Date { DayOfWeek: d }</c> a Trulic <c>DayOfWeek</c>.</summary>
     [Theory]
-    [InlineData("u: Uuid", "Uuid { Variant: v } => 1", "Uuid", "Variant", 5, 12)]
-    [InlineData("s: String", "String { Length: 3 } => 1", "String", "Length", 5, 14)]
-    [InlineData("b: Bytes", "Bytes { Length: 3 } => 1", "Bytes", "Length", 5, 13)]
-    public void AHostMemberPattern_IsOneErrorThatSuggestsAGuard(
-        string parameter, string arm, string owner, string member, int line, int column)
+    [InlineData("s: String", "String { Length: n } => n", "Integer")]
+    [InlineData("b: Bytes", "Bytes { Length: n } => n", "Integer")]
+    [InlineData("d: Date", "Date { Year: n } => n", "Integer")]
+    [InlineData("d: Date", "Date { DayOfWeek: n } => 0", "DayOfWeek")]
+    [InlineData("t: LocalDateTime", "LocalDateTime { Date: n } => 0", "Date")]
+    [InlineData("i: Integer", "Integer { Text: n } => 0", "String")]
+    public void AScalarMemberPattern_TypesItsBindingAsTheAccess(string parameter, string arm, string bound)
+    {
+        var result = Analyze($$"""
+            module Test.Member
+
+            pure F({{parameter}}): Integer {
+              return match {{parameter.Split(':')[0]}} {
+                {{arm}}
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var (typed, module) = Table(result, "Test.Member");
+        var binder = Nodes(module).OfType<FieldAssignment>().Single().Value;
+        Assert.Equal(bound, Name(typed.TypeOf(binder)));
+    }
+
+    /// <summary>A field a scalar does not give a pattern is one error at the
+    /// field. It names the members the scalar does give, or, for a member that
+    /// takes an argument, the guard that can pass one.</summary>
+    [Theory]
+    [InlineData("u: Uuid", "Uuid { Variant: v } => 1", DiagnosticCodes.UndeclaredMember,
+        "a pattern over a `Uuid` reads no member `Variant`; it reads `Text`", 5, 12)]
+    [InlineData("s: String", "String { length: 3 } => 1", DiagnosticCodes.UndeclaredMember,
+        "a pattern over a `String` reads no member `length`; it reads `Length`, `Text`", 5, 14)]
+    [InlineData("d: Date", "Date { daysUntil: 3 } => 1", DiagnosticCodes.IntrinsicCallTypeMismatch,
+        "`daysUntil` on a `Date` takes an argument, so a pattern cannot read it; read it in a guard: `_ when … => …`", 5, 12)]
+    public void AMemberAPatternCannotRead_IsOneErrorAtTheField(
+        string parameter, string arm, string code, string message, int line, int column)
     {
         var error = Assert.Single(Errors($$"""
             module Test.Member
@@ -808,17 +839,14 @@ public class TyperTests
               };
             }
             """));
-        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
-        Assert.Equal(
-            $"`{owner}` declares no field `{member}` to match; read the subject in a guard instead: `_ when … => …`",
-            error.Message);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(message, error.Message);
         Assert.Equal(new SourceLocation(line, column), error.Location);
     }
 
-    /// <summary>The refusal is at a field: a pattern over a built-in scalar
-    /// that names no field reads no host member, and keeps its behaviour, a
-    /// type test that every value of the subject passes. #1249 tracks letting
-    /// a field pattern read a scalar's members with Trulic's meaning.</summary>
+    /// <summary>A pattern over a built-in scalar that names no field reads no
+    /// member, and keeps its behaviour: a type test that every value of the
+    /// subject passes.</summary>
     [Fact]
     public void AFieldlessPatternOverAScalar_StaysAsItWas()
     {
@@ -849,14 +877,14 @@ public class TyperTests
               verify "long" { ("abcd") == 1 }
             {
               return match s {
-                _ when s.length > 3 => 1
+                _ when s.Length > 3 => 1
                 _ => 0
               };
             }
             """);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var (typed, module) = Table(result, "Test.Member");
-        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "length");
+        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Length");
         Assert.Equal("Integer", Name(typed.TypeOf(read)));
     }
 

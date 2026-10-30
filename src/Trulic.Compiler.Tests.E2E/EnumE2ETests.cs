@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>ChannelBoundary</c> companion parses a member name, its alias or its
 /// declared integer and refuses everything else with <c>UnknownEnumValue</c>
 /// (naming the accepted values), <c>MissingRequired</c> or <c>InvalidFormat</c>;
-/// <c>.text</c> renders the alias; a shape field typed by the enum parses
+/// <c>.Text</c> renders the alias; a shape field typed by the enum parses
 /// through the same boundary; and a <c>match</c> over the enum lowers to the
 /// member constants.
 /// </summary>
@@ -42,11 +42,11 @@ public sealed class EnumE2ETests
           return match c {
             Web => "online"
             Store => "in store"
-            Phone => c.text
+            Phone => c.Text
           };
         }
 
-        pure Text(c: Channel): String { return c.text; }
+        pure Text(c: Channel): String { return c.Text; }
 
         pure Pick(): Channel { return Channel.Store; }
 

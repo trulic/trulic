@@ -123,7 +123,7 @@ pure F(xs: List<Integer>, n: Integer): List<Integer> {
 module Test.Free
 
 pure F(ns: List<Integer>, n: Integer): List<Integer> {
-  let unrelated = ns.length;
+  let unrelated = ns.Length;
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,

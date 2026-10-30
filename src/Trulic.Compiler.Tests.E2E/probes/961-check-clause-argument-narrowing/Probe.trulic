@@ -19,7 +19,7 @@ error BadBlob {
 shape Blob {
   Data: Bytes
 
-  check Data.take(1 / 2).length() > 0 rejects BadBlob.Empty
+  check Data.take(1 / 2).Length > 0 rejects BadBlob.Empty
 
   example E {
     Data: Bytes.FromHex("0102")

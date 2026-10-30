@@ -19,12 +19,12 @@ public static class IntrinsicMemberCalls
     private static readonly string[] CollectionAndStringNames =
     [
         "add", "contains", "containsKey", "get", "set", "remove",
-        "map", "filter", "sort", "distinct", "flatten", "split", "slice", "startsWith", "endsWith",
+        "map", "filter", "sort", "Distinct", "Flatten", "split", "slice", "startsWith", "endsWith",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
         "sum", "count", "min", "max",
-        "head", "firstOrNone", "last", "length", "text",
-        "take", "drop", "reverse",
-        "keys", "values",
+        "Head", "FirstOrNone", "Last", "Length", "Text",
+        "take", "drop", "Reverse",
+        "Keys", "Values",
         "toLower", "toUpper",
     ];
 
@@ -59,8 +59,8 @@ public static class IntrinsicMemberCalls
 
     /// <summary>
     /// The intrinsics that take no argument, so a receiver alone names the
-    /// whole projection and the parentheses are optional: <c>xs.head</c> means
-    /// <c>xs.head()</c>.
+    /// whole projection: <c>xs.Head</c> is a value, and its call form
+    /// <c>xs.Head()</c> is <c>TRULIC2175</c> (#1249).
     /// <para>
     /// Owned here, beside the name list, for the reason the Boolean set is: the
     /// emitter must answer "does this parenless member access lower as an
@@ -77,8 +77,8 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
-        "head", "firstOrNone", "last", "flatten", "length", "text", "reverse",
-        "keys", "values",
+        "Head", "FirstOrNone", "Last", "Distinct", "Flatten", "Length", "Text", "Reverse",
+        "Keys", "Values",
     };
 
     /// <summary>
@@ -88,11 +88,11 @@ public static class IntrinsicMemberCalls
     /// <see cref="Names"/> answers "does the emitter special-case this name for
     /// SOME receiver". A consumer that cannot type its receiver has no right
     /// to that answer. Asking the wider question gives it one anyway.
-    /// <c>Zone.Utc.length</c> then lowers to <c>TrulicString.Length</c> over a
+    /// <c>Zone.Utc.Length</c> then lowers to <c>TrulicString.Length</c> over a
     /// zone, and <c>Zone.Utc.in</c> lowers to a C# keyword.
     /// </para>
     /// <para>
-    /// <c>text</c> is the whole set today: <see cref="Trulic.Runtime.TrulicText.Of(object)"/>
+    /// <c>Text</c> is the whole set today: <see cref="Trulic.Runtime.TrulicText.Of(object)"/>
     /// renders every value, and a known enum uses the equivalent typed projection.
     /// A name added here must remain defined for every receiver.
     /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
@@ -101,7 +101,7 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> Universal = new(StringComparer.Ordinal)
     {
-        "text",
+        "Text",
     };
 
     // Read-only VIEWS over the sets, initialized after them (static field

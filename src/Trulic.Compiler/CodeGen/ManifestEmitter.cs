@@ -1878,7 +1878,7 @@ public static class ManifestEmitter
                     subjectVar, subjectType, field, analysis);
                 var label = string.Join(".", field.Path);
                 // Resolve the declared field type (walking through nested paths
-                // like Result.Items.length) so string literals coerce correctly
+                // like Result.Items.Length) so string literals coerce correctly
                 // into LocalDateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
@@ -1984,7 +1984,7 @@ public static class ManifestEmitter
     /// <c>OrderStatus.Paid</c> or <c>LineItem.Standard</c> — are left intact.
     /// A multi-part head is rebuilt as a <see cref="MemberAccessExpr"/> chain
     /// (rather than a <see cref="QualifiedIdentifierExpr"/>) so intrinsic
-    /// members such as <c>.length</c> still map to their C# equivalents. Bare
+    /// members such as <c>.Length</c> still map to their C# equivalents. Bare
     /// calls to the declaring module's own functions are qualified to the
     /// emitted functions class so they resolve in the separate manifest class.
     /// </summary>
@@ -1999,12 +1999,19 @@ public static class ManifestEmitter
                 };
 
             case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && IsSubjectMember(qid, ctx):
+                // Each hop ends where its segment does in the source, so the
+                // typing pass keys `Head` and `Head.Qty` apart: a declared
+                // `Head` is then read as the field it is, not as the built-in
+                // member of that name (#1249).
                 AstNode rooted = new IdentifierExpr(ctx.SubjectVar, qid.Location);
+                var width = -1;
                 for (var index = 0; index < qid.Parts.Count; index++)
                 {
+                    width += qid.Parts[index].Length + 1;
                     rooted = new MemberAccessExpr(rooted, qid.Parts[index], qid.Location)
                     {
-                        End = index == qid.Parts.Count - 1 ? qid.End : null,
+                        End = (index == qid.Parts.Count - 1 ? qid.End : null)
+                            ?? new SourceLocation(qid.Location.Line, qid.Location.Column + width),
                     };
                 }
                 return rooted;
@@ -2378,23 +2385,25 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Emits the C# access expression for a verify expectation field path
-    /// rooted at <paramref name="receiver"/> (e.g. <c>is { Items.length: 3 }</c>).
-    /// A trailing <c>length</c> segment is the Trulic intrinsic and lowers
+    /// rooted at <paramref name="receiver"/> (e.g. <c>is { Items.Length: 3 }</c>).
+    /// A trailing <c>Length</c> segment is the Trulic intrinsic and lowers
     /// through <c>TrulicString.Length</c> (#375) — code points for a string
     /// field, element count for a list — matching how
-    /// <see cref="ExpressionEmitter"/> lowers <c>.length</c> everywhere else.
-    /// A trailing <c>text</c> segment is the same shape for the explicit
+    /// <see cref="ExpressionEmitter"/> lowers <c>.Length</c> everywhere else.
+    /// A trailing <c>Text</c> segment is the same shape for the explicit
     /// invariant rendering (#724), so an <c>is { … }</c> expectation over one
     /// reads the value the domain would build.
     /// </summary>
     private static string AccessPath(string receiver, IReadOnlyList<string> path)
     {
-        if (path.Count > 0 && path[^1] == "length")
+        // The first segment is a field the event declares, whatever it is
+        // spelled: `is { Text: "a" }` reads a declared `Text` (#1249).
+        if (path.Count > 1 && path[^1] == "Length")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
             return $"{EmittedTypeNames.TrulicString}.Length({inner})";
         }
-        if (path.Count > 0 && path[^1] == "text")
+        if (path.Count > 1 && path[^1] == "Text")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
             return $"{EmittedTypeNames.TrulicText}.Of({inner})";

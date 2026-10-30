@@ -30,6 +30,23 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                // A member read off a value member written as a call, or off
+                // an old spelling (`xs.head().Value`), follows the spelling
+                // rule's report, which is the one mistake (#1249).
+                if (MemberSpellings.ReadsAfterASpellingReport(
+                        site.Node, called => IntrinsicCallAnalyzer.QualifiedCallReadsAValue(called, site, analysis)))
+                    continue;
+                // A member renamed by #1249 names its new spelling, and the fix.
+                // A path the parser built for an expectation (`Items.length: > 2`
+                // reads `Items.length > 2`) stands where its comparison does,
+                // not where its names are written: the expectation rule reports
+                // those, at the name.
+                if (MemberSpellings.CurrentOf(refusal.Value.Member) is not null)
+                {
+                    if (site.Node.End is not null)
+                        diagnostics.Add(MemberSpellings.OldSpelling(refusal.Value.Member, refusal.Value.Location));
+                    continue;
+                }
                 // A whole map entry carries only its two fields; the message
                 // describes it as the receiver rule does (#1143).
                 if (EntryReceiver(site, refusal.Value.Member, analysis) is { } entry)
@@ -37,7 +54,7 @@ internal static class MemberSurfaceAnalyzer
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicMemberReceiver,
                         $"'{refusal.Value.Member}' is not a member of {entry}. An entry carries only "
-                        + "'Key' and 'Value', and every value carries 'text'.",
+                        + "'Key' and 'Value', and every value carries 'Text'.",
                         DiagnosticSeverity.Error,
                         refusal.Value.Location));
                     continue;
@@ -230,7 +247,7 @@ internal static class MemberSurfaceAnalyzer
             // 2120). A member after one is judged over the type the binder
             // gives the path before it, as on a value (#1085). A segment whose
             // prefix has no such type is not judged; a later prefix the binder
-            // types again (`.text`) is.
+            // types again (`.Text`) is.
             if (IntrinsicMemberCalls.IsReserved(path.Parts[count - 1]))
                 continue;
             if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
@@ -392,11 +409,11 @@ internal static class MemberSurfaceAnalyzer
 
     /// <summary>
     /// A name after the RENDERING of a built-in constructor value —
-    /// <c>Zone.Utc.text.Unknown</c> — that the <c>String</c> path does not
-    /// declare. Every segment after <c>.text</c> is a member of that string
+    /// <c>Zone.Utc.Text.Unknown</c> — that the <c>String</c> path does not
+    /// declare. Every segment after <c>.Text</c> is a member of that string
     /// (#809), so it is judged as on a value (#1036). An intrinsic segment is
     /// the intrinsic rules'. Any other segment must type over the path before
-    /// it, which is what <c>s.text.Unknown</c> asks of a value. A receiver the
+    /// it, which is what <c>s.Text.Unknown</c> asks of a value. A receiver the
     /// binder does not type is not judged.
     /// <see cref="BuiltInConstructorAnalyzer"/> no longer refuses this suffix,
     /// so without this reading it reached the host.
@@ -435,14 +452,10 @@ internal static class MemberSurfaceAnalyzer
             .Concat(VariantDomains.BuiltInErrorDomains)
             .Any(domain => domain.Name == head && domain.Declares(member));
 
-    private static SourceLocation MemberLocation(MemberAccessExpr member) =>
-        member.Object.End is { } end && end.Line == member.Location.Line
-            ? new SourceLocation(end.Line, end.Column + 1)
-            : member.Location;
+    private static SourceLocation MemberLocation(MemberAccessExpr member) => MemberSpellings.NameLocation(member);
 
     private static SourceLocation SegmentLocation(QualifiedIdentifierExpr path, int index) =>
-        new(path.Location.Line,
-            path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
+        MemberSpellings.NameLocation(path, index);
 
     private static bool ResolvesFunction(
         FunctionDecl function,

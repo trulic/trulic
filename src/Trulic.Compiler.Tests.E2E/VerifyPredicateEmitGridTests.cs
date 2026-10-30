@@ -334,12 +334,12 @@ public class VerifyPredicateEmitGridTests
             ["LiteralExpr"] = new("Total: 5,", "Total: 6,", CarriesSubject: false),
             ["IdentifierExpr"] = new("true && Total == 5,", "true && Total == 6,"),
             ["QualifiedIdentifierExpr"] = new(
-                "true && Lines.length == 2,", "true && Lines.length == 3,"),
+                "true && Lines.Length == 2,", "true && Lines.Length == 3,"),
             ["BinaryExpr"] = new("true && Total == 5,", "true && Total == 6,"),
             ["UnaryExpr"] = new("!(Total != 5),", "!(Total != 6),"),
             ["CallExpr"] = new("Lines.contains(1),", "Lines.contains(99),"),
             ["MemberAccessExpr"] = new(
-                "(Lines).length == 2,", "(Lines).length == 3,"),
+                "(Lines).Length == 2,", "(Lines).Length == 3,"),
             ["IndexExpr"] = new("Lines[0] == 1,", "Lines[0] == 9,"),
             ["WithExpr"] = new(
                 "(Box.Ex with { Value: Total }).Value == 5,",
@@ -567,7 +567,7 @@ public class VerifyPredicateEmitGridTests
     {
         PredicateForm.Equality => "Total: 5,",
         PredicateForm.ComparisonChain => "Total: > 1 && < 100,",
-        PredicateForm.MemberPath => "Lines.length: 2,",
+        PredicateForm.MemberPath => "Lines.Length: 2,",
         PredicateForm.UfcsBareBoolean => "Lines.contains(1),",
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
@@ -585,7 +585,7 @@ public class VerifyPredicateEmitGridTests
     {
         PredicateForm.Equality => ["Total: 6,"],
         PredicateForm.ComparisonChain => ["Total: > 6 && < 100,", "Total: > 1 && < 4,"],
-        PredicateForm.MemberPath => ["Lines.length: 3,"],
+        PredicateForm.MemberPath => ["Lines.Length: 3,"],
         PredicateForm.UfcsBareBoolean => ["Lines.contains(99),"],
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };

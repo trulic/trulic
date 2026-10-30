@@ -123,7 +123,7 @@ public class WholeBodyLetInferenceE2ETests
               verify "zero" { () == 0 }
             {
               let tags = [];
-              return tags.length();
+              return tags.Length;
             }
             """));
         Assert.Equal(DiagnosticCodes.ListLiteralNeedsElementType, error.Code);

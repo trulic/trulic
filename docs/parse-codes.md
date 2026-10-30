@@ -37,7 +37,7 @@ to a code, in this order:
    predicate shape upgrades it to a standard code:
    - a numeric range comparison on the value (`>=`, `<=`, `>`, `<`, or an `&&`
      of them) → `OutOfRange`;
-   - a `.length` bound → `InvalidLength`, except `length > 0` / `length >= 1` on
+   - a `.Length` bound → `InvalidLength`, except `Length > 0` / `Length >= 1` on
      a list-typed value → `EmptyList`.
    Ambiguous or compound predicates (e.g. `contains`, membership, regex) are not
    inferred.
@@ -106,7 +106,7 @@ parse does not change the value it built. `Bytes` is an immutable value type
 the one place a host array becomes a value, and it copies there.
 
 `Bytes` has no length cap and gets no dedicated code. A domain that bounds a
-byte string states it as an alias `check` on `value.length`, and that check
+byte string states it as an alias `check` on `value.Length`, and that check
 maps to `InvalidLength` through the rescue-inference rule above — so
 `InvalidLength` appears for a `Bytes` field exactly where the domain asked for
 a length, and never because the language chose a limit.

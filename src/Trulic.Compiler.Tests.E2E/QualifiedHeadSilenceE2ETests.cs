@@ -103,7 +103,7 @@ public class QualifiedHeadSilenceE2ETests
             Contact: "a@b.c"
           }
 
-          check Contact.length > 0 rejects HolderError.Blank
+          check Contact.Length > 0 rejects HolderError.Blank
         }
 
         pure AddressOf(e: Email): String
@@ -153,7 +153,7 @@ public class QualifiedHeadSilenceE2ETests
             Sender: Person.Ann
           }
 
-          check Sender.Home.City.length > 0 rejects DeepError.NoCity
+          check Sender.Home.City.Length > 0 rejects DeepError.NoCity
         }
 
         pure CityOfLet(p: Person): String

@@ -87,7 +87,7 @@ public class BooleanMatchExhaustionTests
         "", false)]
     // Declined, not guessed: an unresolvable subject leaves the annotation
     // unset, and `false` is the conservative answer everywhere it is read.
-    [InlineData("pure F(xs: List<Boolean>): Integer {\n  return match xs.length {\n    1 => 1\n    _ => 2\n  };\n}",
+    [InlineData("pure F(xs: List<Boolean>): Integer {\n  return match xs.Length {\n    1 => 1\n    _ => 2\n  };\n}",
         "", false)]
     public void SubjectIsBoolean_IsSetOnlyForAPositivelyTypedBooleanSubject(
         string function, string preamble, bool expected)

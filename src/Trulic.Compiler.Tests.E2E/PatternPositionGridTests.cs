@@ -239,7 +239,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
     /// <summary>The spellings that name no variant of a type with no variants.</summary>
     private static readonly string[] RefusedSpellings =
-        ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft", ParameterPath];
+        ["Holder.Sample.Count", "Holder.Sample.Label.Length", "Status.Draft", ParameterPath];
 
     /// <summary>The spellings an alias over a number takes, each with a value
     /// it matches and one it does not. A signed literal is a unary node. A
@@ -538,9 +538,9 @@ public sealed partial class PatternPositionGridTests : IDisposable
     {
         var type = position.ParameterType.Replace("{t}", kind.Type, StringComparison.Ordinal);
         var (parameter, subject) =
-            kind.Intrinsic && position.Name == "arm" ? ("s: String", "s.length")
+            kind.Intrinsic && position.Name == "arm" ? ("s: String", "s.Length")
             : kind.Intrinsic ? ($"xs: List<{type.Substring("Option<".Length, type.Length - "Option<".Length - 1)}>",
-                "xs.head")
+                "xs.Head")
             // The Color Color spelling less its case: a value name starts
             // lowercase (#1241, D16), and `Phase` is the type.
             : kind.ColorColor ? ($"{ValueSpelling(kind.Type)}: {type}", ValueSpelling(kind.Type))

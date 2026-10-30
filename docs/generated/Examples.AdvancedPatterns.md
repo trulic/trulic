@@ -13,7 +13,7 @@
 
 **Constraints:**
 
-- `value.length > 0` rejects `InvalidUserId("User ID cannot be empty")`
+- `value.Length > 0` rejects `InvalidUserId("User ID cannot be empty")`
 
 **Verified construction:**
 

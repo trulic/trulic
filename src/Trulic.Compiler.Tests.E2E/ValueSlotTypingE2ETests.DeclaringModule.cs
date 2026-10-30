@@ -33,7 +33,7 @@ public partial class ValueSlotTypingE2ETests
         module Lib.Settings
 
         type Flag: String
-          check value.length > 0 rejects EmptyFlag("must not be empty")
+          check value.Length > 0 rejects EmptyFlag("must not be empty")
 
         shape Row {
           Code: Flag

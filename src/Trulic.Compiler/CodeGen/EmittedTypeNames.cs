@@ -75,7 +75,7 @@ public static class EmittedTypeNames
 
     /// <summary>
     /// The attribute the emitted enum carries per aliased member, read by the
-    /// runtime's text projection so <c>.text</c> renders the alias.
+    /// runtime's text projection so <c>.Text</c> renders the alias.
     /// </summary>
     public const string TrulicEnumAliasAttribute = RuntimeNamespace + "TrulicEnumAliasAttribute";
 

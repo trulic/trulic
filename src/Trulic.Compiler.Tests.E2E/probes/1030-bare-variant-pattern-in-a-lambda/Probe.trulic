@@ -36,7 +36,7 @@ pure CountOnline(xs: List<Status>): Integer
   return xs.filter(s => match s {
     Online => true
     Offline => false
-  }).length;
+  }).Length;
 }
 
 /// The same with a guard, which is how the review first met it.
@@ -49,7 +49,7 @@ pure CountUnderALimit(xs: List<Status>, limit: Integer): Integer
   return xs.filter(s => match s {
     Online when limit > 0 => true
     _ => false
-  }).length;
+  }).Length;
 }
 
 /// `map`, so the lambda's result is the element rather than a predicate.
@@ -165,7 +165,7 @@ pure CountPositive(rs: List<Reading>): Integer
     Sensor(v) when v > 0 => true
     Sensor(v) when v <= 0 => false
     Missing when true => false
-  }).length;
+  }).Length;
 }
 
 

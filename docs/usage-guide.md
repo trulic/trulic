@@ -130,7 +130,7 @@ shape Order {
   Items: List<LineItem>
   Total: Money
 
-  check Items.length > 0 rejects OrderError.EmptyOrder
+  check Items.Length > 0 rejects OrderError.EmptyOrder
     because "An order must have at least one item"
 
   example Draft {
@@ -238,8 +238,8 @@ Most domain logic lives in `pure` functions. They take inputs, return outputs, a
 
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
-  if (order.Items.length >= 10) {
-    reject OrderError.TooManyItems(order.Items.length + 1, 10);
+  if (order.Items.Length >= 10) {
+    reject OrderError.TooManyItems(order.Items.Length + 1, 10);
   }
 
   let lineTotal = item.UnitPrice * item.Quantity;
@@ -267,7 +267,7 @@ pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
   verify "Adding an item updates total and list" {
     (Order.Draft, LineItem.Standard) is {
-      Items.length: 2,
+      Items.Length: 2,
       Total: 40.00,
     }
   }
@@ -652,7 +652,7 @@ pure FirstPage(products: List<Product>): Page<Product> {
     Items: products,
     PageNumber: 1,
     PageSize: 50,
-    TotalCount: products.length,
+    TotalCount: products.Length,
   };
 }
 ```
@@ -953,7 +953,7 @@ For the input `{ Email: "nope", Items: [{ Sku: "OK", Quantity: 0 }], Subtotal: 5
 }
 ```
 
-`InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity`. The code for a failed `check` is resolved **name-first**: a recognized standard name or the `Invalid<AliasName>` family is emitted verbatim; otherwise, for a single-subject check, an unambiguous predicate shape *rescues* a would-be `Custom:` to a standard code (a numeric range → `OutOfRange`, a `.length` bound → `InvalidLength`, a required non-empty list → `EmptyList`); anything else is `Custom:<Kind>`. The full rule is in `docs/parse-codes.md`.
+`InvalidEmail` and `InvalidQuantity` come from the typed aliases `Email` and `Quantity`. The code for a failed `check` is resolved **name-first**: a recognized standard name or the `Invalid<AliasName>` family is emitted verbatim; otherwise, for a single-subject check, an unambiguous predicate shape *rescues* a would-be `Custom:` to a standard code (a numeric range → `OutOfRange`, a `.Length` bound → `InvalidLength`, a required non-empty list → `EmptyList`); anything else is `Custom:<Kind>`. The full rule is in `docs/parse-codes.md`.
 
 The cross-field `Total >= Subtotal` check is **deferred until the fields it references have parsed**: it runs only once `Total` and `Subtotal` are both present and well-formed. A failure on an *unrelated* field (a malformed `Email`) does **not** suppress it — you still see the totals violation in the same pass. When the referenced fields are well-formed but the invariant fails, it surfaces as a single root-anchored error:
 
@@ -1093,8 +1093,8 @@ An imperative guard at the top of a function body —
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
-  if (order.Items.length >= 10) {
-    reject ItemLimitError.TooManyItems(order.Items.length + 1, 10);
+  if (order.Items.Length >= 10) {
+    reject ItemLimitError.TooManyItems(order.Items.Length + 1, 10);
   }
   return order with { Items: order.Items.add(item) };
 }
@@ -1105,7 +1105,7 @@ pure AddItem(order: Order, item: LineItem): Order
 ```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
-  check order.Items.length < 10 rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)
+  check order.Items.Length < 10 rejects ItemLimitError.TooManyItems(order.Items.Length + 1, 10)
 {
   return order with { Items: order.Items.add(item) };
 }
@@ -1136,7 +1136,7 @@ the zoneless type `DateTime` too; #1246 renamed it, §17.6.)
 | `When: ZonedDate` | *withdrawn* | No program could name it. `SymbolTable` never held it. |
 | `at + span` over `DateTime` | `at + span` over `Instant` | The arithmetic table moved with the name. `TRULIC2107` names `Instant` now. |
 | `pure Gap(): Duration { return "00:15:00"; }` | unchanged, and `d >= "00:15:00"` also works | A string literal now reads as the other operand's type in a comparison. |
-| `Date("2026-01-01")` emitted an undefined name | `Date("2026-01-01")` is a literal | Every time type has a literal spelling, matching what `.text` prints. |
+| `Date("2026-01-01")` emitted an undefined name | `Date("2026-01-01")` is a literal | Every time type has a literal spelling, matching what `.Text` prints. |
 
 **The compiler cannot find your leftovers. Read this first.**
 
@@ -1202,7 +1202,7 @@ states the question, and it states the zone with it.
 | `pure InWindow(isSunday: Boolean, hour: Integer): Boolean` | `pure InWindow(at: Instant, zone: Zone): Boolean` | The host pre-computed the day and the hour. The rule now reads them, and the document names the zone. |
 | a host `TimeZoneInfo` lookup | `Zone.Of("Europe/Stockholm")` | The identifier is checked against the bundled release at compile time. |
 | a host offset constant | `Zone.FixedOffset(2, 0)` | Total, and it reads no bundled data. |
-| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.endOfMonth` | Neither `endOfMonth` nor `daysInMonth` needs a `CalendarDuration`. §17.5 covers the shifts that do. |
+| `nextMonth.AddMonths(1).AddDays(-1)` in the host | `d.EndOfMonth` | Neither `EndOfMonth` nor `DaysInMonth` needs a `CalendarDuration`. §17.5 covers the shifts that do. |
 
 **State the zone once for each rule.**
 
@@ -1412,7 +1412,7 @@ a rule that wanted the clamp from one that would rather have refused.
 | `start.AddMonths(n)` in the host | `start.plusClamping(CalendarDuration.Months(n))` | The clamp is now the member's NAME, so the document says which answer the rule took. |
 | `start.AddMonths(n)` where a short month is a business error | `start.plus(CalendarDuration.Months(n))`, with `rejects CalendarShiftFault` | The refusal is a value the caller handles, and a `verify` row has to produce it. |
 | `start.AddYears(n)` | `start.plusClamping(CalendarDuration.Of(n, 0, 0))` | A year is twelve months, so one span spells both. |
-| `new System.DateTime(y, m, 1)` and `System.DateTime.DaysInMonth(y, m)` in the host | `d.startOfMonth`, `d.endOfMonth`, `d.daysInMonth` | These arrived at #795 and need no span. |
+| `new System.DateTime(y, m, 1)` and `System.DateTime.DaysInMonth(y, m)` in the host | `d.StartOfMonth`, `d.EndOfMonth`, `d.DaysInMonth` | These arrived at #795 and need no span. |
 | a host month difference | `a.calendarDurationUntil(b)` | Whole months first, then the days left over, both counts one sign. |
 | `date + span` | `TRULIC2107` | An operator has room for one answer, and this question has two. |
 

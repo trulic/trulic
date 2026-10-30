@@ -114,8 +114,8 @@
     | "}"→punctuation.section.block.end.trulic
  72 | {
     | "{"→-
- 73 |   return a.Content.length;
-    | "return"→keyword.control.trulic  " a"→-  "."→punctuation.accessor.trulic  "Content"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+ 73 |   return a.Content.Length;
+    | "return"→keyword.control.trulic  " a"→-  "."→punctuation.accessor.trulic  "Content"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
  74 | }
     | "}"→-
  76 | // -----------------------------------------------------------------------------
@@ -170,8 +170,8 @@
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
 104 | type UserId: String
     | "type"→storage.type.definition.trulic  "UserId"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-105 |   check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
-    | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "User ID cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+105 |   check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
+    | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidUserId"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "User ID cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 106 |   verify "not empty" {
     | "verify"→keyword.declaration.verify.trulic  "\"not empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 107 |     ("") rejects InvalidUserId
@@ -222,8 +222,8 @@
     | "PageNumber"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ","→-
 132 |     PageSize: 50,
     | "PageSize"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic  ","→-
-133 |     TotalCount: products.length,
-    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ","→-
+133 |     TotalCount: products.Length,
+    | "TotalCount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " products"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ","→-
 134 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
 135 | }

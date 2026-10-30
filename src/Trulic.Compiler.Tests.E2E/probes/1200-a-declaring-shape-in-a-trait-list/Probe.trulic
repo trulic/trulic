@@ -18,5 +18,5 @@ pure Added(t: Totalled, b: Bill): Integer
     (Bill.Ex, Bill.Ex) == 2
   }
 {
-  return [t].add(b).length();
+  return [t].add(b).Length;
 }

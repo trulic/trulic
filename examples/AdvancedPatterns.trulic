@@ -70,7 +70,7 @@ pure AttachmentSize(a: Attachment): Integer
     (Attachment.Tiny) == 2
   }
 {
-  return a.Content.length;
+  return a.Content.Length;
 }
 
 // -----------------------------------------------------------------------------
@@ -102,7 +102,7 @@ pure DiscountTier(amount: Money): String
 // -----------------------------------------------------------------------------
 
 type UserId: String
-  check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+  check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
   verify "not empty" {
     ("") rejects InvalidUserId
     ("u") == "u"
@@ -130,6 +130,6 @@ pure FirstPage(products: List<Product>): Page<Product>
     Items: products,
     PageNumber: 1,
     PageSize: 50,
-    TotalCount: products.length,
+    TotalCount: products.Length,
   };
 }

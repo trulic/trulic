@@ -68,7 +68,7 @@ public class AliasExpectationRefusalE2ETests
           check value > 0 rejects InvalidPositive("must be positive")
 
         type Name: String
-          check value.length > 0 rejects InvalidName("must not be empty")
+          check value.Length > 0 rejects InvalidName("must not be empty")
 
         shape Ticket {
           Price: Positive

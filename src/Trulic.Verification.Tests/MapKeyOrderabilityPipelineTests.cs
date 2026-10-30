@@ -41,7 +41,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
                 (["a", "a", "b"]) == 2
               }
             {
-              return xs.fold(Map<String, Integer> { }, acc => k => acc.set(k, 1)).length;
+              return xs.fold(Map<String, Integer> { }, acc => k => acc.set(k, 1)).Length;
             }
             """);
 
@@ -79,7 +79,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
                 ([1.50, 1.50, 2.00]) == 2
               }
             {
-              return xs.fold(Map<Money, Integer> { }, acc => k => acc.set(k, 1)).length;
+              return xs.fold(Map<Money, Integer> { }, acc => k => acc.set(k, 1)).Length;
             }
             """);
 
@@ -109,7 +109,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
               }
             {
               let map = xs.fold(Map<Key, Integer> { }, acc => k => acc.set(k, k.Minor));
-              return map.keys[0] == Key { Major: 1, Minor: 1 } && map.keys[1] == Key { Major: 1, Minor: 2 } && map.length == 2;
+              return map.Keys[0] == Key { Major: 1, Minor: 1 } && map.Keys[1] == Key { Major: 1, Minor: 2 } && map.Length == 2;
             }
             """);
 
@@ -134,7 +134,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
               }
             {
               let map = xs.fold(Map<Key, Integer> { }, acc => k => acc.set(k, 1));
-              return map.keys[0] == Key.Alpha { Major: 1, Minor: 1 } && map.keys[1] == Key.Alpha { Major: 1, Minor: 2 } && map.keys[2] == Key.Beta && map.length == 3;
+              return map.Keys[0] == Key.Alpha { Major: 1, Minor: 1 } && map.Keys[1] == Key.Alpha { Major: 1, Minor: 2 } && map.Keys[2] == Key.Beta && map.Length == 3;
             }
             """);
 
@@ -179,7 +179,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
               verify "concrete argument supplies ordering" { () == 1 }
             {
               let map = Map<Box<Integer>, Integer> { Box<Integer> { Value: 2 }: 2, Box<Integer> { Value: 1 }: 1 };
-              return map.keys[0].Value;
+              return map.Keys[0].Value;
             }
             """);
 
@@ -206,13 +206,13 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
 
             pure SortOptions(xs: List<Option<Integer>>): Integer
               verify "not reached" { ([]) == 0 }
-            { let sorted = xs.sort(x => x); return xs.length; }
+            { let sorted = xs.sort(x => x); return xs.Length; }
             pure SortLists(xs: List<List<Integer>>): Integer
               verify "not reached" { ([]) == 0 }
-            { let sorted = xs.sort(x => x); return xs.length; }
+            { let sorted = xs.sort(x => x); return xs.Length; }
             pure SortMaps(xs: List<Map<String, Integer>>): Integer
               verify "not reached" { ([]) == 0 }
-            { let sorted = xs.sort(x => x); return xs.length; }
+            { let sorted = xs.sort(x => x); return xs.Length; }
 
             pure Sentinel(): Integer
               verify "analysis errors prevent execution" { () == 1 }

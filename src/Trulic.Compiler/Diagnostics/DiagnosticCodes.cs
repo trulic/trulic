@@ -158,7 +158,7 @@ public static class DiagnosticCodes
     /// Z3 refused a <c>verify … forall</c> claim and the sampler could not
     /// answer it either: a binding targets a domain the day-1 generator set
     /// cannot sample from soundly — chiefly raw <c>String</c> without a
-    /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>;
+    /// recognized constraint (<c>in</c>, <c>matches</c>, <c>Length in</c>;
     /// see #279 for the day-1 generator scope) — no sample reached the
     /// assertions, or the sampler could not finish (a sample raised an
     /// exception naming no defect). Refusal is by design, not a
@@ -903,7 +903,7 @@ public static class DiagnosticCodes
     /// "data, not logic" (§3.9.1): a value of type parameter <c>T</c> is
     /// <em>opaque</em> in a check — parametricity permits only type-agnostic
     /// operations (equality <c>==</c>/<c>!=</c>, and container operations such
-    /// as <c>.length</c> whose <em>result</em> is <c>T</c>-free). Ordering
+    /// as <c>.Length</c> whose <em>result</em> is <c>T</c>-free). Ordering
     /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
     /// <c>&gt;=</c>), arithmetic (<c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>,
     /// <c>%</c>), member access, and indexing on a <c>T</c> value assume a
@@ -1640,8 +1640,8 @@ public static class DiagnosticCodes
     /// derived from it: the reserved vocabulary minus the members a byte
     /// string carries, minus the projections the language gives every value,
     /// minus the call-spelled time members. A byte string is a binary VALUE,
-    /// so it answers <c>length</c>, <c>get</c>, <c>contains</c>, <c>take</c>,
-    /// <c>drop</c> and <c>reverse</c>, and nothing that treats it as a
+    /// so it answers <c>Length</c>, <c>get</c>, <c>contains</c>, <c>take</c>,
+    /// <c>drop</c> and <c>Reverse</c>, and nothing that treats it as a
     /// sequence to work through.
     /// </para>
     /// <para>
@@ -1687,7 +1687,7 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// An intrinsic member written on a receiver whose TYPE does not carry it —
-    /// <c>add</c> on a <c>Map</c>, <c>keys</c> on a <c>String</c>, any
+    /// <c>add</c> on a <c>Map</c>, <c>Keys</c> on a <c>String</c>, any
     /// collection member on a scalar (#810).
     /// <para>
     /// <see cref="Analysis.IntrinsicReceivers"/> owns the receiver axis of the
@@ -2236,6 +2236,15 @@ public static class DiagnosticCodes
     /// pattern binds the same names with the same types.
     /// </summary>
     public const string SourcePatternBindingsDiffer = "TRULIC2174";
+
+    /// <summary>
+    /// A built-in member spelled the old way, or a value member written as a
+    /// call (#1249). A member that takes no argument is a value, spelled
+    /// PascalCase without parentheses: <c>s.length</c> and <c>s.Length()</c>
+    /// are both written <c>s.Length</c>. <c>trulic compile fix</c> rewrites
+    /// either.
+    /// </summary>
+    public const string MemberSpelling = "TRULIC2175";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
