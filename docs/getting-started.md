@@ -118,7 +118,7 @@ To list the files yourself, set `<EnableDefaultTrulicItems>false</EnableDefaultT
    - **Domain code** — C# classes implementing your types, shapes, and functions
    - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`
 
-`dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through three channels: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
+`dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through three verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
@@ -126,7 +126,7 @@ Compiler errors and warnings from `.trulic` files appear as standard build diagn
 
 `Trulic.Testing` makes a project a Microsoft.Testing.Platform test application (ADR-0025). It reports each `verify` row of the domain projects it references as one test in `dotnet test`, Visual Studio Test Explorer and Rider. It runs rows only: a `verify … forall` claim shows as a skipped test.
 
-The project holds no source file. The platform registers one test framework per application, so give the rows a project of their own, beside your xUnit or MSTest project:
+The project holds no source file. The platform registers one test framework per application, so give the rows a project of their own, such as `YourDomain.Verify.csproj`, beside your xUnit or MSTest project:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -140,7 +140,7 @@ The project holds no source file. The platform registers one test framework per 
 </Project>
 ```
 
-**A project reference does not bring the package's MSBuild wiring.** NuGet imports the package's `build/Trulic.Testing.props` and `build/Trulic.Testing.targets`; a `ProjectReference` to `Trulic.Testing.csproj`, which a locally built toolchain such as a clone of this repository needs, imports neither. The props make the project an executable and register the framework, and the targets generate the entry point. Import both and state `OutputType` yourself:
+**A project reference does not bring the package's MSBuild wiring.** NuGet imports the package's `build/Trulic.Testing.props` and `build/Trulic.Testing.targets`; a `ProjectReference` to `Trulic.Testing.csproj`, which a locally built toolchain such as a clone of this repository needs, imports neither. The props make the project an executable and declare the framework's builder hook. Microsoft.Testing.Platform.MSBuild generates the entry point and the registration from that hook, and the targets keep that generation on. Import both and state `OutputType` yourself:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -157,7 +157,7 @@ The project holds no source file. The platform registers one test framework per 
 </Project>
 ```
 
-The props set `OutputType` only when NuGet imports them, before the SDK sets its `Library` default. An import in the project body comes after that default, so the project states `Exe` itself. Without that line, or without the props, the build still succeeds and the run fails: `dotnet test` refuses a project whose `OutputType` is `Library`, and an `Exe` without the props stops with `The test framework adapter has not been registered`.
+The props set `OutputType` only when they are imported before the SDK sets its `Library` default, as NuGet imports them. An import in the project body comes after that default, so the project states `Exe` itself. Without that line, or without the props, the build still succeeds and the run fails: `dotnet test` refuses a project whose `OutputType` is `Library`, and an `Exe` without the props stops with `The test framework adapter has not been registered`.
 
 **`dotnet test` must run in Microsoft.Testing.Platform mode.** The .NET 10 SDK runs `dotnet test` through VSTest unless `global.json` opts in to the platform. In VSTest mode, the `Trulic.Testing` project fails the run with `Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on .NET 10 SDK and later`, while the VSTest projects beside it still run. Opt in with the `global.json` at the solution root:
 
