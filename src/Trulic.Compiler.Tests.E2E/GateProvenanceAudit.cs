@@ -742,6 +742,11 @@ internal static class GateProvenanceAudit
                 "one compiled fixture with a shape, an entity and a generic shape whose checks "
                 + "name inline rejections; each test invokes one function and asserts the exact "
                 + "Result, rejection record and message"),
+            ["RecordGuardE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape, an entity, a generic shape and a shape with "
+                + "a transitions block, all with checks; each test builds, copies, transitions or "
+                + "parses one value and asserts the exact throw, rejection or Result"),
             ["AliasLandingPositionE2ETests"] = new(
                 NoClaim, "",
                 "the landing positions and the clause states are hand-kept lists (#751); each "

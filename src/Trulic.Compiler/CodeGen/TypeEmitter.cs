@@ -146,9 +146,21 @@ public static class TypeEmitter
     private static string FactoryOf(TypeAliasDecl decl) =>
         decl.Checks.Count == 0 ? "Create" : "Checked";
 
+    /// <summary>The rejection form a check names whose owner is the type
+    /// itself or a declared one, or null: a text, or a form whose owner
+    /// nothing in scope declares, names no kind. Outside a module emission
+    /// every owner is taken as declared.</summary>
+    internal static RejectionForm? NamedRejectionOf(CheckClause check) =>
+        RejectionForms.Resolve(check.RejectsExpr) is { } form
+        && (form.Owner is null
+            || ExpressionEmitter.EmittingDomains is not { } index
+            || RejectionForms.ErrorDomainFor(form.OwnerType!, index) is not null)
+            ? form
+            : null;
+
     /// <summary>The rejection a check names, as a C# value: the alias's own
     /// member for an inline name, the declared member otherwise.</summary>
-    private static string RejectionValueOf(CheckClause check, string name) =>
+    internal static string RejectionValueOf(CheckClause check, string name) =>
         RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
             ? $"{name}.{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
             : ExpressionEmitter.Emit(check.RejectsExpr);
@@ -168,21 +180,34 @@ public static class TypeEmitter
             return null;
 
         EmitInlineRejections(sb, decl.Name, decl.Checks);
+        return EmitCreateRejection(sb, decl.Name, decl.Checks);
+    }
 
-        // The owners the checks name, in order: the alias itself for an
+    /// <summary>
+    /// The C# type <c>Create</c> rejects with for the checks of
+    /// <paramref name="owner"/> (an alias, a shape or an entity), spelled in
+    /// the type that holds the owner's own <c>Rejection</c>: that type for one
+    /// owner, the generated <c>CreateRejection</c> union, emitted here, for
+    /// several, and the text (or <c>object</c>) where a check names a text.
+    /// </summary>
+    internal static string EmitCreateRejection(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
+    {
+        // The owners the checks name, in order: the type itself for an
         // inline name, the declared error for a member.
         var owners = new List<RejectionUnionEmitter.Group>();
         var unnamed = false;
-        foreach (var check in decl.Checks)
+        foreach (var check in checks)
         {
             // A bare text rejection names no kind: Create returns its text.
-            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+            // So does a form whose owner nothing declares (a record's check
+            // may name one, `rejects AdHoc.Bad("…")`).
+            if (NamedRejectionOf(check) is not { } form)
             {
                 unnamed = true;
                 continue;
             }
             var group = form.Owner is null
-                ? new RejectionUnionEmitter.Group(decl.Name, "Rejection")
+                ? new RejectionUnionEmitter.Group(owner, "Rejection")
                 : new RejectionUnionEmitter.Group(
                     form.OwnerType!, ExpressionEmitter.OwnerTypeName(form.OwnerType!));
             if (!owners.Any(o => string.Equals(o.Type, group.Type, StringComparison.Ordinal)))
@@ -195,7 +220,7 @@ public static class TypeEmitter
 
         sb.Append(RejectionUnionEmitter.Emit(
             "CreateRejection", owners,
-            $"The rejections {decl.Name}'s checks name, of more than one owner.", "    "));
+            $"The rejections {owner}'s checks name, of more than one owner.", "    "));
         sb.AppendLine();
         return "CreateRejection";
     }

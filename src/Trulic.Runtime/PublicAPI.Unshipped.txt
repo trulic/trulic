@@ -360,3 +360,9 @@ Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind,
 Trulic.Runtime.LandingRejectionException.Kind.get -> object!
 Trulic.Runtime.IRejectionUnion
 Trulic.Runtime.IRejectionUnion.Kind.get -> object!
+Trulic.Runtime.RecordValidationException
+Trulic.Runtime.RecordValidationException.RecordValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
+Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?
+Trulic.Runtime.RecordValidationException.Error.get -> Trulic.Runtime.ValidationError!
+Trulic.Runtime.RecordValidationException.RejectionKind.get -> string!
+Trulic.Runtime.RecordValidationException.Rejection.get -> object?

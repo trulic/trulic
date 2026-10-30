@@ -129,6 +129,13 @@ internal static class SweepCells
             type RuntimeChecked: Integer
               check value > 0 rejects RuntimeAliasError.Invalid("positive")
             """,
+        "RecordValidationException" => """
+            shape RuntimeCheckedRecord {
+              Amount: Integer
+
+              check Amount > 0 rejects NotPositive("an amount is positive")
+            }
+            """,
         "Landing" or "LandingRejectionException" or "IRejectionUnion" => """
             error RuntimeLandingError { Empty }
 

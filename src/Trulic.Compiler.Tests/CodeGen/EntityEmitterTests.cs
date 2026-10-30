@@ -301,11 +301,11 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void Entity_WithCheckClauses_EmitsValidateMethod()
+    public void Entity_WithCheckClauses_EmitsTheGuardAndCreate()
     {
-        // An entity carrying invariants must emit a Validate() method
-        // returning the list of failing because-messages so callers can
-        // surface them without re-running semantic analysis.
+        // An entity carrying invariants guards its constructor fail-fast
+        // (§3.6): the first failing check throws RecordValidationException
+        // with its message, and Create returns the check's rejection.
         var code = EmitEntity("""
             module Test.E
             error OrderError {
@@ -325,11 +325,12 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("public global::System.Collections.Generic.IReadOnlyList<string> Validate()", code);
-        Assert.Contains("global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();", code);
+        Assert.Contains("private readonly bool __guarded = __Guard(Id, Name);", code);
+        Assert.Contains("throw new global::Trulic.Runtime.RecordValidationException(", code);
+        Assert.Contains("public static global::Trulic.Runtime.Result<Order, OrderError> Create(", code);
         Assert.Contains("Order name must not be empty", code);
         Assert.Contains("Order Id must be set", code);
-        Assert.Contains("return errors;", code);
+        Assert.DoesNotContain("Validate()", code);
     }
 
     [Fact]

@@ -21,11 +21,22 @@ public static class TransitionEmitter
     public static string Emit(ShapeDecl shape, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
-        UnionDecl? stateUnion = null) =>
-        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
-            calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true),
-            stateUnion);
+        UnionDecl? stateUnion = null)
+    {
+        var outer = _ownerChecked;
+        _ownerChecked = shape.Checks.Count > 0;
+        try
+        {
+            return EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
+                calleeCapabilities,
+                declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true),
+                stateUnion);
+        }
+        finally
+        {
+            _ownerChecked = outer;
+        }
+    }
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
@@ -33,11 +44,26 @@ public static class TransitionEmitter
     public static string Emit(EntityDecl entity, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
-        UnionDecl? stateUnion = null) =>
-        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
-            calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true),
-            stateUnion);
+        UnionDecl? stateUnion = null)
+    {
+        var outer = _ownerChecked;
+        _ownerChecked = entity.Checks.Count > 0;
+        try
+        {
+            return EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
+                calleeCapabilities,
+                declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true),
+                stateUnion);
+        }
+        finally
+        {
+            _ownerChecked = outer;
+        }
+    }
+
+    /// <summary>Whether the record whose block is being emitted has checks:
+    /// its arrows' <c>with</c> then re-runs them (§3.6).</summary>
+    [ThreadStatic] private static bool _ownerChecked;
 
     /// <summary>
     /// Emits transition methods for a union's own block: each entry takes the
@@ -985,7 +1011,11 @@ public static class TransitionEmitter
                 ? $"{update.Path[0]} = {value}"
                 : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
         }
-        return updates.Count == 0 ? "self" : $"self with {{ {string.Join(", ", updates)} }}";
+        if (updates.Count == 0)
+            return "self";
+        // A C# `with` runs no check, so a checked record re-runs them (§3.6).
+        var built = $"self with {{ {string.Join(", ", updates)} }}";
+        return _ownerChecked ? $"({built}).__Rechecked()" : built;
     }
 
     /// <summary>

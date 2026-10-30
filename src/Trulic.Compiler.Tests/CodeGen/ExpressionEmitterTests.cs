@@ -436,7 +436,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        // The emitted Validate() condition lowers through the runtime length
+        // The emitted guard condition lowers through the runtime length
         // intrinsic; the un-mapped verbatim `.length` would not compile against
         // List<T>. (The rendered doc comment still shows the Trulic surface
         // `Items.length`, so assert on the lowered condition, not the whole file.)

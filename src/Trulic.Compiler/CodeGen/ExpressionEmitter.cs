@@ -5248,8 +5248,21 @@ public static partial class ExpressionEmitter
         // #502: parenthesized so the with-expression survives as a binary
         // operand — C#'s `with` binds looser than `==`/`+`, so an
         // unparenthesized `q == p with { X = 1 }` parses as `(q == p) with ...`.
-        return $"({baseExpr} with {{ {string.Join(", ", assignments)} }})";
+        // A C# `with` runs no check, so a checked record re-runs them (§3.6).
+        return Rechecked($"({baseExpr} with {{ {string.Join(", ", assignments)} }})", baseType);
     }
+
+    /// <summary>
+    /// <paramref name="built"/>, a C# <c>with</c> over a value of
+    /// <paramref name="type"/>, followed by the record's guard when the type
+    /// is a shape or an entity with checks: C#'s copy runs no constructor, and
+    /// Trulic's <c>with</c> re-runs every check (§3.6).
+    /// </summary>
+    internal static string Rechecked(string built, Analysis.BoundType? type) =>
+        type is not null
+        && _typeAnalysis?.DeclarationOf(type)?.Declaration is ShapeDecl { Checks.Count: > 0 } or EntityDecl { Checks.Count: > 0 }
+            ? $"{built}.__Rechecked()"
+            : built;
 
     private static TypeRef? ResolvePathType(
         Analysis.BoundType? root, IReadOnlyList<string> path)
@@ -5459,7 +5472,7 @@ public static partial class ExpressionEmitter
         var inner = path.Count == 2
             ? $"{path[1]} = {value}"
             : BuildDeepWith(fieldRoot, fieldType, path.Skip(1).ToList(), value);
-        var replacement = $"({fieldRoot} with {{ {inner} }})";
+        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", fieldType);
         return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 

@@ -1459,7 +1459,7 @@ public sealed partial class TypeChecker
             EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
             _ => throw new InvalidOperationException(),
         };
-        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo" };
+        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo", "CreateRejection" };
         foreach (var field in owner.Fields)
             taken.Add(field.Name);
         foreach (var example in examples)

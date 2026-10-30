@@ -14,7 +14,7 @@ public static class ShapeEmitter
     /// (CS0542). The record declares <c>Equals</c>, <c>GetHashCode</c>,
     /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c> and
     /// <c>Deconstruct</c>, the boundary parsers <c>Parse</c>,
-    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Validate</c> once the
+    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Create</c> once the
     /// shape has a <c>check</c>; the name is held for a shape without one, so
     /// a check added later cannot break it. <c>CompareTo</c> is implemented
     /// explicitly and stays free. <c>HostMemberNameTests</c> compiles each
@@ -23,14 +23,14 @@ public static class ShapeEmitter
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Validate",
+        "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -82,15 +82,9 @@ public static class ShapeEmitter
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
-        // Validate method
-        if (decl.Checks.Count > 0)
-        {
-            EmitValidateMethod(sb, decl);
-        }
-
-        // The rejections the checks name inline (#751)
-        if (decl.TypeParams.Count == 0)
-            TypeEmitter.EmitInlineRejections(sb, name, decl.Checks);
+        // The fail-fast guard, Create, and the rejections the checks name
+        // inline (#751); a generic record's rejections are on its companion.
+        EmitGuard(sb, name, name + typeParamStr, decl.TypeParams, members, decl.Checks, rejectionIdentity);
 
         // Example static properties
         if (decl.TypeParams.Count == 0)
@@ -170,7 +164,12 @@ public static class ShapeEmitter
     internal static void EmitRejectionCompanion(
         StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks)
     {
-        if (typeParams.Count == 0 || Analysis.AliasRejectionKinds.DomainOf(string.Empty, name, checks) is null)
+        if (typeParams.Count == 0 || checks.Count == 0)
+            return;
+        var members = new StringBuilder();
+        TypeEmitter.EmitInlineRejections(members, name, checks);
+        members.Append(RecordGuardEmitter.CreateErrorOf(name, checks, generic: true).Members);
+        if (members.Length == 0)
             return;
 
         sb.AppendLine();
@@ -178,8 +177,32 @@ public static class ShapeEmitter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public static partial class {name}");
         sb.AppendLine("{");
-        TypeEmitter.EmitInlineRejections(sb, name, checks);
+        sb.Append(members);
         sb.AppendLine("}");
+    }
+
+    /// <summary>
+    /// The record's fail-fast guard and <c>Create</c>
+    /// (<see cref="RecordGuardEmitter"/>), with the rejections its checks
+    /// name inline and the union <c>Create</c> rejects with, for a non-generic
+    /// record. Nothing for a record without checks.
+    /// </summary>
+    internal static void EmitGuard(
+        StringBuilder sb, string name, string type, IReadOnlyList<string> typeParams,
+        IReadOnlyList<(string Name, string Type)> fields, IReadOnlyList<CheckClause> checks,
+        Func<AstNode, string?>? rejectionIdentity)
+    {
+        if (checks.Count == 0)
+            return;
+        var generic = typeParams.Count > 0;
+        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(name, checks, generic);
+        if (!generic)
+        {
+            sb.AppendLine();
+            TypeEmitter.EmitInlineRejections(sb, name, checks);
+            sb.Append(createMembers);
+        }
+        RecordGuardEmitter.Emit(sb, name, type, fields, checks, createError, null, rejectionIdentity);
     }
 
     private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> arguments) =>
@@ -238,22 +261,6 @@ public static class ShapeEmitter
                 sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
-    }
-
-    private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
-    {
-        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
-        sb.AppendLine("    {");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<string> errors = new {EmittedFrameworkTypeNames.List}<string>();");
-        foreach (var check in decl.Checks)
-        {
-            var condition = ExpressionEmitter.Emit(check.Condition);
-            var message = CommonEmitter.EscapeStringLiteral(check.Because ?? "Validation failed");
-            sb.AppendLine($"        if (!({condition})) errors.Add(\"{message}\");");
-        }
-        sb.AppendLine("        return errors;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
     }
 
     /// <summary>

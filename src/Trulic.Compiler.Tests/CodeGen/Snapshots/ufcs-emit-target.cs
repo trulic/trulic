@@ -525,13 +525,52 @@ public sealed record Amount(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    public global::System.Collections.Generic.IReadOnlyList<string> Validate()
+
+
+    // The validating constructor (§3.6): the first check the arguments fail throws.
+    private readonly bool __guarded = __Guard(V);
+
+    [global::System.ThreadStatic] private static int __unguarded;
+
+    private static bool __Guard(long V)
     {
-        global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();
-        if (!(UfcsEmitTargetFunctions.Positive(V))) errors.Add("Validation failed");
-        return errors;
+        if (__unguarded > 0) return true;
+        if (!(UfcsEmitTargetFunctions.Positive(V)))
+            throw new global::Trulic.Runtime.RecordValidationException(
+                new global::Trulic.Runtime.ValidationError("Amount", "Custom:Invalid", "must be positive"),
+                "Test.UfcsEmitTarget.CrateError.Invalid", null, null,
+                "Not a valid Amount: must be positive",
+                rejection: CrateError.Invalid("must be positive"));
+        return true;
     }
 
+    /// <summary>The record, or the rejection of the first check its fields fail.</summary>
+    public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
+    {
+        if (!(UfcsEmitTargetFunctions.Positive(V)))
+            return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
+        __unguarded++;
+        try { return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V)); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>This value, after every check has run over it again: Trulic's
+    /// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Amount __Rechecked()
+    {
+        __Guard(this.V);
+        return this;
+    }
+
+    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Amount __Unguarded(global::System.Func<Amount> build)
+    {
+        __unguarded++;
+        try { return build(); }
+        finally { __unguarded--; }
+    }
     /// <summary>
     /// Example: Good
     /// </summary>
@@ -561,7 +600,7 @@ public sealed record Amount(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
         if (__ok_V && !(UfcsEmitTargetFunctions.Positive(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>(new Amount(V)) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>((draft ? __Unguarded(() => new Amount(V)) : new Amount(V))) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
     }
 }
 

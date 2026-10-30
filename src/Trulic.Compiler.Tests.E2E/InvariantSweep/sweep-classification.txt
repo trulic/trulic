@@ -685,6 +685,7 @@ runtime/Locale | rejected [TRULIC2003]
 runtime/NoRejection | clean
 runtime/ParseError | clean
 runtime/ParseResult | clean
+runtime/RecordValidationException | clean
 runtime/TransitionRejection | clean
 runtime/TrulicAggregate | clean
 runtime/TrulicBytes | clean

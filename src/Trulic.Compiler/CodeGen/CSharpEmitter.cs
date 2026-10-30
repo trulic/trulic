@@ -391,7 +391,8 @@ public static class CSharpEmitter
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
                 docCrefs, emitContext, genericParameterNames,
-                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext),
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -420,7 +421,8 @@ public static class CSharpEmitter
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
                 docCrefs, emitContext, genericParameterNames,
-                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext),
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

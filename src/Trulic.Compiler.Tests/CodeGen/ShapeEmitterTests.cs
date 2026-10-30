@@ -180,7 +180,7 @@ public class ShapeEmitterTests
     }
 
     [Fact]
-    public void ShapeWithCheck_GeneratesValidateMethod()
+    public void ShapeWithCheck_GeneratesTheGuardAndCreate()
     {
         var code = EmitShape("""
             module Test.S
@@ -192,8 +192,12 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("IReadOnlyList<string> Validate()", code);
-        Assert.Contains("errors.Add", code);
+        // The checks guard the constructor fail-fast and Create returns the
+        // rejection (§3.6); the accumulating Validate() is gone.
+        Assert.Contains("private readonly bool __guarded = __Guard(Total);", code);
+        Assert.Contains("throw new global::Trulic.Runtime.RecordValidationException(", code);
+        Assert.Contains("public static global::Trulic.Runtime.Result<Order, Rejection> Create(decimal Total)", code);
+        Assert.DoesNotContain("Validate()", code);
     }
 
     [Fact]

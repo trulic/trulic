@@ -404,13 +404,6 @@ public sealed record Basket(
         if (comparison7 != 0) return comparison7;
         return 0;
     }
-    public global::System.Collections.Generic.IReadOnlyList<string> Validate()
-    {
-        global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();
-        if (!((Count >= 0))) errors.Add("Count cannot be negative");
-        if (!((Count <= Capacity))) errors.Add("Count cannot exceed capacity");
-        return errors;
-    }
 
     /// <summary>The rejections Basket's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>
@@ -449,6 +442,59 @@ public sealed record Basket(
     public static readonly Rejection NegativeCount = new Variants.NegativeCount();
     public static readonly Rejection OverCapacity = new Variants.OverCapacity();
 
+
+    // The validating constructor (§3.6): the first check the arguments fail throws.
+    private readonly bool __guarded = __Guard(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity);
+
+    [global::System.ThreadStatic] private static int __unguarded;
+
+    private static bool __Guard(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
+    {
+        if (__unguarded > 0) return true;
+        if (!((Count >= 0)))
+            throw new global::Trulic.Runtime.RecordValidationException(
+                new global::Trulic.Runtime.ValidationError("Basket", "OutOfRange", "Count cannot be negative"),
+                "Snapshot.Parsers.Basket.NegativeCount", null, null,
+                "Not a valid Basket: Count cannot be negative",
+                rejection: Basket.NegativeCount);
+        if (!((Count <= Capacity)))
+            throw new global::Trulic.Runtime.RecordValidationException(
+                new global::Trulic.Runtime.ValidationError("Basket", "OutOfRange", "Count cannot exceed capacity"),
+                "Snapshot.Parsers.Basket.OverCapacity", null, null,
+                "Not a valid Basket: Count cannot exceed capacity",
+                rejection: Basket.OverCapacity);
+        return true;
+    }
+
+    /// <summary>The record, or the rejection of the first check its fields fail.</summary>
+    public static global::Trulic.Runtime.Result<Basket, Rejection> Create(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
+    {
+        if (!((Count >= 0)))
+            return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.NegativeCount);
+        if (!((Count <= Capacity)))
+            return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.OverCapacity);
+        __unguarded++;
+        try { return global::Trulic.Runtime.Result.Ok<Basket, Rejection>(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>This value, after every check has run over it again: Trulic's
+    /// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Basket __Rechecked()
+    {
+        __Guard(this.Owner, this.Lines, this.Labels, this.Note, this.Pay, this.PlacedAt, this.Count, this.Capacity);
+        return this;
+    }
+
+    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Basket __Unguarded(global::System.Func<Basket> build)
+    {
+        __unguarded++;
+        try { return build(); }
+        finally { __unguarded--; }
+    }
 
     public static global::Trulic.Runtime.ParseResult<Basket> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Basket> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -588,7 +634,7 @@ public sealed record Basket(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Capacity)));
         }
         if (!draft && __ok_Capacity && __ok_Count && !((Count <= Capacity))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Basket>(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Basket>((draft ? __Unguarded(() => new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity))) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
     }
 }
 
