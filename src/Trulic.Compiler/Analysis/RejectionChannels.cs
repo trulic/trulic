@@ -12,6 +12,8 @@ namespace Trulic.Compiler.Analysis;
 /// of its own is an INLINE rejection: a real error member, scoped to the alias,
 /// written <c>WireId.OutOfRange</c>, and bare where exactly one visible alias
 /// declares the name. The text in parentheses is its message, not a payload.
+/// A shape's or an entity's check names one the same way, scoped to the
+/// record (<c>Account.Negative</c>).
 /// </summary>
 internal static class AliasRejectionKinds
 {
@@ -95,14 +97,35 @@ internal static class AliasRejectionKinds
         RejectionForms.Resolve(check.RejectsExpr) is { Owner: null };
 
     /// <summary>
+    /// A shape or an entity that has checks, by name: its checks may name
+    /// inline rejections as an alias's do, scoped to the record
+    /// (<c>Account.Negative</c>). Null for any other declaration.
+    /// </summary>
+    public static (string Kind, string Name, IReadOnlyList<CheckClause> Checks, IReadOnlyList<FieldDecl> Fields)?
+        CheckedRecordOf(AstNode declaration) => declaration switch
+        {
+            ShapeDecl { Checks.Count: > 0 } shape => ("shape", shape.Name, shape.Checks, shape.Fields),
+            EntityDecl { Checks.Count: > 0 } entity => ("entity", entity.Name, entity.Checks, entity.Fields),
+            _ => null,
+        };
+
+    /// <summary>
     /// The domain of the alias's inline rejections, or null when every check
     /// names a declared member (or the alias has no check). Each name is a
     /// member with no fields, in the order the checks first name it.
     /// </summary>
-    public static VariantDomain? DomainOf(string declaringModule, TypeAliasDecl alias)
+    public static VariantDomain? DomainOf(string declaringModule, TypeAliasDecl alias) =>
+        DomainOf(declaringModule, alias.Name, alias.Checks);
+
+    /// <summary>
+    /// The domain of the inline rejections the checks of
+    /// <paramref name="owner"/> (an alias, a shape or an entity) name, or
+    /// null when they name none.
+    /// </summary>
+    public static VariantDomain? DomainOf(string declaringModule, string owner, IReadOnlyList<CheckClause> checks)
     {
         var variants = new List<UnionVariant>();
-        foreach (var check in alias.Checks)
+        foreach (var check in checks)
         {
             if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } form)
                 continue;
@@ -112,7 +135,7 @@ internal static class AliasRejectionKinds
         }
         return variants.Count == 0
             ? null
-            : new VariantDomain(alias.Name, IsError: true, variants)
+            : new VariantDomain(owner, IsError: true, variants)
             {
                 DeclaringModule = declaringModule,
                 IsAliasRejection = true,
@@ -136,13 +159,20 @@ internal static class AliasRejectionKinds
     /// the qualified owner names. Null when the owner names nothing visible.
     /// </summary>
     public static RejectionKind? KindOf(
-        CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope)
+        CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope) =>
+        KindOf(check, declaringModule, alias.Name, alias.Checks, ownerScope);
+
+    /// <summary>The rejection a check of <paramref name="owner"/> (an alias,
+    /// a shape or an entity) names, as for an alias.</summary>
+    public static RejectionKind? KindOf(
+        CheckClause check, string declaringModule, string owner, IReadOnlyList<CheckClause> checks,
+        RejectionScope ownerScope)
     {
         if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
             return null;
         if (form.Owner is null)
         {
-            var own = DomainOf(declaringModule, alias);
+            var own = DomainOf(declaringModule, owner, checks);
             return own?.Variant(form.Variant) is { } inline ? new RejectionKind(own, inline) : null;
         }
         var target = RejectionForms.ResolveTarget(check.RejectsExpr, form.OwnerType, ownerScope);

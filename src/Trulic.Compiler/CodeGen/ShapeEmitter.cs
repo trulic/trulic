@@ -88,6 +88,10 @@ public static class ShapeEmitter
             EmitValidateMethod(sb, decl);
         }
 
+        // The rejections the checks name inline (#751)
+        if (decl.TypeParams.Count == 0)
+            TypeEmitter.EmitInlineRejections(sb, name, decl.Checks);
+
         // Example static properties
         if (decl.TypeParams.Count == 0)
         {
@@ -114,6 +118,7 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -153,6 +158,27 @@ public static class ShapeEmitter
                 .ToList();
             EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted, crefs);
         }
+        sb.AppendLine("}");
+    }
+
+    /// <summary>
+    /// A generic record's inline rejections (#751) are not of one
+    /// instantiation, so they live in the non-generic <c>static partial
+    /// class</c> of the same name, beside its examples, where
+    /// <c>Box.Empty</c> and <c>Box.Rejection</c> resolve.
+    /// </summary>
+    internal static void EmitRejectionCompanion(
+        StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks)
+    {
+        if (typeParams.Count == 0 || Analysis.AliasRejectionKinds.DomainOf(string.Empty, name, checks) is null)
+            return;
+
+        sb.AppendLine();
+        sb.AppendLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"public static partial class {name}");
+        sb.AppendLine("{");
+        TypeEmitter.EmitInlineRejections(sb, name, checks);
         sb.AppendLine("}");
     }
 

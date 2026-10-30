@@ -2204,15 +2204,16 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A channel of a function's <c>rejects</c> clause that names no rejection
-    /// (#751): a constrained alias as a whole (<c>rejects WireId</c>), where the
-    /// clause names one of its rejections (<c>rejects WireId.OutOfRange</c>), or
-    /// <c>Owner.Name</c> where the owner declares no rejection of that name.
+    /// (#751): a type with checks as a whole (<c>rejects WireId</c>,
+    /// <c>rejects Account</c>), where the clause names one of its rejections
+    /// (<c>rejects WireId.OutOfRange</c>), or <c>Owner.Name</c> where the owner
+    /// declares no rejection of that name.
     /// </summary>
     public const string UnknownRejectionChannel = "TRULIC2171";
 
     /// <summary>
-    /// A constrained alias's own rejection written with a value where it is
-    /// named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
+    /// A type's own rejection (an alias's, a shape's or an entity's) written
+    /// with a value where it is named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
     /// verify row, or a match arm <c>WireId.OutOfRange("negative") =&gt; …</c>.
     /// The text after a name in a check is the check's message, not a payload,
     /// so a use names the rejection alone.

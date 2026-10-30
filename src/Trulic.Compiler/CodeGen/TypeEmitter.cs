@@ -167,54 +167,7 @@ public static class TypeEmitter
         if (decl.Checks.Count == 0)
             return null;
 
-        var inline = AliasRejectionKinds.DomainOf(string.Empty, decl);
-        if (inline is not null)
-        {
-            var messages = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (var check in decl.Checks)
-                if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
-                    && !messages.ContainsKey(form.Variant))
-                    messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
-
-            sb.AppendLine($"    /// <summary>The rejections {decl.Name}'s checks name.</summary>");
-            sb.AppendLine($"    public abstract record Rejection : {EmittedFrameworkTypeNames.IComparable}<Rejection>");
-            sb.AppendLine("    {");
-            sb.AppendLine("        private protected Rejection() { }");
-            sb.AppendLine();
-            sb.AppendLine("        /// <summary>The message the check states, or null.</summary>");
-            sb.AppendLine("        public abstract string? Message { get; }");
-            sb.AppendLine();
-            sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<Rejection>.CompareTo(Rejection? other) =>");
-            sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
-            sb.AppendLine();
-            sb.AppendLine("        private static long RankOf(Rejection rejection) => rejection switch");
-            sb.AppendLine("        {");
-            for (var i = 0; i < inline.EffectiveVariants.Count; i++)
-                sb.AppendLine($"            Variants.{inline.EffectiveVariants[i].Name} => {i},");
-            sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
-            sb.AppendLine("        };");
-            sb.AppendLine("    }");
-            sb.AppendLine();
-            sb.AppendLine("    /// <summary>One record per rejection the checks name.</summary>");
-            sb.AppendLine("    public static class Variants");
-            sb.AppendLine("    {");
-            foreach (var variant in inline.EffectiveVariants)
-            {
-                var message = messages[variant.Name] is { } text
-                    ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
-                    : "null";
-                sb.AppendLine($"        public sealed record {variant.Name}() : Rejection");
-                sb.AppendLine("        {");
-                sb.AppendLine($"            public override string? Message => {message};");
-                sb.AppendLine($"            public override string ToString() => \"{variant.Name}\";");
-                sb.AppendLine("        }");
-            }
-            sb.AppendLine("    }");
-            sb.AppendLine();
-            foreach (var variant in inline.EffectiveVariants)
-                sb.AppendLine($"    public static readonly Rejection {variant.Name} = new Variants.{variant.Name}();");
-            sb.AppendLine();
-        }
+        EmitInlineRejections(sb, decl.Name, decl.Checks);
 
         // The owners the checks name, in order: the alias itself for an
         // inline name, the declared error for a member.
@@ -245,6 +198,65 @@ public static class TypeEmitter
             $"The rejections {decl.Name}'s checks name, of more than one owner.", "    "));
         sb.AppendLine();
         return "CreateRejection";
+    }
+
+    /// <summary>
+    /// Emits the rejections the checks of <paramref name="owner"/> (an alias,
+    /// a shape or an entity) name inline (#751): <c>Rejection</c>, the type of
+    /// their values, a <c>Variants</c> record for each with the message the
+    /// check states, and a static member for each, so
+    /// <c>WireId.OutOfRange</c> and <c>Account.Negative</c> are the same
+    /// values in C# as in Trulic. Emits nothing when no check names one.
+    /// </summary>
+    internal static void EmitInlineRejections(StringBuilder sb, string owner, IReadOnlyList<CheckClause> checks)
+    {
+        if (AliasRejectionKinds.DomainOf(string.Empty, owner, checks) is not { } inline)
+            return;
+
+        var messages = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var check in checks)
+            if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+                && !messages.ContainsKey(form.Variant))
+                messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
+
+        sb.AppendLine($"    /// <summary>The rejections {owner}'s checks name.</summary>");
+        sb.AppendLine($"    public abstract record Rejection : {EmittedFrameworkTypeNames.IComparable}<Rejection>");
+        sb.AppendLine("    {");
+        sb.AppendLine("        private protected Rejection() { }");
+        sb.AppendLine();
+        sb.AppendLine("        /// <summary>The message the check states, or null.</summary>");
+        sb.AppendLine("        public abstract string? Message { get; }");
+        sb.AppendLine();
+        sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<Rejection>.CompareTo(Rejection? other) =>");
+        sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
+        sb.AppendLine();
+        sb.AppendLine("        private static long RankOf(Rejection rejection) => rejection switch");
+        sb.AppendLine("        {");
+        for (var i = 0; i < inline.EffectiveVariants.Count; i++)
+            sb.AppendLine($"            Variants.{inline.EffectiveVariants[i].Name} => {i},");
+        sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
+        sb.AppendLine("        };");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>One record per rejection the checks name.</summary>");
+        sb.AppendLine("    public static class Variants");
+        sb.AppendLine("    {");
+        foreach (var variant in inline.EffectiveVariants)
+        {
+            var message = messages[variant.Name] is { } text
+                ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
+                : "null";
+            sb.AppendLine($"        public sealed record {variant.Name}() : Rejection");
+            sb.AppendLine("        {");
+            sb.AppendLine($"            public override string? Message => {message};");
+            sb.AppendLine($"            public override string ToString() => \"{variant.Name}\";");
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        foreach (var variant in inline.EffectiveVariants)
+            sb.AppendLine($"    public static readonly Rejection {variant.Name} = new Variants.{variant.Name}();");
+        sb.AppendLine();
     }
 
     /// <summary>

@@ -203,8 +203,10 @@ public class AliasWalkConvergenceTests
                     + "the two domain lookups read effective union/error payloads; alias resolution "
                     + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (3, 7, "the owner itself, plus the index's domain of a constrained alias's own "
-                    + "rejections, read off that alias's checks by its own name with no chain (#751)"),
+                (3, 8, "the owner itself, plus the index's domain of a constrained alias's own "
+                    + "rejections, read off that alias's checks by its own name with no chain (#751), "
+                    + "and the same domain of a shape's or an entity's own rejections, read off the "
+                    + "record's checks by its own name"),
             ["src/Trulic.Compiler/CodeGen/TypeEmitter.cs"] =
                 (6, 1, "keeps no walk to a domain. Its BaseType mentions spell the alias struct over "
                     + "its base; its one domain lookup is AliasRejectionKinds.DomainOf, the alias's "
@@ -241,12 +243,13 @@ public class AliasWalkConvergenceTests
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/RejectionChannels.cs"] =
-                (1, 2, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
+                (1, 4, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
                     + "an alias and its bases for their CHECKS — the inline rejections a verify row "
                     + "may name bare — through ModuleAnalysis.AliasDeclarationsOf, and ends at no "
-                    + "variant domain. Both domain lookups resolve a `rejects` channel's owner by its "
-                    + "own name with no chain: a whole declared error, and the alias whose inline "
-                    + "rejections a channel names (#751)"),
+                    + "variant domain. Its domain lookups resolve a `rejects` channel's owner by its "
+                    + "own name with no chain: a whole declared error, and the alias, shape or entity "
+                    + "whose inline rejections a channel names (#751); the alias form of DomainOf "
+                    + "forwards to the one that reads any type's own checks"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "

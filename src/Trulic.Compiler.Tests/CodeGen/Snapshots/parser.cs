@@ -412,6 +412,43 @@ public sealed record Basket(
         return errors;
     }
 
+    /// <summary>The rejections Basket's checks name.</summary>
+    public abstract record Rejection : global::System.IComparable<Rejection>
+    {
+        private protected Rejection() { }
+
+        /// <summary>The message the check states, or null.</summary>
+        public abstract string? Message { get; }
+
+        int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
+            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
+
+        private static long RankOf(Rejection rejection) => rejection switch
+        {
+            Variants.NegativeCount => 0,
+            Variants.OverCapacity => 1,
+            _ => throw new global::System.InvalidOperationException(),
+        };
+    }
+
+    /// <summary>One record per rejection the checks name.</summary>
+    public static class Variants
+    {
+        public sealed record NegativeCount() : Rejection
+        {
+            public override string? Message => "Count cannot be negative";
+            public override string ToString() => "NegativeCount";
+        }
+        public sealed record OverCapacity() : Rejection
+        {
+            public override string? Message => "Count cannot exceed capacity";
+            public override string ToString() => "OverCapacity";
+        }
+    }
+
+    public static readonly Rejection NegativeCount = new Variants.NegativeCount();
+    public static readonly Rejection OverCapacity = new Variants.OverCapacity();
+
 
     public static global::Trulic.Runtime.ParseResult<Basket> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Basket> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

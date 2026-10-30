@@ -503,7 +503,7 @@ public class AliasLandingAnalysisTests
             """);
 
         var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnknownRejectionChannel);
-        Assert.Contains("constrained alias", refusal.Message, System.StringComparison.Ordinal);
+        Assert.Contains("a type with checks, not an error type", refusal.Message, System.StringComparison.Ordinal);
         Assert.Equal("Write WireId.OutOfRange.", refusal.Help);
     }
 

@@ -737,6 +737,11 @@ internal static class GateProvenanceAudit
                 "named fixtures, one per landing form, channel set and handling form (#751); "
                 + "each compiles, invokes the emitted function and asserts the exact Result or "
                 + "rejection it returns"),
+            ["RecordRejectionE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape, an entity and a generic shape whose checks "
+                + "name inline rejections; each test invokes one function and asserts the exact "
+                + "Result, rejection record and message"),
             ["AliasLandingPositionE2ETests"] = new(
                 NoClaim, "",
                 "the landing positions and the clause states are hand-kept lists (#751); each "

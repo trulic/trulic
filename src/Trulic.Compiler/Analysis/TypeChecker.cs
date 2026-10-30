@@ -90,9 +90,11 @@ public sealed partial class TypeChecker
             {
                 case ShapeDecl s:
                     CheckShape(s);
+                    CheckInlineRejectionNames(s);
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
+                    CheckInlineRejectionNames(en);
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
@@ -1259,8 +1261,8 @@ public sealed partial class TypeChecker
                 var alias = entry.Candidates[0];
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnknownRejectionChannel,
-                    $"Function '{func.Name}' rejects '{channel.Name}', which is a constrained alias, not an "
-                    + "error type. A rejects clause names each rejection of an alias it can reject with.",
+                    $"Function '{func.Name}' rejects '{channel.Name}', which is a type with checks, not an "
+                    + "error type. A rejects clause names each rejection of the type it can reject with.",
                     DiagnosticSeverity.Error,
                     channel.Location)
                 {
@@ -1277,7 +1279,7 @@ public sealed partial class TypeChecker
                     DiagnosticCodes.UnknownRejectionChannel,
                     entry.Candidates.Count == 0
                         ? $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' is not an error type "
-                          + "or a constrained alias with a rejection of its own."
+                          + "or a type with checks that name a rejection of their own."
                         : $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' declares no "
                           + $"rejection '{channel.Name.Substring(dot + 1)}'.",
                     DiagnosticSeverity.Error,
@@ -1296,7 +1298,7 @@ public sealed partial class TypeChecker
                     DiagnosticCodes.AmbiguousRejection,
                     $"Function '{func.Name}' rejects '{channel.Name}', which "
                     + string.Join(" and ", entry.Candidates.Select(c => $"'{c.Name}'"))
-                    + " each declare. Name the alias the rejection belongs to.",
+                    + " each declare. Name the type the rejection belongs to.",
                     DiagnosticSeverity.Error,
                     channel.Location)
                 {
@@ -1407,7 +1409,7 @@ public sealed partial class TypeChecker
             return;
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.RejectionMessageAsPayload,
-            $"'{owner.Name}.{variant}' is named, not built: the text after it in the alias's check is the "
+            $"'{owner.Name}.{variant}' is named, not built: the text after it in the type's check is the "
             + "check's message, not a payload.",
             DiagnosticSeverity.Error,
             call.Location)
@@ -1435,7 +1437,47 @@ public sealed partial class TypeChecker
     /// or a member the alias's emitted type already has: a bare spelling would
     /// name two things (TRULIC2003).
     /// </summary>
-    private void CheckInlineRejectionNames(TypeAliasDecl alias)
+    private void CheckInlineRejectionNames(TypeAliasDecl alias) =>
+        CheckInlineRejectionNames("Alias", alias.Name, alias.Checks, AliasMemberNames, [],
+            "is a name the alias already has as a type");
+
+    /// <summary>
+    /// A shape's or an entity's inline rejection is scoped to the record as an
+    /// alias's is to the alias (<c>Account.Negative</c>), so the same rule
+    /// holds, against the names the record already has: its fields, its
+    /// examples, the members its emitted type holds and the record itself.
+    /// The record's rejections take the names <c>Rejection</c> and
+    /// <c>Variants</c> in it, so a field of either name is refused too.
+    /// </summary>
+    private void CheckInlineRejectionNames(AstNode record)
+    {
+        if (AliasRejectionKinds.CheckedRecordOf(record) is not { } owner)
+            return;
+        var (examples, reserved, transitions) = record switch
+        {
+            ShapeDecl shape => (shape.Examples, Trulic.Compiler.CodeGen.ShapeEmitter.ReservedNames, shape.Transitions),
+            EntityDecl entity => (entity.Examples, Trulic.Compiler.CodeGen.EntityEmitter.ReservedNames, entity.Transitions),
+            _ => throw new InvalidOperationException(),
+        };
+        var taken = new HashSet<string>(reserved, StringComparer.Ordinal) { "Rejection", "Variants", "CompareTo" };
+        foreach (var field in owner.Fields)
+            taken.Add(field.Name);
+        foreach (var example in examples)
+            taken.Add(example.Name);
+        if (transitions is not null)
+            taken.Add(TransitionOwnership.CommandUnion);
+        var kind = owner.Kind == "shape" ? "Shape" : "Entity";
+        var typeNames = owner.Fields
+            .Select(f => f.Name)
+            .Where(n => n is "Rejection" or "Variants")
+            .ToList();
+        CheckInlineRejectionNames(kind, owner.Name, owner.Checks, taken, typeNames,
+            $"is a name the {owner.Kind} already has");
+    }
+
+    private void CheckInlineRejectionNames(
+        string kind, string owner, IReadOnlyList<CheckClause> checks, HashSet<string> taken,
+        List<string> fieldsTakingTypeNames, string takenClause)
     {
         if (_checkedModule is null)
             return;
@@ -1444,22 +1486,35 @@ public sealed partial class TypeChecker
             .Concat(VariantDomains.BuiltInErrorDomains)
             .ToList();
         var reported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var check in alias.Checks)
+        var lowered = kind.ToLowerInvariant();
+        foreach (var check in checks)
         {
             if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } form
                 || !reported.Add(form.Variant))
                 continue;
-            if (AliasMemberNames.Contains(form.Variant)
-                || string.Equals(form.Variant, alias.Name, StringComparison.Ordinal))
+            if (taken.Contains(form.Variant)
+                || string.Equals(form.Variant, owner, StringComparison.Ordinal))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
-                    $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is a name the alias "
-                    + "already has as a type.",
+                    $"{kind} '{owner}' names the rejection '{form.Variant}', which {takenClause}.",
                     DiagnosticSeverity.Error,
                     check.RejectsExpr.Location)
                 {
-                    Help = $"Rename the rejection, for example `{alias.Name}{form.Variant}`.",
+                    Help = $"Rename the rejection, for example `{owner}{form.Variant}`.",
+                });
+                continue;
+            }
+            if (reported.Count == 1 && fieldsTakingTypeNames.Count > 0)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{kind} '{owner}' names the rejection '{form.Variant}', but its field "
+                    + $"'{fieldsTakingTypeNames[0]}' is the name its rejections' types take.",
+                    DiagnosticSeverity.Error,
+                    check.RejectsExpr.Location)
+                {
+                    Help = $"Rename the field, or name a declared error member in the check.",
                 });
                 continue;
             }
@@ -1472,15 +1527,15 @@ public sealed partial class TypeChecker
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
                 clash is not null
-                    ? $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is also an error type."
-                    : $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is also a member of "
+                    ? $"{kind} '{owner}' names the rejection '{form.Variant}', which is also an error type."
+                    : $"{kind} '{owner}' names the rejection '{form.Variant}', which is also a member of "
                       + $"error '{member!.Name}'.",
                 DiagnosticSeverity.Error,
                 check.RejectsExpr.Location)
             {
                 Help = member is not null
-                    ? $"Name the declared member, `rejects {member.Name}.{form.Variant}`, or rename the alias's rejection."
-                    : "Rename the alias's rejection.",
+                    ? $"Name the declared member, `rejects {member.Name}.{form.Variant}`, or rename the {lowered}'s rejection."
+                    : $"Rename the {lowered}'s rejection.",
             });
         }
     }

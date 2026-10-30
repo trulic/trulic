@@ -89,6 +89,10 @@ public static class EntityEmitter
             EmitValidateMethod(sb, decl);
         }
 
+        // The rejections the checks name inline (#751)
+        if (decl.TypeParams.Count == 0)
+            TypeEmitter.EmitInlineRejections(sb, name, decl.Checks);
+
         // Example static properties
         if (decl.TypeParams.Count == 0)
         {
@@ -115,6 +119,7 @@ public static class EntityEmitter
 
         sb.AppendLine("}");
         ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks);
         sb.Append(converters.Classes);
         return sb.ToString();
     }

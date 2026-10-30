@@ -1940,6 +1940,20 @@ member, so a name that is also an error type, a member of a visible `error`, or
 a member the alias's generated type has (`Value`, `Create`, `Rejection` and the
 others) is **`TRULIC2003`** at the check.
 
+A `shape`'s or an `entity`'s check names its rejection the same way. In
+`shape Account { Balance: Integer  check Balance >= 0 rejects Negative("a balance is never negative") }`
+the inline name declares `Account.Negative`, a member of `Account.Rejection`
+that carries the check's message, and a `rejects` clause, a `reject` statement,
+a row and an arm name it as they name an alias's. The generated record holds
+`Account.Rejection`, `Account.Variants` and a static member for each name; a
+generic record holds them on its non-generic companion, so `Box.Empty` names a
+rejection of `Box<T>`. The name may not be one the record already has (a field,
+an example, the record itself or a member of its generated type such as
+`Parse`, `Validate`, `Rejection` or `Variants`), an error type or a member of a
+visible `error`: each is **`TRULIC2003`** at the check. A record whose checks
+name an inline rejection may not have a field named `Rejection` or `Variants`
+either, which is **`TRULIC2003`** at the first such check.
+
 **Landings.** A landing is a position where a base value becomes an alias value
 and the alias's checks run (§3.3.1): an annotated `let`, a `return`, an
 argument, a record field, and `Alias(value)`. A landing is a call that can
