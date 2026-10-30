@@ -463,6 +463,258 @@ public class OutcomeReachabilityTests
         Assert.Empty(reached);
     }
 
+    // Line numbers are load-bearing. Every `Bag` passed its check when it was
+    // built (§3.6), so no input of `Size` takes the then side.
+    private const string ShapeCheckSource = """
+        module Test.Reach
+
+        error E {
+          Bad
+        }
+
+        shape Bag {
+          Quantity: Integer
+
+          check Quantity >= 0 rejects E.Bad
+        }
+
+        pure Size(b: Bag): Integer
+          verify "at least minus one" forall (b: Bag) {
+            (b) >= -1
+          }
+        {
+          if (b.Quantity < 0) {
+            return -1;
+          }
+          return b.Quantity;
+        }
+        """;
+
+    [Fact]
+    public void ProvenClaim_IsNotCreditedWithABranchNoValueOfTheShapeTakes()
+    {
+        var (module, fn, analysis) = Parse(ShapeCheckSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(18, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void BranchNoValueOfTheShapeTakes_IsDead_NamingTheShapesChecks()
+    {
+        Assert.Equal(
+            [(new OutcomeKey(18, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "18", "", "Bag")],
+            Dead(ShapeCheckSource).Select(d => (d.Key, d.Parent,
+                string.Join(" ", d.ConditionLines), string.Join(" ", d.CheckLines), string.Join(" ", d.AliasTypes))));
+    }
+
+    [Fact]
+    public void BranchAValueOfTheShapeTakes_IsReached_AndNotDead()
+    {
+        var source = ShapeCheckSource.Replace("if (b.Quantity < 0)", "if (b.Quantity > 5)", System.StringComparison.Ordinal);
+        var (module, fn, analysis) = Parse(source);
+
+        Assert.Equal(
+            [new OutcomeKey(18, 3, BranchSiteKind.If, 0), new OutcomeKey(18, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Empty(Dead(source));
+    }
+
+    [Fact]
+    public void BranchNoValueOfANestedShapeTakes_IsDead()
+    {
+        // `Box` has no check of its own; the `Bag` in it passed its check.
+        Assert.Equal(
+            [(new OutcomeKey(23, 3, BranchSiteKind.If, 1), "23", "Bag")],
+            Dead("""
+                module Test.Reach
+
+                error E {
+                  Bad
+                }
+
+                shape Bag {
+                  Quantity: Integer
+
+                  check Quantity >= 0 rejects E.Bad
+                }
+
+                shape Box {
+                  Inner: Bag
+                  Label: Integer
+                }
+
+                pure Size(b: Box): Integer
+                  verify "at least minus one" forall (b: Box) {
+                    (b) >= -1
+                  }
+                {
+                  if (b.Inner.Quantity < 0) {
+                    return -1;
+                  }
+                  return b.Inner.Quantity;
+                }
+                """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
+    }
+
+    [Fact]
+    public void BranchNoValueOfTheEntityTakes_IsDead()
+    {
+        Assert.Equal(
+            [(new OutcomeKey(19, 3, BranchSiteKind.If, 1), "19", "Account")],
+            Dead("""
+                module Test.Reach
+
+                error E {
+                  Bad
+                }
+
+                entity Account {
+                  Id: Uuid
+                  Balance: Integer
+
+                  check Balance >= 0 rejects E.Bad
+                }
+
+                pure Size(a: Account): Integer
+                  verify "at least minus one" forall (a: Account) {
+                    (a) >= -1
+                  }
+                {
+                  if (a.Balance < 0) {
+                    return -1;
+                  }
+                  return a.Balance;
+                }
+                """).Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
+    }
+
+    [Fact]
+    public void BranchNoValueOfAFieldsAliasTakes_IsDead()
+    {
+        // A field's alias check holds where the field is read.
+        Assert.Equal(
+            [(new OutcomeKey(23, 3, BranchSiteKind.If, 1), "23")],
+            Dead("""
+                module Test.Reach
+
+                error E {
+                  Bad
+                }
+
+                type Qty: Integer
+                  check value >= 0 rejects E.Bad
+                  verify "q" {
+                    (-1) rejects E.Bad
+                    (0) == 0
+                  }
+
+                shape Bag {
+                  Quantity: Qty
+                }
+
+                pure Size(b: Bag): Integer
+                  verify "at least minus one" forall (b: Bag) {
+                    (b) >= -1
+                  }
+                {
+                  if (b.Quantity < 0) {
+                    return -1;
+                  }
+                  return b.Quantity;
+                }
+                """).Select(d => (d.Key, string.Join(" ", d.ConditionLines))));
+    }
+
+    [Theory]
+    [InlineData("""
+        return match a {
+          Has(v) when v < 0 => -1
+          Has(v) => v
+          Empty => 0
+        };
+        """)]
+    [InlineData("""
+        return match a {
+          Has(v) => if (v < 0) { -1 } else { v }
+          Empty => 0
+        };
+        """)]
+    public void DecisionOverAUnionPayload_IsNotRead_SoItIsNeitherCreditedNorDead(string body)
+    {
+        // A payload's alias (`Qty`) is a fact of every value; the encoder
+        // does not read a payload, so it credits and kills nothing there.
+        // Should it start to, this goes red: the payload's alias checks then
+        // belong in the domain.
+        var source = """
+            module Test.Reach
+
+            error E {
+              Bad
+            }
+
+            type Qty: Integer
+              check value >= 0 rejects E.Bad
+              verify "q" {
+                (-1) rejects E.Bad
+                (0) == 0
+              }
+
+            union Amount {
+              Empty
+              Has(Value: Qty)
+            }
+
+            pure Size(a: Amount): Integer
+              verify "at least minus one" forall (a: Amount) {
+                (a) >= -1
+              }
+            {
+            BODY
+            }
+            """.Replace("BODY", body, System.StringComparison.Ordinal);
+        var (module, fn, analysis) = Parse(source);
+
+        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Empty(Dead(source));
+    }
+
+    [Fact]
+    public void DecisionOverAListElement_IsNotRead_SoItIsNeitherCreditedNorDead()
+    {
+        // An element's alias (`Qty`) is a fact of every element; the encoder
+        // keeps elements opaque. Should it read one, this goes red.
+        var source = """
+            module Test.Reach
+
+            error E {
+              Bad
+            }
+
+            type Qty: Integer
+              check value >= 0 rejects E.Bad
+              verify "q" {
+                (-1) rejects E.Bad
+                (0) == 0
+              }
+
+            pure First(xs: List<Qty>): Integer
+              verify "at least minus one" forall (xs: List<Qty>) where xs.Length > 0 {
+                (xs) >= -1
+              }
+            {
+              if (xs[0] < 0) {
+                return -1;
+              }
+              return 0;
+            }
+            """;
+        var (module, fn, analysis) = Parse(source);
+
+        Assert.Equal([], OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Empty(Dead(source));
+    }
+
     [Fact]
     public void BodyTheEncoderDoesNotRead_HasNoDeadOutcome()
     {

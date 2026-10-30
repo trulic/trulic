@@ -584,13 +584,13 @@ internal sealed class ModuleAnalysis
     /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
     /// </summary>
     private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields, EntityDecl? Entity,
-        IReadOnlyList<ExampleBlock> Examples, SourceLocation Location)> VisibleAggregates(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        IReadOnlyList<ExampleBlock> Examples, SourceLocation Location, IReadOnlyList<CheckClause> Checks)> VisibleAggregates(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> byName)
     {
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            yield return (s.Name, s.Fields, null, s.Examples, s.Location);
+            yield return (s.Name, s.Fields, null, s.Examples, s.Location, s.Checks);
         foreach (var e in module.Declarations.OfType<EntityDecl>())
-            yield return (e.Name, e.Fields, e, e.Examples, e.Location);
+            yield return (e.Name, e.Fields, e, e.Examples, e.Location, e.Checks);
         foreach (var import in module.Imports)
         {
             if (!byName.TryGetValue(import.ModulePath, out var source))
@@ -600,10 +600,10 @@ internal sealed class ModuleAnalysis
                 : null; // bare import → all of the source's own aggregates
             foreach (var s in source.Declarations.OfType<ShapeDecl>())
                 if (selected is null || selected.Contains(s.Name))
-                    yield return (s.Name, s.Fields, null, s.Examples, s.Location);
+                    yield return (s.Name, s.Fields, null, s.Examples, s.Location, s.Checks);
             foreach (var e in source.Declarations.OfType<EntityDecl>())
                 if (selected is null || selected.Contains(e.Name))
-                    yield return (e.Name, e.Fields, e, e.Examples, e.Location);
+                    yield return (e.Name, e.Fields, e, e.Examples, e.Location, e.Checks);
         }
     }
 
@@ -741,7 +741,7 @@ internal sealed class ModuleAnalysis
         // equality plan built from one declaration run against the other's
         // field types. Same rule as _ambiguousFieldAliases.
         var ambiguousFields = new HashSet<(string, string)>();
-        foreach (var (name, fields, _, examples, location) in VisibleAggregates(module, byName))
+        foreach (var (name, fields, _, examples, location, _) in VisibleAggregates(module, byName))
         {
             var exampleType = TypeRef.Simple(name, location);
             foreach (var example in examples)
@@ -795,7 +795,7 @@ internal sealed class ModuleAnalysis
         // the equality site refuses rather than expand the wrong structure.
         var equalityModels = new Dictionary<string, AggregateEquality>(StringComparer.Ordinal);
         var ambiguousAggregates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (name, fields, entity, _, _) in VisibleAggregates(module, byName))
+        foreach (var (name, fields, entity, _, _, _) in VisibleAggregates(module, byName))
         {
             var model = new AggregateEquality(
                 name,
@@ -2409,6 +2409,38 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public AggregateEquality? AggregateEqualityFor(string typeName) =>
         _equalityModels.TryGetValue(typeName, out var model) ? model : null;
+
+    private Dictionary<string, IReadOnlyList<CheckClause>?>? _recordChecks;
+
+    /// <summary>
+    /// The <c>check</c> clauses of the shape or entity this module names
+    /// <paramref name="typeName"/>, under the visibility rule of
+    /// <see cref="AggregateEqualityFor"/>: every value of the type passed them
+    /// when it was built (§3.6), and a bare name in one reads the value's
+    /// field. Empty for one with no checks. Null when no visible aggregate
+    /// owns the name, or two visible declarations claim it, so a caller that
+    /// needs the checks refuses rather than assume the wrong ones.
+    /// </summary>
+    public IReadOnlyList<CheckClause>? RecordChecksFor(string typeName)
+    {
+        if (_recordChecks is null)
+        {
+            var index = new Dictionary<string, IReadOnlyList<CheckClause>?>(StringComparer.Ordinal);
+            var owner = new Dictionary<string, SourceLocation>(StringComparer.Ordinal);
+            foreach (var (name, _, _, _, location, checks) in VisibleAggregates(_module, _moduleLookup))
+            {
+                if (owner.TryGetValue(name, out var first))
+                {
+                    if (first != location) index[name] = null;
+                    continue;
+                }
+                owner[name] = location;
+                index[name] = checks;
+            }
+            _recordChecks = index;
+        }
+        return _recordChecks.TryGetValue(typeName, out var found) && !IsAmbiguousAggregate(typeName) ? found : null;
+    }
 
     /// <summary>Whether two visible declarations claim <paramref name="typeName"/>
     /// with differing equality models, leaving the name unable to pin one

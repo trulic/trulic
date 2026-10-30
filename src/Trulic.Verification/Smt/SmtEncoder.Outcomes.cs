@@ -107,6 +107,10 @@ internal sealed partial class SmtEncoder
                     checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
                 _exprEncoder.DropObligationsSince(aliasObligations);
                 aliases.AddRange(checks.Select(c => (c, type.Name)));
+                // A shape or an entity is valid by construction (§3.6): every
+                // value of one a run holds passed its checks when it was
+                // built. The proof may range over more; credit may not.
+                AssumeRecordChecks(new IdentifierExpr(name, type.Location), type.Name, env, aliases, 0);
             }
             domain.AddRange(_representableInputBounds);
             // An input is a value its slot holds: an `Integer` is a 64-bit
@@ -223,6 +227,57 @@ internal sealed partial class SmtEncoder
 
         domain.AddRange(_exprEncoder.DomainAxioms);
         return new OutcomeEncoding(domain, aliases, rowChecks, outcomes);
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="aliases"/> the <c>check</c> clauses of the
+    /// shape or entity <paramref name="typeName"/>, read of
+    /// <paramref name="receiver"/>: a bare name in one is the value's field,
+    /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
+    /// is itself a record adds its own checks. The arithmetic of a check stays
+    /// in range for every value built, since one it overflows on never passes
+    /// the check. A record whose checks this cannot state (an ambiguous name,
+    /// a check that does not encode, a nesting deeper than three levels)
+    /// stops the encoding, so no outcome is credited over a value no run
+    /// holds.
+    /// </summary>
+    private void AssumeRecordChecks(
+        AstNode receiver, string typeName, Environment env,
+        List<(BoolExpr, string)> aliases, int depth)
+    {
+        if (_analysis.IsAmbiguousAggregate(typeName))
+            throw new EncoderUnknownException($"`{typeName}` names two records");
+        if (_analysis.AggregateEqualityFor(typeName) is not { } record) return;
+        if (depth > 2)
+            throw new EncoderUnknownException($"`{typeName}` is nested deeper than this domain reads");
+        var checks = _analysis.RecordChecksFor(typeName)
+            ?? throw new EncoderUnknownException($"the checks of `{typeName}` are not known");
+        var fieldEnv = new Environment();
+        var mark = _exprEncoder.OverflowObligations.Count;
+        foreach (var (field, fieldType) in record.FieldSignature)
+        {
+            var access = new MemberAccessExpr(receiver, field, receiver.Location);
+            if (_analysis.AggregateEqualityFor(fieldType) is not null || _analysis.IsAmbiguousAggregate(fieldType))
+                AssumeRecordChecks(access, fieldType, env, aliases, depth + 1);
+            if (checks.Count == 0) continue;
+            try
+            {
+                fieldEnv.Bind(field, Encode(access, env));
+            }
+            catch (EncoderUnknownException)
+            {
+                // Unbound: a check that reads this field stops the encoding.
+            }
+        }
+        // Reading a field is not a claim: its obligations belong to no row.
+        _exprEncoder.DropObligationsSince(mark);
+        if (checks.Count == 0) return;
+        var stated = new List<BoolExpr>();
+        AssumeChecks(checks, fieldEnv, stated);
+        for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
+            stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+        _exprEncoder.DropObligationsSince(mark);
+        aliases.AddRange(stated.Select(c => (c, typeName)));
     }
 
     /// <summary>A check of <paramref name="solver"/> that reads its model
