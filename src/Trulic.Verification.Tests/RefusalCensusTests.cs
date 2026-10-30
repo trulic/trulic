@@ -848,11 +848,14 @@ public class RefusalCensusTests
         // and each is a verified `AliasLanding` VC. -2 in #744 PR4: probe
         // 619-state-outside-init is retired with the projection handler's
         // implicit `state` (D5), and its two verified table-reach VCs on
-        // `Box` go with it.
+        // `Box` go with it. +1 verified with the entry re-check (#751, Q1 =
+        // B): the record-entry-check snapshot's `Guarded` raises
+        // `Account.Overdrawn` through a function `check`, one verified
+        // `vc.reject` VC.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 200),
+                ("Verified", 201),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
