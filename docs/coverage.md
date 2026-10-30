@@ -77,6 +77,10 @@ A line takes the strongest evidence of the paths that reach it.
   emitted body's branch table names them
   (`TrulicCoverageTests.SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild`,
   `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`).
+  A lambda the body runs is the body's code, so a decision in it counts; one
+  in a callee's lambda is the callee's
+  (`TrulicCoverageTests.SampledOutcomeInALambdaTheBodyRuns_IsCredited`,
+  `TrulicCoverageTests.SampledOutcomeInALambdaACalleeRuns_IsNotTheBodys`).
 - An outcome Z3 cannot decide gets no proof credit: a decision after a
   construct the solver does not read (a `table`, for one) stays as the rows
   leave it (`OutcomeReachabilityTests.ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt`).

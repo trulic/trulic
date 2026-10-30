@@ -551,6 +551,61 @@ public class TrulicCoverageTests : IDisposable
             string.Join(" ", taken.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
     }
 
+    // Line numbers are load-bearing. Z3 refuses the claim (a `Decimal` `/`),
+    // so the sampler answers it. The if-expression is the sort key, in the
+    // body's own lambda, and only the claim's samples take its then side.
+    private const string SampledLambdaSource = """
+        module Test.CoverageSampledLambda
+
+        contextual Names(x: Decimal): List<String>
+          using [Collation]
+          verify "a small amount" {
+            (1.0, "en") == ["b", "a"]
+          }
+          verify "a large amount sorts the names" forall (x: Decimal) where x > 100.0 {
+            (x) == ["a", "b"]
+          }
+        {
+          return ["b", "a"].sort(s => if (x / 2.0 > 50.0) { s } else { "z" }, Collation);
+        }
+        """;
+
+    private static string ClaimCredits(VerifyRun run) => string.Join("; ", run.ClaimOutcomes.Select(kv =>
+        $"{kv.Key}={string.Join(",", kv.Value.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}"))}"));
+
+    [Fact]
+    public void SampledOutcomeInALambdaTheBodyRuns_IsCredited()
+    {
+        var run = RunSource("Lambda.trulic", SampledLambdaSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
+            && r.State == VerificationState.Verified && r.SampledCases is > 0);
+
+        Assert.Equal(
+            "Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=12:31:If:1",
+            ClaimCredits(run));
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(
+            new object[] { (12, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "12:31:If:1=SampledOnly 12:31:If:0=ByExample") },
+            Pin(fn));
+    }
+
+    [Fact]
+    public void SampledOutcomeInALambdaACalleeRuns_IsNotTheBodys()
+    {
+        // The callee's lambda is the callee's code: its if-expression is no
+        // outcome of `Names`, whose own body has no decision.
+        var source = SampledLambdaSource.Replace(
+            "  return [\"b\", \"a\"].sort(", "  return Sorted(x);\n}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n{\n  return [\"b\", \"a\"].sort(",
+            StringComparison.Ordinal);
+        var run = RunSource("CalleeLambda.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
+            && r.State == VerificationState.Verified && r.SampledCases is > 0);
+
+        Assert.Equal("Test.CoverageSampledLambda.Names::forall_Names_a_large_amount_sorts_the_names=", ClaimCredits(run));
+    }
+
     [Fact]
     public void CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine()
     {

@@ -1297,9 +1297,24 @@ public sealed class ConjectureSampler
         private readonly Dictionary<AstNode, Coverage.OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
         private bool _bodyEntered;
 
-        private bool InEnclosingBody =>
-            _frames.Count == 1 && _frames[0] is { } running
-            && string.Equals(running.Name, _enclosing.Name, StringComparison.Ordinal);
+        // A lambda's frame is passed over: a lambda the enclosing body runs
+        // is the body's own code, so its decisions are the body's, as the
+        // emitted body records them. One in a callee's lambda is not.
+        private bool InEnclosingBody
+        {
+            get
+            {
+                FunctionDecl? running = null;
+                foreach (var frame in _frames)
+                {
+                    if (frame is null) continue;
+                    if (running is not null) return false;
+                    running = frame;
+                }
+                return running is not null
+                    && string.Equals(running.Name, _enclosing.Name, StringComparison.Ordinal);
+            }
+        }
 
         private void Took(SourceLocation at, BranchSiteKind kind, int outcomeId)
         {
