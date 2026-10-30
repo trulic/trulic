@@ -460,10 +460,15 @@ public static class ProofConjectureDispatcher
         }
 
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Refused)
+        {
+            // A sampled claim that holds credits the outcomes its samples ran
+            // (#1276); one that fails or does not answer credits nothing.
+            var (sampled, taken) = SampleAfterRefusal(block, fn, module, analysis, analysisGate, seed, dischargeResult,
+                entryName, sourceFile, targetFunction);
             return new ClaimSlot(
-                SampleAfterRefusal(block, fn, module, analysis, analysisGate, seed, dischargeResult,
-                    entryName, sourceFile, targetFunction),
-                block.Name, VerifiedProofQuery: null, WasMiss: true);
+                sampled, block.Name, VerifiedProofQuery: null, WasMiss: true,
+                sampled.State == VerificationState.Verified ? taken : null);
+        }
 
         var state = MapProofOutcome(dischargeResult.Outcome);
         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
@@ -503,7 +508,7 @@ public static class ProofConjectureDispatcher
     /// the message names both tiers' words. A held claim keeps the Z3 reason
     /// too, because that is why it is not proven.
     /// </summary>
-    private static VerificationResult SampleAfterRefusal(
+    private static (VerificationResult Result, IReadOnlyList<OutcomeKey>? Taken) SampleAfterRefusal(
         ForallBlock block,
         FunctionDecl fn,
         ModuleDecl module,
@@ -534,7 +539,7 @@ public static class ProofConjectureDispatcher
                 $"{refusal.Detail}; the sampler did not answer either: {sampleResult.Detail}",
                 refusal.Reason),
         };
-        return new VerificationResult(
+        return (new VerificationResult(
             EntryName: entryName,
             SourceFile: sourceFile,
             Line: block.Location.Line,
@@ -543,7 +548,7 @@ public static class ProofConjectureDispatcher
             Message: message,
             TargetFunction: targetFunction,
             Reason: reason,
-            SampledCases: sampleResult.CasesRun);
+            SampledCases: sampleResult.CasesRun), sampleResult.Taken);
     }
 
     /// <summary>

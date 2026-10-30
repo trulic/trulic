@@ -388,13 +388,13 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(TrulicCoverage.Compute(run));
 
         Assert.Equal(
-            Pin(fn),
             new object[]
             {
                 (11, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=ByExample 11:3:If:0=ByProofOnly"),
                 (12, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (14, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
-            });
+            },
+            Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 0), fn.Mix);
         Assert.Equal(
             new Dictionary<string, EvidenceMix> { ["Test.CoverageForall"] = fn.Mix },
@@ -413,13 +413,13 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 0), abs.Mix);
         Assert.Equal(
-            Pin(abs),
             new object[]
             {
                 (110, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "110:3:If:1=ByExample 110:3:If:0=ByProofOnly"),
                 (111, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (113, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
-            });
+            },
+            Pin(abs));
     }
 
     [Fact]
@@ -456,6 +456,134 @@ public class TrulicCoverageTests : IDisposable
             $"{kv.Key}={string.Join(",", kv.Value.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}"))}"));
     }
 
+    // Line numbers are load-bearing. Z3 refuses the claim (a `Decimal` `/`),
+    // so the sampler answers it, and only its samples take the then side.
+    private const string SampledHalfSource = """
+        module Test.CoverageSampled
+
+        pure Halve(x: Decimal): Decimal
+          verify "a small amount is scaled" {
+            (1.0) == 0.5
+          }
+          verify "a large amount never grows" forall (x: Decimal) where x > 100.0 {
+            (x) <= x
+          }
+        {
+          if (x > 100.0) {
+            return x / 2.0;
+          } else {
+            return x * 0.5;
+          }
+        }
+        """;
+
+    [Fact]
+    public void SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild()
+    {
+        var path = Path.Combine(_dir, "Halve.trulic");
+        File.WriteAllText(path, SampledHalfSource);
+        var cache = Path.Combine(_dir, "cache");
+        var cold = VerifyRunner.RunFiles([path], cacheRoot: cache);
+        Assert.DoesNotContain(cold.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Contains(cold.Results, r => VerificationStatePolicy.IsForall(r)
+            && r.State == VerificationState.Verified && r.SampledCases is > 0);
+        // The sampled claim's entry stores what its samples ran, so the warm
+        // build replays the claim without sampling and still credits it.
+        var stored = string.Concat(Directory.GetFiles(cache, "*.json", SearchOption.AllDirectories).Select(File.ReadAllText));
+        Assert.Contains("\"SampledCases\": ", stored, StringComparison.Ordinal);
+        Assert.Contains("\"Decision\": 0,", stored, StringComparison.Ordinal);
+        Assert.Contains("\"OutcomeId\": 1", stored, StringComparison.Ordinal);
+        var warm = VerifyRunner.RunFiles([path], cacheRoot: cache);
+
+        object[] expected =
+        [
+            (11, 1, 0, 1, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=SampledOnly 11:3:If:0=ByExample"),
+            (12, 0, 0, 1, 0, 0, CoverageEvidence.SampledOnly, ""),
+            (14, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+        ];
+        foreach (var run in new[] { cold, warm })
+        {
+            var fn = Assert.Single(TrulicCoverage.Compute(run));
+            Assert.Equal(expected, Pin(fn));
+            Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 0, SampledOnly: 1, Dead: 0, None: 0), fn.Mix);
+        }
+    }
+
+    [Fact]
+    public void SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem()
+    {
+        // The sampler's interpreter and the emitted body must number every
+        // outcome alike: an arm by its index, a guard leaf 2i / 2i+1, an
+        // if-expression 1 / 0. Each outcome the samples ran is one the branch
+        // table lists, at the same site. Only what ran is credited: no
+        // sample draws x >= 1000, so the second leaf's false side
+        // (13:12:Guard:2) is not.
+        var run = RunSource("Grade.trulic", """
+            module Test.CoverageSampledSites
+
+            pure Grade(x: Decimal): Decimal
+              verify "a small amount is halved" {
+                (1.0) == 0.5
+                (20.0) == 10.0
+              }
+              verify "a positive amount at most doubles" forall (x: Decimal) where x > 0.0 && x < 1000000.0 {
+                (x) <= x * 2.0
+              }
+            {
+              let y = match x {
+                _ when x > 100.0 && x < 1000.0 => 2.0
+                _ when x > 10.0 => if (x > 50.0) { 1.5 } else { 1.0 }
+                _ => 1.0
+              };
+              return x / 2.0 * y;
+            }
+            """);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r) && r.SampledCases is > 0);
+
+        var taken = Assert.Single(run.ClaimOutcomes).Value;
+        var sites = run.BranchTables["Test.CoverageSampledSites.Grade"];
+        Assert.All(taken, key => Assert.Contains(sites, site =>
+            site.Location.Line == key.Line && site.Location.Column == key.Column && site.Kind == key.Kind
+            && site.Outcomes.Any(o => o.OutcomeId == key.OutcomeId)));
+        Assert.Equal(
+            "12:11:Match:0 12:11:Match:1 12:11:Match:2 13:12:Guard:0 13:12:Guard:1 13:12:Guard:3"
+            + " 14:12:Guard:0 14:12:Guard:1 14:24:If:0 14:24:If:1",
+            string.Join(" ", taken.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
+    }
+
+    [Fact]
+    public void CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine()
+    {
+        var run = RunSource("Halve.trulic", SampledHalfSource);
+
+        var xml = CoberturaExporter.ToCoberturaXml(TrulicCoverage.Compute(run), _dir);
+
+        var expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+              <sources>
+                <source>SOURCES_ROOT</source>
+              </sources>
+              <packages>
+                <package name="Test.CoverageSampled" line-rate="1" branch-rate="1" complexity="0">
+                  <classes>
+                    <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="0">
+                      <methods />
+                      <lines>
+                        <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="12" hits="1" branch="false" sampled="true" />
+                        <line number="14" hits="1" branch="false" />
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+
+        Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void FailedForallClaim_CreditsNothing()
     {
@@ -467,13 +595,13 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(TrulicCoverage.Compute(run));
 
         Assert.Equal(
-            Pin(fn),
             new object[]
             {
                 (11, 1, 0, 0, 1, 2, CoverageEvidence.ByExample, "11:3:If:1=ByExample 11:3:If:0=None"),
                 (12, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (14, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
-            });
+            },
+            Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 0, SampledOnly: 0, Dead: 0, None: 1), fn.Mix);
     }
 
@@ -554,7 +682,6 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(TrulicCoverage.Compute(run));
 
         Assert.Equal(
-            Pin(fn),
             new object[]
             {
                 (9, 2, 0, 0, 2, 2, CoverageEvidence.ByExample, "9:3:If:1=ByExample 9:3:If:0=ByExample"),
@@ -562,7 +689,8 @@ public class TrulicCoverageTests : IDisposable
                 (12, 1, 0, 0, 1, 1, CoverageEvidence.ByExample, "12:5:If:1=ByExample 12:5:If:0=Dead"),
                 (13, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
                 (15, 0, 0, 0, 0, 0, CoverageEvidence.Dead, ""),
-            });
+            },
+            Pin(fn));
         Assert.Equal(new EvidenceMix(ByExample: 3, ByProofOnly: 0, SampledOnly: 0, Dead: 1, None: 0), fn.Mix);
     }
 

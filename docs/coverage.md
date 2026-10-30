@@ -71,6 +71,12 @@ A line takes the strongest evidence of the paths that reach it.
   (`TrulicCoverageTests.FailedForallClaim_CreditsNothing`). Nor does a claim
   whose domain no input passes
   (`OutcomeReachabilityTests.ClaimWhoseWhereExcludesEveryInput_ReachesNothing`).
+- A sampled claim (Z3 refused it and the sampler held) credits the outcomes
+  its samples ran, and nothing it did not run: the sampler's interpreter
+  records each `if` side, match arm and guard leaf it takes, named as the
+  emitted body's branch table names them
+  (`TrulicCoverageTests.SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild`,
+  `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`).
 - An outcome Z3 cannot decide gets no proof credit: a decision after a
   construct the solver does not read (a `table`, for one) stays as the rows
   leave it (`OutcomeReachabilityTests.ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt`).
@@ -85,6 +91,7 @@ red. A line no row reaches carries `proven="true"` when a proof reaches it,
 or `sampled="true"` when only a sample ran it; an outcome a proof or a sample
 establishes counts as covered in `condition-coverage` and `branches-covered`
 (`TrulicCoverageTests.CoberturaReport_CountsAProofInHits_AndMarksTheProofOnlyLine`,
+`TrulicCoverageTests.CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine`,
 `CompileCommandTests.Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine`).
 
 **Dead outcomes.** An outcome Z3 proves unreachable (an `else` the guards

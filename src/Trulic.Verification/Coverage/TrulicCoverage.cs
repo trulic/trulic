@@ -176,8 +176,9 @@ public static class TrulicCoverage
 
     /// <summary>
     /// The credit of each <c>verify … forall</c> claim of <paramref name="run"/>
-    /// that holds: a proven claim reaches the outcomes Z3 found for it. A
-    /// failed, refused or unverified claim credits nothing.
+    /// that holds: a proven claim reaches the outcomes Z3 found for it, and a
+    /// sampled one the outcomes its samples ran. A failed, refused or
+    /// unverified claim credits nothing.
     /// </summary>
     public static IReadOnlyList<ClaimCredit> ClaimCredits(VerifyRun run)
     {
@@ -185,9 +186,10 @@ public static class TrulicCoverage
         var credits = new List<ClaimCredit>();
         foreach (var result in run.Results)
         {
-            if (!VerificationStatePolicy.IsProven(result)) continue;
+            if (!VerificationStatePolicy.IsForall(result) || result.State != VerificationState.Verified) continue;
             var reached = run.ClaimOutcomes.GetValueOrDefault($"{result.TargetFunction}::{result.EntryName}");
-            credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: false));
+            credits.Add(new ClaimCredit(
+                result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)));
         }
         return credits;
     }
