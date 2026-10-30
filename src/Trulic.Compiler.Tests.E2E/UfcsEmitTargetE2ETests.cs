@@ -261,7 +261,7 @@ public class UfcsEmitTargetE2ETests
         ?? throw new InvalidOperationException($"Type '{ModuleName}.{name}' not found");
 
     private static object Example(string typeName, string exampleName) =>
-        Type(typeName).GetField(exampleName, BindingFlags.Public | BindingFlags.Static)!
+        Type(typeName).GetProperty(exampleName, BindingFlags.Public | BindingFlags.Static)!
             .GetValue(null)!;
 
     private static List<(string HintName, string SourceText)> EmitFixture(string trulicSource)
