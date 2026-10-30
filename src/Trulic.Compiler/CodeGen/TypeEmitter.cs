@@ -40,12 +40,18 @@ public static class TypeEmitter
     /// entry here becomes one conversion each way, routed through the direct
     /// base, so every hop's validation still runs.
     /// </param>
+    /// <param name="boxValue">
+    /// Whether the alias holds its value behind a reference
+    /// (<see cref="RecursiveValueLayoutAnalyzer.HoldsItselfInline"/>), so the
+    /// CLR can load it.
+    /// </param>
     public static string Emit(
         TypeAliasDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyDictionary<string, string>? docCrefs = null,
         IReadOnlyList<string>? chainConversionTypes = null,
-        Func<AstNode, string?>? rejectionIdentity = null)
+        Func<AstNode, string?>? rejectionIdentity = null,
+        bool boxValue = false)
     {
         var sb = new StringBuilder();
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
@@ -55,7 +61,7 @@ public static class TypeEmitter
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>");
         sb.AppendLine("{");
-        EmitValueMember(sb, decl, name, baseType);
+        EmitValueMember(sb, decl, name, baseType, boxValue);
 
         // The alias's own rejections (#751), the type its Create rejects
         // with, and the two factories: Create returns the failure, and the
@@ -382,12 +388,38 @@ public static class TypeEmitter
     /// private constructor is for the members that have checked already.
     /// <c>default(T)</c> runs no code and stays unchecked (§3.3).
     /// </summary>
-    private static void EmitValueMember(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    private static void EmitValueMember(StringBuilder sb, TypeAliasDecl decl, string name, string baseType, bool boxValue)
     {
         var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
         var checkedValue = decl.Checks.Count == 0
             ? normalized
             : "Checked(value).__value";
+
+        if (boxValue)
+        {
+            // The value sits behind a reference (RecursiveValueLayoutAnalyzer.
+            // HoldsItselfInline): the
+            // struct's one field is a class, so loading it needs no layout of
+            // the base, and `default` reads the base's own default.
+            var box = $"{EmittedFrameworkTypeNames.StrongBox}<{baseType}>";
+            sb.AppendLine($"    private readonly {box}? __boxed;");
+            sb.AppendLine();
+            sb.AppendLine($"    private {baseType} __value => __boxed is null ? default! : __boxed.Value;");
+            sb.AppendLine();
+            sb.AppendLine($"    public {name}({baseType} Value)");
+            sb.AppendLine("    {");
+            sb.AppendLine("        __boxed = null;");
+            sb.AppendLine("        this.Value = Value;");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            sb.AppendLine($"    private {name}({baseType} value, bool __checked) => __boxed = new {box}({normalized});");
+            sb.AppendLine();
+            sb.AppendLine($"    public {baseType} Value {{ get => __value; init => __boxed = new {box}({checkedValue}); }}");
+            sb.AppendLine();
+            sb.AppendLine($"    public void Deconstruct(out {baseType} Value) => Value = __value;");
+            sb.AppendLine();
+            return;
+        }
 
         sb.AppendLine($"    private readonly {baseType} __value;");
         sb.AppendLine();

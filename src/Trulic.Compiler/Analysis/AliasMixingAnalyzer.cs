@@ -351,27 +351,42 @@ public static class AliasMixingAnalyzer
             }
             var name = ExpressionTypes.TypeNameOf(node, scope, analysis);
             if (ExpressionTypes.BoundTypeOf(node, scope, analysis) is { } bound
-                && Container(bound, node, analysis) is { } container)
+                && Container(bound, node, analysis, new HashSet<BoundTypeIdentity>()) is { } container)
                 return new Side(name, container.Head, container.Elements, Built: false, builder);
             return name is null ? null : new Side(name, null, [], Built: false, builder);
         }
 
         /// <summary>The container kind and elements of <paramref name="type"/>'s
-        /// base, through an alias over a container.</summary>
+        /// base, through an alias over a container. <paramref name="open"/> holds
+        /// the declared types being read on this path: an alias that names
+        /// itself (<c>type Pile: List&lt;Option&lt;Pile&gt;&gt;</c>) is read once,
+        /// and where it recurs it is read by its name alone, as a type that is
+        /// no container is.</summary>
         private static (string Head, IReadOnlyList<Side?> Elements)? Container(
-            BoundType type, AstNode node, ModuleAnalysis analysis) =>
-            (analysis.ResolveBaseType(type)?.Base ?? type) is
+            BoundType type, AstNode node, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
+        {
+            if ((analysis.ResolveBaseType(type)?.Base ?? type) is not
+                {
+                    Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: > 0,
+                } resolved
+                || !SymbolTable.BuiltInGenericArities.ContainsKey(name))
+                return null;
+            var declared = type.Identity is BoundTypeIdentity.Declared && open.Add(type.Identity);
+            try
             {
-                Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: > 0,
-            } resolved
-            && SymbolTable.BuiltInGenericArities.ContainsKey(name)
-                ? (name, resolved.TypeArguments.Select(argument => Element(argument, node, analysis)).ToList())
-                : null;
+                return (name, resolved.TypeArguments.Select(argument => Element(argument, node, analysis, open)).ToList());
+            }
+            finally
+            {
+                if (declared)
+                    open.Remove(type.Identity);
+            }
+        }
 
-        private static Side? Element(BoundType type, AstNode node, ModuleAnalysis analysis)
+        private static Side? Element(BoundType type, AstNode node, ModuleAnalysis analysis, HashSet<BoundTypeIdentity> open)
         {
             var name = ExpressionTypes.NameHere(type, node, analysis);
-            if (Container(type, node, analysis) is { } container)
+            if (!open.Contains(type.Identity) && Container(type, node, analysis, open) is { } container)
                 return new Side(name, container.Head, container.Elements, Built: false);
             return name is null ? null : new Side(name, null, [], Built: false);
         }

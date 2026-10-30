@@ -38,6 +38,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string LinqEnumerable = "global::System.Linq.Enumerable";
     internal const string Math = "global::System.Math";
     internal const string NumberStyles = "global::System.Globalization.NumberStyles";
+    internal const string StrongBox = "global::System.Runtime.CompilerServices.StrongBox";
     internal const string NotSupportedException = "global::System.NotSupportedException";
     internal const string KeyValuePair = "global::System.Collections.Generic.KeyValuePair";
     internal const string List = "global::System.Collections.Generic.List";
@@ -101,6 +102,7 @@ internal static class EmittedFrameworkTypeNames
         NumberStyles,
         NotSupportedException,
         OperationCanceledException,
+        StrongBox,
         StringBuilder,
         MemoryStream,
         JsonElement,

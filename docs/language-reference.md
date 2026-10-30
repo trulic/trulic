@@ -2114,7 +2114,14 @@ type, and the compiler refuses it at each alias on the cycle (TRULIC2127).
 An alias must also have a finite inline value layout. `Option` and both
 channels of `Result` store their values inline, so they cannot close a cycle
 back to the alias; the compiler reports TRULIC2129. `List` and `Map` store
-their elements behind references and can break such a cycle.
+their elements behind references and can break such a cycle. An alias that
+names itself inside an `Option`, a `Result` or another alias past such a
+boundary (`type Pile: List<Result<Account, Pile>>`, or `type Stack:
+List<Layer>` over `type Layer: Option<Stack>`) is a finite value; its
+generated type keeps its value behind a reference, because the .NET runtime
+does not load a value type whose field holds such an instantiation of itself.
+It is still a value: `Equals`, `GetHashCode`, `Value` and `default` read as
+for any alias.
 
 An alias over a union also renames its variant values. If `type SA: Status`,
 then `SA.Draft` denotes the same nullary value as `Status.Draft`. The compiler

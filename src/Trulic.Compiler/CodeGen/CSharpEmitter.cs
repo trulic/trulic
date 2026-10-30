@@ -305,7 +305,9 @@ public static class CSharpEmitter
                 parserRegistry,
                 docCrefs,
                 chainTypes,
-                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope));
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope),
+                boxValue: ExpressionEmitter.TypeAnalysis is { } layout
+                    && RecursiveValueLayoutAnalyzer.HoldsItselfInline(decl, layout));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
