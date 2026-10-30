@@ -110,7 +110,7 @@ internal sealed partial class SmtEncoder
                 // A shape or an entity is valid by construction (§3.6): every
                 // value of one a run holds passed its checks when it was
                 // built. The proof may range over more; credit may not.
-                AssumeRecordChecks(new IdentifierExpr(name, type.Location), type.Name, env, aliases, 0);
+                AssumeRecordChecks(new IdentifierExpr(name, type.Location), _analysis.BaseTypeName(type), env, aliases, 0);
                 // A union input is one of its variants and not two of them,
                 // as the proof asserts of it (UnionInputs).
                 var union = _analysis.BaseTypeName(type);
@@ -241,8 +241,10 @@ internal sealed partial class SmtEncoder
     /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
     /// is itself a record adds its own checks. The arithmetic of a check stays
     /// in range for every value built, since one it overflows on never passes
-    /// the check. A record whose checks this cannot state (an ambiguous name,
-    /// a check that does not encode, a nesting deeper than three levels)
+    /// the check. An alias over a record reads as the record. A record whose
+    /// checks this cannot state (an ambiguous name, a record declared where
+    /// this module cannot see it, a check that does not encode, a nesting
+    /// deeper than three levels)
     /// stops the encoding, so no outcome is credited over a value no run
     /// holds.
     /// </summary>
@@ -250,9 +252,19 @@ internal sealed partial class SmtEncoder
         AstNode receiver, string typeName, Environment env,
         List<(BoolExpr, string)> aliases, int depth)
     {
+        // A value of an alias over a record is a value of the record, so it
+        // passed the record's checks too.
+        typeName = _analysis.BaseTypeName(typeName);
         if (_analysis.IsAmbiguousAggregate(typeName))
             throw new EncoderUnknownException($"`{typeName}` names two records");
-        if (_analysis.AggregateEqualityFor(typeName) is not { } record) return;
+        if (_analysis.AggregateEqualityFor(typeName) is not { } record)
+        {
+            // A record this module cannot see still holds its checks; not
+            // knowing them, the domain would range over values no run holds.
+            if (_analysis.IsDeclaredAggregateSomewhere(typeName))
+                throw new EncoderUnknownException($"the record `{typeName}` is not visible here");
+            return;
+        }
         if (depth > 2)
             throw new EncoderUnknownException($"`{typeName}` is nested deeper than this domain reads");
         var checks = _analysis.RecordChecksFor(typeName)
@@ -262,8 +274,7 @@ internal sealed partial class SmtEncoder
         foreach (var (field, fieldType) in record.FieldSignature)
         {
             var access = new MemberAccessExpr(receiver, field, receiver.Location);
-            if (_analysis.AggregateEqualityFor(fieldType) is not null || _analysis.IsAmbiguousAggregate(fieldType))
-                AssumeRecordChecks(access, fieldType, env, aliases, depth + 1);
+            AssumeRecordChecks(access, fieldType, env, aliases, depth + 1);
             if (checks.Count == 0) continue;
             try
             {

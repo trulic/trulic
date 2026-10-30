@@ -83,11 +83,17 @@ generated from it
   compares the two for every claim of a corpus). It also holds what the
   language guarantees of an input that a proof need not assume: a shape or
   entity input, and each record nested in one, passed its type's `check`
-  clauses when it was built
+  clauses when it was built. An input or field whose type is an alias over a
+  record holds the record's checks too
   (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfTheShapeTakes`,
-  `OutcomeReachabilityTests.BranchNoValueOfANestedShapeTakes_IsDead`). An
-  input whose record checks this cannot state (a check that does not encode,
-  a nesting deeper than three records) credits nothing. The dead-outcome rule
+  `OutcomeReachabilityTests.BranchNoValueOfANestedShapeTakes_IsDead`,
+  `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAnAliasOverTheShapeTakes`,
+  `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAFieldsAliasOverAShapeTakes`).
+  An input whose record checks this cannot state (a record the module cannot
+  see, a name two declarations claim, a check that does not encode, a
+  nesting deeper than three records) credits nothing and reports nothing
+  dead
+  (`OutcomeReachabilityTests.ClaimOverARecordNestingOneThisModuleCannotSee_CreditsNothing_AndReportsNothingDead`). The dead-outcome rule
   asks over the same values
   (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes`,
   `OutcomeReachabilityTests.ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits`,

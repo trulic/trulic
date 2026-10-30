@@ -520,6 +520,143 @@ public class OutcomeReachabilityTests
         Assert.Empty(Dead(source));
     }
 
+    // Review P8b: a value of an alias over a shape is a value of the shape,
+    // so it passed the shape's checks too. The two inserted lines move the
+    // `if` to line 20.
+    private static readonly string AliasOverAShapeSource = ShapeCheckSource
+        .Replace("pure Size(b: Bag): Integer", "type Stock: Bag\n\npure Size(b: Stock): Integer", System.StringComparison.Ordinal)
+        .Replace("forall (b: Bag)", "forall (b: Stock)", System.StringComparison.Ordinal);
+
+    [Fact]
+    public void ProvenClaim_IsNotCreditedWithABranchNoValueOfAnAliasOverTheShapeTakes()
+    {
+        var (module, fn, analysis) = Parse(AliasOverAShapeSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(20, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void BranchNoValueOfAnAliasOverTheShapeTakes_IsDead_NamingTheShapesChecks()
+    {
+        Assert.Equal(
+            [(new OutcomeKey(20, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "20", "", "Bag")],
+            Dead(AliasOverAShapeSource).Select(d => (d.Key, d.Parent,
+                string.Join(" ", d.ConditionLines), string.Join(" ", d.CheckLines), string.Join(" ", d.AliasTypes))));
+    }
+
+    [Fact]
+    public void BranchAValueOfAnAliasOverTheShapeTakes_IsReached_AndNotDead()
+    {
+        var source = AliasOverAShapeSource.Replace("if (b.Quantity < 0)", "if (b.Quantity > 5)", System.StringComparison.Ordinal);
+        var (module, fn, analysis) = Parse(source);
+
+        Assert.Equal(
+            [new OutcomeKey(20, 3, BranchSiteKind.If, 0), new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Empty(Dead(source));
+    }
+
+    // Review P9: the same through a field whose type is the alias.
+    private const string FieldOfAnAliasOverAShapeSource = """
+        module Test.Reach
+
+        error E {
+          Bad
+        }
+
+        shape Bag {
+          Quantity: Integer
+
+          check Quantity >= 0 rejects E.Bad
+        }
+
+        type Stock: Bag
+
+        shape Box {
+          Inner: Stock
+        }
+
+        pure Size(x: Box): Integer
+          verify "at least minus one" forall (x: Box) {
+            (x) >= -1
+          }
+        {
+          if (x.Inner.Quantity < 0) {
+            return -1;
+          }
+          return x.Inner.Quantity;
+        }
+        """;
+
+    [Fact]
+    public void ProvenClaim_IsNotCreditedWithABranchNoValueOfAFieldsAliasOverAShapeTakes()
+    {
+        var (module, fn, analysis) = Parse(FieldOfAnAliasOverAShapeSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(24, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void BranchNoValueOfAFieldsAliasOverAShapeTakes_IsDead_NamingTheShapesChecks()
+    {
+        Assert.Equal(
+            [(new OutcomeKey(24, 3, BranchSiteKind.If, 1), "24", "Bag")],
+            Dead(FieldOfAnAliasOverAShapeSource)
+                .Select(d => (d.Key, string.Join(" ", d.ConditionLines), string.Join(" ", d.AliasTypes))));
+    }
+
+    [Fact]
+    public void ClaimOverARecordNestingOneThisModuleCannotSee_CreditsNothing_AndReportsNothingDead()
+    {
+        // `App` imports `Box` and not the `Bag` inside it, so this module
+        // cannot read the checks every `Bag` passed: the domain would hold
+        // values no run does, and no answer is given over it.
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+
+            error E {
+              Bad
+            }
+
+            shape Bag {
+              Quantity: Integer
+
+              check Quantity >= 0 rejects E.Bad
+            }
+
+            shape Box {
+              Inner: Bag
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Test.App
+
+            import Test.Lib { Box }
+
+            pure Size(x: Box): Integer
+              verify "at least minus one" forall (x: Box) {
+                (x) >= -1
+              }
+            {
+              if (x.Inner.Quantity < 0) {
+                return -1;
+              }
+              return x.Inner.Quantity;
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([lib, app]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+        var analysis = ModuleAnalysis.Build(app, [lib, app]);
+        var fn = app.Declarations.OfType<FunctionDecl>().Single();
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, app, analysis));
+        Assert.Empty(OutcomeReachability.DeadIn(fn, app, analysis, externTaint: null, new HashSet<OutcomeKey>()));
+    }
+
     [Fact]
     public void BranchNoValueOfANestedShapeTakes_IsDead()
     {
