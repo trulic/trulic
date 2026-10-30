@@ -124,6 +124,16 @@ one side dead becomes its live side, so the last `else { if … }` reads as
 dead match arm goes. A removal that would add an error is left to the author,
 and the diagnostic stays without a fix
 (`DeadOutcomeRemovalTests`, `CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse`).
+A removal never changes what the function does. An outcome is dead for the
+inputs that get past its condition, so the unwrap, the statement a dead
+`then` takes and a dead arm with a guard, all of which drop the condition, are
+made only when the condition cannot throw or reject: comparisons and Boolean
+operators over names and literals. A condition that calls a function (which
+can reject) or does arithmetic (which can overflow) keeps its outcome and the
+diagnostic, with no fix
+(`DeadOutcomeRemovalTests.DeadThenWhoseConditionCallsARejectingFunction_IsLeftAsWritten`,
+`DeadOutcomeRemovalTests.DeadElseWhoseConditionCanOverflow_IsLeftAsWritten`,
+`DeadOutcomeRemovalTests.DeadArmWhoseGuardCallsARejectingFunction_IsLeftAsWritten`).
 
 The editor reports the same `TRULIC3022`. Each function with a body has a
 dead-outcome entry that the live verification lane asks Z3 about, with the

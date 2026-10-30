@@ -264,6 +264,155 @@ public sealed class DeadOutcomeRemovalTests
         Assert.Same(source, result.Output);
     }
 
+    // `Id` rejects a negative input, so `Id(n) < 0` is never true where it
+    // returns, and the then side is dead. The row `(-1)` is rejected by
+    // `Id` in the condition: removing the `if` would remove the rejection.
+    private const string DeadThenBehindARejectingCall = """
+        module Test.Dead
+
+        error E {
+          Negative
+        }
+
+        pure Id(n: Integer): Integer
+          rejects E
+          check n >= 0 rejects E.Negative
+          verify "id" {
+            (1) == 1
+            (-1) rejects E.Negative
+          }
+        {
+          return n;
+        }
+
+        pure F(n: Integer): Integer
+          rejects E
+          verify "f" {
+            (1) == 2
+            (-1) rejects E.Negative
+          }
+        {
+          if (Id(n) < 0) {
+            return 1;
+          }
+          return 2;
+        }
+        """;
+
+    [Fact]
+    public void DeadThenWhoseConditionCallsARejectingFunction_IsLeftAsWritten()
+    {
+        Assert.Equal(
+            ["F: then branch (line 25) is unreachable: the condition on line 25 leaves no input for it. Remove it."],
+            DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(DeadThenBehindARejectingCall)]).Findings
+                .Select(f => f.Diagnostic.Message));
+
+        var result = DeadOutcomeRemoval.Rewrite([DeadThenBehindARejectingCall]).Single();
+
+        Assert.Equal(0, result.Applied);
+        Assert.Same(DeadThenBehindARejectingCall, result.Output);
+    }
+
+    [Fact]
+    public void DeadElseWhoseConditionCanOverflow_IsLeftAsWritten()
+    {
+        // `n + 1 > n` holds wherever it returns, so the else is dead; at
+        // Integer's maximum it throws, which the then side alone would not.
+        var source = """
+            module Test.Dead
+
+            pure G(n: Integer): Integer
+              verify "g" {
+                (1) == 1
+              }
+            {
+              if (n + 1 > n) {
+                return 1;
+              } else {
+                return 2;
+              }
+            }
+            """;
+        Assert.Equal(
+            ["G: else branch (line 10) is unreachable: the condition on line 8 leaves no input for it. Remove it."],
+            DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings.Select(f => f.Diagnostic.Message));
+
+        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
+    [Fact]
+    public void DeadArmWhoseGuardCallsARejectingFunction_IsLeftAsWritten()
+    {
+        // The guard is evaluated for every input, and rejects a negative one.
+        var source = """
+            module Test.Dead
+
+            error E {
+              Negative
+            }
+
+            pure Id(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "id" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return n;
+            }
+
+            pure Size(n: Integer): Integer
+              rejects E
+              verify "size" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return match n {
+                _ when Id(n) < 0 => 2
+                _ => 1
+              };
+            }
+            """;
+        Assert.Contains(
+            DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings,
+            f => f.Diagnostic.Message.StartsWith("Size: ", System.StringComparison.Ordinal));
+
+        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
+    }
+
+    [Theory]
+    [InlineData("n < 0", true)]
+    [InlineData("n >= 0 && !(n == 4) || n != -1", true)]
+    [InlineData("Status.Draft == s", true)]
+    [InlineData("n + 1 > n", false)]
+    [InlineData("-n < 0", false)]
+    [InlineData("n / 2 > 0", false)]
+    [InlineData("Id(n) < 0", false)]
+    [InlineData("xs.length > 0", false)]
+    public void ACondition_CanBeDropped_OnlyWhenItCannotThrowOrReject(string condition, bool cannotFail)
+    {
+        var parsed = Compiler.Syntax.TrulicParser.Parse($$"""
+            module Test.Dead
+
+            pure F(n: Integer): Boolean
+            {
+              return {{condition}};
+            }
+            """);
+        var body = parsed.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!;
+        var returned = Assert.IsType<Compiler.Ast.ReturnStatement>(Assert.Single(body.Statements));
+
+        Assert.Equal(cannotFail, DeadOutcomeRemoval.CannotFail(returned.Value));
+    }
+
     [Fact]
     public void NothingDead_LeavesTheSourceAsWritten()
     {

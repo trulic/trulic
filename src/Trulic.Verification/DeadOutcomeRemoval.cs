@@ -25,6 +25,14 @@ namespace Trulic.Verification;
 /// <c>if</c> without an <c>else</c> takes the whole statement.</item>
 /// <item>A dead match arm is dropped.</item>
 /// </list>
+/// <para>A removal never changes what the function does. A dead outcome is
+/// dead for the inputs that get past its condition, so a removal that drops
+/// the condition with it (the <c>if</c> that becomes its live side, the
+/// statement a dead <c>then</c> takes, a dead arm's guard) is made only when
+/// the condition cannot throw or reject (<see cref="CannotFail"/>): a call can
+/// reject, and arithmetic can overflow or divide by zero, so dropping either
+/// would drop a rejection or a defect. Such an outcome keeps its diagnostic
+/// without a fix.</para>
 /// <para>Each removal is checked: the system is analyzed again with it, and a
 /// removal that adds an error (a match left without its catch-all, a body
 /// left without a return) is not applied, so the diagnostic stays without a
@@ -166,22 +174,47 @@ public static class DeadOutcomeRemoval
                 // reads `else { A }`, so the last `else if` becomes `else`. A
                 // dropped `else` there would leave the block's end reachable
                 // where it was not, and a body that must return would not.
-                if (live is not null && EndsItsBlock(fn.Body!, ifs) && Inside(live) is var (from, to))
-                    return new Removal(ifs.Location, ifEnd, Dedent(Slice(source, from, to).Trim(), live, ifs));
+                // Both of these drop the condition, so they need one that
+                // cannot fail; an `if` that ends its block and has a condition
+                // that can is left whole, since dropping its `else` alone
+                // would leave the block's end reachable.
+                var conditionStays = !CannotFail(ifs.Condition);
+                if (live is not null && EndsItsBlock(fn.Body!, ifs))
+                    return !conditionStays && Inside(live) is var (from, to)
+                        ? new Removal(ifs.Location, ifEnd, Dedent(Slice(source, from, to).Trim(), live, ifs))
+                        : null;
                 if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
                     return new Removal(thenEnd, ifEnd, "");
-                if (key.OutcomeId == 1 && ifs.ElseBlock is null)
+                if (key.OutcomeId == 1 && ifs.ElseBlock is null && !conditionStays)
                     return new Removal(ifs.Location, ifEnd, "");
                 return null;
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)
                 && key.OutcomeId < match.Arms.Count
-                && match.Arms[key.OutcomeId].End is { } armEnd:
-                return new Removal(match.Arms[key.OutcomeId].Location, armEnd, "");
+                && match.Arms[key.OutcomeId] is { End: { } armEnd } arm
+                && (arm.Guard is null || CannotFail(arm.Guard)):
+                return new Removal(arm.Location, armEnd, "");
             default:
                 return null;
         }
     }
+
+    /// <summary>
+    /// Whether evaluating <paramref name="condition"/> can neither throw nor
+    /// reject: comparisons and Boolean operators over names, literals and
+    /// negated literals. A call can reject (a callee's <c>check</c>), and
+    /// arithmetic can overflow or divide by zero, so a condition that holds
+    /// either is not one a removal may drop.
+    /// </summary>
+    internal static bool CannotFail(AstNode condition) => condition switch
+    {
+        LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr => true,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
+        UnaryExpr { Operator: "!" } not => CannotFail(not.Operand),
+        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" or "and" or "or" } binary =>
+            CannotFail(binary.Left) && CannotFail(binary.Right),
+        _ => false,
+    };
 
     /// <summary>
     /// The live side's statements, moved out to the <c>if</c>'s own indent:
