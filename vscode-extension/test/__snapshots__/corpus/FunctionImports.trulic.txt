@@ -76,9 +76,15 @@
    | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
 43 |   }
    | "}"→punctuation.section.block.end.trulic
-44 | {
+44 |   verify "qualified call above range" {
+   | "verify"→keyword.declaration.verify.trulic  "\"qualified call above range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+45 |     (200, 0, 100) == 100
+   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
+46 |   }
+   | "}"→punctuation.section.block.end.trulic
+47 | {
    | "{"→-
-45 |   return Shared.Clamp(raw, lo, hi);
+48 |   return Shared.Clamp(raw, lo, hi);
    | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
-46 | }
+49 | }
    | "}"→-
