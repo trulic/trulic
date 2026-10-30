@@ -5427,10 +5427,14 @@ hosts, including bare, qualified and receiver calls. A block's record seed
 (`init { … }`) and its facts hold **no** capability, whatever the block's
 `using [...]` says: `Initial`, `Apply` and `Replay` take the record and the
 facts and nothing else, so a capability-bearing call there is `TRULIC2119`
-(`probes/979-a-contextual-call-in-a-read-model-fact`). A `shape`, an
-`entity` and a refined `type` alias each share a namespace with nothing, so a
-`shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
-`check` keeps the shape's scope.
+(`probes/979-a-contextual-call-in-a-read-model-fact`). A declaration's own
+`check` (a `shape`, an `entity` or a refined `type` alias) holds no capability
+either, because it runs wherever a value of the type is built, so a
+capability-bearing call there is `TRULIC2119`
+(`probes/979-a-contextual-call-in-a-shape-check`,
+`probes/979-a-contextual-call-in-an-alias-check`). Each of these declarations
+shares a namespace with nothing, so a `shape Guard` and a `pure Guard` both
+answer to `App.Guard`, and the shape's `check` keeps the shape's scope.
 
 Every other place that lowers a call is outside the rule, and the host compiler
 reports the missing argument there instead. The places below each keep a
@@ -5440,8 +5444,6 @@ probe and a compiled test cell:
 | :--- | :--- |
 | A `verify` row's expected value | The host compiler reports the missing argument. |
 | An `example` value | The host compiler reports the missing argument. |
-| A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
-| A refined `type` alias `check` | The host compiler reports the missing argument. |
 
 Do not call a capability-bearing `contextual` function from these scopes.
 They hold no `using [...]` clause to supply its capabilities.
