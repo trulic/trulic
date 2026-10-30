@@ -821,6 +821,14 @@ public sealed record Box(
         finally { __unguarded--; }
     }
 
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Box value)
+    {
+        if (value is null) return;
+        value.__Rechecked();
+    }
+
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Box> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 

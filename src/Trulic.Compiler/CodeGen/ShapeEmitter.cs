@@ -85,6 +85,9 @@ public static class ShapeEmitter
         // The fail-fast guard, Create, and the rejections the checks name
         // inline (#751); a generic record's rejections are on its companion.
         EmitGuard(sb, name, name + typeParamStr, decl.TypeParams, members, decl.Checks, rejectionIdentity);
+        // The walk an entry point re-checks a host's value with (Q1 = B).
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, decl.Checks.Count > 0);
 
         // Example static properties
         if (decl.TypeParams.Count == 0)

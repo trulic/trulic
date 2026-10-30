@@ -90,6 +90,9 @@ public static class EntityEmitter
             sb, name, name + typeParamStr, decl.TypeParams,
             decl.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter))).ToList(),
             decl.Checks, rejectionIdentity);
+        // The walk an entry point re-checks a host's value with (Q1 = B).
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, decl.Checks.Count > 0);
 
         // Example static properties
         if (decl.TypeParams.Count == 0)

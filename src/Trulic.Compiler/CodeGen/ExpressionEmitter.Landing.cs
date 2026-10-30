@@ -54,6 +54,20 @@ public static partial class ExpressionEmitter
     /// <summary>The module being emitted, or null outside a module emission.</summary>
     internal static string? EmittingModuleName => _emittingModuleName;
 
+    /// <summary>A type the emitting module declares, qualified from
+    /// <c>global::</c> where its namespace is known, so the spelling names the
+    /// type even inside a class whose inherited members share its name
+    /// (<c>GetType</c>).</summary>
+    internal static string QualifiedInEmittingModule(string typeSpelling) =>
+        _emittingModuleName is not { } module
+            ? typeSpelling
+            : BoundTypeNamespace(module) switch
+            {
+                null => typeSpelling,
+                "" => $"global::{typeSpelling}",
+                var ns => $"global::{ns}.{typeSpelling}",
+            };
+
     /// <summary>The functions class of <paramref name="module"/>, qualified
     /// from <c>global::</c> where its namespace is known.</summary>
     internal static string FunctionsClassSpelling(string module)

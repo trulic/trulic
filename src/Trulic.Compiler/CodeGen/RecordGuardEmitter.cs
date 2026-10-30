@@ -90,7 +90,7 @@ internal static class RecordGuardEmitter
         foreach (var check in checks)
         {
             sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{type}, {createError}>({CreateValueOf(check, name)});");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(check, name))});");
         }
         sb.AppendLine("        __unguarded++;");
         sb.AppendLine($"        try {{ return {EmittedTypeNames.Result}.Ok<{type}, {createError}>(new {type}({arguments})); }}");

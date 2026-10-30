@@ -747,6 +747,12 @@ internal static class GateProvenanceAudit
                 "one compiled fixture with a shape, an entity, a generic shape and a shape with "
                 + "a transitions block, all with checks; each test builds, copies, transitions or "
                 + "parses one value and asserts the exact throw, rejection or Result"),
+            ["RecordEntryCheckE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with records with checks in fields, options, lists, a union "
+                + "case, a generic shape, a self-naming alias and a transitions block; each test "
+                + "hands one entry a value a host copy broke and asserts the exact throw or Result, "
+                + "or reads the emitted calls"),
             ["AliasLandingPositionE2ETests"] = new(
                 NoClaim, "",
                 "the landing positions and the clause states are hand-kept lists (#751); each "

@@ -571,6 +571,14 @@ public sealed record Amount(
         try { return build(); }
         finally { __unguarded--; }
     }
+
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Amount value)
+    {
+        if (value is null) return;
+        value.__Rechecked();
+    }
     /// <summary>
     /// Example: Good
     /// </summary>

@@ -19,6 +19,15 @@ public static class UnionEmitter
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var variants = decl.Variants;
+        // The walk an entry point re-checks a host's value with (Q1 = B).
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+        {
+            var self = decl.TypeParams.Count > 0 ? $"{decl.Name}<{string.Join(", ", decl.TypeParams)}>" : decl.Name;
+            var verify = new StringBuilder();
+            ExpressionEmitter.EmitDeclarationVerify(verify, module, decl, self, ownChecks: false);
+            if (verify.Length > 0)
+                parsers = (parsers is null ? "" : parsers + "\n") + verify;
+        }
         if (statusColumn)
             parsers = (parsers is null ? "" : parsers + "\n") + EmitStatusColumn(decl.Name, variants);
         // A transitions block's command union (#744) nests in the union.

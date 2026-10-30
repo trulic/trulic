@@ -4994,7 +4994,7 @@ public static partial class ExpressionEmitter
             }
         }
 
-        return $"{target}({args ?? plainArgs()})";
+        return $"{EntryCallTarget(call, target, calleeName)}({args ?? plainArgs()})";
     }
 
     /// <summary>

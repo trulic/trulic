@@ -17,6 +17,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
     internal const string Dictionary = "global::System.Collections.Generic.Dictionary";
     internal const string DictionaryEntry = "global::System.Collections.DictionaryEntry";
+    internal const string Action = "global::System.Action";
     internal const string Encoding = "global::System.Text.Encoding";
     internal const string ExcludeFromCodeCoverageAttribute =
         "global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage";
@@ -62,6 +63,7 @@ internal static class EmittedFrameworkTypeNames
 
     internal static IReadOnlyCollection<string> Owned =>
     [
+        Action,
         Activator,
         Attribute,
         AttributeTargets,

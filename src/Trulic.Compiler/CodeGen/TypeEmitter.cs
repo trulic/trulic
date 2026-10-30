@@ -183,6 +183,12 @@ public static class TypeEmitter
         return EmitCreateRejection(sb, decl.Name, decl.Checks);
     }
 
+    /// <summary>A check's rejection as the value <c>Create</c> rejects with:
+    /// an owner's rejection is cast to the <c>CreateRejection</c> union, so
+    /// the conversion is written, not left to the host to infer.</summary>
+    internal static string AsCreateError(string createError, string value) =>
+        createError.EndsWith("CreateRejection", StringComparison.Ordinal) ? $"({createError}){value}" : value;
+
     /// <summary>
     /// The C# type <c>Create</c> rejects with for the checks of
     /// <paramref name="owner"/> (an alias, a shape or an entity), spelled in
@@ -318,7 +324,7 @@ public static class TypeEmitter
         foreach (var check in decl.Checks)
         {
             sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
-            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({RejectionValueOf(check, name)});");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(check, name))});");
         }
         sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
         sb.AppendLine("    }");
