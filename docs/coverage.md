@@ -58,7 +58,10 @@ with the strongest evidence that establishes it, strongest first:
 | sampled only | no row took it and no proof reaches it, and a run of a sampled `forall` claim took it |
 | dead | Z3 proves that no legal input reaches it |
 
-A line takes the strongest evidence of the paths that reach it.
+A line takes the strongest evidence of the paths that reach it. An outcome a
+proven claim and a sampled claim both reach, and no row, is by proof only, and
+its Cobertura line is `proven`, not `sampled`
+(`TrulicCoverageTests.OutcomeAProofAndASampleReach_IsCreditedByProof_TheStrongerEvidence`).
 
 - A proven claim credits exactly the outcomes its domain reaches. `Abs` in
   `examples/PropertyVerification.trulic` reads 2 outcomes, 1 by example and 1
@@ -85,7 +88,8 @@ A line takes the strongest evidence of the paths that reach it.
   records each `if` side, match arm and guard leaf it takes, named as the
   emitted body's branch table names them
   (`TrulicCoverageTests.SampledForallClaim_CreditsTheOutcomeItsSamplesRan_SampledOnly_OnAColdAndAWarmBuild`,
-  `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`).
+  `TrulicCoverageTests.SampledOutcomes_AreNamedAsTheEmittedBranchTableNamesThem`,
+  and for a proof `OutcomeReachabilityTests.ProvenClaim_ReachesOneSideOfAnIfExpression_NumberedAsTheEmittedTableNumbersIt`).
   A lambda the body runs is the body's code, so a decision in it counts; one
   in a callee's lambda is the callee's
   (`TrulicCoverageTests.SampledOutcomeInALambdaTheBodyRuns_IsCredited`,

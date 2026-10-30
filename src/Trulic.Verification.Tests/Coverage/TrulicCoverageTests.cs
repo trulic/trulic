@@ -719,6 +719,80 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }
 
+    // Line numbers are load-bearing. No row takes the then side; a proven
+    // claim (x > 0) and a sampled one (x > 100, refused for its `/`) both
+    // reach it, so it carries the stronger evidence: by proof only.
+    private const string ProofAndSampleSource = """
+        module Test.CoverageProofAndSample
+
+        pure Shrink(x: Decimal): Decimal
+          verify "a negative amount is kept" {
+            (-1.0) == -1.0
+          }
+          verify "a positive amount stays non-negative" forall (x: Decimal) where x > 0.0 {
+            (x) >= 0.0
+          }
+          verify "a large amount shrinks by a third at least" forall (x: Decimal) where x > 100.0 {
+            (x) <= x / 1.5
+          }
+        {
+          if (x > 0.0) {
+            return x * 0.5;
+          } else {
+            return x;
+          }
+        }
+        """;
+
+    [Fact]
+    public void OutcomeAProofAndASampleReach_IsCreditedByProof_TheStrongerEvidence()
+    {
+        var run = RunSource("ProofAndSample.trulic", ProofAndSampleSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(
+            [("forall_Shrink_a_large_amount_shrinks_by_a_third_at_least", false), ("forall_Shrink_a_positive_amount_stays_non_negative", true)],
+            run.Results.Where(VerificationStatePolicy.IsForall)
+                .Where(r => r.State == VerificationState.Verified)
+                .Select(r => (r.EntryName, VerificationStatePolicy.IsProven(r)))
+                .OrderBy(r => r.EntryName, StringComparer.Ordinal));
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+
+        Assert.Equal(
+            new object[]
+            {
+                (14, 1, 1, 1, 1, 2, CoverageEvidence.ByExample, "14:3:If:1=ByProofOnly 14:3:If:0=ByExample"),
+                (15, 0, 1, 1, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (17, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            },
+            Pin(fn));
+        Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 0), fn.Mix);
+
+        var expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+              <sources>
+                <source>SOURCES_ROOT</source>
+              </sources>
+              <packages>
+                <package name="Test.CoverageProofAndSample" line-rate="1" branch-rate="1" complexity="0">
+                  <classes>
+                    <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="0">
+                      <methods />
+                      <lines>
+                        <line number="14" hits="3" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="15" hits="2" branch="false" proven="true" />
+                        <line number="17" hits="1" branch="false" />
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+        Assert.Equal(expected, CoberturaExporter.ToCoberturaXml([fn], _dir).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void FailedForallClaim_CreditsNothing()
     {
