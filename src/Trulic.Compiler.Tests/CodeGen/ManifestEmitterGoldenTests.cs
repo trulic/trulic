@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// byte-for-byte, so a mutation to any of them fails here.
 /// <para>
 /// The fixture is the shared <c>language-tour.trulic</c> (functions with verify
-/// blocks, an entity with transitions, and a projection — every manifest entry
+/// blocks, an entity with transitions, and a read model's row of facts — every manifest entry
 /// kind). Output is deterministic: the public <see cref="ManifestEmitter.Emit(Trulic.Compiler.Ast.ModuleDecl)"/>
 /// overload uses an empty source path and zero logic hashes (hash computation
 /// is pinned separately by the LogicHasher tests).

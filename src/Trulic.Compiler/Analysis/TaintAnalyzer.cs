@@ -67,7 +67,7 @@ public static class TaintAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
-        foreach (var root in CodeRootEnumerator.Enumerate(module)
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
         {

@@ -22,9 +22,8 @@ internal readonly record struct UnhandledSites(
 /// rejection call graph (<see cref="TypeChecker"/>, which turns the answer into
 /// <see cref="Diagnostics.DiagnosticCodes.UnhandledRejection"/> /
 /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>)
-/// and the coverage obligations (<see cref="ContractValidator"/>, which uses it
-/// to know where a short-circuiting fold stops) read it from here, so the two
-/// can never disagree about what "reject-capable" means.
+/// and the coverage obligations (<see cref="ContractValidator"/>) read it from
+/// here, so the two can never disagree about what "reject-capable" means.
 /// </summary>
 internal static class RejectionSites
 {
@@ -401,36 +400,6 @@ internal static class RejectionSites
         new(ReferenceComparer<CallExpr>.Instance);
 
     /// <summary>
-    /// Whether a body can reject: it contains a <c>reject</c> statement, or it
-    /// calls a rejecting function, or makes a rejecting civil conversion
-    /// named in <paramref name="conversions"/>, whose result is not the
-    /// subject of a <c>match</c>. This is exactly the determination that drives
-    /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>,
-    /// so a body that type-checks under a contract is reject-capable iff this
-    /// returns <c>true</c>.
-    /// </summary>
-    public static bool IsRejectCapable(
-        AstNode root,
-        Func<string?, string, FunctionDecl?> resolveCallee,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
-    {
-        foreach (var _ in FindRejectStatements(root))
-            return true;
-
-        var unhandled = Unhandled(root, conversions);
-        if (unhandled.Conversions.Count > 0)
-            return true;
-        foreach (var site in unhandled.Calls)
-        {
-            var callee = resolveCallee(site.Qualifier, site.Name);
-            if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
     /// Resolve a written call target to its declaring function. Bare names
     /// prefer a module-local function, then any imported one. A qualified
     /// target (<c>E1.Risky</c>) resolves through the alias-qualified name the
@@ -476,6 +445,16 @@ internal static class RejectionSites
                 return null;
             declaringModule = entry.ModuleName;
             return imported;
+        }
+
+        // The module's own name qualifies its own functions
+        // (`Tc.Clash.Held(n)`), which the symbol table registers bare only
+        // (#744; Codex 4408041126 sweep): the call is the local one.
+        if (string.Equals(qualifier, symbols.ModuleName, StringComparison.Ordinal)
+            && moduleFunctions.TryGetValue(name, out var own))
+        {
+            declaringModule = symbols.ModuleName;
+            return own;
         }
 
         var qualified = symbols.ResolveFunction(qualifier + "." + name);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -98,8 +99,14 @@ internal static class TransitionClaimFunctions
 
         // The union the state ranges over: the host for a union's block, the
         // governed field's type for a shape's or an entity's.
+        // A whole record (#744) is its one state: its arrows start from `_`,
+        // enter no state and update the record, so no union is read.
         string? union;
-        if (transitions.TargetField is not { } field)
+        if (transitions.WholeRecord)
+        {
+            union = null;
+        }
+        else if (transitions.TargetField is not { } field)
         {
             union = host;
         }
@@ -114,15 +121,18 @@ internal static class TransitionClaimFunctions
             union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type
                 is { } declared ? analysis.BaseTypeName(declared) : null;
         }
-        if (union is null || analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants)
+        IReadOnlyList<EffectiveVariant> variants = [];
+        if (!transitions.WholeRecord
+            && (union is null || (variants = analysis.EffectiveVariantsOf(union) ?? []) is not { Count: > 0 }))
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
         var state = transitions.TargetField is { } governed
             ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
             : new IdentifierExpr(Self, at);
 
-        AstNode Variant(string name) => new QualifiedIdentifierExpr([union, "Variants", name], at);
+        AstNode Variant(string name) => new QualifiedIdentifierExpr([union!, "Variants", name], at);
         AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", at);
         AstNode False() => new LiteralExpr(LiteralKind.Boolean, "false", at);
         AstNode And(AstNode left, AstNode right) => new BinaryExpr(left, "&&", right, at);
@@ -133,12 +143,36 @@ internal static class TransitionClaimFunctions
         var taken = new List<(AstNode When, AstNode Checks, AstNode Yields)>();
         foreach (var arrow in entry.Arrows)
         {
+            // A source that is a pattern (#744 with #1241, D16) binds the
+            // state's payload for the arrow; this function compares the
+            // state with a case and binds no payload. The pattern is shown
+            // as written, without the qualifier the rewrite gave its case.
+            if (arrow.SourcePatterns?.FirstOrDefault(TransitionPatterns.Binds) is { } binding)
+                return Refuse($"an arrow of `{entry.Name}` starts from the pattern `{TrulicExpressionFormatter.Format(binding).Replace($"{union}.Variants.", "", StringComparison.Ordinal)}`, which binds "
+                    + string.Join(", ", TransitionPatterns.Binders(binding).Select(b => $"`{b.Name}`"))
+                    + " from the state's payload, and this tier does not bind a state's payload");
             AstNode? source = null;
-            if (!arrow.FromInit)
+            if (arrow.FromAny)
+            {
+                source = True();
+            }
+            else if (!arrow.FromInit)
             {
                 foreach (var name in arrow.SourceVariants)
                 {
-                    var test = name == "_" ? True() : new BinaryExpr(state, "==", Variant(name), at);
+                    // A type case (#1241, D8) is a state holding a value of
+                    // its type, which this tier does not build.
+                    if (variants.FirstOrDefault(v => v.Name == name) is { Holds: not null })
+                        return Refuse($"an arrow of `{entry.Name}` starts from the type case `{name}`, a state holding a value of its type, which this tier does not build");
+                    // A case with a payload is no value to compare the state
+                    // with: the source tests the state's case, as a `match`
+                    // arm does (#744; recheck P1 of 7b3bf025).
+                    var test = name == "_" ? True()
+                        : variants.FirstOrDefault(v => v.Name == name) is { PayloadFields.Count: > 0 }
+                            ? new MatchExpr(state, [
+                                new MatchArm(Variant(name), null, True(), at),
+                                new MatchArm(new IdentifierExpr("_", at), null, False(), at)], at)
+                            : new BinaryExpr(state, "==", Variant(name), at);
                     source = source is null ? test : Or(source, test);
                 }
             }
@@ -156,15 +190,23 @@ internal static class TransitionClaimFunctions
             AstNode? target = null;
             if (arrow.TargetVariant is { } written)
             {
-                if (VariantName(written, union, variants) is not { } name)
+                if (union is not null && VariantName(written, union, variants) is { } name)
+                    target = Variant(name);
+                // A case with a payload (#744; local recheck R3), written as
+                // a call or as a record literal: its value, in the call form
+                // the sampler reads (Z3 builds no payload, so it refuses and
+                // the sampler answers).
+                else if (union is not null && PayloadVariant(written, union, variants, calls) is { } built)
+                    target = built;
+                else
                     return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
-                target = Variant(name);
             }
             AstNode yields;
-            if (transitions.TargetField is { } targetField)
+            if (transitions.TargetField is { } || transitions.WholeRecord)
             {
                 var updates = new List<AstNode>();
-                if (target is not null) updates.Add(new FieldAssignment([targetField], target, at));
+                if (target is not null && transitions.TargetField is { } targetField)
+                    updates.Add(new FieldAssignment([targetField], target, at));
                 updates.AddRange(arrow.WithUpdates);
                 yields = updates.Count == 0
                     ? new IdentifierExpr(Self, at)
@@ -224,6 +266,11 @@ internal static class TransitionClaimFunctions
                 return Refuse("a row of the claim passes a named argument");
             if (call.Arguments.Count != parameters.Count)
                 return Refuse($"a row of the claim passes {call.Arguments.Count} argument(s) where `{entry.Name}` takes {parameters.Count}");
+            // The state a row starts from, written as a value of a type case
+            // (#1241, D8): the tier builds no state holding a value.
+            if (!entry.IsCreation && variants.Any(v => v.Holds is not null)
+                && call.Arguments[0] is not (IdentifierExpr or QualifiedIdentifierExpr))
+                return Refuse($"a row of the claim starts `{entry.Name}` from a value of a type case of `{union}`, a state holding a value, which this tier does not build");
             var inputs = call.Arguments
                 .Select((argument, i) => Qualify(argument, parameters[i].Type, bound, analysis))
                 .ToList();
@@ -263,6 +310,26 @@ internal static class TransitionClaimFunctions
     }
 
     /// <summary>
+    /// The value of a case with a payload of <paramref name="union"/> a target
+    /// or a row writes, bare or qualified, as a call (<c>Hold(n)</c>) or as a
+    /// record literal (<c>Checking { Rid: 1, Nights: n }</c>): the call
+    /// <c>Union.Variants.Case(…)</c>, its arguments in the case's field order.
+    /// Null for anything else, or a literal that does not name each field once,
+    /// or a call the typed table resolved to a function
+    /// (<paramref name="calls"/>): a row's value of that spelling is the
+    /// function's (probe 763), and a target's builds the state, as the
+    /// Typer reads it (#744; Codex 4408706838).
+    /// </summary>
+    private static CallExpr? PayloadVariant(
+        AstNode written, string union, IReadOnlyList<EffectiveVariant> variants, Func<AstNode, bool> calls) =>
+        PayloadCaseConstruction.Of(written, name => name == union ? variants : null, _ => union, calls) is { } built
+            ? new CallExpr(
+                new QualifiedIdentifierExpr([union, "Variants", built.Case.Name], written.Location),
+                built.Values,
+                written.Location)
+            : null;
+
+    /// <summary>
     /// A row value in a slot of a union type, written as a bare variant of
     /// that union (the rows of a block may name its own union's variants
     /// bare), in the spelling the encoder reads a variant value in. Any other
@@ -270,6 +337,12 @@ internal static class TransitionClaimFunctions
     /// </summary>
     private static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
     {
+        // A case with a payload (#744; local recheck R3) in the call form the
+        // target takes.
+        if (value is CallExpr or ConstructExpr
+            && analysis.EffectiveVariantsOf(analysis.BaseTypeName(slot)) is { } payloadVariants
+            && PayloadVariant(value, analysis.BaseTypeName(slot), payloadVariants, PayloadCaseConstruction.CallsOf(analysis)) is { } payload)
+            return payload;
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);
         if (analysis.EffectiveVariantsOf(union) is not { } variants

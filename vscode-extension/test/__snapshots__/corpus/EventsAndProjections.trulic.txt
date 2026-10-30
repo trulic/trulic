@@ -174,229 +174,197 @@
     | "}"→-
 102 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-103 | // Read Side: Projections
-    | "// Read Side: Projections"→comment.line.double-slash.trulic
+103 | // Read Side: read models
+    | "// Read Side: read models"→comment.line.double-slash.trulic
 104 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-106 | shape CustomerDashboard {
+106 | // A read model is a shape whose transitions block handles the event union:
+    | "// A read model is a shape whose transitions block handles the event union:"→comment.line.double-slash.trulic
+107 | // each event is a fact, and every arrow starts from `_`, the whole record.
+    | "// each event is a fact, and every arrow starts from `_`, the whole record."→comment.line.double-slash.trulic
+108 | shape CustomerDashboard {
     | "shape"→storage.type.shape.trulic  "CustomerDashboard"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
-107 |   CustomerId: Uuid
+109 |   CustomerId: Uuid
     | "CustomerId: "→variable.other.field.trulic  "Uuid"→support.type.primitive.trulic
-108 |   OrdersSubmitted: Integer
+110 |   OrdersSubmitted: Integer
     | "OrdersSubmitted: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
-109 |   TotalPaid: Money
+111 |   TotalPaid: Money
     | "TotalPaid: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
-110 |   LastActivityAt: Option<Instant>
+112 |   LastActivityAt: Option<Instant>
     | "LastActivityAt: "→variable.other.field.trulic  "Option"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Instant"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
-111 | }
-    | "}"→punctuation.section.block.end.trulic
-113 | projection CustomerDashboard handles OrderEvent {
-    | "projection"→storage.type.projection.trulic  "CustomerDashboard"→entity.name.type.trulic  "handles"→keyword.control.trulic  "OrderEvent"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
-114 |   init {
-    | "init"→keyword.declaration.trulic  "{"→punctuation.section.block.begin.trulic
-115 |     CustomerId: Uuid.Empty,
-    | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Uuid"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Empty"→variable.other.member.trulic  ","→meta.block.trulic
-116 |     OrdersSubmitted: 0,
-    | "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-117 |     TotalPaid: 0.00,
-    | "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-118 |     LastActivityAt: None,
-    | "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "None"→constant.language.option.trulic  ","→meta.block.trulic
-119 |   }
-    | "}"→punctuation.section.block.end.trulic
-121 |   when OrderSubmitted(evt) {
-    | "when"→keyword.declaration.trulic  " OrderSubmitted(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-122 |     return state with {
-    | "return"→keyword.control.trulic  " state "→meta.block.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
-123 |       CustomerId: evt.CustomerId,
+114 |   transitions {
+    | "transitions"→keyword.declaration.transitions.trulic  " {"→meta.transitions.trulic
+115 |     init { CustomerId: Uuid.Empty, OrdersSubmitted: 0, TotalPaid: 0.00, LastActivityAt: None }
+    | "init"→keyword.declaration.trulic  "{"→punctuation.section.block.begin.trulic  "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Uuid"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Empty"→variable.other.member.trulic  ", "→meta.block.trulic  "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.00"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "None"→constant.language.option.trulic  "}"→punctuation.section.block.end.trulic
+117 |     OrderEvent {
+    | "OrderEvent"→entity.name.function.transition.trulic  "{"→punctuation.section.block.begin.trulic
+118 |       OrderSubmitted evt: _ => with {
+    | "OrderSubmitted"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+119 |         CustomerId: evt.CustomerId,
     | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "CustomerId"→variable.other.member.trulic  ","→meta.block.trulic
-124 |       OrdersSubmitted: state.OrdersSubmitted + 1,
-    | "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " state"→meta.block.trulic  "."→punctuation.accessor.trulic  "OrdersSubmitted"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-125 |       LastActivityAt: Some(evt.At),
+120 |         OrdersSubmitted: OrdersSubmitted + 1,
+    | "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrdersSubmitted"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+121 |         LastActivityAt: Some(evt.At),
     | "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Some"→constant.language.option.trulic  "(evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "At"→variable.other.member.trulic  "),"→meta.block.trulic
-126 |     };
-    | "}"→punctuation.section.block.end.trulic  ";"→punctuation.terminator.statement.trulic
-127 |   }
+122 |       }
     | "}"→punctuation.section.block.end.trulic
-129 |   when PaymentCaptured(evt) {
-    | "when"→keyword.declaration.trulic  " PaymentCaptured(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-130 |     return state with {
-    | "return"→keyword.control.trulic  " state "→meta.block.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
-131 |       TotalPaid: state.TotalPaid + evt.Amount,
-    | "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " state"→meta.block.trulic  "."→punctuation.accessor.trulic  "TotalPaid"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  ","→meta.block.trulic
-132 |       LastActivityAt: Some(evt.At),
+123 |       PaymentCaptured evt: _ => with {
+    | "PaymentCaptured"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+124 |         TotalPaid: TotalPaid + evt.Amount,
+    | "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "TotalPaid"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  ","→meta.block.trulic
+125 |         LastActivityAt: Some(evt.At),
     | "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Some"→constant.language.option.trulic  "(evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "At"→variable.other.member.trulic  "),"→meta.block.trulic
-133 |     };
-    | "}"→punctuation.section.block.end.trulic  ";"→punctuation.terminator.statement.trulic
-134 |   }
+126 |       }
     | "}"→punctuation.section.block.end.trulic
-136 |   when InventoryReserved(evt) {
-    | "when"→keyword.declaration.trulic  " InventoryReserved(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-137 |     return state;
-    | "return"→keyword.control.trulic  " state"→meta.block.trulic  ";"→punctuation.terminator.statement.trulic
-138 |   }
+127 |       InventoryReserved: _ => unchanged
+    | "InventoryReserved"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+128 |     }
     | "}"→punctuation.section.block.end.trulic
-140 |   verify "counts submissions and accumulates payments" {
+130 |     verify "counts submissions and accumulates payments" {
     | "verify"→keyword.declaration.verify.trulic  "\"counts submissions and accumulates payments\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-141 |     [
-    | "    ["→meta.verify.trulic
-142 |       OrderEvent.OrderSubmitted {
+131 |       [
+    | "      ["→meta.verify.trulic
+132 |         OrderEvent.OrderSubmitted {
     | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OrderSubmitted"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-143 |         OrderId: "11111111-1111-1111-1111-111111111111",
+133 |           OrderId: "11111111-1111-1111-1111-111111111111",
     | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-144 |         CustomerId: "22222222-2222-2222-2222-222222222222",
+134 |           CustomerId: "22222222-2222-2222-2222-222222222222",
     | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "22222222-2222-2222-2222-222222222222"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-145 |         At: "2026-01-01T00:00:00Z",
+135 |           At: "2026-01-01T00:00:00Z",
     | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-146 |       },
+136 |         },
     | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-147 |       OrderEvent.PaymentCaptured {
+137 |         OrderEvent.PaymentCaptured {
     | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentCaptured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-148 |         OrderId: "11111111-1111-1111-1111-111111111111",
+138 |           OrderId: "11111111-1111-1111-1111-111111111111",
     | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-149 |         Amount: 20.00,
+139 |           Amount: 20.00,
     | "Amount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "20.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-150 |         At: "2026-01-02T00:00:00Z",
+140 |           At: "2026-01-02T00:00:00Z",
     | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-151 |       },
+141 |         },
     | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-152 |       OrderEvent.PaymentCaptured {
+142 |         OrderEvent.PaymentCaptured {
     | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentCaptured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-153 |         OrderId: "11111111-1111-1111-1111-111111111111",
+143 |           OrderId: "11111111-1111-1111-1111-111111111111",
     | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-154 |         Amount: 5.50,
+144 |           Amount: 5.50,
     | "Amount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "5.50"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-155 |         At: "2026-01-03T00:00:00Z",
+145 |           At: "2026-01-03T00:00:00Z",
     | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-03T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-156 |       },
+146 |         },
     | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-157 |     ] is { OrdersSubmitted: 1, TotalPaid: 25.50 }
-    | "    ] "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "25.50"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
-158 |   }
+147 |       ] is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+    | "      ] "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "25.50"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+148 |     }
     | "}"→punctuation.section.block.end.trulic
-159 | }
+149 |   }
     | "}"→punctuation.section.block.end.trulic
-161 | // -----------------------------------------------------------------------------
+150 | }
+    | "}"→punctuation.section.block.end.trulic
+152 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-162 | // Read Side: a projection with a declared error channel
-    | "// Read Side: a projection with a declared error channel"→comment.line.double-slash.trulic
-163 | // -----------------------------------------------------------------------------
+153 | // Read Side: a read model whose facts can reject
+    | "// Read Side: a read model whose facts can reject"→comment.line.double-slash.trulic
+154 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-165 | error LedgerError {
+156 | error LedgerError {
     | "error"→storage.type.error.trulic  "LedgerError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
-166 |   PaymentBeforeSubmission(OrderId: Uuid)
+157 |   PaymentBeforeSubmission(OrderId: Uuid)
     | "PaymentBeforeSubmission"→variable.other.variant.trulic  "("→meta.error.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.error.trulic  "Uuid"→support.type.primitive.trulic  ")"→meta.error.trulic
-167 | }
+158 | }
     | "}"→punctuation.section.block.end.trulic
-169 | shape PaymentLedger {
-    | "shape"→storage.type.shape.trulic  "PaymentLedger"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
-170 |   Submitted: Boolean
-    | "Submitted: "→variable.other.field.trulic  "Boolean"→support.type.primitive.trulic
-171 |   Received: Money
-    | "Received: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
-172 | }
-    | "}"→punctuation.section.block.end.trulic
-174 | // A projection is a total fold unless it declares `rejects`. With the
-    | "// A projection is a total fold unless it declares `rejects`. With the"→comment.line.double-slash.trulic
-175 | // contract the fold's result is `Result<PaymentLedger, LedgerError>` and
-    | "// contract the fold's result is `Result<PaymentLedger, LedgerError>` and"→comment.line.double-slash.trulic
-176 | // replay stops at the first rejection: the events after it are never applied.
-    | "// replay stops at the first rejection: the events after it are never applied."→comment.line.double-slash.trulic
-177 | // The second verify row proves that: it ends with a submission that would make
+160 | // Facts are total unless their group declares `rejects`. With it, `Apply`
+    | "// Facts are total unless their group declares `rejects`. With it, `Apply`"→comment.line.double-slash.trulic
+161 | // and `Replay` return `Result<PaymentLedger, LedgerError>` and replay stops at
+    | "// and `Replay` return `Result<PaymentLedger, LedgerError>` and replay stops at"→comment.line.double-slash.trulic
+162 | // the first rejection: the events after it are never applied.
+    | "// the first rejection: the events after it are never applied."→comment.line.double-slash.trulic
+163 | // The second verify row proves that: it ends with a submission that would make
     | "// The second verify row proves that: it ends with a submission that would make"→comment.line.double-slash.trulic
-178 | // the ledger valid, so a fold that kept going past the rejection would finish
+164 | // the ledger valid, so a fold that kept going past the rejection would finish
     | "// the ledger valid, so a fold that kept going past the rejection would finish"→comment.line.double-slash.trulic
-179 | // in Ok — the row only rejects because the trailing event is never applied.
+165 | // in Ok — the row only rejects because the trailing event is never applied.
     | "// in Ok — the row only rejects because the trailing event is never applied."→comment.line.double-slash.trulic
-180 | projection PaymentLedger handles OrderEvent rejects LedgerError {
-    | "projection"→storage.type.projection.trulic  "PaymentLedger"→entity.name.type.trulic  "handles"→keyword.control.trulic  "OrderEvent"→entity.name.union.trulic  "rejects"→keyword.control.trulic  "LedgerError"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
-181 |   init {
-    | "init"→keyword.declaration.trulic  "{"→punctuation.section.block.begin.trulic
-182 |     Submitted: false,
-    | "Submitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "false"→constant.language.boolean.trulic  ","→meta.block.trulic
-183 |     Received: 0.00,
-    | "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-184 |   }
+166 | shape PaymentLedger {
+    | "shape"→storage.type.shape.trulic  "PaymentLedger"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
+167 |   Submitted: Boolean
+    | "Submitted: "→variable.other.field.trulic  "Boolean"→support.type.primitive.trulic
+168 |   Received: Money
+    | "Received: "→variable.other.field.trulic  "Money"→entity.name.type.custom.trulic
+170 |   transitions {
+    | "transitions"→keyword.declaration.transitions.trulic  " {"→meta.transitions.trulic
+171 |     init { Submitted: false, Received: 0.00 }
+    | "init"→keyword.declaration.trulic  "{"→punctuation.section.block.begin.trulic  "Submitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "false"→constant.language.boolean.trulic  ", "→meta.block.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.00"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
+173 |     OrderEvent {
+    | "OrderEvent"→entity.name.function.transition.trulic  "{"→punctuation.section.block.begin.trulic
+174 |       OrderSubmitted: _ => with { Submitted: true }
+    | "OrderSubmitted"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Submitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic
+175 |       PaymentCaptured evt: _ => with { Received: Received + evt.Amount }
+    | "PaymentCaptured"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Received"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
+176 |         check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }
+    | "check"→keyword.control.trulic  "Submitted"→entity.name.type.custom.trulic  "rejects"→keyword.control.trulic  "LedgerError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentBeforeSubmission"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "OrderId"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
+177 |       InventoryReserved: _ => unchanged
+    | "InventoryReserved"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+178 |     }
     | "}"→punctuation.section.block.end.trulic
-186 |   when OrderSubmitted(evt) {
-    | "when"→keyword.declaration.trulic  " OrderSubmitted(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-187 |     return state with { Submitted: true };
-    | "return"→keyword.control.trulic  " state "→meta.block.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Submitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic  ";"→punctuation.terminator.statement.trulic
-188 |   }
-    | "}"→punctuation.section.block.end.trulic
-190 |   when PaymentCaptured(evt) {
-    | "when"→keyword.declaration.trulic  " PaymentCaptured(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-191 |     if (state.Submitted == false) {
-    | "if"→keyword.control.trulic  " (state"→meta.block.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic  ") "→meta.block.trulic  "{"→punctuation.section.block.begin.trulic
-192 |       reject LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId };
-    | "reject"→keyword.control.trulic  "LedgerError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentBeforeSubmission"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "OrderId"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ";"→punctuation.terminator.statement.trulic
+180 |     verify "accumulates captures made after submission" {
+    | "verify"→keyword.declaration.verify.trulic  "\"accumulates captures made after submission\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+181 |       [
+    | "      ["→meta.verify.trulic
+182 |         OrderEvent.OrderSubmitted {
+    | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OrderSubmitted"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
+183 |           OrderId: "11111111-1111-1111-1111-111111111111",
+    | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
+184 |           CustomerId: "22222222-2222-2222-2222-222222222222",
+    | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "22222222-2222-2222-2222-222222222222"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
+185 |           At: "2026-01-01T00:00:00Z",
+    | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
+186 |         },
+    | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+187 |         OrderEvent.PaymentCaptured {
+    | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentCaptured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
+188 |           OrderId: "11111111-1111-1111-1111-111111111111",
+    | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
+189 |           Amount: 12.50,
+    | "Amount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "12.50"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+190 |           At: "2026-01-02T00:00:00Z",
+    | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
+191 |         },
+    | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+192 |       ] is { Received: 12.50 }
+    | "      ] "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "12.50"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
 193 |     }
     | "}"→punctuation.section.block.end.trulic
-194 |     return state with { Received: state.Received + evt.Amount };
-    | "return"→keyword.control.trulic  " state "→meta.block.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " state"→meta.block.trulic  "."→punctuation.accessor.trulic  "Received"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ";"→punctuation.terminator.statement.trulic
-195 |   }
-    | "}"→punctuation.section.block.end.trulic
-197 |   when InventoryReserved(evt) {
-    | "when"→keyword.declaration.trulic  " InventoryReserved(evt) "→meta.projection.trulic  "{"→punctuation.section.block.begin.trulic
-198 |     return state;
-    | "return"→keyword.control.trulic  " state"→meta.block.trulic  ";"→punctuation.terminator.statement.trulic
-199 |   }
-    | "}"→punctuation.section.block.end.trulic
-201 |   verify "accumulates captures made after submission" {
-    | "verify"→keyword.declaration.verify.trulic  "\"accumulates captures made after submission\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-202 |     [
-    | "    ["→meta.verify.trulic
-203 |       OrderEvent.OrderSubmitted {
-    | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OrderSubmitted"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-204 |         OrderId: "11111111-1111-1111-1111-111111111111",
-    | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-205 |         CustomerId: "22222222-2222-2222-2222-222222222222",
-    | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "22222222-2222-2222-2222-222222222222"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-206 |         At: "2026-01-01T00:00:00Z",
-    | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-207 |       },
-    | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-208 |       OrderEvent.PaymentCaptured {
-    | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentCaptured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-209 |         OrderId: "11111111-1111-1111-1111-111111111111",
-    | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-210 |         Amount: 12.50,
-    | "Amount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "12.50"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-211 |         At: "2026-01-02T00:00:00Z",
-    | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-212 |       },
-    | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-213 |     ] is { Received: 12.50 }
-    | "    ] "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "12.50"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
-214 |   }
-    | "}"→punctuation.section.block.end.trulic
-216 |   verify "a capture before submission aborts the replay; the later submission never rescues it" {
+195 |     verify "a capture before submission aborts the replay; the later submission never rescues it" {
     | "verify"→keyword.declaration.verify.trulic  "\"a capture before submission aborts the replay; the later submission never rescues it\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-217 |     [
-    | "    ["→meta.verify.trulic
-218 |       OrderEvent.PaymentCaptured {
+196 |       [
+    | "      ["→meta.verify.trulic
+197 |         OrderEvent.PaymentCaptured {
     | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentCaptured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-219 |         OrderId: "11111111-1111-1111-1111-111111111111",
+198 |           OrderId: "11111111-1111-1111-1111-111111111111",
     | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-220 |         Amount: 12.50,
+199 |           Amount: 12.50,
     | "Amount"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "12.50"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-221 |         At: "2026-01-02T00:00:00Z",
+200 |           At: "2026-01-02T00:00:00Z",
     | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-02T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-222 |       },
+201 |         },
     | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-223 |       OrderEvent.OrderSubmitted {
+202 |         OrderEvent.OrderSubmitted {
     | "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OrderSubmitted"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
-224 |         OrderId: "11111111-1111-1111-1111-111111111111",
+203 |           OrderId: "11111111-1111-1111-1111-111111111111",
     | "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "11111111-1111-1111-1111-111111111111"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-225 |         CustomerId: "22222222-2222-2222-2222-222222222222",
+204 |           CustomerId: "22222222-2222-2222-2222-222222222222",
     | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "22222222-2222-2222-2222-222222222222"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-226 |         At: "2026-01-03T00:00:00Z",
+205 |           At: "2026-01-03T00:00:00Z",
     | "At"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-03T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ","→meta.block.trulic
-227 |       },
+206 |         },
     | "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
-228 |     ] rejects LedgerError.PaymentBeforeSubmission
-    | "    ] "→meta.verify.trulic  "rejects"→keyword.control.trulic  "LedgerError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentBeforeSubmission"→variable.other.member.trulic
-229 |   }
+207 |       ] rejects LedgerError.PaymentBeforeSubmission
+    | "      ] "→meta.verify.trulic  "rejects"→keyword.control.trulic  "LedgerError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentBeforeSubmission"→variable.other.member.trulic
+208 |     }
     | "}"→punctuation.section.block.end.trulic
-230 | }
+209 |   }
+    | "}"→punctuation.section.block.end.trulic
+210 | }
     | "}"→punctuation.section.block.end.trulic

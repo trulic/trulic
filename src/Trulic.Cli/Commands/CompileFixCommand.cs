@@ -13,8 +13,9 @@ namespace Trulic.Cli.Commands;
 /// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
 /// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
 /// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
-/// migrations, the <c>DateTime</c> → <c>LocalDateTime</c> rename
-/// (TRULIC2159, ADR-0038) and the value-name rename (TRULIC2165, #1241) — and then reprints each file in Trulic's canonical format
+/// migrations, the retired-<c>projection</c> merge (#744), the
+/// <c>DateTime</c> → <c>LocalDateTime</c> rename (TRULIC2159, ADR-0038) and
+/// the value-name rename (TRULIC2165, #1241) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. Parse errors bail; a file whose rewrite would drop a
@@ -51,6 +52,9 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // drop a comment), so it stays unfixed and unformatted: `--check`
         // fails on it, or CI would pass over a file it never checked.
         var filesSkipped = 0;
+        // A projection the fix cannot merge still fails analysis, so
+        // `--check` fails on it too.
+        var projectionsLeft = 0;
 
         // Phase 1, per file: the syntactic rewrites. A file a rewrite would
         // strip a comment from is skipped, but its text still joins the system
@@ -100,9 +104,57 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            pending.Add((filePath, fileName, original, grammar.Output, namespaceStripped + result.Applied + grammar.Applied));
+
+            pending.Add((filePath, fileName, original, grammar.Output,
+                namespaceStripped + result.Applied + grammar.Applied));
             systemSources.Add(grammar.Output);
             systemPaths.Add(filePath);
+        }
+
+        // Phase 1b, over the system: the retired `projection` (#744), merged
+        // into the shape of its name as that shape's `transitions` block, or
+        // left as written with the reason. It reads every module, because a
+        // projection over an alias is merged as `handles` the union the alias
+        // renames, wherever that union is declared. A skipped file joins the
+        // system as written and is not rewritten.
+        var merges = ProjectionMergeRewriter.Rewrite(
+            systemSources, system.Config, systemPaths, system.Directory);
+        var mergeByPath = new Dictionary<string, (ProjectionMergeRewriter.RewriteResult Result, string Input)>(StringComparer.Ordinal);
+        for (var i = 0; i < systemPaths.Count; i++)
+            mergeByPath[systemPaths[i]] = (merges[i], systemSources[i]);
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var merged = mergeByPath[filePath].Result;
+            if (merged.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(merged.Diagnostics, input, fileName);
+                return 1;
+            }
+            foreach (var reason in merged.Refused)
+            {
+                AnsiConsole.MarkupLine($"  [yellow]left as written[/] {Markup.Escape(fileName)}: {Markup.Escape(reason)}");
+                projectionsLeft++;
+            }
+            pending[i] = (filePath, fileName, original, merged.Output, fixes + merged.Applied);
+            systemSources[systemPaths.IndexOf(filePath)] = merged.Output;
+        }
+
+        // Phase 1c, over the system: a fact's head in the retired spelling
+        // (#744, #1241 D16, TRULIC2160), `Captured(c)` where a pattern would
+        // bind otherwise, becomes `Captured c`. The heads are the ones
+        // analysis reports, read over every module's unions.
+        var heads = RetiredFactBindings.Rewrite(systemSources);
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var index = systemPaths.IndexOf(filePath);
+            var head = heads[index];
+            if (head.Applied == 0)
+                continue;
+            pending[i] = (filePath, fileName, original, head.Output, fixes + head.Applied);
+            systemSources[index] = head.Output;
         }
 
         // Phase 2, over the system: the one foreign spelling with a fix
@@ -161,6 +213,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         if (settings.Check && filesChanged > 0)
         {
             AnsiConsole.MarkupLine($"[red]{filesChanged} of {files.Count} file(s) would change.[/] Run [yellow]trulic compile fix[/].");
+            return 1;
+        }
+
+        if (settings.Check && projectionsLeft > 0)
+        {
+            AnsiConsole.MarkupLine($"[red]{projectionsLeft} projection(s) left as written:[/] rewrite each as facts of its shape's `transitions` block.");
             return 1;
         }
 

@@ -34,7 +34,7 @@ public static class CompletionProvider
     private static readonly string[] TopLevelKeywords =
     [
         "module", "import", "type", "shape", "union", "enum", "trait", "error",
-        "pure", "contextual", "extern", "tag", "projection", "verify",
+        "pure", "contextual", "extern", "tag", "verify",
         "example", "transitions", "rationale"
     ];
 
@@ -50,12 +50,15 @@ public static class CompletionProvider
     ];
 
     // Inside a `transitions` block (#744): the members and clauses a block
-    // holds. `ever` follows `never`, `unchanged` follows `=>`, and
-    // `NotAllowed` is the block's own refusal a verify row names.
+    // holds. `ever` follows `never`, `unchanged` follows `=>`,
+    // `NotAllowed` is the block's own refusal a verify row names, and
+    // `from` follows a row of facts' sequence to name the state it folds
+    // from. A group of facts is headed by its union's name, so no keyword
+    // opens one.
     private static readonly string[] TransitionsKeywords =
     [
         "init", "never", "ever", "unchanged", "verify", "using", "check",
-        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise"
+        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise", "from"
     ];
 
     public static IReadOnlyList<CompletionItem> GetCompletions(
@@ -248,21 +251,40 @@ public static class CompletionProvider
             return (block, states);
         }
         return null;
-
-        static bool Contains(SourceLocation start, SourceLocation end, int line, int column) =>
-            (line > start.Line || (line == start.Line && column > start.Column))
-            && (line < end.Line || (line == end.Line && column < end.Column));
     }
+
+    private static bool Contains(SourceLocation start, SourceLocation end, int line, int column) =>
+        (line > start.Line || (line == start.Line && column > start.Column))
+        && (line < end.Line || (line == end.Line && column < end.Column));
 
     private static void AddTransitionsCompletions(
         List<CompletionItem> completions, ModuleDecl? module, SymbolTable? symbols, int line, int column)
     {
         foreach (var kw in TransitionsKeywords)
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
-        if (module is null || TransitionsAt(module, symbols, line, column) is not { States: { } states })
+        if (module is null || TransitionsAt(module, symbols, line, column) is not { } at)
             return;
-        foreach (var variant in states.Variants)
-            completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, states.Name));
+        // Inside a fact group (#744) a member names a case of the union that
+        // heads it; its arrows then name the block's states. A type case is
+        // both, named by its type (#1241, D8).
+        var group = at.Block.Handles.FirstOrDefault(g =>
+            g.End is { } groupEnd && Contains(g.Location, groupEnd, line, column));
+        if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
+            foreach (var member in TransitionFacts.MembersOf(facts))
+                completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
+        // On an arrow, the names its fact's head and its source bind (#744
+        // with #1241, D16), which are in scope on that arrow alone: its
+        // first line and the `check` and `with` lines below it.
+        var entries = at.Block.Entries.Concat(at.Block.Handles.SelectMany(g => g.Facts));
+        foreach (var entry in entries)
+            foreach (var arrow in entry.Arrows.Where(arrow =>
+                         line >= arrow.Location.Line && line <= (arrow.End?.Line ?? arrow.Location.Line)))
+                foreach (var name in TransitionPatterns.BindersAt(entry, arrow).Select(binder => binder.Name).Distinct(StringComparer.Ordinal))
+                    completions.Add(new CompletionItem(name, CompletionItemKind.Variable, "pattern binding"));
+        if (at.States is not { } states)
+            return;
+        foreach (var state in TransitionFacts.StatesOf(states))
+            completions.Add(new CompletionItem(state, CompletionItemKind.EnumMember, states.Name));
     }
 
     private static void AddTopLevelKeywords(List<CompletionItem> completions)
@@ -495,7 +517,7 @@ public static class CompletionProvider
     private static BoundType? TypedReceiverAt(ModuleDecl module, ModuleAnalysis analysis, Token dot)
     {
         AstNode? receiver = null;
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var pending = new Stack<AstNode>();
             pending.Push(root.Node);
@@ -523,7 +545,7 @@ public static class CompletionProvider
         int line,
         int column)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, node =>
                 node.Location.Line == receiver.Line

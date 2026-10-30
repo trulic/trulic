@@ -175,7 +175,7 @@ public class TransitionHostApiExecutionTests
     /// <summary>
     /// A union with type cases (#1241) that declares its graph runs the same
     /// host API: it emits as a struct, so each state is read through the
-    /// value it holds, and a value a type case holds is no listed state. Its
+    /// value it holds, and a type case is a state no arrow here leaves. Its
     /// states carry no names alone, so it is no status column: no
     /// <c>Name</c>, and its <c>Parse</c> is its boundary parser's.
     /// </summary>

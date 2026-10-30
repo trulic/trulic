@@ -1168,12 +1168,14 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // Projections — the emitter produces a `<Name>Projection` reducer with
-    // `Initial` and `Apply`. These execute the fold so a handler that
+    // Read models — the emitter produces a `<Name>Transitions` fold with
+    // `Initial`, `Apply` and `Replay`. These execute the fold so a fact that
     // mis-accumulates is caught, not merely a non-compiling reducer.
     // -----------------------------------------------------------------
 
-    private const string ProjectionSpec = """
+    // A read model (#744), re-expressed from a projection (D5): its fold is
+    // the block's `…Transitions` class.
+    private const string ReadModelSpec = """
         module Test.Proj
 
         union CountEvent {
@@ -1183,37 +1185,32 @@ public class CodeGenExecutionTests
 
         shape Counter {
           Total: Integer
-        }
 
-        projection Counter handles CountEvent {
-          init {
-            Total: 0,
-          }
+          transitions {
+            init { Total: 0 }
 
-          when Incremented(evt) {
-            return state with { Total: state.Total + evt.By };
-          }
-
-          when Reset(evt) {
-            return state with { Total: 0 };
+            CountEvent {
+              Incremented evt: _ => with { Total: Total + evt.By }
+              Reset: _ => with { Total: 0 }
+            }
           }
         }
         """;
 
     [Fact]
-    public void Projection_Initial_UsesDeclaredInitState()
+    public void ReadModel_Initial_UsesTheInitRecord()
     {
-        var asm = CompileToAssembly(ProjectionSpec);
-        var initial = StaticMember(EmittedType(asm, "Test.Proj.CounterProjection"), "Initial")!;
+        var asm = CompileToAssembly(ReadModelSpec);
+        var initial = StaticMember(EmittedType(asm, "Test.Proj.CounterTransitions"), "Initial")!;
 
         Assert.Equal(0L, PropertyOf(initial, "Total"));
     }
 
     [Fact]
-    public void Projection_Apply_FoldsEventSequenceIntoState()
+    public void ReadModel_Apply_FoldsEventSequenceIntoState()
     {
-        var asm = CompileToAssembly(ProjectionSpec);
-        var projection = EmittedType(asm, "Test.Proj.CounterProjection");
+        var asm = CompileToAssembly(ReadModelSpec);
+        var projection = EmittedType(asm, "Test.Proj.CounterTransitions");
         var countEvent = EmittedType(asm, "Test.Proj.CountEvent");
 
         object Apply(object state, object @event) => InvokeStatic(projection, "Apply", state, @event)!;
@@ -1229,7 +1226,7 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void ProjectionHandler_PreservesGenericPayloadTypeForIntrinsics()
+    public void Fact_PreservesGenericPayloadTypeForIntrinsics()
     {
         var asm = CompileToAssembly("""
             module Test.Payload
@@ -1239,16 +1236,18 @@ public class CodeGenExecutionTests
             }
             shape State {
               Final: Option<Integer>
-            }
-            projection State handles Event {
-              init { Final: None }
-              when Added(evt) {
-                return state with { Final: evt.Items.last };
+
+              transitions {
+                init { Final: None }
+
+                Event {
+                  Added evt: _ => with { Final: evt.Items.last }
+                }
               }
             }
             """);
 
-        var reducer = EmittedType(asm, "Test.Payload.StateProjection");
+        var reducer = EmittedType(asm, "Test.Payload.StateTransitions");
         var eventType = EmittedType(asm, "Test.Payload.Event");
         var initial = StaticMember(reducer, "Initial")!;
         var added = InvokeStatic(eventType, "Added", TrulicList.Of(1L, 2L, 3L))!;
@@ -1920,12 +1919,15 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // #370 — the projection error channel. A projection that declares a
+    // #370 — a read model's error channel. A `handles` group that declares a
     // `rejects` contract folds as Result<State, E> and SHORT-CIRCUITS on the
     // first rejection: the events after it are never applied.
     // -----------------------------------------------------------------
 
-    private const string ShortCircuitProjection = """
+    // A read model whose group declares a `rejects` contract (#744),
+    // re-expressed from a rejecting projection (D5): each refusing fact is a
+    // `check` that never passes.
+    private const string ShortCircuitReadModel = """
         module Test.Proj
 
         error FoldError {
@@ -1941,29 +1943,25 @@ public class CodeGenExecutionTests
 
         shape Counter {
           Total: Integer
-        }
 
-        projection Counter handles Tick rejects FoldError {
-          init { Total: 0 }
+          transitions {
+            init { Total: 0 }
 
-          when Add(evt) {
-            return state with { Total: state.Total + evt.N };
-          }
-
-          when Bad(evt) {
-            reject FoldError.SecondFailed;
-          }
-
-          when Worse(evt) {
-            reject FoldError.ThirdFailed;
+            Tick {
+              Add evt: _ => with { Total: Total + evt.N }
+              Bad: _ => unchanged
+                check false rejects FoldError.SecondFailed
+              Worse: _ => unchanged
+                check false rejects FoldError.ThirdFailed
+            }
           }
         }
         """;
 
     private static object InvokeReplay(Assembly asm, params object[] events)
     {
-        var reducer = asm.GetType("Test.Proj.CounterProjection")
-            ?? throw new InvalidOperationException("CounterProjection not emitted");
+        var reducer = asm.GetType("Test.Proj.CounterTransitions")
+            ?? throw new InvalidOperationException("CounterTransitions not emitted");
         var eventType = asm.GetType("Test.Proj.Tick")!;
         var replay = reducer.GetMethod("Replay", [typeof(IEnumerable<>).MakeGenericType(eventType)])
             ?? throw new InvalidOperationException("Replay(IEnumerable<Tick>) not emitted");
@@ -1974,9 +1972,9 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void RejectingProjection_Replay_ShortCircuitsOnTheFirstRejection()
+    public void RejectingReadModel_Replay_ShortCircuitsOnTheFirstRejection()
     {
-        var asm = CompileToAssembly(ShortCircuitProjection);
+        var asm = CompileToAssembly(ShortCircuitReadModel);
         var tick = asm.GetType("Test.Proj.Tick")!;
         var add = (long n) => tick.GetMethod("Add")!.Invoke(null, [n])!;
         var bad = tick.GetField("Bad")!.GetValue(null)!;
@@ -1992,9 +1990,9 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void RejectingProjection_Replay_FoldsEveryEventWhenNoneReject()
+    public void RejectingReadModel_Replay_FoldsEveryEventWhenNoneReject()
     {
-        var asm = CompileToAssembly(ShortCircuitProjection);
+        var asm = CompileToAssembly(ShortCircuitReadModel);
         var tick = asm.GetType("Test.Proj.Tick")!;
         var add = (long n) => tick.GetMethod("Add")!.Invoke(null, [n])!;
 
@@ -2006,10 +2004,10 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void RejectingProjection_Apply_ReturnsResultPerStep()
+    public void RejectingReadModel_Apply_ReturnsResultPerStep()
     {
-        var asm = CompileToAssembly(ShortCircuitProjection);
-        var reducer = asm.GetType("Test.Proj.CounterProjection")!;
+        var asm = CompileToAssembly(ShortCircuitReadModel);
+        var reducer = asm.GetType("Test.Proj.CounterTransitions")!;
         var tick = asm.GetType("Test.Proj.Tick")!;
         var initial = reducer.GetProperty("Initial")!.GetValue(null)!;
         var apply = reducer.GetMethod("Apply")!;
@@ -2022,10 +2020,11 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
-    public void TotalProjection_KeepsBareStateSurface_AndGainsReplay()
+    public void TotalReadModel_KeepsBareStateSurface_AndGainsReplay()
     {
         // Without a contract the fold stays total: Apply returns the state
         // itself (no Result wrapper) and Replay is the plain left fold.
+        // Re-expressed from a projection (#744, D5).
         var asm = CompileToAssembly("""
             module Test.Total
 
@@ -2035,18 +2034,18 @@ public class CodeGenExecutionTests
 
             shape Counter {
               Total: Integer
-            }
 
-            projection Counter handles Tick {
-              init { Total: 0 }
+              transitions {
+                init { Total: 0 }
 
-              when Add(evt) {
-                return state with { Total: state.Total + evt.N };
+                Tick {
+                  Add evt: _ => with { Total: Total + evt.N }
+                }
               }
             }
             """);
 
-        var reducer = asm.GetType("Test.Total.CounterProjection")!;
+        var reducer = asm.GetType("Test.Total.CounterTransitions")!;
         var counter = asm.GetType("Test.Total.Counter")!;
         var tick = asm.GetType("Test.Total.Tick")!;
         Assert.Equal(counter, reducer.GetMethod("Apply")!.ReturnType);

@@ -83,7 +83,7 @@ internal static class LandingProofGenerator
         LandingProofCache? cache = null)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var function = root.Kind is CodeRootKind.FunctionBody or CodeRootKind.CheckCondition
                 ? module.Declarations.OfType<FunctionDecl>().FirstOrDefault(f =>
@@ -465,7 +465,10 @@ internal static class LandingProofGenerator
             }
             facts.AddRange(StandingAxioms());
 
-            using var solver = SolverBounds.NewSolver(_ctx);
+            // Every input of a landing is bounded (a 64-bit `Integer` is),
+            // the shape Z3's default strategy can spend the whole limit on:
+            // the SMT core answers it then (Fable recheck of 3c07532b).
+            using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
                 solver.Assert(fact);
             foreach (var guard in reading.Guards)
@@ -534,7 +537,7 @@ internal static class LandingProofGenerator
             var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
             var checks = landing.Alias.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
             facts.AddRange(StandingAxioms());
-            using var solver = SolverBounds.NewSolver(_ctx);
+            using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
                 solver.Assert(fact);
             foreach (var guard in reading.Guards)

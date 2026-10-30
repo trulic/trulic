@@ -14,6 +14,9 @@ import {
   parseFileHeaderKinds,
   parseKeywordLexemes,
   parseLexerKeywords,
+  parseStringConstants,
+  liveTopLevelDeclarationKeywords,
+  retiredSpellings,
   topLevelDeclarationKeywords,
 } from "./compilerFacts";
 
@@ -190,6 +193,30 @@ describe("lexer keywords", () => {
 
   it("spells each lexeme by the kind it produces", () => {
     expect(parseKeywordLexemes(KEYWORDS).get("Shape")).toBe("shape");
+  });
+});
+
+describe("retired spellings", () => {
+  it("reads every string constant, in order", () => {
+    const source = [
+      "public static class Old",
+      "{",
+      '    public const string A = "first";',
+      "    public const int N = 3;",
+      '    internal const string B = "second";',
+      "}",
+    ].join("\n");
+    expect([...parseStringConstants(source)]).toEqual(["first", "second"]);
+  });
+
+  it("reads the compile-fix rename table", () => {
+    expect(retiredSpellings().has("projection")).toBe(true);
+  });
+
+  it("leaves a retired word out of the live declaration openers", () => {
+    expect(topLevelDeclarationKeywords().has("projection")).toBe(true);
+    expect(liveTopLevelDeclarationKeywords().has("projection")).toBe(false);
+    expect(liveTopLevelDeclarationKeywords().has("shape")).toBe(true);
   });
 });
 

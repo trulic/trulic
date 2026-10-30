@@ -673,8 +673,11 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void ProjectionSection_RendersHandlerTable()
+    public void ReadModel_RendersOnItsShapesPage_BuiltFromItsUnion()
     {
+        // Re-expressed from a projection's section (#744, D5): a read model
+        // is its shape's `transitions` block, so its page is the shape's,
+        // which names the union it is built from.
         var md = EmitMarkdown("""
             module Test.Proj
 
@@ -683,28 +686,24 @@ public class DocumentationMarkdownEmitterTests
               B(Id: Uuid)
             }
 
-            shape State { Count: Integer }
+            shape State {
+              Count: Integer
 
-            projection State handles Evt {
-              init {
-                Count: 0,
-              }
+              transitions {
+                init {
+                  Count: 0
+                }
 
-              when A(evt) {
-                return state with { Count: state.Count + 1 };
-              }
-
-              when B(evt) {
-                return state with { Count: state.Count - 1 };
+                Evt {
+                  A evt: _ => with { Count: Count + 1 }
+                  B evt: _ => with { Count: Count - 1 }
+                }
               }
             }
             """);
-        Assert.Contains("## Projections", md);
+        Assert.DoesNotContain("## Projections", md);
         Assert.Contains("### `State`", md);
-        Assert.Contains("Handles: `Evt`", md);
-        Assert.Contains("| Event | Binding | Body size |", md);
-        Assert.Contains("| `A` | `evt` |", md);
-        Assert.Contains("| `B` | `evt` |", md);
+        Assert.Contains("**Built from:** `Evt`", md);
     }
 
     [Fact]
@@ -987,17 +986,25 @@ public class DocumentationMarkdownEmitterTests
               return n + n;
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-7") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-7") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -1052,17 +1059,25 @@ public class DocumentationMarkdownEmitterTests
               return n + n;
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-9") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-9") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -1100,17 +1115,25 @@ public class DocumentationMarkdownEmitterTests
           return n + n;
         }
 
-        projection Count handles OrderEvent {
-          init {
-            Total: 0
-          }
+        union OrderEvent {
+          Placed(Id: Integer)
+        }
 
-          when Placed(evt) {
-            return state with { Total: state.Total + 1 };
-          }
+        shape Count {
+          Total: Integer
 
-          verify "counts" fulfills("REQ-3") {
-            [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+          transitions {
+            init {
+              Total: 0
+            }
+
+            OrderEvent {
+              Placed evt: _ => with { Total: Total + 1 }
+            }
+
+            verify "counts" fulfills("REQ-3") {
+              [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+            }
           }
         }
         """;

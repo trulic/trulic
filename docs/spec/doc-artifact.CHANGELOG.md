@@ -40,6 +40,52 @@ the declaration lists them, each a `unionCase` with its `name` and a `kind`,
 `inline` for a variant the union declares (with its `fields`). `variants`
 keeps the inline cases alone, so a consumer of 0.25 reads what it read.
 
+`projection` is retired (#744). A read model is a shape's `transitions`
+block that takes its event union's facts, and its facts and rows already appear
+in that shape's `transitionGraph`. A module object no longer carries a
+`projections` array, the `projection` definition is gone, and a
+`requirementAnchor` no longer carries `projection`: a `verification` anchor
+names its owner by `function` or `shape`. A `transitionGraph` gains
+`init`, the record a block's `init { … }` seeds, which a projection's `init`
+carried until then. A `handles` group gains `members`, which a projection's
+handlers carried: each fact as written, with its `binding`, and its `arrows`
+as the Markdown page's fact rows show them, each with `from` (the states it
+is taken from, or `_` on a whole record), `any` for an arrow written from
+`_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
+then a whole-record read model's artifact named its facts and nothing they
+do.
+A whole record's `transitionGraph` gains `commands`: each command with its
+`params` and its `arrows` (`from`, `any`, `unchanged` or `with`, `when`,
+`checks`, `fulfills`) and its `otherwise`. Its arrows start from `_` and
+enter no state, so no `transitions` edge names them, and until then the
+artifact left a whole record's commands out.
+A fact member's arrow gains `uncertified` when the solver could not state
+the guards of its chain, as a coverage cell's `uncertified` says of a
+command's.
+A `verifyAssertion` gains `from`, the state a row of facts names to
+fold from (`[Ev.Refund] from Paid is Refunded`); its `inputs` then hold the
+sequence alone.
+A transition's rationale (§3.6.3) reaches the artifact:
+- A `transitions` edge gains `because`, the rationale its arrow states with
+  `because "…"` right after it (a fact's arrow included).
+- An edge also gains `transitionBecause`, the rationale its transition's
+  header states (`Name because "…" { … }`).
+- A whole record's command gains `because` from its header, and each of
+  its arrows gains `because` from the arrow.
+- A fact member's arrow gains `because`.
+A union's type cases (#744, #1241 D8) appear in a `transitionGraph` by
+the name of their type, with no new field: as states in
+`transitionCoverage`, `startStates`, `finalStates`, an edge's `from` and
+`to` and a fact arrow's `from`, and as members of a `handles` group in its
+`facts` and `members`. An edge into a type case names the type case, not
+the value the arrow writes.
+A source written as a pattern that binds (#744, #1241 D16: `Hold h`,
+`Booked(g)`, `Hold { Until: u }`) reaches the artifact as written, since
+the guard and the checks read its names: a fact member's arrow gains
+`patterns`, keyed by state; a `transitions` edge, of a command or of a
+fact, gains `pattern` for the source its `from` names; and a
+`transitionCoverage` arrow gains `pattern` for its cell's state.
+
 ## 0.26 — 2026-10
 
 Guarded arrows (#744). A `transitions` edge carries `when`, the rendered
@@ -63,6 +109,14 @@ the chain falls through to, and `uncertified` when the solver could not
 state the chain's guards. The Markdown page prints the same cells as a
 "Commands by state" table. The addition is optional and lands before 0.26
 ships, so the version stays 0.26.
+
+Facts and read models (#744). A `transitionGraph` gains an optional
+`handles` array, one object per `handles` group with its `union`, its
+`rejects` union when it has one, and the `facts` its members name, and an
+optional `wholeRecord`, true for a shape's or an entity's block with no
+field. A fact arrow with a target is an edge whose `name` is its variant.
+The additions are optional and land before 0.26 ships, so the version stays
+0.26.
 
 ## 0.25 — 2026-10
 

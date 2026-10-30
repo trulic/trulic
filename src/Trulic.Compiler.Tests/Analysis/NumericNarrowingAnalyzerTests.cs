@@ -908,9 +908,9 @@ public class NumericNarrowingAnalyzerTests
         TransitionArrowCheck,
         TransitionArrowTarget,
         TransitionWithUpdate,
-        ProjectionInit,
-        ProjectionHandler,
-        ProjectionVerifyRow,
+        BlockInitRecord,
+        FactWithUpdate,
+        FactRow,
         TransitionVerifyRow,
         FunctionCheckCondition,
         FunctionCheckRejectsPayload,
@@ -1001,29 +1001,33 @@ public class NumericNarrowingAnalyzerTests
             }
             """,
 
-        WalkedPosition.ProjectionInit => $$"""
+        WalkedPosition.BlockInitRecord => $$"""
             module Test.Narrow
             {{SinkDecl}}
             union Ev {
               Bumped(Amount: Integer)
             }
-            shape Tally { Count: Integer }
-            projection Tally handles Ev {
-              init { Count: Sink(6 / 2) }
-              when Bumped(evt) { return state; }
+            shape Tally {
+              Count: Integer
+              transitions {
+                init { Count: Sink(6 / 2) }
+                Ev { Bumped: _ => unchanged }
+              }
             }
             """,
 
-        WalkedPosition.ProjectionHandler => $$"""
+        WalkedPosition.FactWithUpdate => $$"""
             module Test.Narrow
             {{SinkDecl}}
             union Ev {
               Bumped(Amount: Integer)
             }
-            shape Tally { Count: Integer }
-            projection Tally handles Ev {
-              init { Count: 0 }
-              when Bumped(evt) { return state with { Count: Sink(evt.Amount / 2) }; }
+            shape Tally {
+              Count: Integer
+              transitions {
+                init { Count: 0 }
+                Ev { Bumped evt: _ => with { Count: Sink(evt.Amount / 2) } }
+              }
             }
             """,
 
@@ -1128,18 +1132,20 @@ public class NumericNarrowingAnalyzerTests
             { return n + n; }
             """,
 
-        WalkedPosition.ProjectionVerifyRow => $$"""
+        WalkedPosition.FactRow => $$"""
             module Test.Narrow
             {{SinkDecl}}
             union Ev {
               Bumped(Amount: Integer)
             }
-            shape Tally { Count: Integer }
-            projection Tally handles Ev {
-              init { Count: 0 }
-              when Bumped(evt) { return state with { Count: state.Count + evt.Amount }; }
+            shape Tally {
+              Count: Integer
+              transitions {
+                init { Count: 0 }
+                Ev { Bumped evt: _ => with { Count: Count + evt.Amount } }
 
-              verify "sums" { [Ev.Bumped { Amount: Sink(6 / 2) }] is { Count: 3 } }
+                verify "sums" { [Ev.Bumped { Amount: Sink(6 / 2) }] is { Count: 3 } }
+              }
             }
             """,
 

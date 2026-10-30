@@ -389,7 +389,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void UnrecognizedTarget_ConstructorBlock_Produces_TRULIC2066()
+    public void UnrecognizedTarget_ListLiteral_Produces_TRULIC2066()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -404,19 +404,94 @@ public class TransitionGraphAnalyzerTests
               Reason: String
               transitions on Status {
                 Submit {
-                  Draft => Submitted { Reason: "x" }
+                  Draft => [Submitted]
                 }
               }
             }
             """);
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
 
-        // A constructor-block target is not a variant reference — it must be
-        // reported (not silently dropped), so the graph's guarantees stay honest.
+        // A target that is not a variant reference must be reported (not
+        // silently dropped), so the graph's guarantees stay honest.
         Assert.Equal(1, CountOf(diags, DiagnosticCodes.UnrecognizedTransitionTarget));
         var diag = diags.Single(d => d.Code == DiagnosticCodes.UnrecognizedTransitionTarget);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Contains("Order", diag.Message);
+    }
+
+    /// <summary>
+    /// A case's record literal names its case (#744; local review N5): it is
+    /// how ADR-0013 spells a state with two or more payload fields, and the
+    /// form <c>compile fix</c> writes for a positional one, so the graph
+    /// places it. Until then it was TRULIC2066, which this test pinned as
+    /// "a constructor block is not a variant reference"; a field the case
+    /// does not declare is now the record literal's own TRULIC2070, at the
+    /// field, as it is anywhere else.
+    /// </summary>
+    [Fact]
+    public void ARecordLiteralTarget_EntersItsCase_AndItsFieldsAreTheCases()
+    {
+        const string source = """
+            module Test.Graph
+
+            union Status {
+              Draft
+              Submitted
+            }
+
+            shape Order {
+              Status: Status
+              Reason: String
+              transitions on Status {
+                Submit {
+                  Draft => Submitted { Reason: "x" }
+                }
+                never Draft => Submitted
+              }
+            }
+            """;
+        var (shape, symbols) = ParseShapeWithUnion(source);
+        var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
+
+        Assert.Equal(0, CountOf(diags, DiagnosticCodes.UnrecognizedTransitionTarget));
+        Assert.Equal(1, CountOf(diags, DiagnosticCodes.NeverArrowExists));
+        var field = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.NeverArrowExists);
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, field.Code);
+        Assert.Equal((13, 28), (field.Location.Line, field.Location.Column));
+    }
+
+    /// <summary>
+    /// A record-literal target's field values are typed at the case's
+    /// payload fields, as a call's arguments are (#744; local recheck R2 of
+    /// 5d25a5ed, repro e18b): <c>Checking { Rid: "x", Nights: n }</c> was
+    /// accepted and failed in the generated C#, because the bare case named
+    /// no type whose fields the typer could read. A field the case does not
+    /// declare and a field left out are TRULIC2070, and a bare case's
+    /// literal elsewhere, as a function's result, is typed the same way.
+    /// </summary>
+    [Theory]
+    [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: \"x\", Nights: n }", "", "TRULIC2115 11:56 a `String` cannot fill the `Integer` slot required here by field 'Rid' of 'Room'")]
+    [InlineData("Check(n: Integer): Booking(rid) => Room.Checking { Rid: \"x\", Nights: n }", "", "TRULIC2115 11:61 ")]
+    [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: rid, Night: n }", "", "TRULIC2070 11:61 Variant 'Room.Checking' has no field 'Night'")]
+    [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: rid }", "", "TRULIC2070 11:40 Variant 'Room.Checking' construction is missing field 'Nights'")]
+    [InlineData("Check(n: Integer): Booking(rid) => Booking(\"x\")", "", "TRULIC2115 11:48 a `String` cannot fill the `Integer` slot required here by payload 1 of variant 'Booking'")]
+    [InlineData("Check(n: Integer): Booking(rid) => Checking { Rid: rid, Nights: n }",
+        "pure Stay(n: Integer): Room\n{\n  return Checking { Rid: \"x\", Nights: n };\n}\n", "TRULIC2115 21:26 a `String` cannot fill the `Integer` slot required here by field 'Rid' of 'Room'")]
+    public void ARecordLiteralTarget_TypesEachFieldAtItsPayloadSlot(string arrow, string extra, string expected)
+    {
+        var source = "module Exp.R\n\nunion Room {\n  Free\n  Booking(Rid: Integer)\n  Checking(Rid: Integer, Nights: Integer)\n\n"
+            + "  transitions {\n    init Free\n    Book(rid: Integer): Free => Booking(rid)\n    " + arrow + "\n\n"
+            + "    verify \"v\" {\n      Book(Free, 7) == Booking(7)\n    }\n  }\n}\n\n" + extra;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}")
+            .ToList();
+        // Once, by one owner, at the value.
+        var at = string.Join(' ', expected.Split(' ').Take(2)) + " ";
+        Assert.True(errors.Count(error => error.StartsWith(at, StringComparison.Ordinal)) == 1
+                && errors.Any(error => error.StartsWith(expected, StringComparison.Ordinal)),
+            $"expected `{expected}…` once, got:\n" + string.Join("\n", errors));
     }
 
     // =========================================================================

@@ -86,55 +86,11 @@ public class RejectionChannelIdentityTests
         Assert.True(refusal.Location.Line > 0 && refusal.Location.Column > 0);
     }
 
-    [Fact]
-    public void AProjectionHandler_WithAForeignNamesakeChannel_IsRefused()
-    {
-        var app = Parse("""
-            module Cx.App
-
-            import Cx.Lib { Risky }
-
-            /// The app's own failure, sharing the name with Cx.Lib.E.
-            error E {
-              Bad(Why: String)
-            }
-
-            /// Events the ledger folds.
-            union Ev {
-              Tick(N: Integer)
-            }
-
-            /// The folded total.
-            shape Ledger {
-              Total: Integer
-            }
-
-            projection Ledger handles Ev rejects E {
-              init {
-                Total: 0,
-              }
-
-              when Tick(evt) {
-                let d = Lib.Risky(evt.N);
-                return state with { Total: state.Total + d };
-              }
-
-              verify "adds a doubled tick" {
-                [
-                  Ev.Tick { N: 2 },
-                ] is { Total: 4 }
-              }
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([Parse(LibDeclaringItsOwnError), app]);
-
-        var refusal = Assert.Single(
-            result.Diagnostics, d => d.Code == DiagnosticCodes.IncompatibleRejection);
-        Assert.Contains("Cx.App.E", refusal.Message, System.StringComparison.Ordinal);
-        Assert.Contains("Cx.Lib.E", refusal.Message, System.StringComparison.Ordinal);
-        Assert.True(refusal.Location.Line > 0 && refusal.Location.Column > 0);
-    }
+    // Retired (#744, D5): AProjectionHandler_WithAForeignNamesakeChannel_IsRefused.
+    // A projection handler could call a rejecting function and propagate into
+    // the projection's channel. A fact, the handler's replacement, cannot call
+    // one at all (TRULIC2141), so no channel is compared there; the function
+    // case above holds the rule for every caller that propagates.
 
     /// <summary>
     /// A type alias can never name a rejection channel. The clause must name an

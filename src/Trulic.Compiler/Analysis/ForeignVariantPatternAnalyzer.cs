@@ -85,8 +85,7 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
     /// — the executable roots (function bodies and <c>check</c> clauses, shape /
-    /// entity checks and transition arrows, refined-alias checks, projection
-    /// <c>init</c> and handler bodies) PLUS the specification blocks
+    /// entity checks, transition arrows and facts, refined-alias checks) PLUS the specification blocks
     /// (<c>verify</c>, with or without <c>forall</c>), <c>example</c>
     /// assignment values, and <c>@Tag(…)</c> arguments — so a pattern is caught
     /// wherever an emitter would lower it, including in a declaration that
@@ -114,6 +113,7 @@ public static class ForeignVariantPatternAnalyzer
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
         var diagnostics = new List<Diagnostic>();
+        CheckTransitionPatterns(module, symbols, analysis, VariantDomains.InjectionScope.Build(allModules), diagnostics);
         // EVERY expression the module carries, not just the executable ones.
         // These rules exist to replace a raw Roslyn error over emitted C#, so
         // the question is "what text will be lowered" — which is
@@ -126,7 +126,7 @@ public static class ForeignVariantPatternAnalyzer
         // supply a TYPED scope — the one non-executable position where a
         // pattern's subject positively types today, and so the position that
         // makes this widening observable rather than theoretical.
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         // A module carrying no expressions at all never pays for the
         // member-typing index.
         if (roots.Count == 0)
@@ -155,7 +155,7 @@ public static class ForeignVariantPatternAnalyzer
         ModuleAnalysis analysis)
     {
         var unions = new Dictionary<AstNode, VariantDomain>(RejectionSites.ReferenceComparer<AstNode>.Instance);
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0)
             return unions;
 
@@ -180,6 +180,79 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     private static bool IsPatternSite(AstNode node) => node is MatchExpr or TableExpr;
+
+    /// <summary>
+    /// A fact's head and an arrow's source (#744 with #1241, D16) are
+    /// patterns of the <c>match</c> grammar, over the group's union and the
+    /// block's state union, and are judged as an arm's pattern is (Codex
+    /// 4407730446): a qualifier that names another union is TRULIC2098,
+    /// whether or not the pattern binds, where it was read past and the
+    /// arrow became one of this machine's. A bare name is the block's own,
+    /// which <c>TransitionAnalyzer</c> checks; only its payload is judged
+    /// here. A qualifier that names nothing is the typing pass's TRULIC2157.
+    /// An inherited arrow's patterns are its union's.
+    /// </summary>
+    private static void CheckTransitionPatterns(
+        ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope, List<Diagnostic> diagnostics)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (name, transitions) = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, shape.Transitions),
+                EntityDecl entity => (entity.Name, entity.Transitions),
+                UnionDecl union => (union.Name, union.Transitions),
+                _ => (null, null),
+            };
+            if (name is null || transitions is null)
+                continue;
+            var owner = analysis.BindType(TypeRef.Simple(name, declaration.Location));
+            var state = owner is null ? null
+                : transitions.TargetField is { } field ? analysis.MemberTypeOf(owner, field)
+                : declaration is UnionDecl ? owner
+                : null;
+            var states = state is null ? null : analysis.VariantDomainOf(state, injectionScope);
+            var statesText = transitions.TargetField is { } governed
+                ? $"the field '{governed}' of '{name}' the arrow leaves"
+                : $"the state of '{name}' the arrow leaves";
+            void Sources(TransitionArrow arrow)
+            {
+                if (arrow.Inherited || states is null || arrow.SourcePatterns is not { } sources)
+                    return;
+                foreach (var source in sources)
+                    if (source is not IdentifierExpr)
+                        Judge(source, states, statesText, Site.Source);
+            }
+            void Judge(AstNode pattern, VariantDomain union, string subjectText, Site site)
+            {
+                var cased = ExpressionTypes.CaseOf(pattern);
+                if (MatchArmSubsumption.VariantName(cased) is not { } variant)
+                    return;
+                if (ExpressionTypes.PatternUnionOwner(cased) is null && !union.Declares(variant))
+                    return;
+                var binders = new HashSet<string>(
+                    TransitionPatterns.Binders(pattern).Select(binder => binder.Name), StringComparer.Ordinal);
+                CheckPattern(pattern, union, subjectText, symbols, analysis, injectionScope, site, diagnostics, binders);
+            }
+            foreach (var entry in transitions.Entries)
+                foreach (var arrow in entry.Arrows)
+                    Sources(arrow);
+            foreach (var group in transitions.Handles)
+            {
+                var events = analysis.BindType(group.Union) is { } bound
+                    ? analysis.VariantDomainOf(bound, injectionScope)
+                    : null;
+                foreach (var fact in group.Facts)
+                {
+                    if (events is not null && fact.HeadPattern is { } head and not IdentifierExpr)
+                        Judge(head, events, $"the facts of '{group.Union.Name}' in '{name}'", Site.Head);
+                    foreach (var arrow in fact.Arrows)
+                        Sources(arrow);
+                }
+            }
+        }
+    }
 
     private static void CheckSite(
         BoundSite site,
@@ -421,7 +494,7 @@ public static class ForeignVariantPatternAnalyzer
             if (text is null) continue;
             var atTopLevel = ReferenceEquals(slot.Node, pattern);
             var position = atTopLevel
-                ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+                ? $"the {SubjectNounOf(where)} "
                   + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
                 : $"the pattern position '{slot.Describes}'";
 
@@ -481,7 +554,7 @@ public static class ForeignVariantPatternAnalyzer
         var atTopLevel = ReferenceEquals(slot.Node, pattern);
         if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) return;
         var position = atTopLevel
-            ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+            ? $"the {SubjectNounOf(where)} "
               + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
             : $"the pattern position '{slot.Describes}'";
         var (subjectType, over) = typed.Bound is { } bound && MapEntry.Describe(bound, '\'') is { } entry
@@ -490,7 +563,7 @@ public static class ForeignVariantPatternAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.LiteralPatternTypeMismatch,
             $"Pattern '{literal.RawValue}' is {TypeProse.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
-            + $"which no literal spells, so the {(where == Site.MatchArm ? "arm" : "row")} can never match. "
+            + $"which no literal spells, so the {NounOf(where)} can never match. "
             + $"A pattern over {over} is {remedy}; compare with a value in an `if` instead.",
             DiagnosticSeverity.Error,
             literal.Location));
@@ -626,7 +699,30 @@ public static class ForeignVariantPatternAnalyzer
     {
         MatchArm,
         TableRow,
+        /// <summary>An arrow's source (#744, D16).</summary>
+        Source,
+        /// <summary>A fact's head (#744, D16).</summary>
+        Head,
     }
+
+    /// <summary>What the pattern is, in the message: the arm, the row, the
+    /// source or the head that can never match.</summary>
+    private static string NounOf(Site site) => site switch
+    {
+        Site.MatchArm => "arm",
+        Site.TableRow => "row",
+        Site.Source => "source",
+        _ => "head",
+    };
+
+    /// <summary>What the pattern matches, in the message.</summary>
+    private static string SubjectNounOf(Site site) => site switch
+    {
+        Site.MatchArm => "match subject",
+        Site.TableRow => "table input",
+        Site.Source => "state",
+        _ => "fact",
+    };
 
     /// <summary>
     /// The union a subject expression denotes, or null when it does not
@@ -766,7 +862,7 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        var subjectNoun = site == Site.MatchArm ? "match subject" : "table input";
+        var subjectNoun = SubjectNounOf(site);
         CheckBareName(
             pattern, subjectType, subjectNoun, $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}'",
             site, analysis, symbols, diagnostics);
@@ -786,7 +882,7 @@ public static class ForeignVariantPatternAnalyzer
         List<Diagnostic> diagnostics)
     {
         var matched = ExpressionTypes.CaseOf(pattern);
-        var siteNoun = site == Site.MatchArm ? "arm" : "row";
+        var siteNoun = NounOf(site);
         var subjectText = $"{described} {MapEntry.TypeClause(subjectType, '\'')}";
 
         // `Some(…)` and `None` are the cases of an Option, and of nothing else.
@@ -907,7 +1003,7 @@ public static class ForeignVariantPatternAnalyzer
             return;
         }
 
-        var siteNoun = site == Site.MatchArm ? "arm" : "row";
+        var siteNoun = NounOf(site);
 
         if (verdict.Kind == VerdictKind.NonUnionQualifier)
         {

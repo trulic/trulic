@@ -1051,20 +1051,33 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     // =========================================================================
-    // Projection scopes
+    // Fact scopes
     // =========================================================================
+    //
+    // Re-expressed from projection handlers (#744, D5): a fact binds its
+    // variant under the name it writes, and reads the shape's fields by name.
+    // Retired with the implicit `state` (#744, D5): ProjectionInit_State_
+    // ProducesTRULIC2002_NamingTheInitBlock, ProjectionInit_StateInsideALambda_
+    // ProducesTRULIC2002, ProjectionInit_ArmBindingNamedState_NoDiagnostic,
+    // ProjectionInit_LambdaParameterNamedState_NoDiagnostic and
+    // ProjectionHandler_StateInEveryPosition_NoDiagnostic (#619). A block's
+    // `init { … }` and its facts have no accumulator to refuse or bind.
 
     [Fact]
-    public void ProjectionHandler_StateAndBinding_NoDiagnostic()
+    public void Fact_FieldAndBinding_NoDiagnostic()
     {
         var diags = Analyze("""
             module Test.Undef
             union Evt { Bump(By: Integer) }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                return state with { Count: state.Count + evt.By };
+            shape Counter {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                Evt {
+                  Bump evt: _ => with { Count: Count + evt.By }
+                }
               }
             }
             """);
@@ -1072,162 +1085,26 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void ProjectionHandler_TypoedBinding_ProducesTRULIC2002()
+    public void Fact_TypoedBinding_ProducesTRULIC2002()
     {
         var diags = Analyze("""
             module Test.Undef
             union Evt { Bump(By: Integer) }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                return state with { Count: state.Count + evnt.By };
+            shape Counter {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                Evt {
+                  Bump evt: _ => with { Count: Count + evnt.By }
+                }
               }
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Contains("'evnt'", error.Message);
         Assert.Contains("did you mean 'evt'?", error.Message);
-    }
-
-    /// <summary>
-    /// #619 — <c>init</c> is the fold's identity element, so the implicit
-    /// accumulator does not exist there. The refusal keeps TRULIC2002 and says
-    /// which position the name is missing from, because "not defined" alone
-    /// contradicts the <c>when</c> handler ten lines below.
-    /// <c>probes/619-state-in-init</c> records the emitted CS0103 this replaces.
-    /// </summary>
-    [Fact]
-    public void ProjectionInit_State_ProducesTRULIC2002_NamingTheInitBlock()
-    {
-        var diags = Analyze("""
-            module Test.Undef
-            union Phase { Open, Closed }
-            union Evt { Tick }
-            shape Box { Stage: Phase }
-            projection Box handles Evt {
-              init {
-                Stage: match state.Stage {
-                  Open => Phase.Closed
-                  Closed => Phase.Open
-                },
-              }
-              when Tick(evt) { return state; }
-            }
-            """);
-        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Contains("'state'", error.Message);
-        Assert.Contains("'init'", error.Message);
-        Assert.Contains("'when'", error.Message);
-        Assert.Equal(7, error.Location.Line);
-        Assert.Equal(18, error.Location.Column);
-    }
-
-    [Fact]
-    public void ProjectionInit_StateInsideALambda_ProducesTRULIC2002()
-    {
-        var diags = Analyze("""
-            module Test.Undef
-            union Evt { Bump }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init {
-                Count: [1, 2].map(n => n + state.Count).length,
-              }
-              when Bump(evt) { return state; }
-            }
-            """);
-        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Contains("'state'", error.Message);
-        Assert.Contains("'init'", error.Message);
-    }
-
-    /// <summary>
-    /// The rule refuses the implicit accumulator only. A binding an author
-    /// writes in <c>init</c> owns the name, so the arm body reads it.
-    /// </summary>
-    [Fact]
-    public void ProjectionInit_ArmBindingNamedState_NoDiagnostic()
-    {
-        var diags = Analyze("""
-            module Test.Undef
-            union Evt { Bump }
-            union Seed { Holds(Amount: Integer), Empty }
-            shape Counter { Count: Integer }
-            pure Pick(): Seed { return Seed.Empty; }
-            projection Counter handles Evt {
-              init {
-                Count: match Pick() {
-                  Holds(state) => state
-                  Empty => 0
-                },
-              }
-              when Bump(evt) { return state; }
-            }
-            """);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-    }
-
-    [Fact]
-    public void ProjectionInit_LambdaParameterNamedState_NoDiagnostic()
-    {
-        var diags = Analyze("""
-            module Test.Undef
-            union Evt { Bump }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init {
-                Count: [1, 2].map(state => state + 1).length,
-              }
-              when Bump(evt) { return state; }
-            }
-            """);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-    }
-
-    /// <summary>
-    /// The over-fire side of #619: every position a <c>when</c> handler lowers
-    /// still binds the accumulator. <c>probes/619-state-outside-init</c> pins
-    /// that the same positions emit compilable C#.
-    /// </summary>
-    [Theory]
-    [InlineData("return state;")]
-    [InlineData("return state with { Count: state.Count + 1 };")]
-    [InlineData("""
-        return match state.Count {
-          0 => state
-          _ => state with { Count: state.Count - 1 }
-        };
-        """)]
-    [InlineData("""
-        let raised = state.Count > 0;
-        return table (raised) {
-          (true) => state
-          (_) => state with { Count: 0 }
-        };
-        """)]
-    [InlineData("return state with { Count: [1, 2].map(n => n + state.Count).length };")]
-    [InlineData("""
-        if (state.Count > 0) {
-          return state;
-        }
-        return state with { Count: 1 };
-        """)]
-    public void ProjectionHandler_StateInEveryPosition_NoDiagnostic(string body)
-    {
-        var diags = Analyze($$"""
-            module Test.Undef
-            union Evt { Bump }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                {{body}}
-              }
-            }
-            """);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
     // =========================================================================

@@ -200,10 +200,13 @@ public class RetiredTransitionSpellingTests
         return Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>A source is a pattern that binds (#744 with #1241, D16), so
+    /// a payload pattern of binders is no longer reserved; one that tests a
+    /// value still is, and points at the guard.</summary>
     [Fact]
-    public void SourcePayloadPattern_Produces_TRULIC1014()
+    public void SourcePayloadPattern_Binds_AndOneThatTestsAValue_Produces_TRULIC1014()
     {
-        var error = ParseError("""
+        const string source = """
             module Test.Reserved
 
             union Booking {
@@ -214,10 +217,14 @@ public class RetiredTransitionSpellingTests
                 Timeout: Waiting(id) => Failed
               }
             }
-            """);
+            """;
+        var (_, binds) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(binds, d => d.Severity == DiagnosticSeverity.Error);
+
+        var error = ParseError(source.Replace("Waiting(id)", "Waiting(7)", StringComparison.Ordinal));
         Assert.Equal(DiagnosticCodes.ReservedTransitionForm, error.Code);
-        Assert.Equal("a payload pattern on the source state `Waiting` is reserved", error.Message);
-        Assert.Equal("name the source state without a payload: `Waiting => ...`", error.Help);
+        Assert.Equal("a source pattern binds names; `7` tests a value, which is reserved", error.Message);
+        Assert.Equal("bind it to a name and test it in a `when` guard: `... when name == ...`", error.Help);
     }
 
     [Fact]
@@ -241,28 +248,6 @@ public class RetiredTransitionSpellingTests
     }
 
     [Fact]
-    public void InitRecordSeed_Produces_TRULIC1014()
-    {
-        var error = ParseError("""
-            module Test.Reserved
-
-            union Booking {
-              Waiting
-              Failed
-
-              transitions {
-                init { Count: 0 }
-                Timeout: Waiting => Failed
-              }
-            }
-            """);
-        Assert.Equal(DiagnosticCodes.ReservedTransitionForm, error.Code);
-        Assert.Equal(
-            "`init { ... }` seeds a whole-record state, which a `transitions` block does not take yet",
-            error.Message);
-    }
-
-    [Fact]
     public void BareSourceAndBareInit_ParseClean()
     {
         var (module, diagnostics) = TrulicParser.TryParse("""
@@ -280,5 +265,145 @@ public class RetiredTransitionSpellingTests
             """);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    private const string Events = """
+        module Test.Retired
+
+        union Ev {
+          Tick
+        }
+
+        """;
+
+    [Fact]
+    public void AProjection_Produces_TRULIC2160_NamingTheShapeToMergeInto()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            shape Dashboard {
+              Count: Integer
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+            }
+            """));
+        Assert.Equal(
+            $"`{RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block that takes the facts of `Ev`",
+            hit.Message);
+        Assert.Equal("run `trulic compile fix` to merge it into `shape Dashboard`", hit.Help);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(new SourceLocation(10, 1), hit.Location);
+    }
+
+    [Fact]
+    public void AProjectionWithNoShapeOfItsName_Produces_TRULIC2160_SayingWhatToDeclare()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state;
+              }
+            }
+            """));
+        Assert.Equal(
+            "declare `shape Dashboard` with its fields in this module, then run `trulic compile fix` to merge it",
+            hit.Help);
+    }
+
+    [Fact]
+    public void AProjectionWhoseShapeHasABlock_Produces_TRULIC2160_SayingToMoveItsFacts()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            shape Dashboard {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                Reset: _ => with { Count: 0 }
+              }
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state;
+              }
+            }
+            """));
+        Assert.Equal(
+            "`shape Dashboard` already has a `transitions` block: move its facts into that block's `Ev` group by hand",
+            hit.Help);
+    }
+
+    /// <summary>
+    /// A <c>rejects</c> row in a projection without a <c>rejects</c> contract
+    /// parses, so the only refusal is TRULIC2160 and <c>compile fix</c> can
+    /// merge it. The parser used to refuse it with advice to declare the
+    /// contract on the retired <c>projection</c> header.
+    /// </summary>
+    [Fact]
+    public void AProjectionsRejectsRowWithoutAContract_Parses_AndIsRefusedOnlyByTRULIC2160()
+    {
+        var (module, parseDiagnostics) = TrulicParser.TryParse(Events + $$"""
+            error E {
+              Bad
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "a rejection" {
+                [Ev.Tick] rejects E.Bad
+              }
+            }
+            """);
+        Assert.Empty(parseDiagnostics);
+        Assert.NotNull(module);
+        var errors = SemanticAnalyzer.Analyze([module!]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code);
+        Assert.Equal([DiagnosticCodes.RetiredTransitionSpelling], errors);
+    }
+
+    [Fact]
+    public void AShapeThatHandlesItsEvents_IsSilent()
+    {
+        Assert.Empty(Retired(Events + """
+            shape Dashboard {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                Ev {
+                  Tick: _ => with { Count: Count + 1 }
+                }
+              }
+            }
+            """));
     }
 }

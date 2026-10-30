@@ -33,7 +33,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
         sb.Append("Anchors point at the fulfilling function, verification ");
-        sb.Append("(on a function, a transitions block, or a projection), ");
+        sb.Append("(on a function or a transitions block), ");
         sb.Append("or transition arrow.\n\n");
 
         foreach (var req in requirements)
@@ -52,8 +52,6 @@ public static class DocumentationMarkdownEmitter
                             sb.Append(" `").Append(anchor.Function).Append('`');
                         else if (anchor.Shape is not null)
                             sb.Append(" on `").Append(anchor.Shape).Append('`');
-                        else if (anchor.Projection is not null)
-                            sb.Append(" on `").Append(anchor.Projection).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
                         break;
@@ -432,10 +430,6 @@ public static class DocumentationMarkdownEmitter
                 .ToDictionary(o => o.Function, StringComparer.Ordinal);
             WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf);
         }
-
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        if (projections.Count > 0)
-            WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus, inferredOf);
 
         WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
 
@@ -983,81 +977,6 @@ public static class DocumentationMarkdownEmitter
         return $"`{id}`";
     }
 
-    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
-    {
-        sb.Append("## Projections\n\n");
-        foreach (var p in projections)
-        {
-            sb.Append("### `").Append(p.Name).Append("`\n\n");
-            sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
-
-            // #370: the declared error channel. Spelled out because it changes
-            // the fold's result type and its replay semantics, which a reader
-            // of the read model needs to know.
-            if (p.Rejects is not null)
-            {
-                sb.Append("Rejects: `").Append(p.Rejects.Format())
-                  .Append("` — the fold yields `Result<").Append(p.Name).Append(", ")
-                  .Append(p.Rejects.Format())
-                  .Append(">` and replay stops at the first rejection.\n\n");
-            }
-
-            // Initial state: the parser encodes `init { ... }` as a
-            // `ConstructExpr` on the block's `TrailingExpr`. Render the
-            // assignments as a fenced trulic block so readers can see the
-            // starting values.
-            if (p.InitBlock.TrailingExpr is ConstructExpr initCtor && initCtor.Assignments.Count > 0)
-            {
-                sb.Append("**Initial state:**\n\n");
-                sb.Append("```trulic\n");
-                foreach (var assignment in initCtor.Assignments)
-                {
-                    sb.Append(string.Join(".", assignment.Path))
-                      .Append(": ")
-                      .Append(TrulicExpressionFormatter.Format(assignment.Value))
-                      .Append('\n');
-                }
-                sb.Append("```\n\n");
-            }
-
-            if (p.Handlers.Count > 0)
-            {
-                sb.Append("| Event | Binding | Body size |\n");
-                sb.Append("|-------|---------|:---------:|\n");
-                foreach (var h in p.Handlers)
-                {
-                    // A Block can carry a non-null TrailingExpr (implicit return),
-                    // so the displayed body size combines both statements and
-                    // any trailing expression — a handler whose body is just
-                    // `return state with { ... }` has one trailing expression
-                    // and zero statements, and should show as 1, not 0.
-                    var bodySize = h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0);
-                    sb.Append("| `").Append(h.EventVariantName).Append("` | `")
-                      .Append(h.BindingName).Append("` | ")
-                      .Append(bodySize).Append(" |\n");
-                }
-                sb.Append('\n');
-            }
-
-            if (p.VerifyBlocks.Count > 0)
-            {
-                sb.Append("**Verified behaviors:**\n\n");
-                foreach (var v in p.VerifyBlocks)
-                {
-                    sb.Append("- **").Append(v.Name).Append("**");
-                    if (v.Doc is not null)
-                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-                    AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
-                    AppendFulfills(sb, v, config, diagnostics);
-                    sb.Append('\n');
-                    foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf)).Append('\n');
-                }
-                sb.Append('\n');
-            }
-        }
-    }
-
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -1177,19 +1096,163 @@ public static class DocumentationMarkdownEmitter
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
         WriteDecorates(sb, transitions, statusUnion);
+        WriteBuiltFrom(sb, transitions);
+        WriteInitRecord(sb, transitions);
+        if (transitions.WholeRecord)
+            WriteRecordCommands(sb, transitions);
+        WriteFacts(sb, transitions, transitions.WholeRecord ? null : TransitionFacts.StatesOf(statusUnion),
+            targetDeclaration, verificationStatus);
         // A decorating block shows its union's arrows with its own clauses
-        // after the union's (#744, Q5).
+        // after the union's (#744, Q5). A whole record is one state, so it
+        // has neither the table nor the diagram (#744, D6).
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
-        WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
-        // A decorating block draws its union's graph, which a union whose
-        // every transition creates still has.
-        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || TransitionDecoration.Decorates(transitions))
-            WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
+        if (!transitions.WholeRecord)
+        {
+            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
+            // A decorating block draws its union's graph, which a union whose
+            // every transition creates still has.
+            if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0
+                || TransitionDecoration.Decorates(transitions))
+                WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
+        }
 
         WriteTransitionFulfills(sb, shown, transitions, config, diagnostics);
+        WriteTransitionRationale(sb, shown);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
+    }
+
+    /// <summary>The unions a block's facts come from (#744): a read model
+    /// is "Built from" the events it folds.</summary>
+    private static void WriteBuiltFrom(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.Handles.Count == 0)
+            return;
+        sb.Append("**Built from:** ")
+          .Append(string.Join(", ", transitions.Handles.Select(group => group.Rejects is null
+              ? $"`{group.Union.Format()}`"
+              : $"`{group.Union.Format()}` (rejects `{group.Rejects.Format()}`)")))
+          .Append("\n\n");
+    }
+
+    /// <summary>The record a block's <c>init { … }</c> seeds (#744): a read
+    /// model's first state, as a projection's page showed its <c>init</c>.</summary>
+    private static void WriteInitRecord(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.InitRecord is not { Count: > 0 } record)
+            return;
+        sb.Append("**Initial record:** ")
+          .Append(string.Join(", ", record.Select(assignment =>
+              $"`{EscapePipe(string.Join(".", assignment.Path) + ": " + TrulicExpressionFormatter.Format(assignment.Value))}`")))
+          .Append("\n\n");
+    }
+
+    /// <summary>
+    /// Each fact's arrows (#744), one row each, as written: the sources,
+    /// the target or <c>unchanged</c>, the <c>with</c> updates and the
+    /// guard, then each <c>check</c>. A projection's page listed its
+    /// handlers the same way. An arm an earlier unguarded arrow takes first
+    /// is no arm of <c>Apply</c> (TRULIC2049): a listed arrow shows the
+    /// sources it is taken from, and one taken from none is left out.
+    /// <paramref name="states"/> are the block's states, null on a whole record.
+    /// "(uncertified)" marks an arrow whose chain the solver could not state,
+    /// as the coverage matrix marks a command's cell.
+    /// </summary>
+    private static void WriteFacts(
+        StringBuilder sb, TransitionsBlock transitions, IReadOnlyList<string>? states,
+        string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
+    {
+        var facts = transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))).ToList();
+        if (facts.Count == 0)
+            return;
+        sb.Append("| Fact | Arrow |\n|------|-------|\n");
+        foreach (var (group, fact) in facts)
+        {
+            var name = EscapePipe(FactHead(fact));
+            foreach (var arrow in fact.Arrows)
+            {
+                var taken = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
+                if (taken.Count == 0 && !arrow.FromInit)
+                    continue;
+                var checks = string.Concat(arrow.Checks.Select(check =>
+                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
+                var uncertified = verificationStatus is not null
+                    && verificationStatus.TryGetValue(
+                        DocVerificationStatus.KeyFor(
+                            TransitionChains.FactChainOwner(targetDeclaration, group, fact.Name),
+                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
+                        out var status)
+                    && status == DocVerificationStatus.Uncertified;
+                sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(FactArrow(arrow, arrow.FromAny ? null : taken))).Append('`')
+                  .Append(uncertified ? " (uncertified)" : "").Append(checks).Append(" |\n");
+            }
+        }
+        sb.Append('\n');
+    }
+
+    /// <summary>
+    /// A whole record's commands (#744), one row per arrow as written: the
+    /// command with its parameters, the arrow from <c>_</c> with its
+    /// <c>with</c> updates or <c>unchanged</c> and its guard, then each
+    /// <c>check</c>; a command's <c>otherwise</c> is a row of its own. The
+    /// record is one state, so the page has no coverage matrix or diagram
+    /// to show them; this is where they are listed. An arrow an earlier
+    /// unguarded arrow takes first (TRULIC2049) is left out, as the emitted
+    /// switch leaves it out.
+    /// </summary>
+    private static void WriteRecordCommands(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.Entries.Count == 0)
+            return;
+        sb.Append("| Command | Arrow |\n|---------|-------|\n");
+        foreach (var entry in transitions.Entries)
+        {
+            var name = entry.Params.Count == 0
+                ? entry.Name
+                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
+            foreach (var arrow in entry.Arrows)
+            {
+                if (TransitionChains.Shadowed(entry, arrow))
+                    continue;
+                var checks = string.Concat(arrow.Checks.Select(check =>
+                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
+                sb.Append("| `").Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(FactArrow(arrow, null))).Append('`')
+                  .Append(checks).Append(" |\n");
+            }
+            if (entry.OtherwiseRejects is { } otherwise)
+                sb.Append("| `").Append(EscapePipe(name)).Append("` | `otherwise rejects ")
+                  .Append(EscapePipe(TrulicExpressionFormatter.Format(otherwise))).Append("` |\n");
+        }
+        sb.Append('\n');
+    }
+
+    /// <summary>A fact's head as written (#744 with #1241, D16): the
+    /// pattern, <c>Captured c</c>, <c>Captured(amount)</c> or the case
+    /// alone.</summary>
+    private static string FactHead(TransitionEntry fact) =>
+        fact.HeadPattern is { } head ? TrulicExpressionFormatter.Format(head)
+        : fact.Binding is { } binding ? $"{fact.Name} {binding}"
+        : fact.Name;
+
+    private static string FactArrow(TransitionArrow arrow, IReadOnlyList<string>? taken)
+    {
+        var listed = (taken ?? arrow.SourceVariants)
+            .Select(state => TransitionPatterns.SourceFor(arrow, state) is { } pattern
+                ? TrulicExpressionFormatter.Format(pattern)
+                : state)
+            .ToList();
+        var source = arrow.FromAny || listed.Count == 0 ? "_"
+            : listed.Count == 1 ? listed[0]
+            : $"[{string.Join(", ", listed)}]";
+        var updates = arrow.WithUpdates.Count == 0 ? null
+            : "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }";
+        var target = arrow.TargetVariant is { } written
+            ? TrulicExpressionFormatter.Format(written) + (updates is null ? "" : " " + updates)
+            : updates ?? "unchanged";
+        var guard = arrow.Guard is { } condition ? " when " + TrulicExpressionFormatter.Format(condition) : "";
+        return $"{source} => {target}{guard}";
     }
 
     /// <summary>
@@ -1244,8 +1307,11 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("not allowed");
                 else
                 {
+                    // A source pattern (#744 with #1241, D16) is written
+                    // before its arrow: the guard reads the names it binds.
                     var parts = cell.Steps.Select(step =>
-                        (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
+                        (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
+                        + (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
                     if (cell.Otherwise is { } rejects)
                         parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
@@ -1310,7 +1376,7 @@ public static class DocumentationMarkdownEmitter
     /// </summary>
     private static void WriteStartAndFinalStates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
     {
-        if (statusUnion.Variants.Count == 0)
+        if (TransitionFacts.StatesOf(statusUnion).Count == 0)
             return;
         var graph = TransitionGraph.Of(transitions, statusUnion);
         if (graph.StartStates.Count > 0)
@@ -1373,6 +1439,36 @@ public static class DocumentationMarkdownEmitter
             foreach (var arrow in entry.Arrows.Where(arrow => !arrow.ClauseCopy))
                 foreach (var id in arrow.Fulfills)
                     RenderFulfillsRef(id, config, diagnostics, TransitionDecoration.SiteOf(transitions, entry, arrow));
+    }
+
+    /// <summary>
+    /// Why each transition and arrow is there (#744, §3.6.3): a header's
+    /// <c>because</c> under the transition's name, an arrow's beside the
+    /// arrow, as the requirements list shows a <c>fulfills</c>. Facts come
+    /// after the commands, named by their union and variant.
+    /// </summary>
+    private static void WriteTransitionRationale(StringBuilder sb, TransitionsBlock shown)
+    {
+        var lines = new List<(string Head, string Rationale)>();
+        foreach (var entry in shown.Entries)
+        {
+            if (entry.StatedRationale is { } stated)
+                lines.Add((entry.Name, stated));
+            foreach (var arrow in entry.Arrows)
+                if (arrow.StatedRationale is { } why)
+                    lines.Add(($"{entry.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
+        }
+        foreach (var group in shown.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    if (arrow.StatedRationale is { } why)
+                        lines.Add(($"{group.Union.Name}.{fact.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
+        if (lines.Count == 0) return;
+
+        sb.Append("**Transition rationale:**\n\n");
+        foreach (var (head, rationale) in lines)
+            sb.Append("- **").Append(head).Append("** — ").Append(FlattenWhitespace(rationale)).Append('\n');
+        sb.Append('\n');
     }
 
     /// <summary>
@@ -1657,7 +1753,10 @@ public static class DocumentationMarkdownEmitter
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
                 ? DocRedaction.Placeholder
                 : TrulicExpressionFormatter.Format(input)));
-        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        // A row of facts that names its starting state (#744) reads as written.
+        var inputBlock = TransitionFacts.FromStateOf(assertion) is { } from
+            ? $"{TrulicExpressionFormatter.Format(assertion.Inputs[0])} from {TrulicExpressionFormatter.Format(from)}"
+            : assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
         var expected = VerifyExpectationFormatter.Format(assertion.Expected);
         // #1241 (D5): the type of each value whose text does not name it.
         var values = assertion.Inputs

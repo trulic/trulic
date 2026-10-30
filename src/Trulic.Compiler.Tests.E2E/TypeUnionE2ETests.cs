@@ -504,7 +504,10 @@ public class TypeUnionE2ETests
     /// union (#744, #1241 D8; review S1): its entries and its rows run on the
     /// host, on the union's own block and on a shape field it types, through
     /// a guarded arrow (#1253) and a fallthrough, and a value held by a type
-    /// case is no listed state, so it is <c>NotAllowed</c>.
+    /// case is a state no arrow leaves, so it is <c>NotAllowed</c>. A type
+    /// case is a state like any (#744 D8), so an arrow enters it with a value
+    /// of its type (<c>Park</c>, <c>Hold</c>); one nothing entered would be
+    /// unreachable (TRULIC2021).
     /// </summary>
     [Fact]
     public void AUnionWithTypeCases_RunsItsTransitions()
@@ -526,12 +529,14 @@ public class TypeUnionE2ETests
                   Draft => Published when n > 0
                   Draft => Draft
                 }
+                Park(c: Card): Draft => c
 
                 verify "publish" {
                   Publish(Draft, 1) == Published
                   Publish(Draft, 0) == Draft
                   Publish(Published, 1) rejects NotAllowed
                   Publish(Card { Number: 3 }, 1) rejects NotAllowed
+                  Park(Draft, Card { Number: 3 }) == Card { Number: 3 }
                 }
               }
             }
@@ -547,15 +552,19 @@ public class TypeUnionE2ETests
 
               transitions on State {
                 Release: Draft => Published
+                Hold(c: Card): Draft => c
 
                 verify "release" {
                   Release(Page { Title: "a", State: Draft }) == Page { Title: "a", State: Published }
+                }
+                verify "hold" {
+                  Hold(Page { Title: "a", State: Draft }, Card { Number: 3 }) == Page { Title: "a", State: Card { Number: 3 } }
                 }
               }
             }
             """);
 
-        Assert.Equal(["Case1: Pass", "Case2: Pass", "Case3: Pass", "Case4: Pass", "release: Pass"], rows);
+        Assert.Equal(["Case1: Pass", "Case2: Pass", "Case3: Pass", "Case4: Pass", "Case5: Pass", "release: Pass", "hold: Pass"], rows);
     }
 
     private static readonly JsonSerializerOptions Unescaped =

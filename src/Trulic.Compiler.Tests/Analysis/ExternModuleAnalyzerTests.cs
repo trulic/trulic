@@ -449,19 +449,15 @@ public class ExternModuleAnalyzerTests
             }
 
             shape ProjState { Count: Integer }
-
-            projection ProjState handles Evt {
-              init { Count: 0 }
-              when A(evt) { return state with { Count: state.Count + 1 }; }
-              when B(evt) { return state; }
-            }
             """);
+        // `projection` is retired (#744): it is TRULIC2160 wherever it is
+        // written, so it is no longer one of the kinds this rule names.
 
         var violations = diagnostics
             .Where(d => d.Code == DiagnosticCodes.ExternModuleHasNonExternMember)
             .ToList();
 
-        Assert.Equal(9, violations.Count);
+        Assert.Equal(8, violations.Count);
         AssertViolation(violations, "PureFn", "a pure function");
         AssertViolation(violations, "ContextualFn", "a contextual function");
         AssertViolation(violations, "SomeShape", "a shape declaration");
@@ -470,7 +466,6 @@ public class ExternModuleAnalyzerTests
         AssertViolation(violations, "Money", "a type alias declaration");
         AssertViolation(violations, "SomeTag", "a tag declaration");
         AssertViolation(violations, "ProjState", "a shape declaration");
-        AssertViolation(violations, "ProjState", "a projection declaration");
 
         // Every diagnostic must be an error with a real location.
         foreach (var d in violations)

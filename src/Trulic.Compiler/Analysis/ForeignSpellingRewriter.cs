@@ -131,7 +131,6 @@ public static class ForeignSpellingRewriter
         TraitDecl t => [t.Name],
         TypeAliasDecl a => [a.Name],
         TagDecl t => [t.Name],
-        ProjectionDecl p => [p.Name],
         _ => [],
     };
 

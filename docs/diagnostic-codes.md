@@ -162,7 +162,6 @@
 | TRULIC2137 | EnumDiscriminantOutOfRange |
 | TRULIC2138 | EnumMemberApplied |
 | TRULIC2139 | EffectfulCallInConditionalPosition |
-| TRULIC2140 | EmittingCallInProjectionHandler |
 | TRULIC2141 | EffectfulCallInCheckClause |
 | TRULIC2142 | WholeNumberConstantOutsideSlotRange |
 | TRULIC2143 | OptionPayloadOutsideElementRange |
@@ -196,6 +195,7 @@
 | TRULIC2171 | UnknownRejectionChannel |
 | TRULIC2172 | RejectionMessageAsPayload |
 | TRULIC2173 | SureLandingFailure |
+| TRULIC2174 | SourcePatternBindingsDiffer |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

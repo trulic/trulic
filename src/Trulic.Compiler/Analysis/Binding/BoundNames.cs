@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -37,8 +38,13 @@ namespace Trulic.Compiler.Analysis.Binding;
 internal static class BoundNames
 {
     /// <summary>The names <paramref name="module"/> binds. Ordinal comparison —
-    /// Trulic identifiers are case-sensitive.</summary>
-    public static ISet<string> OfModule(ModuleDecl module)
+    /// Trulic identifiers are case-sensitive. <paramref name="modules"/> is the
+    /// set the module is read in (its import closure), so a name a fact's head
+    /// or a source binds over a union the module imports is in the set as one
+    /// over its own union is (#744): the roots' scopes name a pattern's
+    /// binders by the union they match. It widens nothing else: fields and
+    /// interior binders are the module's own either way.</summary>
+    public static ISet<string> OfModule(ModuleDecl module, IEnumerable<ModuleDecl>? modules = null)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
 
@@ -60,13 +66,15 @@ internal static class BoundNames
 
         // The binder sink is SYNTACTIC (see BoundSites.BindersUnder), so the
         // names it reports do not depend on anything the analysis resolves —
-        // the module's own declarations are enough, and no import closure has
-        // to be plumbed through the emitter to reach a correct answer.
+        // the module's own declarations are enough. The roots' scopes are
+        // another matter: a transition pattern's binders are named by the
+        // union the pattern matches, which may be imported, so the roots are
+        // read over the module set the caller holds.
         // BinderTierIndependenceTests holds the module-wide binder answer
         // across the lower and full tiers.
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules?.ToArray()))
         {
             foreach (var bound in root.Scope.Keys)
                 names.Add(bound);

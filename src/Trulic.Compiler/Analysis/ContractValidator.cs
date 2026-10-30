@@ -13,17 +13,23 @@ namespace Trulic.Compiler.Analysis;
 /// - Every transition entry whose arrows carry a guard or `with` update must have
 ///   at least one happy-path verify, plus a rejection verify per declared check.
 ///   No TCC scaling — an arrow is structurally bounded.
-/// - Every non-trivial projection `when` handler must be exercised by at least one
-///   verify event sequence. A handler is trivial iff its body is exactly
-///   <c>return state;</c>. No TCC scaling. A projection that declares a
-///   <c>rejects</c> contract owes the function-shaped rejection obligations too,
-///   and its rejection verify rows only credit the prefix of their event list
-///   that the short-circuiting fold actually runs.
+/// - Every fact that moves the state must be taken by at least one verify row,
+///   plus a rejection row per rejection its checks name; a rejection row
+///   credits only the facts up to the first that can reject.
 /// </summary>
 public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+
+    /// <summary>The type case a value enters at a union slot, read off the
+    /// typed table (#744 with #1241, D8).</summary>
+    private Func<AstNode, string?> _entered = _ => null;
+    private Func<string, UnionDecl?>? _unionNamed;
+
+    /// <summary>The state a target or a row's value names: the type case a
+    /// value of its type enters, or the state the value names.</summary>
+    private string? StateNamed(AstNode value) => _entered(value) ?? ExtractVariantName(value);
 
     /// <summary>
     /// The civil conversions the module carries, from the owner of that
@@ -36,10 +42,6 @@ public sealed class ContractValidator
     /// </summary>
     private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
         new Dictionary<CallExpr, TemporalMembers.Member>();
-
-    /// <summary>The module's own functions, indexed for callee resolution —
-    /// needed to decide whether a projection handler is reject-capable.</summary>
-    private Dictionary<string, FunctionDecl> _moduleFunctions = new(StringComparer.Ordinal);
 
     /// <summary>The module's analysis, which resolves a <c>rejects</c>
     /// clause's channels and the landings a body makes (#751).</summary>
@@ -65,9 +67,10 @@ public sealed class ContractValidator
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
-        _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
+        _entered = TransitionTargets.EnteredBy(analysis);
+        _unionNamed = TransitionFacts.UnionsIn(analysis);
         _analysis = analysis;
 
         foreach (var decl in module.Declarations)
@@ -82,16 +85,13 @@ public sealed class ContractValidator
                     ValidateAliasVerify(alias, analysis);
                     break;
                 case ShapeDecl shape when shape.Transitions is not null:
-                    ValidateTransitions(shape.Name, shape.Transitions);
+                    ValidateTransitions(shape.Name, shape.Transitions, StatesOf(shape.Transitions, shape.Fields));
                     break;
                 case EntityDecl entity when entity.Transitions is not null:
-                    ValidateTransitions(entity.Name, entity.Transitions);
+                    ValidateTransitions(entity.Name, entity.Transitions, StatesOf(entity.Transitions, entity.Fields));
                     break;
                 case UnionDecl union when union.Transitions is not null:
-                    ValidateTransitions(union.Name, union.Transitions);
-                    break;
-                case ProjectionDecl projection:
-                    ValidateProjection(projection);
+                    ValidateTransitions(union.Name, union.Transitions, TransitionFacts.StatesOf(union));
                     break;
             }
         }
@@ -184,8 +184,9 @@ public sealed class ContractValidator
     /// plus one verify per declared rejection kind gives strong coverage
     /// without taxing CRUD-style lifecycles.
     /// </summary>
-    private void ValidateTransitions(string declName, TransitionsBlock transitions)
+    private void ValidateTransitions(string declName, TransitionsBlock transitions, IReadOnlyList<string>? states)
     {
+        ValidateFacts(declName, transitions, states);
         var verifyIndex = BuildTransitionVerifyIndex(transitions);
 
         foreach (var entry in transitions.Entries)
@@ -202,7 +203,30 @@ public sealed class ContractValidator
 
             var tally = verifyIndex.TryGetValue(entry.Name, out var v) ? v : new VerifyTally();
 
-            if (chained)
+            if (chained && transitions.WholeRecord)
+            {
+                // A whole record (#744) is its one state, so its arrows have
+                // no target to tell them apart: each arrow is behavior of its
+                // own, and owes a successful row that checks the record it
+                // ends in. Which arrow a row takes is the guards' business,
+                // so the rows are counted: the arrows past the count owe one.
+                var live = entry.Arrows.Where(arrow => !TransitionChains.Shadowed(entry, arrow)).ToList();
+                for (var i = tally.ResultRows; i < live.Count; i++)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        $"Transition '{declName}.{entry.Name}' has {live.Count} arrows and {tally.ResultRows} successful " +
+                            $"row{(tally.ResultRows == 1 ? "" : "s")} that check the record it ends in: a guarded transition " +
+                            "on a whole record owes such a row for each arrow",
+                        DiagnosticSeverity.Error,
+                        live[i].Location)
+                    {
+                        Help = "add a row whose inputs take this arrow and whose result is checked, " +
+                            $"`{entry.Name}(…) is {{ Field: value }}` or `== {declName} {{ … }}`",
+                    });
+                }
+            }
+            else if (chained)
             {
                 // One row per arrow with a distinct target: a row whose result
                 // is the arrow's target state. `unchanged` ends where it began,
@@ -214,7 +238,7 @@ public sealed class ContractValidator
                     if (TransitionChains.Shadowed(entry, arrow))
                         continue;
                     var ends = arrow.TargetVariant is { } target
-                        ? ExtractVariantName(target) is { } name ? [name] : []
+                        ? StateNamed(target) is { } name ? [name] : []
                         : arrow.SourceVariants.Where(source => !TransitionChains.ArmShadowed(entry, arrow, source)).ToList();
                     foreach (var end in ends)
                     {
@@ -232,7 +256,7 @@ public sealed class ContractValidator
                     }
                 }
             }
-            else if (tally.HappyPathCount == 0)
+            else if (transitions.WholeRecord ? tally.ResultRows == 0 : tally.HappyPathCount == 0)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingHappyPathVerification,
@@ -256,13 +280,327 @@ public sealed class ContractValidator
     }
 
     /// <summary>
+    /// The rows a block's facts owe (#744). A plain arrow
+    /// (<see cref="TransitionChains.IsPlain"/>) owes none, as an unguarded
+    /// command's owes none, unless a guard on another arrow of its variant
+    /// makes it an arm of a guarded chain. Otherwise a fact's arrows owe a
+    /// row for each distinct target, as a guarded command's do: a row whose last fact
+    /// is the fact and whose result is the target (on a field machine, the
+    /// governed field its pattern, record or <c>with</c> sets). An arrow that
+    /// keeps the state and sets fields (<c>=&gt; with { … }</c>) owes a row
+    /// that takes its fact. Each rejection a fact's <c>check</c> names owes a
+    /// <c>rejects</c> row. A row takes every fact of its sequence, except
+    /// that a <c>rejects</c> row stops at the first fact that can reject, as
+    /// <c>Replay</c> does, and takes the facts before it only: that fact's
+    /// update never runs. On a whole record, an arm that sets fields is
+    /// credited by a successful row that checks the record only.
+    /// <para>
+    /// An arrow owes its row when it is taken from some state: one no earlier
+    /// unguarded arrow of its variant leaves first. An arrow that is never
+    /// taken owes nothing (TRULIC2049 says so). A row folds from the block's
+    /// seed, or from the state it names (<c>[e1] from Paid is …</c>), so an
+    /// arrow taken only from states a row from the seed cannot reach
+    /// (<see cref="ReachedByFacts"/>), states a command enters, owes a
+    /// <c>from</c> row, and the help names one from such a state. A block
+    /// with no seed has no row from the seed, and the help names the seed to
+    /// write.
+    /// </para>
+    /// </summary>
+    private void ValidateFacts(string declName, TransitionsBlock transitions, IReadOnlyList<string>? states)
+    {
+        // A fact is keyed by its group and its variant: two groups may name a
+        // variant alike, and a row folds through one group only.
+        var rejectCapable = new HashSet<(HandlesGroup, string)>(
+            transitions.Handles.SelectMany(group => group.Facts
+                .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
+                .Select(fact => (group, fact.Name))));
+        var taken = new HashSet<(HandlesGroup, string)>();
+        // How many successful rows that check the result take each fact: on
+        // a whole record each arm that sets fields owes a row of its own, as
+        // each arrow of a guarded whole-record command owes a successful row
+        // that checks the record. A rejected row is no such row (Codex
+        // 4403268745).
+        var takenRows = new Dictionary<(HandlesGroup, string), int>();
+        // The last fact of an `is` row, with the state the row ends in.
+        var ended = new HashSet<(HandlesGroup, string, string)>();
+        // A `rejects` row's rejection, keyed by the group it folds through:
+        // two groups may reject with same-named variants of different unions.
+        var rejections = new HashSet<(HandlesGroup, string)>();
+        foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
+        {
+            if (TransitionFacts.SequenceOf(assertion) is not { } sequence
+                || TransitionFacts.GroupOf(transitions, sequence, _unionNamed) is not { } group)
+                continue;
+            var rejects = assertion.Expected.RejectsValue;
+            if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
+                rejections.Add((group, rejection));
+            var checksResult = rejects is null
+                && (assertion.Expected.EqualityValue is not null || assertion.Expected.PatternItems is { Count: > 0 });
+            var inRow = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in sequence.Elements)
+            {
+                if (FactOf(element) is not { } fact)
+                    continue;
+                // A `rejects` row stops at the first fact that can reject,
+                // whose update never runs: it takes the facts before it, not
+                // that one (Codex 4403268745).
+                if (rejects is not null && rejectCapable.Contains((group, fact)))
+                    break;
+                taken.Add((group, fact));
+                if (checksResult && inRow.Add(fact))
+                    takenRows[(group, fact)] = (takenRows.TryGetValue((group, fact), out var rows) ? rows : 0) + 1;
+            }
+            if (rejects is null && sequence.Elements.Count > 0 && FactOf(sequence.Elements[^1]) is { } last
+                && RowTarget(assertion.Expected, transitions.TargetField) is { } end)
+                ended.Add((group, last, end));
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            if (group.Rejects is { } contract)
+                ValidateFactContract(declName, group, contract);
+            var reached = ReachedByFacts(transitions, group);
+            var owedFacts = new HashSet<string>(StringComparer.Ordinal);
+            var owedTargets = new HashSet<(string, string)>();
+            var owedRejections = new HashSet<string>(StringComparer.Ordinal);
+            var recordArms = new Dictionary<string, List<TransitionArrow>>(StringComparer.Ordinal);
+            foreach (var fact in group.Facts)
+            {
+                var named = $"`{group.Union.Name}.{fact.Name}`";
+                // A plain arrow owes no row, as an unguarded command's owes
+                // none, unless its variant's arrows form a guarded chain:
+                // then each is an arm the guards choose between.
+                var chained = TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null);
+                foreach (var arrow in fact.Arrows)
+                {
+                    if (!chained && TransitionChains.IsPlain(arrow, _entered))
+                        continue;
+                    if (arrow.FromInit)
+                        continue;
+                    // The states the arrow is taken from. A whole record's
+                    // one state is null, which only `_` leaves; where the
+                    // block's states are not known here, `_` stands for them.
+                    IReadOnlyList<string?> takenFrom = transitions.WholeRecord
+                        ? arrow.FromAny && !TransitionChains.FactArmShadowed(group, fact.Name, arrow, null) ? [null] : []
+                        : [.. TransitionChains.FactArmSources(group, fact.Name, arrow, states)];
+                    if (takenFrom.Count == 0)
+                        continue;
+                    // A row from the seed takes the arrow only from a state
+                    // the seed's fold reaches; from any other, a row names
+                    // the state it starts from.
+                    var from = reached is null || takenFrom.Any(reached.Contains)
+                        || takenFrom[0] is not { } start || start == TransitionChains.Any
+                        ? null
+                        : start;
+                    if (arrow.TargetVariant is { } target)
+                    {
+                        if (StateNamed(target) is not { } end
+                            || ended.Contains((group, fact.Name, end)) || !owedTargets.Add((fact.Name, end)))
+                            continue;
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.MissingHappyPathVerification,
+                            $"Fact '{declName}.{fact.Name}' has no row of facts that ends with it in '{end}': " +
+                                (from is null
+                                    ? "a fact arrow that moves the state owes a row for each distinct target"
+                                    : FromRowReason),
+                            DiagnosticSeverity.Error,
+                            arrow.Location)
+                        {
+                            Help = from is null
+                                ? FactRowHelp(transitions, $"add a row of facts that ends with {named} and whose result is '{end}'")
+                                : FromRowHelp(transitions, named, from, end),
+                        });
+                    }
+                    else if (arrow.WithUpdates.Count > 0 && transitions.WholeRecord)
+                    {
+                        // A whole record (#744) has no target to tell a
+                        // fact's arms apart, so each arm that sets fields
+                        // owes a row that takes the fact, as each arrow of a
+                        // whole record's guarded command owes a row.
+                        if (!recordArms.TryGetValue(fact.Name, out var arms))
+                            recordArms[fact.Name] = arms = [];
+                        arms.Add(arrow);
+                    }
+                    else if (arrow.WithUpdates.Count > 0 && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.MissingHappyPathVerification,
+                            $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
+                                (from is null ? "a fact arrow that moves the state owes a sequence" : FromRowReason),
+                            DiagnosticSeverity.Error,
+                            arrow.Location)
+                        {
+                            Help = from is null
+                                ? FactRowHelp(transitions, $"add a row of facts with {named} in it")
+                                : FromRowHelp(transitions, named, from, null),
+                        });
+                    }
+                }
+                foreach (var check in fact.Arrows.SelectMany(arrow => arrow.Checks))
+                {
+                    if (ExtractVariantName(check.RejectsExpr) is not { } variant
+                        || rejections.Contains((group, variant)) || !owedRejections.Add(variant))
+                        continue;
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingRejectionVerification,
+                        $"Rejection '{variant}' is declared on fact '{declName}.{fact.Name}' but has no verification",
+                        DiagnosticSeverity.Error,
+                        check.RejectsExpr.Location));
+                }
+            }
+            // The arms of a variant are read across every member that names it.
+            foreach (var pair in recordArms)
+            {
+                var (variant, recordArmsOf) = (pair.Key, pair.Value);
+                var named = $"`{group.Union.Name}.{variant}`";
+                var rows = takenRows.TryGetValue((group, variant), out var counted) ? counted : 0;
+                for (var arm = rows; arm < recordArmsOf.Count; arm++)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        recordArmsOf.Count == 1
+                            ? $"Fact '{declName}.{variant}' moves the state, but no row of facts takes it: " +
+                                "a fact arrow that moves the state owes a sequence"
+                            : $"Fact '{declName}.{variant}' has {recordArmsOf.Count} arms that set fields and {rows} " +
+                                $"row{(rows == 1 ? "" : "s")} of facts that take it: on a whole record each arm owes a row",
+                        DiagnosticSeverity.Error,
+                        recordArmsOf[arm].Location)
+                    {
+                        Help = FactRowHelp(transitions, recordArmsOf.Count == 1
+                            ? $"add a row of facts with {named} in it"
+                            : $"add a row of facts with {named} in it for inputs that take this arm"),
+                    });
+                }
+            }
+        }
+
+        // A fact the element names with its owner, or that the row's slot
+        // resolved to the handled union (#1116). A bare head no slot resolved
+        // may call a module function, so it credits no fact. A type case's
+        // value (#744 with #1241, D8) is the case the typed table reads it
+        // enters at the union slot, however it is written: `[1, 2]`, `2`,
+        // `Card { … }`.
+        string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element) ?? _entered(element);
+    }
+
+    /// <summary>
+    /// The states a row of facts of <paramref name="group"/> can be in before
+    /// its next fact (#744): the closure from the block's start state over
+    /// the group's fact arrows, guarded or not, each variant's arrows read top
+    /// down until an unguarded one leaves the state. A row names no command,
+    /// so a state only a command enters is not in it. A whole record is its
+    /// one state, <c>null</c>. Null when the block has no seed to fold from.
+    /// </summary>
+    private HashSet<string?>? ReachedByFacts(TransitionsBlock transitions, HandlesGroup group)
+    {
+        if (!TransitionFacts.HasSeed(transitions))
+            return null;
+        string? start = null;
+        if (!transitions.WholeRecord && (start = transitions.StartStateOf(_entered)) is null)
+            return null;
+        var reached = new HashSet<string?> { start };
+        var pending = new Queue<string?>(reached);
+        var variants = TransitionFacts.VariantsNamed(group);
+        while (pending.Count > 0)
+        {
+            var state = pending.Dequeue();
+            foreach (var variant in variants)
+            {
+                foreach (var (_, arrow) in TransitionFacts.ArrowsOf(group, variant))
+                {
+                    if (!TransitionFacts.Leaves(arrow, state))
+                        continue;
+                    var next = !transitions.WholeRecord && arrow.TargetVariant is { } target
+                        ? StateNamed(target) ?? state
+                        : state;
+                    if (reached.Add(next))
+                        pending.Enqueue(next);
+                    if (arrow.Guard is null)
+                        break;
+                }
+            }
+        }
+        return reached;
+    }
+
+    /// <summary>The states of a shape's or an entity's block: those of its
+    /// governed field's union, or null on a whole record or where the union
+    /// is not known here.</summary>
+    private IReadOnlyList<string>? StatesOf(TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields) =>
+        transitions.TargetField is { } governed
+            && fields.FirstOrDefault(field => field.Name == governed) is { } field
+            && _symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl union
+            ? TransitionFacts.StatesOf(union)
+            : null;
+
+    /// <summary>Why an owed row of facts starts <c>from</c> a state
+    /// (#744): the arrow is taken only from states a command enters.</summary>
+    private const string FromRowReason =
+        "it is taken only from states a command enters, which no row from the seed reaches, " +
+        "so its row starts `from` one of them";
+
+    /// <summary>The help of an owed row of facts taken only from states a
+    /// row from the seed does not reach (#744): a row that starts
+    /// <c>from</c> one of them, <paramref name="from"/>, and ends in
+    /// <paramref name="end"/>, or that takes the fact when the arrow keeps
+    /// the state.</summary>
+    private static string FromRowHelp(TransitionsBlock transitions, string named, string from, string? end)
+    {
+        var result = end is null ? "{ … }"
+            : transitions.TargetField is { } governed ? $"{{ {governed}: {end} }}" : end;
+        var row = $"`[{named.Trim('`')}] from {from} is {result}`";
+        return end is null
+            ? $"no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one, as {row}"
+            : $"no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one and ends with {named} in '{end}': {row}";
+    }
+
+    /// <summary>The help of an owed row of facts: <paramref name="row"/>, after
+    /// the seed to write when the block has none to fold from. A union's
+    /// block starts in a state (the parser refuses <c>init { … }</c> there);
+    /// a shape's or an entity's folds from a record.</summary>
+    private static string FactRowHelp(TransitionsBlock transitions, string row) =>
+        TransitionFacts.HasSeed(transitions)
+            ? row
+            : transitions.TargetField is null && !transitions.WholeRecord
+                ? $"a row of facts folds from the block's seed, so declare the state the block starts in, `init State`, and {row}"
+                : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}`, and {row}";
+
+    /// <summary>
+    /// A <c>handles</c> group's <c>rejects</c> contract (#744), held as a
+    /// function's is: a fact's check rejects a variant of the declared union
+    /// only (TRULIC3004; another union's value reaches the host as the
+    /// group's error type, CS1503), and a declared variant no fact's check
+    /// rejects is a dead member (TRULIC3003).
+    /// </summary>
+    private void ValidateFactContract(string declName, HandlesGroup group, TypeRef contract)
+    {
+        var declaredVariants = GetErrorVariants(contract.Name);
+        var subject = $"the facts of `{group.Union.Name}` in '{declName}'";
+        var uses = new List<RejectionUse>();
+        foreach (var check in group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
+            if (DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location) is { } use)
+                uses.Add(use);
+        ValidateClosedRejectionSet(uses, contract.Name, declaredVariants, subject, group.Location);
+
+        if (declaredVariants is null)
+            return;
+        var used = new HashSet<string>(uses.Select(use => use.Variant), StringComparer.Ordinal);
+        foreach (var declared in declaredVariants.Where(variant => !used.Contains(variant)))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeadContractMember,
+                $"Rejection variant '{declared}' is declared in '{contract.Name}' but never rejected by {subject}",
+                DiagnosticSeverity.Warning,
+                contract.Location));
+    }
+
+    /// <summary>
     /// Single pass over a transitions block's verify assertions, indexed by
     /// transition name. Avoids re-scanning per entry (O(entries × assertions)
     /// becomes O(entries) + O(assertions)). Uses <see cref="ExtractVariantName"/>
     /// for the call target so qualified call expressions (e.g.
     /// <c>QualifiedIdentifierExpr</c>) are handled the same as plain identifiers.
     /// </summary>
-    private static Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
+    private Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
     {
         var index = new Dictionary<string, VerifyTally>();
         foreach (var verify in transitions.VerifyBlocks)
@@ -290,6 +628,8 @@ public sealed class ContractValidator
                 else
                 {
                     tally.HappyPathCount++;
+                    if (assertion.Expected.EqualityValue is not null || assertion.Expected.PatternItems is { Count: > 0 })
+                        tally.ResultRows++;
                     if (RowTarget(assertion.Expected, transitions.TargetField) is { } target)
                         tally.Targets.Add(target);
                 }
@@ -307,6 +647,10 @@ public sealed class ContractValidator
         public int HappyPathCount;
         public readonly HashSet<string> Rejections = new();
 
+        /// <summary>The happy-path rows that check the result: an
+        /// expected value, or a pattern with at least one item.</summary>
+        public int ResultRows;
+
         /// <summary>The states the happy-path rows end in, where a row names one.</summary>
         public readonly HashSet<string> Targets = new(StringComparer.Ordinal);
     }
@@ -320,20 +664,20 @@ public sealed class ContractValidator
     /// <c>== d with { Status: Shut }</c>); a <c>with</c> that leaves the field
     /// alone ends where its base does. Null when the row names no state.
     /// </summary>
-    private static string? RowTarget(VerifyExpectation expected, string? targetField)
+    private string? RowTarget(VerifyExpectation expected, string? targetField)
     {
         if (expected.EqualityValue is { } value)
-            return targetField is null ? ExtractVariantName(value) : GovernedState(value, targetField);
+            return targetField is null ? StateNamed(value) : GovernedState(value, targetField);
         if (targetField is null || expected.PatternItems is null)
             return null;
         foreach (var item in expected.PatternItems)
             if (item.Field is { Path: [var field], Value: var fieldValue } && field == targetField)
-                return ExtractVariantName(fieldValue);
+                return StateNamed(fieldValue);
         return null;
     }
 
     /// <summary>The state a record literal or <c>with</c> sets the governed field to.</summary>
-    private static string? GovernedState(AstNode value, string targetField)
+    private string? GovernedState(AstNode value, string targetField)
     {
         var assignments = value switch
         {
@@ -342,7 +686,7 @@ public sealed class ContractValidator
             _ => [],
         };
         if (assignments.FirstOrDefault(a => a.Path is [var set] && set == targetField) is { } assignment)
-            return ExtractVariantName(assignment.Value);
+            return StateNamed(assignment.Value);
         return value is WithExpr { Base: var inner } ? GovernedState(inner, targetField) : null;
     }
 
@@ -377,199 +721,6 @@ public sealed class ContractValidator
             yield return (fallthrough, otherwise.Location);
         }
     }
-
-    /// <summary>
-    /// Per-handler verify obligation for projections. A <c>when</c> handler is
-    /// "non-trivial" if its body does anything beyond <c>return state;</c> — a
-    /// pass-through has no behavior to drift against. Each non-trivial handler
-    /// must be exercised by at least one verify event sequence (a list whose
-    /// elements include an event of the handler's variant). No TCC scaling — a
-    /// single-event reducer step is structurally bounded.
-    /// <para>
-    /// A projection that declares a <c>rejects</c> contract (#370) additionally
-    /// owes the same three rejection obligations a function does: every variant
-    /// a handler produces needs a rejection verify row (TRULIC3002), a rejected
-    /// variant must belong to the declared union (TRULIC3004), and a declared
-    /// variant no handler produces is a dead contract member (TRULIC3003).
-    /// </para>
-    /// </summary>
-    private void ValidateProjection(ProjectionDecl projection)
-    {
-        if (projection.Handlers.Count == 0)
-            return;
-
-        var (verifiedVariants, verifiedRejections) =
-            CollectProjectionVerifyTally(projection, RejectCapableVariants(projection));
-
-        foreach (var handler in projection.Handlers)
-        {
-            if (IsTrivialPassthrough(handler.Body))
-                continue;
-
-            if (!verifiedVariants.Contains(handler.EventVariantName))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.MissingHappyPathVerification,
-                    $"Projection '{projection.Name}' handler for '{handler.EventVariantName}' has non-trivial body but no verify case exercises it",
-                    DiagnosticSeverity.Error,
-                    handler.Location));
-            }
-        }
-
-        if (projection.Rejects is null)
-            return;
-
-        var rejectsTypeName = projection.Rejects.Name;
-        var declaredVariants = GetErrorVariants(rejectsTypeName);
-        var uses = new List<RejectionUse>();
-        foreach (var handler in projection.Handlers)
-        {
-            uses.AddRange(CollectRejectionUses(handler.Body));
-            uses.AddRange(ConversionRejectionUses(handler.Body));
-        }
-        uses.AddRange(ConversionRejectionUses(projection.InitBlock));
-        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
-
-        // Obligation: each rejection a handler can produce owes a verify row.
-        foreach (var used in usedVariants)
-        {
-            if (!verifiedRejections.Contains(used))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.MissingRejectionVerification,
-                    $"Rejection '{used}' is used in projection '{projection.Name}' but has no verification",
-                    DiagnosticSeverity.Error,
-                    projection.Location));
-            }
-        }
-
-        // Obligation: closed rejection set.
-        ValidateClosedRejectionSet(
-            uses, rejectsTypeName, declaredVariants,
-            $"projection '{projection.Name}'", projection.Location);
-
-        if (declaredVariants is null)
-            return;
-
-        // Obligation: dead contract members.
-        foreach (var declared in declaredVariants)
-        {
-            if (!usedVariants.Contains(declared))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DeadContractMember,
-                    $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in projection '{projection.Name}'",
-                    DiagnosticSeverity.Warning,
-                    projection.Location));
-            }
-        }
-    }
-
-    /// <summary>
-    /// A trivial pass-through handler body is exactly <c>return state;</c> with
-    /// no preceding statements and no trailing expression — pattern-matching
-    /// stricter than "any body returning state" because anything else
-    /// (intermediate <c>let</c>s, conditional state, even an inline
-    /// <c>state with { ... }</c> update) is real logic that benefits from a
-    /// verify.
-    /// </summary>
-    private static bool IsTrivialPassthrough(Block body)
-    {
-        if (body.TrailingExpr is not null) return false;
-        if (body.Statements.Count != 1) return false;
-        return body.Statements[0] is ReturnStatement { Value: IdentifierExpr { Name: "state" } };
-    }
-
-    /// <summary>
-    /// Single pass over a projection's verify rows, yielding the event-variant
-    /// names any row's event list actually exercises and the rejection variants
-    /// any row expects.
-    /// <para>
-    /// How much of an event list a row proves depends on whether it rejects.
-    /// A non-rejecting (<c>is</c>) row folds to completion, so every event in
-    /// its list runs and every handler it names is exercised. A <c>rejects</c>
-    /// row does not: the emitted <c>Replay</c> returns the first error verbatim
-    /// and never applies the remaining events. Such a row therefore credits
-    /// only the prefix of its list up to <em>and including</em> the first event
-    /// whose handler is reject-capable — events dispatched to handlers that
-    /// cannot reject are guaranteed to run, and the first reject-capable
-    /// handler is guaranteed to be reached, but nothing after it is. Appending
-    /// a provably-dead event to a rejection row must not discharge that
-    /// handler's TRULIC3001.
-    /// </para>
-    /// <para>
-    /// Reject-capability comes from <see cref="RejectionSites.IsRejectCapable"/>
-    /// — the same determination that drives TRULIC2095 — so the coverage rule
-    /// and the contract rule can never disagree. An event literal whose variant
-    /// cannot be read is credited to nothing and truncates nothing.
-    /// </para>
-    /// </summary>
-    private static (HashSet<string> Events, HashSet<string> Rejections)
-        CollectProjectionVerifyTally(ProjectionDecl projection, HashSet<string> rejectCapableVariants)
-    {
-        var variants = new HashSet<string>(StringComparer.Ordinal);
-        var rejections = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var verify in projection.VerifyBlocks)
-        {
-            foreach (var assertion in verify.Assertions)
-            {
-                var shortCircuits = assertion.Expected.RejectsValue is not null;
-                if (shortCircuits)
-                {
-                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue!);
-                    if (rejected is not null)
-                        rejections.Add(rejected);
-                }
-
-                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr eventList)
-                    continue;
-                foreach (var evt in eventList.Elements)
-                {
-                    var name = ExtractEventVariantName(evt);
-                    if (name is null)
-                        continue;
-                    variants.Add(name);
-                    if (shortCircuits && rejectCapableVariants.Contains(name))
-                        break; // the fold stops here — the rest is dead
-                }
-            }
-        }
-        return (variants, rejections);
-    }
-
-    /// <summary>
-    /// The event variants whose handler can reject, so a rejection verify row
-    /// knows where its fold stops. Empty without a contract: a projection with
-    /// no <c>rejects</c> clause is total, and any reject-capable handler in it
-    /// is already TRULIC2095.
-    /// </summary>
-    private HashSet<string> RejectCapableVariants(ProjectionDecl projection)
-    {
-        var capable = new HashSet<string>(StringComparer.Ordinal);
-        if (projection.Rejects is null)
-            return capable;
-
-        foreach (var handler in projection.Handlers)
-        {
-            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee, _conversions))
-                capable.Add(handler.EventVariantName);
-        }
-        return capable;
-    }
-
-    private FunctionDecl? ResolveCallee(string? qualifier, string name) =>
-        RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
-
-    /// <summary>
-    /// The variant an event literal spells, for the HANDLER TALLY: which
-    /// handlers a verify row exercises, and therefore which of them still owe a
-    /// row (<see cref="DiagnosticCodes.MissingHappyPathVerification"/>). The
-    /// tally has no slot, so it credits only a spelling that carries its own
-    /// type — <see cref="RejectionForms.QualifiedVariantOf"/> states which
-    /// those are, and why.
-    /// </summary>
-    private static string? ExtractEventVariantName(AstNode node) =>
-        RejectionForms.QualifiedVariantOf(node);
 
     private void ValidateFulfills(FunctionDecl func)
     {

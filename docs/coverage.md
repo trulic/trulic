@@ -39,7 +39,7 @@ Known limits: `&&`/`||` short-circuits are not separately instrumented (the
 enclosing decision's outcome is what gets recorded), and match guards carry
 no outcome of their own — a guard's true/false is visible only through which
 arm was taken. If-expressions **are** instrumented, same as the statement
-form. Transitions and projections are not yet reported.
+form. Transitions (commands and facts) are not yet reported.
 
 ## Feeding an existing coverage pipeline
 

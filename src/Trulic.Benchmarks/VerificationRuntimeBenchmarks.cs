@@ -22,7 +22,7 @@ public partial class VerificationRuntimeBenchmarks
     private string[] _singleVerifyFiles = null!;
     private string[] _fiftyVerifyFiles = null!;
     private string[] _transitionFiles = null!;
-    private string[] _projectionFiles = null!;
+    private string[] _readModelFiles = null!;
     private string[] _exampleFiles = null!;
 
     // Phase-isolation state: the fifty-verify corpus parsed, emitted, and
@@ -45,7 +45,7 @@ public partial class VerificationRuntimeBenchmarks
         _fiftyVerifyFiles = [WriteSource("fifty.trulic",
             BenchmarkHelpers.GenerateModule("Bench.Fifty", functions: 25, withVerify: true))];
         _transitionFiles = [WriteSource("transitions.trulic", TransitionVerifySource)];
-        _projectionFiles = [WriteSource("projections.trulic", ProjectionVerifySource)];
+        _readModelFiles = [WriteSource("read-models.trulic", ReadModelVerifySource)];
 
         _exampleFiles = Directory.GetFiles(
             Path.Combine(AppContext.BaseDirectory, "examples"), "*.trulic", SearchOption.AllDirectories);
@@ -56,7 +56,7 @@ public partial class VerificationRuntimeBenchmarks
         AssertVerified(VerifyRunner.RunFiles(_singleVerifyFiles), nameof(_singleVerifyFiles), SingleRows);
         AssertVerified(VerifyRunner.RunFiles(_fiftyVerifyFiles), nameof(_fiftyVerifyFiles), FiftyRows);
         AssertVerified(VerifyRunner.RunFiles(_transitionFiles), nameof(_transitionFiles), TransitionRows);
-        AssertVerified(VerifyRunner.RunFiles(_projectionFiles), nameof(_projectionFiles), ProjectionRows);
+        AssertVerified(VerifyRunner.RunFiles(_readModelFiles), nameof(_readModelFiles), ReadModelRows);
         AssertNoErrors(VerifyRunner.RunFiles(_exampleFiles), nameof(_exampleFiles));
 
         // Phase-isolation setup: parse → emit → compile → discover once; the
@@ -105,9 +105,9 @@ public partial class VerificationRuntimeBenchmarks
     [Benchmark(Description = "VerifyRunner: transition verifies")]
     public VerifyRun TransitionVerifies() => VerifyRunner.RunFiles(_transitionFiles);
 
-    /// <summary>Projection verify execution (#262).</summary>
-    [Benchmark(Description = "VerifyRunner: projection verifies")]
-    public VerifyRun ProjectionVerifies() => VerifyRunner.RunFiles(_projectionFiles);
+    /// <summary>Read-model row execution (#262; a projection's rows before #744).</summary>
+    [Benchmark(Description = "VerifyRunner: read-model rows")]
+    public VerifyRun ReadModelVerifies() => VerifyRunner.RunFiles(_readModelFiles);
 
     /// <summary>The shipped examples corpus: the realistic mixed case.</summary>
     [Benchmark(Description = "VerifyRunner: examples/ corpus")]
@@ -232,8 +232,8 @@ public partial class VerificationRuntimeBenchmarks
         }
         """;
 
-    private const string ProjectionVerifySource = """
-        module Bench.Projections
+    private const string ReadModelVerifySource = """
+        module Bench.ReadModels
 
         union AccountEvent {
           Deposited(Amount: Decimal, At: Instant)
@@ -246,49 +246,38 @@ public partial class VerificationRuntimeBenchmarks
           Deposits: Integer
           Withdrawals: Integer
           LastActivityAt: Option<Instant>
-        }
 
-        projection AccountSummary handles AccountEvent {
-          init {
-            Balance: 0.00,
-            Deposits: 0,
-            Withdrawals: 0,
-            LastActivityAt: None,
-          }
+          transitions {
+            init { Balance: 0.00, Deposits: 0, Withdrawals: 0, LastActivityAt: None }
 
-          when Deposited(evt) {
-            return state with {
-              Balance: state.Balance + evt.Amount,
-              Deposits: state.Deposits + 1,
-              LastActivityAt: Some(evt.At),
-            };
-          }
+            AccountEvent {
+              Deposited evt: _ => with {
+                Balance: Balance + evt.Amount,
+                Deposits: Deposits + 1,
+                LastActivityAt: Some(evt.At),
+              }
+              Withdrawn evt: _ => with {
+                Balance: Balance - evt.Amount,
+                Withdrawals: Withdrawals + 1,
+                LastActivityAt: Some(evt.At),
+              }
+              Frozen: _ => unchanged
+            }
 
-          when Withdrawn(evt) {
-            return state with {
-              Balance: state.Balance - evt.Amount,
-              Withdrawals: state.Withdrawals + 1,
-              LastActivityAt: Some(evt.At),
-            };
-          }
+            verify "accumulates deposits and withdrawals" {
+              [
+                AccountEvent.Deposited { Amount: 100.00, At: "2026-01-01T00:00:00Z" },
+                AccountEvent.Deposited { Amount: 50.00, At: "2026-01-02T00:00:00Z" },
+                AccountEvent.Withdrawn { Amount: 30.00, At: "2026-01-03T00:00:00Z" },
+              ] is { Balance: 120.00, Deposits: 2, Withdrawals: 1 }
+            }
 
-          when Frozen(evt) {
-            return state;
-          }
-
-          verify "accumulates deposits and withdrawals" {
-            [
-              AccountEvent.Deposited { Amount: 100.00, At: "2026-01-01T00:00:00Z" },
-              AccountEvent.Deposited { Amount: 50.00, At: "2026-01-02T00:00:00Z" },
-              AccountEvent.Withdrawn { Amount: 30.00, At: "2026-01-03T00:00:00Z" },
-            ] is { Balance: 120.00, Deposits: 2, Withdrawals: 1 }
-          }
-
-          verify "freeze leaves the balance untouched" {
-            [
-              AccountEvent.Deposited { Amount: 10.00, At: "2026-01-01T00:00:00Z" },
-              AccountEvent.Frozen { Reason: "fraud review" },
-            ] is { Balance: 10.00, Deposits: 1 }
+            verify "freeze leaves the balance untouched" {
+              [
+                AccountEvent.Deposited { Amount: 10.00, At: "2026-01-01T00:00:00Z" },
+                AccountEvent.Frozen { Reason: "fraud review" },
+              ] is { Balance: 10.00, Deposits: 1 }
+            }
           }
         }
         """;

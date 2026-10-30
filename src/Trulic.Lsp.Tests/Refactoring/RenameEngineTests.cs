@@ -537,32 +537,58 @@ public class RenameEngineTests
         }
         """;
 
-    private const string ProjectionsModule = """
-        module Rn.Proj
-
-        shape Dashboard {
-          Total: Decimal
-        }
+    private const string FactsModule = """
+        module Rn.Facts
 
         union OrderEvent {
           Submitted(Amount: Decimal)
           Captured(Amount: Decimal)
         }
 
-        projection Dashboard handles OrderEvent {
-          init {
-            Total: 0.00,
-          }
-
-          when Submitted(evt) {
-            return state with { Total: state.Total + evt.Amount };
-          }
-
-          when Captured(evt) {
-            return state with { Total: state.Total + evt.Amount };
+        shape Dashboard {
+          Total: Decimal
+          transitions {
+            init { Total: 0.00 }
+            OrderEvent {
+              Submitted evt: _ => with { Total: Total + evt.Amount }
+              Captured evt: _ => with { Total: Total + evt.Amount }
+            }
           }
         }
         """;
+
+    /// <summary>A fact group is headed by its union's name (#744), so
+    /// renaming the union rewrites the head.</summary>
+    [Fact]
+    public void Rename_UnionOfAFactGroup_RewritesTheGroupsHead()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///facts.trulic", FactsModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 3, 8, "PaymentEvent");
+
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal([(3, 7), (12, 5)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A group's error union is the one its facts' checks name, so
+    /// renaming it rewrites each check once, and nothing at the head.</summary>
+    [Fact]
+    public void Rename_ErrorUnionAFactRejectsWith_RewritesEachCheckOnce()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///facts.trulic", FactsModule
+            .Replace("union OrderEvent {", "error LedgerError {\n  Negative\n}\n\nunion OrderEvent {", StringComparison.Ordinal)
+            .Replace(
+                "Submitted evt: _ => with { Total: Total + evt.Amount }",
+                "Submitted evt: _ => with { Total: Total + evt.Amount }\n        check evt.Amount > 0.00 rejects LedgerError.Negative",
+                StringComparison.Ordinal));
+
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 3, 8, "BookError");
+
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal([(3, 7), (18, 41)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 
     [Fact]
     public void Rename_TypeWithDuplicateDeclarations_RefusedNotPartiallyApplied()
@@ -612,20 +638,118 @@ public class RenameEngineTests
     }
 
     [Fact]
-    public void Rename_LocalBoundInMultipleProjectionHandlers_Refused()
+    public void Rename_LocalBoundInMultipleFacts_Refused()
     {
         var workspace = CreateWorkspace();
-        workspace.OpenDocument("file:///proj.trulic", ProjectionsModule);
+        workspace.OpenDocument("file:///facts.trulic", FactsModule);
 
-        // "evt" binding in the first handler (line 17, cols 18-20): both handlers
+        // "evt" binding in the first fact (line 13, cols 17-19): both facts
         // bind the same name, so the keys collide and rename must refuse rather
-        // than rewrite one handler's binding with the other's references
-        var outcome = RenameEngine.Rename(workspace, "file:///proj.trulic", 17, 18, "ev");
+        // than rewrite one fact's binding with the other's references (#744:
+        // re-expressed from the retired projection handlers, D5)
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 13, 17, "ev");
 
         Assert.Null(outcome.Edits);
         Assert.NotNull(outcome.Refusal);
         Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
         Assert.Contains("evt", outcome.Refusal.Message);
+    }
+
+    // A record seed (`init { ... }`, #744) names the record's own fields and
+    // reads values like any construction: a rename of a field, a variant or a
+    // function it uses must rewrite the seed too (Codex P2 on #1269).
+    private const string SeedModule = """
+        module Rn.Seed
+
+        union Phase {
+          Open
+          Shut
+        }
+
+        union Tick {
+          Bumped(By: Integer)
+        }
+
+        pure Start(): Integer
+        {
+          return 0;
+        }
+
+        shape Meter {
+          Status: Phase
+          Count: Integer
+
+          transitions on Status {
+            init { Status: Phase.Open, Count: Start() }
+            Close: Open => Shut
+            Tick {
+              Bumped t: _ => unchanged with { Count: Count + t.By }
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(19, 4, "Ticks", "    init { Status: Phase.Open, Ticks: Start() }")]
+    [InlineData(18, 4, "State", "    init { State: Phase.Open, Count: Start() }")]
+    [InlineData(4, 4, "Opened", "    init { Status: Phase.Opened, Count: Start() }")]
+    [InlineData(12, 7, "Origin", "    init { Status: Phase.Open, Count: Origin() }")]
+    public void Rename_RewritesARecordSeed(int line, int column, string newName, string seed)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///seed.trulic", SeedModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///seed.trulic", line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(SeedModule, outcome.Edits!, "file:///seed.trulic").Split('\n');
+        Assert.Equal(seed, rewritten[21]);
+    }
+
+    // A row of facts that names its starting state (#744) names a variant of
+    // the block's union: renaming the variant rewrites the row.
+    private const string FromRowModule = """
+        module Rn.From
+
+        union Ev {
+          Refund
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Refunded
+
+          transitions {
+            init Draft
+            Pay: Draft => Paid
+            Ev {
+              Refund {
+                Paid => Refunded
+                _ => unchanged
+              }
+            }
+            verify "refund" {
+              [Ev.Refund] from Paid is Refunded
+              [Ev.Refund] from OrderStatus.Paid == Refunded
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Rename_Variant_RewritesTheStateARowOfFactsStartsFrom()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///from.trulic", FromRowModule);
+
+        // "Paid" variant definition (line 9, col 3)
+        var outcome = RenameEngine.Rename(workspace, "file:///from.trulic", 9, 4, "Settled");
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(FromRowModule, outcome.Edits!, "file:///from.trulic").Split('\n');
+        Assert.Equal("      [Ev.Refund] from Settled is Refunded", rewritten[21]);
+        Assert.Equal("      [Ev.Refund] from OrderStatus.Settled == Refunded", rewritten[22]);
     }
 
     // -------------------------------------------------------------------------
@@ -1194,5 +1318,390 @@ public class RenameEngineTests
             Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewritten)]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                  && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+    }
+
+    private const string TypeCaseModule = """
+        module Rn.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            never Idle => Card
+            Ev {
+              Card held: Running => held when held.Number > 0
+              Card held: _ => unchanged
+              Stop: _ => unchanged
+            }
+
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) is named by its type: in the
+    /// union's head, as a fact member, and as a state in a source and in
+    /// <c>never</c>. Renaming the type rewrites every one of those names,
+    /// from its declaration or from any of them.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 8)]
+    [InlineData(21, 8)]
+    [InlineData(18, 13)]
+    public void Rename_TypeHeldByATypeCase_RewritesTheCaseWhereverItIsNamed(int line, int column)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///tc.trulic", line, column, "Ticket");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(
+            [(3, 7), (7, 10), (11, 10), (17, 13), (18, 13), (19, 19), (21, 7), (22, 7)],
+            outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A type case's binding is the value it holds, so a field
+    /// read on it is that type's field.</summary>
+    [Fact]
+    public void Rename_FieldOfATypeCase_RewritesItsReadOnTheFactsBinding()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///tc.trulic", 4, 4, "Digits");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal([(4, 3), (21, 44)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    // A fact's head and an arrow's source are patterns (#744 with #1241,
+    // D16): each name one binds is a local of the arrow, defined at the
+    // pattern and read in the guard, the target and the updates.
+    private const string PatternModule = """
+        module Rn.Patterns
+
+        union Ev {
+          Bumped(By: Integer)
+          Reset
+        }
+
+        union St {
+          Idle
+          Holding(Count: Integer)
+
+          transitions {
+            init Idle
+            Drop: Holding(held) => Idle when held > 0
+            Ev {
+              Bumped(amount): Holding(count) => Holding(count + amount)
+              Bumped: Idle => unchanged
+              Reset: _ => Idle
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(16, 14, "step", new[] { 16, 14, 16, 57 })]
+    [InlineData(14, 19, "kept", new[] { 14, 19, 14, 38 })]
+    [InlineData(16, 31, "n", new[] { 16, 31, 16, 49 })]
+    public void Rename_ANamePatternBinds_RewritesItsBinderAndItsReads(int line, int column, string newName, int[] expected)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///patterns.trulic", PatternModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///patterns.trulic", line, column, newName);
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(
+            expected.Chunk(2).Select(pair => (pair[0], pair[1])),
+            outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+    /// <summary>A source binds a type-case state's value, and the target is
+    /// that value (#744 with #1241, D8 and D16): the target reads the
+    /// binder, so a rename from either place rewrites both (Codex on
+    /// ef640db8).</summary>
+    private const string TypeCaseTargetModule = """
+        module Rn.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Seat(Card) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Stay: Card held => held
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(13, 16)]
+    [InlineData(13, 24)]
+    public void Rename_ABinderATargetReads_RewritesTheBinderAndTheTarget(int line, int column)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///typecases.trulic", TypeCaseTargetModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///typecases.trulic", line, column, "kept");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal([(13, 16), (13, 24)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A target that is a function's result, or an `if` or a
+    /// `match` whose branches call one, enters a type case (#744 with #1241,
+    /// D8; Codex 4401337120): the target calls the function, so a rename of
+    /// the function rewrites the target.</summary>
+    private const string ValueTargetModule = """
+        module Rn.ValueTargets
+
+        shape Card {
+          Number: Integer
+        }
+
+        pure Build(k: Integer): Card
+        {
+          return Card { Number: k };
+        }
+
+        union Seat(Card) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Park: Open => Build(1)
+            Pick(n: Integer): Open => if (n > 0) { Build(n) } else { Build(0) }
+            Sort(n: Integer): Open => match n {
+              0 => Build(0)
+              _ => Build(n)
+            }
+            Take: Card => Taken
+          }
+        }
+        """;
+
+    /// <summary>Every place <paramref name="name"/> stands as a whole word,
+    /// 1-based.</summary>
+    private static IEnumerable<(int Line, int Column)> Occurrences(string source, string name)
+    {
+        var all = source.Split('\n');
+        for (var i = 0; i < all.Length; i++)
+        {
+            foreach (System.Text.RegularExpressions.Match match in
+                System.Text.RegularExpressions.Regex.Matches(all[i], $@"\b{name}\b"))
+                yield return (i + 1, match.Index + 1);
+        }
+    }
+
+    [Fact]
+    public void Rename_AFunctionATargetCalls_RewritesTheTarget()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///valuetargets.trulic", ValueTargetModule);
+        var (line, column) = Occurrences(ValueTargetModule, "Build").First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///valuetargets.trulic", line, column, "Make");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(Occurrences(ValueTargetModule, "Build"), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A union whose targets compute their values through a
+    /// receiver, an arithmetic, an index and a member read (#744; Codex
+    /// 4406570139 sweep).</summary>
+    private const string ReceiverTargetModule = """
+        module Rn.ReceiverTargets
+
+        shape Card {
+          Number: Integer
+        }
+
+        shape Hand {
+          Top: Card
+        }
+
+        pure ToCard(k: Integer): Card
+        {
+          return Card { Number: k };
+        }
+
+        pure Twice(k: Integer): Integer
+        {
+          return k * 2;
+        }
+
+        union Seat(Card, Integer) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Deal(n: Integer): Open => n.ToCard()
+            Sum(n: Integer): Open => (n.Twice() + 1)
+            At(xs: List<Integer>, n: Integer): Open => xs[n.Twice()]
+            Peek(hand: Hand): Open => hand.Top
+            Take: Card => Taken
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A target that calls through a receiver, or reads a name inside an
+    /// arithmetic, an index or a member read, is an expression: the graph
+    /// walked it as a state's pattern, so a rename of the function it calls
+    /// or of the field it reads missed it there (Codex 4406570139 sweep).
+    /// </summary>
+    [Theory]
+    [InlineData("ToCard", "Make")]
+    [InlineData("Twice", "Double")]
+    [InlineData("Top", "Head")]
+    public void Rename_ANameAComputedTargetReads_RewritesTheTarget(string name, string renamed)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///receivertargets.trulic", ReceiverTargetModule);
+        var (line, column) = Occurrences(ReceiverTargetModule, name).First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///receivertargets.trulic", line, column, renamed);
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(Occurrences(ReceiverTargetModule, name), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A module whose function shares a state's name.</summary>
+    private const string TwiceModule = """
+        module Rn.Twice
+
+        pure Held(k: Integer): Integer
+        {
+          return k * 2;
+        }
+        """;
+
+    /// <summary>A union whose state <c>Held</c> shares its name with the
+    /// function of <see cref="TwiceModule"/>: <c>Make</c> builds the state,
+    /// <c>Call</c> calls the function through the module's qualifier.</summary>
+    private const string StateLikeFunctionModule = """
+        module Rn.Clash
+
+        import Rn.Twice as Lib
+
+        union State(Integer) {
+          Idle
+          Held(N: Integer)
+          Done
+
+          transitions {
+            init Idle
+            Make: Idle => Held(1)
+            Call: Idle => Lib.Held(2)
+            Finish: Held => Done
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A call through a module's qualifier whose last segment names a state
+    /// is the module's function (#744; Codex 4408041126): the graph walked it
+    /// as the state's pattern, so a rename of the function missed it and a
+    /// rename of the state rewrote it. A bare head of the state's name builds
+    /// the state, so it follows the state.
+    /// </summary>
+    [Fact]
+    public void Rename_AFunctionCalledThroughItsModuleAtATarget_RewritesTheCall_NotTheState()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///twice.trulic", TwiceModule);
+        workspace.OpenDocument("file:///clash.trulic", StateLikeFunctionModule);
+        var (line, column) = Occurrences(TwiceModule, "Held").First();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///twice.trulic", line, column, "Double");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        var call = Occurrences(StateLikeFunctionModule, "Held").Single(o => StateLikeFunctionModule.Split('\n')[o.Line - 1].Contains("Lib.Held"));
+        Assert.Equal(
+            [("file:///clash.trulic", call.Line, call.Column), ("file:///twice.trulic", line, column)],
+            outcome.Edits.Select(e => (e.Uri, e.Line, e.Column)).Order());
+    }
+
+    [Fact]
+    public void Rename_AStateNamedLikeAFunction_RewritesTheStatesTargets_NotTheCall()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///twice.trulic", TwiceModule);
+        workspace.OpenDocument("file:///clash.trulic", StateLikeFunctionModule);
+        var states = Occurrences(StateLikeFunctionModule, "Held")
+            .Where(o => !StateLikeFunctionModule.Split('\n')[o.Line - 1].Contains("Lib.Held"))
+            .ToList();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///clash.trulic", states[0].Line, states[0].Column, "Kept");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(states, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A union whose state <c>Held</c> shares its name with a local
+    /// function, which <c>Sum</c> calls.</summary>
+    private const string StateLikeLocalFunctionModule = """
+        module Rn.LocalClash
+
+        pure Held(k: Integer): Integer
+        {
+          return k * 2;
+        }
+
+        pure Sum(k: Integer): Integer
+        {
+          return Held(k) + 1;
+        }
+
+        union State {
+          Idle
+          Held(N: Integer)
+          Done
+
+          transitions {
+            init Idle
+            Make: Idle => Held(1)
+            Finish: Held => Done
+          }
+        }
+        """;
+
+    /// <summary>A target whose bare head names a state builds it, though a
+    /// local function shares the name (#744; Codex 4408041126): a rename of
+    /// the function rewrites its definition and its call, not the target.</summary>
+    [Fact]
+    public void Rename_ALocalFunctionNamedLikeAState_LeavesTheTargetThatBuildsTheState()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///localclash.trulic", StateLikeLocalFunctionModule);
+        var lines = StateLikeLocalFunctionModule.Split('\n');
+        var function = Occurrences(StateLikeLocalFunctionModule, "Held")
+            .Where(o => lines[o.Line - 1].Contains("pure Held") || lines[o.Line - 1].Contains("return Held"))
+            .ToList();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///localclash.trulic", function[0].Line, function[0].Column, "Double");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(function, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
 }

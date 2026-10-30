@@ -21,6 +21,11 @@ internal readonly record struct ExpressionRoot(
     /// states that the boundary refuses it, so a value its alias refuses is
     /// the row's point, not a sure failure (#751).</summary>
     public bool RejectsRowInput { get; init; }
+
+    /// <summary>The names at a transition's root that read a field of the
+    /// record it runs on (<see cref="CodeRoot.HostFields"/>), which the typed
+    /// table records as fields, not parameters.</summary>
+    public HashSet<string>? HostFields { get; init; }
 }
 
 /// <summary>
@@ -100,8 +105,11 @@ internal static class ExpressionRootEnumerator
     private static readonly IReadOnlyDictionary<string, string> EmptyScope =
         new Dictionary<string, string>(0, StringComparer.Ordinal);
 
-    public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module) =>
-        Roots(module, RootFilter.None);
+    /// <summary>Every root of <paramref name="module"/>; a transition
+    /// pattern's binders are typed over <paramref name="modules"/>, the set
+    /// its analysis was built over, as <see cref="CodeRootEnumerator"/> reads it.</summary>
+    public static IEnumerable<ExpressionRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
+        Roots(module, RootFilter.None, modules);
 
     /// <summary>
     /// Every root an EMITTER lowers: the executable code roots, plus the
@@ -122,17 +130,17 @@ internal static class ExpressionRootEnumerator
     /// here.
     /// </para>
     /// </summary>
-    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module) =>
-        Roots(module, RootFilter.Emitted);
+    public static IEnumerable<ExpressionRoot> EmittedRoots(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null) =>
+        Roots(module, RootFilter.Emitted, modules);
 
     /// <summary>The executable roots, plus the non-executable roots
     /// <paramref name="filter"/> admits. The ONE body behind
     /// <see cref="Enumerate"/> and <see cref="EmittedRoots"/>, so the two can
     /// differ only by that filter.</summary>
-    private static IEnumerable<ExpressionRoot> Roots(ModuleDecl module, RootFilter filter)
+    private static IEnumerable<ExpressionRoot> Roots(ModuleDecl module, RootFilter filter, IReadOnlyList<ModuleDecl>? modules)
     {
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
-            yield return new ExpressionRoot(root.Node, root.Scope, root.Types);
+        foreach (var root in CodeRootEnumerator.Enumerate(module, modules))
+            yield return new ExpressionRoot(root.Node, root.Scope, root.Types) { HostFields = root.HostFields };
 
         foreach (var root in NonExecutableRoots(module, filter))
             yield return root;
@@ -310,14 +318,6 @@ internal static class ExpressionRootEnumerator
                     foreach (var root in ClaimRootsOf(union, filter))
                         yield return root;
                 break;
-
-            case ProjectionDecl projection:
-                foreach (var block in projection.VerifyBlocks)
-                    foreach (var root in AssertionRoots(
-                        block.Assertions, EmptyScope, filter, transitionRows: false,
-                        predicateSubject: TypeRef.Simple(projection.Name, projection.Location)))
-                        yield return root;
-                break;
         }
     }
 
@@ -423,10 +423,15 @@ internal static class ExpressionRootEnumerator
         TransitionsBlock? transitions, RootFilter filter, TypeRef predicateSubject)
     {
         if (transitions is null) yield break;
+        // A whole record is its one state (#744): a row's `from` names none,
+        // which TRULIC2006 refuses with its help, and nothing emits it.
+        Func<VerifyAssertion, AstNode, bool>? withheld = transitions.WholeRecord
+            ? (assertion, input) => ReferenceEquals(input, TransitionFacts.FromStateOf(assertion))
+            : null;
         foreach (var block in transitions.VerifyBlocks)
             foreach (var root in AssertionRoots(
                 block.Assertions, EmptyScope, filter, transitionRows: true,
-                predicateSubject: predicateSubject))
+                predicateSubject: predicateSubject, withheld: withheld))
                 yield return root;
     }
 
@@ -538,7 +543,8 @@ internal static class ExpressionRootEnumerator
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
         RootFilter filter, bool transitionRows,
         IReadOnlyDictionary<string, TypeRef>? types = null,
-        TypeRef? predicateSubject = null)
+        TypeRef? predicateSubject = null,
+        Func<VerifyAssertion, AstNode, bool>? withheld = null)
     {
         var valueReferencesOnly = filter.HasFlag(RootFilter.ValueReferencesOnly);
         foreach (var assertion in assertions)
@@ -555,6 +561,8 @@ internal static class ExpressionRootEnumerator
                         yield return new ExpressionRoot(argument, scope, types) { RejectsRowInput = rejectsRow };
                     continue;
                 }
+                if (withheld?.Invoke(assertion, input) == true)
+                    continue;
                 yield return new ExpressionRoot(input, scope, types) { RejectsRowInput = rejectsRow };
             }
 

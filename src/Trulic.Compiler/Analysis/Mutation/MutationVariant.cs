@@ -11,7 +11,6 @@ internal enum MutationSubjectKind
     TypeAlias,
     Shape,
     Entity,
-    Projection,
     Union,
 }
 

@@ -1417,9 +1417,10 @@ public class CSharpEmitterTests
     [Fact]
     public void EmittedFiles_HaveUniqueHintNames()
     {
-        // A projection and its state shape share a name by convention, so
+        // A read model and its `…Transitions` fold share the shape's name, so
         // their emitted files must still receive distinct hint names —
         // otherwise the source generator's AddSource throws on the duplicate.
+        // Re-expressed from a projection and its state shape (#744, D5).
         var results = EmitAll("""
             module Test.Hints
 
@@ -1429,15 +1430,13 @@ public class CSharpEmitterTests
 
             shape Dashboard {
               Count: Integer
-            }
 
-            projection Dashboard handles MyEvent {
-              init {
-                Count: 0,
-              }
+              transitions {
+                init { Count: 0 }
 
-              when Created(evt) {
-                return state;
+                MyEvent {
+                  Created: _ => unchanged
+                }
               }
             }
             """);

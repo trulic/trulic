@@ -230,9 +230,10 @@ public class BytesConstructorAnalyzerTests
     }
 
     [Fact]
-    public void InvalidHexLiteral_InProjectionHandler_IsRejected()
+    public void InvalidHexLiteral_InAFactsWith_IsRejected()
     {
-        // Projection init blocks and when-handlers are executable bodies.
+        // A block's `init` and its facts' `with` are executable code.
+        // Re-expressed from a projection handler (#744, D5).
         var diags = Analyze("""
             module Test.App
 
@@ -242,15 +243,15 @@ public class BytesConstructorAnalyzerTests
 
             shape Dashboard {
               Marker: Bytes
-            }
 
-            projection Dashboard handles PacketEvent {
-              init {
-                Marker: Bytes.Empty,
-              }
+              transitions {
+                init {
+                  Marker: Bytes.Empty
+                }
 
-              when PacketReceived(evt) {
-                return state with { Marker: Bytes.FromHex("zz") };
+                PacketEvent {
+                  PacketReceived evt: _ => with { Marker: Bytes.FromHex("zz") }
+                }
               }
             }
             """);
@@ -280,7 +281,8 @@ public class BytesConstructorAnalyzerTests
     public void ValidConstructors_OutsideFunctionDecls_ProduceNoDiagnostic()
     {
         // Happy path across the non-function surfaces: alias check, shape
-        // example block, and projection handler with valid constructors.
+        // example block, and a read model's seed and fact with valid
+        // constructors (re-expressed from a projection handler, #744 D5).
         var diags = Analyze("""
             module Test.App
 
@@ -293,20 +295,18 @@ public class BytesConstructorAnalyzerTests
               example Sample {
                 Header: Bytes.FromHex("cafe")
               }
+
+              transitions {
+                init { Header: Bytes.Empty }
+
+                PacketEvent {
+                  PacketReceived: _ => with { Header: Bytes.FromString("ok") }
+                }
+              }
             }
 
             union PacketEvent {
               PacketReceived(OrderId: Uuid)
-            }
-
-            projection Packet handles PacketEvent {
-              init {
-                Header: Bytes.Empty,
-              }
-
-              when PacketReceived(evt) {
-                return state with { Header: Bytes.FromString("ok") };
-              }
             }
             """);
         Assert.Empty(diags);

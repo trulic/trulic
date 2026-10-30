@@ -156,7 +156,7 @@ public static class IntegerRangeAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         var checks = CheckRoots(module);
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
             var rootKey = (root.Node.Location, root.Node.End);
             var isCheck = checks.TryGetValue(rootKey, out var label);

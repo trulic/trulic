@@ -17,7 +17,7 @@ public static class CallArityAnalyzer
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
             var binders = BoundSites.CollectEvaluated(
                     root, analysis, node => node is CallExpr)

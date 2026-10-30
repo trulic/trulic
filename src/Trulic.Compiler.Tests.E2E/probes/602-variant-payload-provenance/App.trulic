@@ -31,31 +31,25 @@ pure Pick(t: Toggle): Integer
 
 shape Tally {
   Count: Integer
-}
 
-projection Tally handles Events {
-  init {
-    Count: 0,
-  }
+  // Re-expressed from a projection handler (#744, D5).
+  transitions {
+    init { Count: 0 }
 
-  when Toggled(evt) {
-    return state with {
-      Count: match evt.Enabled {
-        true => 1
-        false => 2
-      },
-    };
-  }
+    Events {
+      Toggled evt: _ => with {
+        Count: match evt.Enabled {
+          true => 1
+          false => 2
+        }
+      }
+      Reset: _ => with { Count: 0 }
+    }
 
-  when Reset(evt) {
-    return state with {
-      Count: 0,
-    };
-  }
-
-  verify "a projection handler's payload resolves the same way" {
-    [Events.Toggled(true)] is { Count: 1 }
-    [Events.Toggled(false)] is { Count: 2 }
-    [Events.Reset] is { Count: 0 }
+    verify "a read model fact's payload resolves the same way" {
+      [Events.Toggled(true)] is { Count: 1 }
+      [Events.Toggled(false)] is { Count: 2 }
+      [Events.Reset] is { Count: 0 }
+    }
   }
 }

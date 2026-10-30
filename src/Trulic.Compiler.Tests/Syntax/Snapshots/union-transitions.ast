@@ -57,7 +57,12 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: true
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
@@ -65,11 +70,14 @@ ModuleDecl @1:1-46:3
                 ClauseCopy: false
             Doc: DocComment @17:5-17:25
               Text: "Creates a post."
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: true
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [1] TransitionEntry @19:5-22:25
             Name: "Submit"
@@ -105,18 +113,26 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: ["SPEC-7"]
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [2] TransitionEntry @23:5-26:6
             Name: "Decide"
@@ -136,7 +152,12 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
@@ -150,18 +171,26 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [3] TransitionEntry @27:5-27:40
             Name: "Touch"
@@ -174,18 +203,26 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: true
                 Guard: <null>
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [4] TransitionEntry @28:5-32:6
             Name: "Recheck"
@@ -205,7 +242,12 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: BinaryExpr @29:32-29:43
@@ -225,7 +267,12 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: BinaryExpr @30:28-30:39
@@ -238,6 +285,7 @@ ModuleDecl @1:1-46:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: CallExpr @31:25-31:50
@@ -248,6 +296,8 @@ ModuleDecl @1:1-46:3
                   Name: "score"
             OtherwiseLocation: SourceLocation { Line = 31, Column = 7 }
             Clauses: <null>
+            Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
         Never: [2]
           [0] NeverTransitionEntry @34:5-34:53
@@ -289,7 +339,9 @@ ModuleDecl @1:1-46:3
                   ComparisonOp: "=="
                   TrailingComma: false
                   NotTagged: false
+                  SpelledIs: false
                 SubjectExplicit: false
+                StartsFromState: false
               [1] VerifyAssertion @39:7-39:51
                 Inputs: [1]
                   [0] CallExpr @39:7-39:24
@@ -311,7 +363,9 @@ ModuleDecl @1:1-46:3
                   ComparisonOp: "=="
                   TrailingComma: false
                   NotTagged: false
+                  SpelledIs: false
                 SubjectExplicit: false
+                StartsFromState: false
             Fulfills: []
             Doc: <null>
           [1] VerifyBlock @42:5-44:6
@@ -338,10 +392,16 @@ ModuleDecl @1:1-46:3
                   ComparisonOp: "=="
                   TrailingComma: false
                   NotTagged: false
+                  SpelledIs: false
                 SubjectExplicit: false
+                StartsFromState: false
             Fulfills: []
             Doc: <null>
         InitState: <null>
+        InitRecord: <null>
+        StartState: <null>
+        WholeRecord: false
+        Handles: []
         ForallBlocks: []
         Decorated: false
         Decorating: false

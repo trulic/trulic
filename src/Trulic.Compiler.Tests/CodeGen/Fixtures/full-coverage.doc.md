@@ -113,6 +113,19 @@ Satisfies Billable through a field alias.
 |-------|------|------|-------------|
 | `Total` | `Integer` | — | — |
 
+**Built from:** `OrderEvent`
+
+**Initial record:** `Total: 0`
+
+| Fact | Arrow |
+|------|-------|
+| `OrderPlaced` | `_ => with { Total: Total + 1 }` |
+
+**Verified transitions:**
+
+- **counts placements** — fulfills `SPEC-COUNT-001`
+  - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
+
 ## Entities
 
 ### `Order`
@@ -212,27 +225,6 @@ Strips personal data; the return contract proves the output is clean.
 
 - **declassified output**
   - `[redacted]` is "REDACTED" not tagged [@PII]
-
-## Projections
-
-### `OrderCount`
-
-Handles: `OrderEvent`
-
-**Initial state:**
-
-```trulic
-Total: 0
-```
-
-| Event | Binding | Body size |
-|-------|---------|:---------:|
-| `OrderPlaced` | `evt` | 1 |
-
-**Verified behaviors:**
-
-- **counts placements** — fulfills `SPEC-COUNT-001`
-  - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
 
 ## Trust
 

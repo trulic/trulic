@@ -66,7 +66,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Sub-cube NOT covered, named rather than dropped silently: subject kind is
 /// crossed only within the FUNCTION context, because a trait and a
 /// <c>Result</c> success type are not expressible as a transition host or a
-/// projection state, so those cells have no program to write.
+/// read model's record, so those cells have no program to write.
 /// </para>
 /// <para>
 /// Alias rows accept whole-value <c>==</c> and <c>rejects</c> expectations.
@@ -148,7 +148,7 @@ public class VerifyPredicateEmitGridTests
         Function,
         Alias,
         Transition,
-        Projection,
+        FactRow,
     }
 
     /// <summary>
@@ -176,8 +176,15 @@ public class VerifyPredicateEmitGridTests
             // forms are crossed on the shape host. The union rows (`==` a state,
             // `rejects NotAllowed`) run in UnionTransitionsExecutionTests.
             ["UnionDecl"] = VerifyContext.Transition,
-            ["ProjectionDecl"] = VerifyContext.Projection,
         };
+
+    /// <summary>
+    /// Row forms a declaration kind above writes beside its own. A shape's,
+    /// an entity's or a union's block also takes a row of facts (#744), a
+    /// sequence its <c>Replay</c> folds, lowered by its own row emitter; it was
+    /// a projection's row before the projection was retired (D5).
+    /// </summary>
+    private static readonly VerifyContext[] SecondRowForms = [VerifyContext.FactRow];
 
     /// <summary>
     /// Every declaration kind the specification owner carries a block for is a
@@ -233,7 +240,7 @@ public class VerifyPredicateEmitGridTests
 
         Assert.Equal(
             Enum.GetValues<VerifyContext>().OrderBy(context => context).ToList(),
-            ContextOfDeclarationKind.Values.Distinct().OrderBy(context => context).ToList());
+            ContextOfDeclarationKind.Values.Concat(SecondRowForms).Distinct().OrderBy(context => context).ToList());
     }
 
     /// <summary>
@@ -541,7 +548,7 @@ public class VerifyPredicateEmitGridTests
         VerifyContext.Function => FunctionModule,
         VerifyContext.Alias => AliasModule,
         VerifyContext.Transition => TransitionModule,
-        VerifyContext.Projection => ProjectionModule,
+        VerifyContext.FactRow => FactRowModule,
         _ => throw new ArgumentOutOfRangeException(nameof(context)),
     };
 
@@ -817,7 +824,8 @@ public class VerifyPredicateEmitGridTests
         }
         """;
 
-    private static string ProjectionModule(string predicate) => $$"""
+    // A row of facts (#744), re-expressed from a projection verify row (D5).
+    private static string FactRowModule(string predicate) => $$"""
         module Vpg.Pr
 
         {{CommonNodeDeclarations}}
@@ -829,26 +837,20 @@ public class VerifyPredicateEmitGridTests
         shape Counter {
           Total: Integer
           Lines: List<Integer>
-        }
 
-        projection Counter handles Ev {
-          init {
-            Total: 0,
-            Lines: [],
-          }
+          transitions {
+            init { Total: 0, Lines: [] }
 
-          when Bumped(evt) {
-            return state with {
-              Total: state.Total + evt.By,
-              Lines: [1, 2],
-            };
-          }
+            Ev {
+              Bumped evt: _ => with { Total: Total + evt.By, Lines: [1, 2] }
+            }
 
-          verify "a predicate in a projection verify" {
-            [
-              Ev.Bumped { By: 5 },
-            ] is {
-              {{predicate}}
+            verify "a predicate in a row of facts" {
+              [
+                Ev.Bumped { By: 5 },
+              ] is {
+                {{predicate}}
+              }
             }
           }
         }

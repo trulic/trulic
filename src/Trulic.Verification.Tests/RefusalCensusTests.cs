@@ -845,11 +845,14 @@ public class RefusalCensusTests
         // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
         // adds two arrow-reachability VCs. +8 verified with the landing gate
         // (#751): the measured corpus holds eight landings that owe a proof,
-        // and each is a verified `AliasLanding` VC.
+        // and each is a verified `AliasLanding` VC. -2 in #744 PR4: probe
+        // 619-state-outside-init is retired with the projection handler's
+        // implicit `state` (D5), and its two verified table-reach VCs on
+        // `Box` go with it.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 202),
+                ("Verified", 200),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

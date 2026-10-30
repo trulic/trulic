@@ -27,24 +27,10 @@ internal enum CodeRootKind
     /// <summary>A transition arrow's <c>when</c> guard (#744): a Boolean
     /// condition that decides whether the arrow is taken.</summary>
     TransitionGuard,
-    /// <summary>
-    /// A projection's <c>init</c> block.
-    /// <para>
-    /// THE ONE STATEMENT OF WHAT <c>init</c> BINDS. <c>init</c> is the identity
-    /// element of the fold: it PRODUCES the first state, so the implicit
-    /// <c>state</c> accumulator does not exist there and the block binds nothing
-    /// (#619). A reference to <c>state</c> there is refused with TRULIC2002, and
-    /// a name the author writes inside the block — a <c>match</c> arm's payload
-    /// binding, a lambda parameter — owns the spelling and keeps working.
-    /// <c>probes/619-state-in-init</c> records the CS0103 the bound name emitted,
-    /// and <c>probes/619-state-outside-init</c> pins the positions that keep it.
-    /// Every other owner of this rule cites this member rather than restating
-    /// it; <c>docs/language-reference.md</c> §3.14 is the reader-facing half.
-    /// </para>
-    /// </summary>
-    ProjectionInit,
-    /// <summary>A projection <c>when</c> handler's body.</summary>
-    ProjectionHandler,
+    /// <summary>A field value of a block's <c>init { … }</c> record (#744):
+    /// the first value, built from nothing, so no field of the record and no
+    /// state is in scope.</summary>
+    TransitionInit,
 }
 
 /// <summary>
@@ -55,7 +41,7 @@ internal enum CodeRootKind
 /// <see cref="PathGuard"/>s). <see cref="SyntacticExhaustiveness"/> records
 /// whether the compiler's syntactic tier (<c>SemanticAnalyzer</c> Phase 6 →
 /// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
-/// exhaustiveness on this root; it does for function / projection / shape /
+/// exhaustiveness on this root; it does for function / shape /
 /// entity roots, but NOT for alias-check or transition roots.
 /// <see cref="Kind"/> records the root's POSITION in its declaration.
 /// <see cref="CheckLabel"/> carries the author label when that position is a
@@ -81,13 +67,20 @@ internal readonly record struct CodeRoot(
     IReadOnlyDictionary<string, TypeRef>? Types = null,
     string? CheckLabel = null,
     bool Copy = false,
-    string? EntryScope = null);
+    string? EntryScope = null)
+{
+    /// <summary>The names at this root that read a field of the record a
+    /// transition runs on (#744): the host's fields that no parameter,
+    /// capability, binding or binder of the arrow shadows. Null where the
+    /// root is no transition's, or its host has no fields.</summary>
+    public HashSet<string>? HostFields { get; init; }
+}
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
 /// and <c>check</c> clauses, shape / entity declaration checks and transition
-/// arrows (checks, target payloads, <c>with</c>-updates), refined-alias
-/// checks, and projection <c>init</c> / handler bodies — with the entry
+/// arrows and facts (guards, checks, target payloads, <c>with</c>-updates,
+/// the record seed), and refined-alias checks — with the entry
 /// preconditions the EMITTED code enforces at each. Whether earlier checks
 /// gate a later one depends on the owner's runtime semantics:
 /// <list type="bullet">
@@ -107,10 +100,18 @@ internal readonly record struct CodeRoot(
 /// </summary>
 internal static class CodeRootEnumerator
 {
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module)
+    /// <summary>
+    /// Every root of <paramref name="module"/>. <paramref name="modules"/> is
+    /// the module set its analysis was built over
+    /// (<see cref="ModuleAnalysis.BuiltOver"/>): a transition pattern may
+    /// match a union, or a type case's record, that the module imports, and
+    /// its binders are typed by those declarations (#744; Codex 4405054657).
+    /// Without it only the module's own declarations answer.
+    /// </summary>
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
     {
         foreach (var decl in module.Declarations)
-            foreach (var root in Enumerate(module, decl))
+            foreach (var root in Enumerate(module, decl, modules))
                 yield return root;
     }
 
@@ -119,10 +120,9 @@ internal static class CodeRootEnumerator
     /// declaration asks with that declaration, so the answer is keyed on the
     /// node rather than on its <see cref="CodeRoot.TargetFqn"/> — a shape, an
     /// entity and a refined alias each share a namespace with nothing, so any
-    /// of them may carry a function's name. A projection may not: it takes the
-    /// function namespace, and a same-named function is <c>TRULIC2003</c>.
+    /// of them may carry a function's name.
     /// </summary>
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null)
     {
         switch (decl)
         {
@@ -145,16 +145,16 @@ internal static class CodeRootEnumerator
                 break;
             }
             case ShapeDecl shape:
-                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions))
+                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions, modules))
                     yield return root;
                 break;
             case EntityDecl entity:
-                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
+                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions, modules))
                     yield return root;
                 break;
             case UnionDecl { Transitions: { } unionTransitions } union:
                 // A union block's arrows bind no fields: the state is the value.
-                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions))
+                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions, modules))
                     yield return root;
                 break;
             case TypeAliasDecl alias:
@@ -177,42 +177,12 @@ internal static class CodeRootEnumerator
                     yield return root;
                 break;
             }
-            case ProjectionDecl proj:
-            {
-                var target = $"{module.Name}.{proj.Name}";
-                // The init block binds nothing; `CodeRootKind.ProjectionInit`
-                // states why.
-                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                // A projection `init` block and its `when` handlers have no `check`
-                // preconditions — a handler runs on its event (the binding is the
-                // precondition, carried in scope), init runs unconditionally — so
-                // no entry guards to carry.
-                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
-                    InitialGuards: EmptyGuards, CodeRootKind.ProjectionInit);
-                foreach (var handler in proj.Handlers)
-                {
-                    // A handler folds the accumulator forward, so `state` binds
-                    // here and is typed by the projection.
-                    // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
-                    // so `evt.Amount` resolves via the owner-keyed variant index —
-                    // otherwise a same-named variant in another visible union
-                    // poisons the bare name and the payload un-types.
-                    var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-                    {
-                        ["state"] = proj.Name,
-                        [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
-                    };
-                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: EmptyGuards, CodeRootKind.ProjectionHandler);
-                }
-                break;
-            }
         }
     }
 
     private static IEnumerable<CodeRoot> ShapeRoots(
         ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions)
+        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions, IReadOnlyList<ModuleDecl>? modules)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
@@ -225,27 +195,52 @@ internal static class CodeRootEnumerator
             yield return root;
 
         if (transitions is not null)
-            foreach (var root in TransitionRoots(module, name, fields, transitions))
+            foreach (var root in TransitionRoots(module, name, fields, transitions, modules))
                 yield return root;
     }
 
     public static IEnumerable<CodeRoot> TransitionRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions)
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        IReadOnlyList<ModuleDecl>? modules = null)
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
         var fieldTypes = FieldTypes(fields);
 
+        // The record seed (#744) is built before any state exists.
+        if (transitions.InitRecord is { } record)
+            foreach (var assignment in record)
+                yield return new CodeRoot(assignment.Value, new Dictionary<string, string>(System.StringComparer.Ordinal),
+                    name, target, SyntacticExhaustiveness: false, InitialGuards: new List<PathGuard>(),
+                    CodeRootKind.TransitionInit);
+
         // Transition arrows lower expression roots (guard/rejection checks and
         // `with`-update values) that the syntactic tier never runs table
         // exhaustiveness on. The scope adds the transition entry's params to the
-        // fields.
+        // fields; a fact's scope adds its binding, typed by its variant, and
+        // no capability (#744).
         // The scope each decorating clause is written in, by transition name
         // (#744, Q5). The clause reads names of that scope only, so a copy on
         // another overload that gives each of them the same type reads it the
         // same; one that types any of them otherwise is its own obligation.
         var writtenScopes = new Dictionary<string, Dictionary<string, TypeRef>>(System.StringComparer.Ordinal);
-        foreach (var entry in transitions.Entries)
+        // The block's state union, which an arrow's source patterns match
+        // (#744, #1241 D16): the union a union's block governs, or the
+        // governed field's.
+        var stateUnion = transitions.TargetField is { } governed
+            ? fields.FirstOrDefault(field => field.Name == governed)?.Type
+            : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
+        // The union a pattern matches, read through the variant-domain owner
+        // (#613), and a type case's record: the module's own, or one it
+        // imports from the module set its analysis was built over (Codex
+        // 4405054657), so an imported case's payload binder is typed by its
+        // field.
+        var unionNamed = TransitionFacts.UnionsIn(module, modules ?? []);
+        var fieldsOf = TransitionFacts.RecordFieldsIn(module, modules ?? []);
+        var paths = new BinderPathContext(unionNamed, fieldsOf, stateUnion);
+        var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
+            .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
+        foreach (var (entry, group) in inputs)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
             var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
@@ -254,9 +249,58 @@ internal static class CodeRootEnumerator
                 scope[p.Name] = p.Type.Name;
                 types[p.Name] = p.Type;
             }
-            AddCapabilities(transitions.Capabilities, scope, types);
+            if (group is null)
+                AddCapabilities(transitions.Capabilities, scope, types);
+            else if (entry.Binding is { } binding)
+            {
+                // The value its case holds (TransitionPatterns.HeldBy; Codex
+                // 4405584912): a type case's value by its type, so the
+                // type's checks hold of it; an inline case owner-qualified,
+                // so a same-named variant of another union cannot take it.
+                var (heldName, held) = TransitionPatterns.HeldBy(
+                    group.Union.Name, unionNamed(group.Union.Name), entry.Name, group.Union);
+                scope[binding] = heldName;
+                types.Remove(binding);
+                if (held is not null) types[binding] = held;
+            }
+            var entryScope0 = scope;
+            var entryTypes0 = types;
+            // The host's fields an entry's names leave readable (#744): a
+            // parameter, a capability or a fact's binding of a field's name
+            // is that name, not the field.
+            HashSet<string>? entryFields = null;
+            if (fieldScope.Count > 0)
+            {
+                entryFields = new HashSet<string>(fieldScope.Keys, System.StringComparer.Ordinal);
+                foreach (var p in entry.Params) entryFields.Remove(p.Name);
+                if (group is null)
+                    foreach (var capability in transitions.Capabilities) entryFields.Remove(capability);
+                else if (entry.Binding is { } bindingName)
+                    entryFields.Remove(bindingName);
+            }
+            var hostFields = entryFields;
             foreach (var arrow in entry.Arrows)
             {
+                // The names the fact's head and the arrow's source bind (#744,
+                // #1241 D16) are in scope on this arrow alone.
+                scope = entryScope0;
+                types = entryTypes0;
+                hostFields = entryFields;
+                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf) is { Count: > 0 } bound)
+                {
+                    scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
+                    types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);
+                    if (entryFields is not null)
+                        hostFields = new HashSet<string>(entryFields, System.StringComparer.Ordinal);
+                    foreach (var (binder, typeName, type) in bound)
+                    {
+                        types.Remove(binder);
+                        if (typeName is null) scope.Remove(binder);
+                        else scope[binder] = typeName;
+                        if (type is not null) types[binder] = type;
+                        hostFields?.Remove(binder);
+                    }
+                }
                 if (arrow.Inherited && !arrow.ClauseCopy)
                     writtenScopes[entry.Name] = types;
                 // The arrows of one overload share its scope, so a copy past
@@ -271,12 +315,14 @@ internal static class CodeRootEnumerator
                 // earlier arrow of its source's chain fired, so all of it reads
                 // under the earlier guards' negations. Its `when` guard runs
                 // first; everything else on the arrow runs only once it held.
-                var excluded = EarlierGuardsFailed(entry, arrow);
+                var excluded = group is null
+                    ? EarlierGuardsFailed(entry, arrow, paths)
+                    : EarlierFactGuardsFailed(group, entry, arrow, paths);
                 var arrowPassed = new List<PathGuard>(excluded);
                 if (arrow.Guard is { } guard)
                 {
                     yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types);
+                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types) { HostFields = hostFields };
                     arrowPassed.Add(new PathGuard(guard, Negated: false));
                 }
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -287,10 +333,10 @@ internal static class CodeRootEnumerator
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
-                        check.Label, copy, entryScope);
+                        check.Label, copy, entryScope) { HostFields = hostFields };
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope);
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
                     arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
                 }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
@@ -300,16 +346,18 @@ internal static class CodeRootEnumerator
                 // An inherited arrow's target is the union's root (#744, Q5).
                 if (!arrow.Inherited && arrow.TargetVariant is { } targetVariant)
                     yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types) { HostFields = hostFields };
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
             }
+            scope = entryScope0;
+            types = entryTypes0;
             // `otherwise rejects E.Member` (#744) runs when a listed source
             // matched and no arrow of its chain fired.
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: FallthroughGuards(entry), CodeRootKind.RejectionPayload, types);
+                    InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, types) { HostFields = entryFields };
         }
     }
 
@@ -322,20 +370,106 @@ internal static class CodeRootEnumerator
     /// one source they are exact. A source an earlier unguarded arrow takes
     /// never reaches it and adds nothing.
     /// </summary>
-    private static List<PathGuard> EarlierGuardsFailed(TransitionEntry entry, TransitionArrow arrow)
+    private static List<PathGuard> EarlierGuardsFailed(
+        TransitionEntry entry, TransitionArrow arrow, BinderPathContext paths)
     {
         List<AstNode>? shared = null;
         foreach (var source in TransitionChains.SourcesOf(arrow))
         {
             if (TransitionChains.ArmShadowed(entry, arrow, source))
                 continue;
+            // Each arrow's source pattern names the state's payload its own
+            // way, so an earlier guard is read through this arrow's names.
+            var here = paths.At(entry, null, arrow, source);
             var above = TransitionChains.Chain(entry, source)
                 .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
-                .Select(earlier => earlier.Guard!)
+                .Select(earlier => ChainGuardTranslation.Translate(
+                    earlier.Guard!, paths.At(entry, null, earlier, source), here))
+                .OfType<AstNode>()
                 .ToList();
             shared = shared is null ? above : SharedGuards(shared, above);
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
+    }
+
+    /// <summary>
+    /// The guards that failed wherever a fact's <paramref name="arrow"/> runs
+    /// (#744, PR 4). A variant's arrows are read top down across every member
+    /// that names it, so an earlier arrow of any of those members counts when
+    /// it leaves every state this arrow leaves: a <c>_</c> arrow, or one that
+    /// lists each of this arrow's states. An earlier arrow from fewer states
+    /// guards nothing here, since this arrow also runs from the others.
+    /// </summary>
+    private static List<PathGuard> EarlierFactGuardsFailed(
+        HandlesGroup group, TransitionEntry fact, TransitionArrow arrow, BinderPathContext paths)
+    {
+        // Each member's names are its own (Codex 4397704914 on d6450973): an
+        // earlier member's guard is read through this arrow's names, by the
+        // path into the fact or the state each names, and is left out where a
+        // name it reads has no counterpart here. A source list binds a name
+        // from each state it leaves (recheck R6 of 93137292), so the guard is
+        // read state by state and kept where every state keeps it, as a
+        // command's chain is (EarlierGuardsFailed).
+        IReadOnlyList<string?> sources = arrow.FromAny ? [null] : [.. arrow.SourceVariants];
+        List<AstNode>? shared = null;
+        foreach (var source in sources)
+        {
+            var here = paths.At(fact, group, arrow, source);
+            var read = new List<AstNode>();
+            foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+            {
+                if (ReferenceEquals(earlier, arrow))
+                    break;
+                var leavesEvery = earlier.FromAny
+                    || !arrow.FromAny && arrow.SourceVariants.All(state => earlier.SourceVariants.Contains(state));
+                if (earlier.Guard is { } guard && leavesEvery
+                    && ChainGuardTranslation.Translate(guard, paths.At(earlierFact, group, earlier, source), here) is { } translated)
+                    read.Add(translated);
+            }
+            shared = shared is null ? read : SharedGuards(shared, read);
+        }
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
+    }
+
+    /// <summary>
+    /// What a guard of one arrow says, read on another (#744; Codex
+    /// 4397704914 on d6450973). Each binds its own names, so the earlier
+    /// guard's names are mapped to the paths they read and back to the names
+    /// this arrow gives those paths.
+    /// </summary>
+    private sealed record BinderPathContext(
+        System.Func<string, UnionDecl?> UnionNamed,
+        System.Func<string, IReadOnlyList<FieldDecl>?> FieldsOf,
+        TypeRef? StateUnion)
+    {
+        /// <summary>The path each name a pattern binds on
+        /// <paramref name="arrow"/> reads: the fact's head into the fact, and
+        /// its source for <paramref name="source"/> (each source when null)
+        /// into the state. A name given two paths has none.</summary>
+        public Dictionary<string, string?> At(
+            TransitionEntry entry, HandlesGroup? group, TransitionArrow arrow, string? source)
+        {
+            var all = new List<(string Name, string? Path)>();
+            if (group is not null)
+            {
+                if (entry.Binding is { } whole)
+                    all.Add((whole, ChainGuardTranslation.FactRoot));
+                if (entry.HeadPattern is { } head)
+                    all.AddRange(TransitionPatterns.BinderPaths(
+                        head, ChainGuardTranslation.FactRoot, UnionNamed(group.Union.Name), FieldsOf));
+            }
+            if (StateUnion is not null)
+                for (var i = 0; i < arrow.SourceVariants.Count; i++)
+                    if ((source is null || arrow.SourceVariants[i] == source)
+                        && TransitionPatterns.SourceAt(arrow, i) is { } pattern)
+                        all.AddRange(TransitionPatterns.BinderPaths(
+                            pattern, $"{ChainGuardTranslation.StateRoot}:{arrow.SourceVariants[i]}",
+                            UnionNamed(StateUnion.Name), FieldsOf));
+            var merged = new Dictionary<string, string?>(System.StringComparer.Ordinal);
+            foreach (var (name, path) in all)
+                merged[name] = merged.TryGetValue(name, out var known) && known != path ? null : path;
+            return merged;
+        }
     }
 
     /// <summary>
@@ -355,12 +489,18 @@ internal static class CodeRootEnumerator
     /// <summary>The guards that failed wherever the transition falls through
     /// to its <c>otherwise</c>: every guard of an open source's chain, kept
     /// only where every open source's chain has it.</summary>
-    private static List<PathGuard> FallthroughGuards(TransitionEntry entry)
+    private static List<PathGuard> FallthroughGuards(TransitionEntry entry, BinderPathContext paths)
     {
         List<AstNode>? shared = null;
+        var none = new Dictionary<string, string?>(System.StringComparer.Ordinal);
         foreach (var source in TransitionChains.OpenSources(entry))
         {
-            var chain = TransitionChains.Chain(entry, source).Select(arrow => arrow.Guard!).ToList();
+            // `otherwise` sees no arrow's names, so a guard that reads one
+            // says nothing there.
+            var chain = TransitionChains.Chain(entry, source)
+                .Select(arrow => ChainGuardTranslation.Translate(arrow.Guard!, paths.At(entry, null, arrow, source), none))
+                .OfType<AstNode>()
+                .ToList();
             shared = shared is null ? chain : SharedGuards(shared, chain);
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();

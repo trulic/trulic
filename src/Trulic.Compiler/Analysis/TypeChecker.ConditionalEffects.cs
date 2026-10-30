@@ -19,9 +19,8 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// Only a call the lowering would otherwise propagate is refused: a rejecting
 /// callee whose channel the caller carries, or an emitting callee. A rejecting
-/// call the caller cannot carry is already <see cref="DiagnosticCodes.UnhandledRejection"/>,
-/// <see cref="DiagnosticCodes.IncompatibleRejection"/> or
-/// <see cref="DiagnosticCodes.ProjectionRejectionWithoutContract"/>, and a
+/// call the caller cannot carry is already <see cref="DiagnosticCodes.UnhandledRejection"/>
+/// or <see cref="DiagnosticCodes.IncompatibleRejection"/>, and a
 /// rejecting call that is the subject of a <c>match</c> is the handling form,
 /// which is not propagated wherever it sits.
 /// </para>
@@ -56,57 +55,6 @@ public sealed partial class TypeChecker
         }
         foreach (var union in module.Declarations.OfType<UnionDecl>())
             RefuseEffectfulCallsInTransitionChecks(union.Transitions, $"union '{union.Name}'", module, functionsByName);
-
-        foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-        {
-            foreach (var handler in projection.Handlers)
-            {
-                var host = $"Projection '{projection.Name}' handler for '{handler.EventVariantName}'";
-                _inHandler = true;
-                try
-                {
-                    WalkStatementContext(handler.Body, projection.Rejects, host, module, functionsByName);
-                }
-                finally
-                {
-                    _inHandler = false;
-                }
-                RefuseEmittingCallsInHandler(handler.Body, host, functionsByName);
-            }
-        }
-    }
-
-    /// <summary>Whether the walk is inside a projection handler, where an
-    /// emitting call is TRULIC2140 in every position and the conditional
-    /// rule reports only rejections.</summary>
-    private bool _inHandler;
-
-    /// <summary>
-    /// A projection handler carries no intents bag: the emitter leaves an
-    /// emitting call verbatim there, which is the host compiler's error to
-    /// report. So the call is refused here instead
-    /// (<see cref="DiagnosticCodes.EmittingCallInProjectionHandler"/>), in
-    /// every position, until a projection can carry a callee's intents.
-    /// </summary>
-    private void RefuseEmittingCallsInHandler(
-        AstNode node, string host, Dictionary<string, FunctionDecl> functionsByName)
-    {
-        if (node is CallExpr call && CalleeSpelling(call) is { } site
-            && ResolveCallee(site.Qualifier, site.Name, functionsByName, out _) is not null
-            && _activeAnalysis!.CallEmits(call.Target))
-        {
-            var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
-            _diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.EmittingCallInProjectionHandler,
-                $"{host} calls '{written}', which emits; a projection handler cannot carry a callee's "
-                + "intents, so call a function that does not emit",
-                DiagnosticSeverity.Error,
-                call.Location));
-        }
-        // Evaluated children only: a match-arm or table-row pattern `Ready(v)`
-        // parses as a CallExpr and names no function.
-        foreach (var child in AstWalk.EvaluatedChildren(node))
-            RefuseEmittingCallsInHandler(child, host, functionsByName);
     }
 
     private void RefuseEffectfulCallsInTransitionChecks(
@@ -114,20 +62,67 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> functionsByName)
     {
         if (transitions is null) return;
+        // A block's `init { … }` (#744) is the `Initial` value, which takes no
+        // fact and carries no channel whatever its groups declare, so it
+        // stays total: an effectful call there is refused as in a `with`.
+        foreach (var assignment in transitions.InitRecord ?? [])
+            RefuseEffectfulCallsInCheck(assignment.Value, null, anyRejection: true,
+                $"The `init` of {owner}", module, functionsByName, matchSubject: false,
+                clause: "its record", why: ValueWhy);
         foreach (var entry in transitions.Entries)
+            RefuseEffectfulCallsInArrows(entry, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
+        // A fact (#744) is lowered as a command's arrows are, inside the
+        // block's `Apply`, so each of its positions answers the same way.
+        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+            RefuseEffectfulCallsInArrows(fact, $"Fact '{fact.Name}' of {owner}", module, functionsByName);
+    }
+
+    /// <summary>
+    /// Every position of a transition's arrows lowers as an expression with
+    /// no statement of its own: a <c>when</c> guard and a <c>check</c> as
+    /// predicates, a <c>with</c> update and a target's payload as values in
+    /// the arm that builds the next state. None can hoist a call ahead of it,
+    /// and an arrow carries no channel a callee's rejection could take, so an
+    /// effectful call anywhere in one is refused at the call.
+    /// </summary>
+    private void RefuseEffectfulCallsInArrows(
+        TransitionEntry entry, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        var calls = TransitionTargets.CallsBy(_activeAnalysis!);
+        foreach (var arrow in entry.Arrows)
         {
-            foreach (var arrow in entry.Arrows)
+            if (arrow.Guard is { } guard)
+                RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
+                    host, module, functionsByName, matchSubject: false,
+                    clause: "a `when` guard");
+            RefuseEffectfulCallsInChecks(arrow.Checks, null, host, module, functionsByName);
+            // A target that builds a state calls nothing at its head, whatever
+            // function shares the state's name: only its payload is code
+            // (#744; Codex 4408041126). A target that calls a function, as
+            // the typed table resolved its head, is code whole.
+            IReadOnlyList<AstNode> code = arrow.TargetVariant switch
             {
-                // A `when` guard (#744) is lowered as a switch-arm predicate,
-                // with no statement to hoist a call ahead of, like a check.
-                if (arrow.Guard is { } guard)
-                    RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
-                        $"Transition '{entry.Name}' of {owner}", module, functionsByName, matchSubject: false,
-                        clause: "a `when` guard");
-                RefuseEffectfulCallsInChecks(arrow.Checks, null, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
-            }
+                null => [],
+                CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } built when !calls(built) => built.Arguments,
+                { } whole => [whole],
+            };
+            foreach (var value in code)
+                RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
+                    host, module, functionsByName, matchSubject: false,
+                    clause: "a target's payload", why: ValueWhy);
+            foreach (var update in arrow.WithUpdates)
+                RefuseEffectfulCallsInCheck(update.Value, null, anyRejection: true,
+                    host, module, functionsByName, matchSubject: false,
+                    clause: "a `with` update", why: ValueWhy);
         }
     }
+
+    private const string PreconditionWhy =
+        "which is a precondition and cannot carry the call's effect; bind the call in the body and test its value there";
+
+    private const string ValueWhy =
+        "which is lowered as a value and cannot carry the call's effect; call a function that neither rejects nor emits";
 
     private void RefuseEffectfulCallsInChecks(
         IReadOnlyList<CheckClause> checks, TypeRef? callerRejects, string host, ModuleDecl module,
@@ -154,15 +149,14 @@ public sealed partial class TypeChecker
     private void RefuseEffectfulCallsInCheck(
         AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
-        string clause = "a `check` clause")
+        string clause = "a `check` clause", string why = PreconditionWhy)
     {
         if (node is CallExpr call
             && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
-                $"{host} calls {effect} in {clause}, which is a precondition and cannot "
-                + "carry the call's effect; bind the call in the body and test its value there",
+                $"{host} calls {effect} in {clause}, {why}",
                 DiagnosticSeverity.Error,
                 call.Location));
         }
@@ -170,7 +164,7 @@ public sealed partial class TypeChecker
         {
             RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
                 matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
-                clause);
+                clause, why);
         }
     }
 
@@ -288,12 +282,16 @@ public sealed partial class TypeChecker
         CallExpr call, TypeRef? callerRejects, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false)
     {
-        // A civil conversion the caller's channel carries (#797).
+        // A civil conversion the caller's channel carries (#797), or, with
+        // `anyRejection`, any rejecting conversion where the position carries
+        // no channel: a `with` value or a declaration's `check` lowers it as a
+        // plain value, which the host refused (TRULIC0001).
         if (_conversions is not null && _conversions.TryGetValue(call, out var member))
         {
             return !matchSubject
-                   && callerRejects is not null
-                   && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)
+                   && (anyRejection
+                       || (callerRejects is not null
+                           && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)))
                 ? $"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')"
                 : null;
         }
@@ -313,7 +311,7 @@ public sealed partial class TypeChecker
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
         // A callee that also emits has no handling form, so its call is never
         // a handled subject (`matchSubject` is false for it) and is hoisted.
-        var emits = !_inHandler && _activeAnalysis!.CallEmits(call.Target);
+        var emits = _activeAnalysis!.CallEmits(call.Target);
 
         return (propagatesRejection, emits) switch
         {

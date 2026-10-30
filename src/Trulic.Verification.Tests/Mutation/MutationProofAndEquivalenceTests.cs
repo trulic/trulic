@@ -1239,14 +1239,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 subjectKind => subjectKind,
                 subjectKind => oracle.RequiredSteps(functionVariant with { SubjectKind = subjectKind }).Count);
 
-        Assert.Equal(7, outcomes.Count);
+        Assert.Equal(6, outcomes.Count);
         Assert.Equal(1, outcomes[MutationSubjectKind.Function]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Unknown]);
         Assert.Equal(0, outcomes[MutationSubjectKind.TypeAlias]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Shape]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Entity]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Union]);
-        Assert.Equal(0, outcomes[MutationSubjectKind.Projection]);
     }
 
     [Theory]

@@ -8,6 +8,7 @@ internal sealed class BoundedSolver : IDisposable
     private readonly uint _rlimit;
     private readonly Context _context;
     private readonly SolverExperiment? _experiment;
+    private readonly bool _coreFallback;
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly List<(BoolExpr Constraint, BoolExpr Literal)> _tracked = new();
     private readonly Stack<int> _trackedFloors = new();
@@ -18,12 +19,14 @@ internal sealed class BoundedSolver : IDisposable
         Context context,
         Solver builder,
         uint rlimit,
-        SolverExperiment? experiment)
+        SolverExperiment? experiment,
+        bool coreFallback = false)
     {
         _context = context;
         _builder = builder;
         _rlimit = rlimit;
         _experiment = experiment;
+        _coreFallback = coreFallback;
     }
 
     public string ReasonUnknown => _last?.ReasonUnknown ?? string.Empty;
@@ -81,6 +84,7 @@ internal sealed class BoundedSolver : IDisposable
         _last = SmtWorkerProtocol.Run(
             declarationBuilder.ToString(), _rlimit, assertions, trackedAssertions, requests,
             experiment: _experiment,
+            coreFallback: _coreFallback,
             cancellationToken: cancellation.Token);
         return _last.Status;
     }

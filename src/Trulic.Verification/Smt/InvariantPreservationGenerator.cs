@@ -12,7 +12,9 @@ namespace Trulic.Verification.Smt;
 /// shape-level <c>check</c> clauses, emits one VC per
 /// (transformer × individual check): for every pre-state satisfying the
 /// check, the post-state (after the transformer applies its
-/// <c>with</c> updates) satisfies the same check.
+/// <c>with</c> updates) satisfies the same check. A fact's arrow (#744)
+/// updates the record as a command's does and owes the same, named
+/// <c>{Union}.{Fact}</c>.
 ///
 /// <para>This slice ships the <strong>structural short-circuit pre-pass</strong>
 /// (ADR-0003 §Structural short-circuit on invariant preservation). When
@@ -107,51 +109,70 @@ internal static class InvariantPreservationGenerator
             arrowsBefore[entry.Name] = firstIndex + entry.Arrows.Count;
             for (int at = 0; at < entry.Arrows.Count; at++)
             {
-                var arrowIndex = firstIndex + at;
                 var arrow = entry.Arrows[at];
                 // An inherited arrow's position is the union's, which may be
                 // another module's: the obligation stands at the shape's.
-                var site = TransitionDecoration.SiteOf(transitions, entry, arrow);
-                // An arrow assigns the target-field (the field the
-                // transitions block is keyed on) unless it keeps the state
-                // (`=> unchanged`, #744). Anything else the arrow touches is
-                // in WithUpdates.
-                var assigned = CollectAssignedFields(
-                    arrow.IsUnchanged ? null : targetField, arrow.WithUpdates);
+                Add(entry.Name, firstIndex + at, arrow, TransitionDecoration.SiteOf(transitions, entry, arrow));
+            }
+        }
 
-                for (int i = 0; i < checks.Count; i++)
-                {
-                    var checkIndex = i;
-                    var (referenced, hasCall) = CollectReferencedFields(checks[i].Condition);
-                    // A function call inside a check can transitively read any
-                    // field of `Self`, so the assigned/referenced disjointness
-                    // test no longer bounds what the post-state actually
-                    // observes. Refuse the short-circuit conservatively
-                    // (ADR-0003 §Structural short-circuit on invariant preservation).
-                    var disjoint = !hasCall && !assigned.Overlaps(referenced);
+        // A fact's arrow (#744) updates the record as a command's does, so
+        // it owes the same obligations. Two groups may name a variant alike,
+        // so a fact's obligations carry its union; a fact is never named like
+        // a command (TRULIC2003), and a union's name is no command's either
+        // way since the name has two parts.
+        foreach (var group in transitions.Handles)
+        {
+            var factArrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
+            foreach (var fact in group.Facts)
+            {
+                var firstIndex = factArrowsBefore.GetValueOrDefault(fact.Name);
+                factArrowsBefore[fact.Name] = firstIndex + fact.Arrows.Count;
+                for (int at = 0; at < fact.Arrows.Count; at++)
+                    Add($"{group.Union.Name}.{fact.Name}", firstIndex + at, fact.Arrows[at], fact.Arrows[at].Location);
+            }
+        }
 
-                    subjects.Add(new ModuleVcSubject(
-                        // The arrow index discriminates the VCs of a transformer
-                        // with more than one arrow (`A => C` and `B => C` under
-                        // one `T()`), which otherwise collide on the same
-                        // `{shape}.{transformer}.{check}` name and crash the LSP's
-                        // per-name reconcile (#311). It is stable across
-                        // location-only edits, so a shifted arrow repositions
-                        // rather than churning identity.
-                        EntryName: $"vc.invariant.{shapeName}.{entry.Name}.{arrowIndex}.{checkIndex}",
-                        SourceFile: sourceFile,
-                        Line: site.Line,
-                        Column: site.Column,
-                        TargetFunction: $"{module.Name}.{shapeName}.{entry.Name}",
-                        Claim: ModuleVcClaim.InvariantPreservation,
-                        // A recursive envelope is refused without touching Z3
-                        // (Instant). Otherwise disjoint pairs close structurally
-                        // without Z3 at Instant; overlapping pairs defer to
-                        // Background (day-1 emits an honest Unverified rather than
-                        // a silent Verified).
-                        Tier: isRecursiveEnvelope || disjoint ? VcTier.Instant : VcTier.Background,
-                        Discharge: (s, _) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope)));
-                }
+        void Add(string transformer, int arrowIndex, TransitionArrow arrow, SourceLocation site)
+        {
+            // An arrow assigns the target-field (the field the transitions
+            // block is keyed on) unless it keeps the state (`=> unchanged`,
+            // #744). Anything else the arrow touches is in WithUpdates.
+            var assigned = CollectAssignedFields(
+                arrow.IsUnchanged ? null : targetField, arrow.WithUpdates);
+
+            for (int i = 0; i < checks.Count; i++)
+            {
+                var checkIndex = i;
+                var (referenced, hasCall) = CollectReferencedFields(checks[i].Condition);
+                // A function call inside a check can transitively read any
+                // field of `Self`, so the assigned/referenced disjointness
+                // test no longer bounds what the post-state actually
+                // observes. Refuse the short-circuit conservatively
+                // (ADR-0003 §Structural short-circuit on invariant preservation).
+                var disjoint = !hasCall && !assigned.Overlaps(referenced);
+
+                subjects.Add(new ModuleVcSubject(
+                    // The arrow index discriminates the VCs of a transformer
+                    // with more than one arrow (`A => C` and `B => C` under
+                    // one `T()`), which otherwise collide on the same
+                    // `{shape}.{transformer}.{check}` name and crash the LSP's
+                    // per-name reconcile (#311). It is stable across
+                    // location-only edits, so a shifted arrow repositions
+                    // rather than churning identity.
+                    EntryName: $"vc.invariant.{shapeName}.{transformer}.{arrowIndex}.{checkIndex}",
+                    SourceFile: sourceFile,
+                    Line: site.Line,
+                    Column: site.Column,
+                    TargetFunction: $"{module.Name}.{shapeName}.{transformer}",
+                    Claim: ModuleVcClaim.InvariantPreservation,
+                    // A recursive envelope is refused without touching Z3
+                    // (Instant). Otherwise disjoint pairs close structurally
+                    // without Z3 at Instant; overlapping pairs defer to
+                    // Background (day-1 emits an honest Unverified rather than
+                    // a silent Verified).
+                    Tier: isRecursiveEnvelope || disjoint ? VcTier.Instant : VcTier.Background,
+                    Discharge: (s, _) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope)));
             }
         }
     }

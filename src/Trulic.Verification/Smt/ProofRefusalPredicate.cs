@@ -118,8 +118,9 @@ public static class ProofRefusalPredicate
         // (Unverified / TRULIC3013) must win over any widenable refusal that the
         // depth-first walk would otherwise hit first.
         var divisionOperands = DivisionOperands(module, analysis);
+        var buildsCase = BuildsPayloadCase(analysis);
         var taintWalker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, taintOnly: true);
+            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -148,8 +149,18 @@ public static class ProofRefusalPredicate
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, divisionOperands);
+            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, buildsCase);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
+    }
+
+    /// <summary>Whether a call builds an inline case with a payload
+    /// (<see cref="PayloadCaseConstruction"/>), which the encoder states as the
+    /// case's constructor (#744): no function, so nothing out of the module.</summary>
+    private static Func<CallExpr, bool> BuildsPayloadCase(ModuleAnalysis analysis)
+    {
+        var bareUnion = PayloadCaseConstruction.TableUnionOf(analysis);
+        var calls = PayloadCaseConstruction.CallsOf(analysis);
+        return call => PayloadCaseConstruction.Of(call, analysis.EffectiveVariantsOf, bareUnion, calls) is not null;
     }
 
     private static Refusal? Walk(
@@ -225,7 +236,7 @@ public static class ProofRefusalPredicate
         DivisionOperands(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
         {
             var found = new Dictionary<DivisionSite, (string?, string?)>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             {
                 foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedExpr))
                 {
@@ -295,7 +306,7 @@ public static class ProofRefusalPredicate
         ArithmeticDigits(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
         {
             var found = new Dictionary<DivisionSite, Digits>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             {
                 foreach (var site in BoundSites.Collect(root, analysis, n => n is BinaryExpr { Operator: "*" or "+" or "-" }))
                 {
@@ -391,6 +402,7 @@ public static class ProofRefusalPredicate
         private readonly ExternTaintAnalyzer? _externTaint;
         private readonly string _module;
         private readonly bool _taintOnly;
+        private readonly Func<CallExpr, bool> _buildsPayloadCase;
         private readonly Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
             _divisionOperands;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
@@ -407,8 +419,10 @@ public static class ProofRefusalPredicate
             ExternTaintAnalyzer? externTaint,
             string module,
             Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>> divisionOperands,
+            Func<CallExpr, bool> buildsPayloadCase,
             bool taintOnly = false)
         {
+            _buildsPayloadCase = buildsPayloadCase;
             _byName = byName;
             _externTaint = externTaint;
             _module = module;
@@ -679,7 +693,19 @@ public static class ProofRefusalPredicate
                 // visibility we cannot prove the callee exact under the
                 // Real encoding. Not a taint — the extern-aware check above
                 // already ruled that out.
+                // A call that builds a case with a payload is no function at
+                // all: the encoder states the case's constructor (#744).
+                if (_buildsPayloadCase(call)) return null;
                 if (_taintOnly) return null;
+                // `Union.Variants.Case(…)` that builds no case this tier reads
+                // (an arity the case does not take) still names what it is.
+                if (call.Target is QualifiedIdentifierExpr { Parts: [.., var owner, "Variants", _] })
+                {
+                    return new Refusal(
+                        $"`{name}` is a case of `{owner}` with a payload, which this tier does not encode",
+                        call.Location,
+                        Kind.OutOfModule);
+                }
                 return new Refusal(
                     $"call to `{name}` reaches a function whose body is not visible in this module",
                     call.Location,

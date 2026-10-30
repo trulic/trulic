@@ -323,10 +323,20 @@ public static class EntityIdentityAnalyzer
 
         if (entity.Transitions is { } transitions)
         {
-            foreach (var entry in transitions.Entries)
+            // A fact (#744) binds its variant, and its arrows read the fields
+            // as a command's do.
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
             {
                 foreach (var param in entry.Params)
                     names.Add(param.Name);
+                if (entry.Binding is { } binding)
+                    names.Add(binding);
+                // A head or a source that is a pattern (#1241 D16) binds its names.
+                foreach (var binder in TransitionPatterns.Binders(entry.HeadPattern))
+                    names.Add(binder.Name);
+                foreach (var arrow in entry.Arrows)
+                    foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                        names.Add(binder.Name);
 
                 CollectBindings(entry.OtherwiseRejects);
                 foreach (var arrow in entry.Arrows)

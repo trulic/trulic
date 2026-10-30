@@ -46,7 +46,7 @@ public static class AliasMixingAnalyzer
 
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var sites = BoundSites.Collect(root, analysis,
                 n => n is BinaryExpr { Operator: "==" or "!=" });
@@ -58,7 +58,7 @@ public static class AliasMixingAnalyzer
             }
         }
 
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var sites = BoundSites.Collect(root, analysis, n => n is CallExpr);
             foreach (var site in sites)

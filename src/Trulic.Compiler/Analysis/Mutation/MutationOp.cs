@@ -63,7 +63,10 @@ internal enum MutationOp
 
     /// <summary>Step a transition arrow's TARGET state to the next declared
     /// zero-payload variant of the state union (#744): the edit that sends an
-    /// input to the wrong state while every guard and check still holds.</summary>
+    /// input to the wrong state while every guard and check still holds. A
+    /// plain arrow (no guard, <c>with</c>, target payload or <c>check</c>)
+    /// outside a guarded chain is not stepped: its target is the spec itself,
+    /// and it owes no row.</summary>
     ArrowTargetSwap,
 
     /// <summary>Drop a transition arrow's <c>when</c> guard, or negate it
@@ -74,6 +77,8 @@ internal enum MutationOp
 
     /// <summary>Swap a transition arrow with the next arrow of the same
     /// transition that shares a source with it (#744): the first match wins, so
-    /// the order of a guarded chain is part of its meaning.</summary>
+    /// the order of a guarded chain is part of its meaning. Two plain arrows
+    /// are not swapped: the swap leaves one never taken from the shared state,
+    /// which the compiler reports (TRULIC2049).</summary>
     ArrowReorder,
 }

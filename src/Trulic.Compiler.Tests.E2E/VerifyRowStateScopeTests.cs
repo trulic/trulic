@@ -1,24 +1,14 @@
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// What <c>state</c> reaches in a projection <c>verify</c> row, measured through
-/// the same classifier the probe corpus uses.
+/// What <c>state</c> reaches in a row of facts (#744), measured through the
+/// same classifier the probe corpus uses. Re-expressed from a projection
+/// <c>verify</c> row (D5): a read model binds no <c>state</c> anywhere, so a
+/// row that names it names nothing.
 /// <para>
-/// The <c>init</c> block is settled: it binds no accumulator, and
-/// <c>probes/619-state-in-init</c> records the refusal. A ROW is a different
-/// position with a different owner.
-/// <c>UndefinedReferenceAnalyzer.CollectQualifiedHeads</c> seeds <c>state</c>
-/// into the module-wide admission set, and a row's value is walked against that
-/// set, so a BARE <c>state</c> in a row is admitted and reaches Roslyn. The
-/// MEMBER form is refused, which is why the member surface declines by position
-/// rather than by "the receiver has no type".
-/// </para>
-/// <para>
-/// These two cases are the committed reproduction for the deferred finding. The
-/// bare case belongs in <c>probes/</c>, and it cannot go there yet:
-/// <c>probes/README.md</c> refuses a manifest that cites an unrelated issue, and
-/// citing #619 would make the corpus expect a flip when #619 closes. The probe
-/// lands once the finding has a number of its own.
+/// Both spellings are refused at analysis: the bare name as undefined
+/// (TRULIC2002), and the member form as undefined and as a member read the
+/// receiver cannot answer (TRULIC2123).
 /// </para>
 /// </summary>
 public class VerifyRowStateScopeTests
@@ -32,19 +22,17 @@ public class VerifyRowStateScopeTests
 
         shape Box {
           Count: Integer
-        }
 
-        projection Box handles Ev {
-          init {
-            Count: 0,
-          }
+          transitions {
+            init { Count: 0 }
 
-          when Tick(evt) {
-            return state with { Count: state.Count + 1 };
-          }
+            Ev {
+              Tick: _ => with { Count: Count + 1 }
+            }
 
-          verify "a row naming state bare" {
-            [ Ev.Tick ] is { Count: state }
+            verify "a row naming state bare" {
+              [ Ev.Tick ] is { Count: state }
+            }
           }
         }
         """;
@@ -58,25 +46,23 @@ public class VerifyRowStateScopeTests
 
         shape Box {
           Count: Integer
-        }
 
-        projection Box handles Ev {
-          init {
-            Count: 0,
-          }
+          transitions {
+            init { Count: 0 }
 
-          when Tick(evt) {
-            return state with { Count: state.Count + 1 };
-          }
+            Ev {
+              Tick: _ => with { Count: Count + 1 }
+            }
 
-          verify "a row naming a member of state" {
-            [ Ev.Tick ] is { Count: state.Count }
+            verify "a row naming a member of state" {
+              [ Ev.Tick ] is { Count: state.Count }
+            }
           }
         }
         """;
 
     [Fact]
-    public void BareStateInAProjectionVerifyRow_IsRefusedAtAnalysis()
+    public void BareStateInARowOfFacts_IsRefusedAtAnalysis()
     {
         var outcome = InvariantClassifier.ClassifySources([("RowStateBare.trulic", BareState)]);
 
@@ -84,7 +70,7 @@ public class VerifyRowStateScopeTests
     }
 
     [Fact]
-    public void StateMemberInAProjectionVerifyRow_IsRefusedAtAnalysis()
+    public void StateMemberInARowOfFacts_IsRefusedAtAnalysis()
     {
         var outcome = InvariantClassifier.ClassifySources([("RowStateMember.trulic", StateMember)]);
 

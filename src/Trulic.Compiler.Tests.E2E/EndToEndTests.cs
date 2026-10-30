@@ -172,11 +172,13 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void Events_CustomerDashboardProjectionWithThreeHandlers()
+    public void Events_CustomerDashboardReadModelWithThreeFacts()
     {
+        // Re-expressed from a projection with three handlers (#744, D5).
         var module = TrulicParser.Parse(LoadExample("EventsAndProjections.trulic"));
-        var proj = module.Declarations.OfType<ProjectionDecl>().Single(p => p.Name == "CustomerDashboard");
-        Assert.Equal(3, proj.Handlers.Count);
+        var dashboard = module.Declarations.OfType<ShapeDecl>().Single(p => p.Name == "CustomerDashboard");
+        var group = Assert.Single(dashboard.Transitions!.Handles);
+        Assert.Equal(3, group.Facts.Count);
     }
 
     // =========================================================================

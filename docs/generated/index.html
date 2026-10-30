@@ -1059,6 +1059,26 @@ Total: 120.00
 <tr><td><code>LastActivityAt</code></td><td><code>Option&lt;Instant&gt;</code></td><td>—</td><td>—</td></tr>
 </tbody>
 </table>
+<p><strong>Built from:</strong> <code>OrderEvent</code></p>
+<p><strong>Initial record:</strong> <code>CustomerId: Uuid.Empty</code>, <code>OrdersSubmitted: 0</code>, <code>TotalPaid: 0.00</code>, <code>LastActivityAt: None</code></p>
+<table>
+<thead>
+<tr><th>Fact</th><th>Arrow</th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderSubmitted evt</code></td><td><code>_ =&gt; with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
+</tbody>
+</table>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>counts submissions and accumulates payments</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 }</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Examples.EventsAndProjections.PaymentLedger" data-name="paymentledger">
 <h3><code>PaymentLedger</code></h3>
@@ -1071,6 +1091,31 @@ Total: 120.00
 <tr><td><code>Received</code></td><td><code>Money</code></td><td>—</td><td>—</td></tr>
 </tbody>
 </table>
+<p><strong>Built from:</strong> <code>OrderEvent</code> (rejects <code>LedgerError</code>)</p>
+<p><strong>Initial record:</strong> <code>Submitted: false</code>, <code>Received: 0.00</code></p>
+<table>
+<thead>
+<tr><th>Fact</th><th>Arrow</th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderSubmitted</code></td><td><code>_ =&gt; with { Submitted: true }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { Received: Received + evt.Amount }</code> <code>check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }</code></td></tr>
+<tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
+</tbody>
+</table>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>accumulates captures made after submission</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 }</li>
+</ul>
+</li>
+<li><strong>a capture before submission aborts the replay; the later submission never rescues it</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission</li>
+</ul>
+</li>
+</ul>
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.EventsAndProjections.DiscountedTotal" data-name="discountedtotal">
@@ -1102,69 +1147,6 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <li><strong>Submitting an order that is not a draft is refused</strong> <em>[verified]</em>
 <ul>
 <li><code>(Order.Submitted, moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
-</ul>
-</li>
-</ul>
-</div>
-<h2>Projections</h2>
-<div class="decl" id="d-Examples.EventsAndProjections.CustomerDashboard-2" data-name="customerdashboard">
-<h3><code>CustomerDashboard</code></h3>
-<p>Handles: <code>OrderEvent</code></p>
-<p><strong>Initial state:</strong></p>
-<pre class="code" data-lang="trulic">
-CustomerId: Uuid.Empty
-OrdersSubmitted: 0
-TotalPaid: 0.00
-LastActivityAt: None
-</pre>
-<table>
-<thead>
-<tr><th>Event</th><th>Binding</th><th style="text-align:center">Body size</th></tr>
-</thead>
-<tbody>
-<tr><td><code>OrderSubmitted</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>PaymentCaptured</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>InventoryReserved</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>counts submissions and accumulates payments</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 }</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Examples.EventsAndProjections.PaymentLedger-2" data-name="paymentledger">
-<h3><code>PaymentLedger</code></h3>
-<p>Handles: <code>OrderEvent</code></p>
-<p>Rejects: <code>LedgerError</code> — the fold yields <code>Result&lt;PaymentLedger, LedgerError&gt;</code> and replay stops at the first rejection.</p>
-<p><strong>Initial state:</strong></p>
-<pre class="code" data-lang="trulic">
-Submitted: false
-Received: 0.00
-</pre>
-<table>
-<thead>
-<tr><th>Event</th><th>Binding</th><th style="text-align:center">Body size</th></tr>
-</thead>
-<tbody>
-<tr><td><code>OrderSubmitted</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>PaymentCaptured</code></td><td><code>evt</code></td><td style="text-align:center">2</td></tr>
-<tr><td><code>InventoryReserved</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>accumulates captures made after submission</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 }</li>
-</ul>
-</li>
-<li><strong>a capture before submission aborts the replay; the later submission never rescues it</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission</li>
 </ul>
 </li>
 </ul>
@@ -4071,7 +4053,6 @@ switch — the toolchain is its own first adopter.</p>
 <li><strong><code>Function</code></strong></li>
 <li><strong><code>TypeAlias</code></strong></li>
 <li><strong><code>Tag</code></strong></li>
-<li><strong><code>Projection</code></strong></li>
 <li><strong><code>Field</code></strong></li>
 <li><strong><code>Variant</code></strong></li>
 <li><strong><code>Member</code></strong></li>
@@ -4088,7 +4069,6 @@ switch — the toolchain is its own first adopter.</p>
 <li><strong><code>Function</code></strong></li>
 <li><strong><code>TypeParameter</code></strong></li>
 <li><strong><code>Key</code></strong></li>
-<li><strong><code>Event</code></strong></li>
 <li><strong><code>Field</code></strong></li>
 <li><strong><code>EnumMember</code></strong></li>
 </ul>
@@ -4117,9 +4097,9 @@ to Class — the closest protocol kind for shapes/entities/unions alike.</p>
 <h3><code>pure SymbolRendering(decl: OutlineDecl): LspSymbolKind</code></h3>
 <p>How each outline construct renders as an LSP symbol kind: unions and
 error sets are enums (closed variant sets), traits are interfaces,
-aliases borrow TypeParameter, tags borrow Key, projections borrow
-Event — the protocol has no closer kinds for those three.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
+aliases borrow TypeParameter and tags borrow Key — the protocol has no
+closer kinds for those two.</p>
+<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Outline symbol rendering</strong> <em>[verified]</em>
@@ -4133,7 +4113,6 @@ Event — the protocol has no closer kinds for those three.</p>
 <li><code>OutlineDecl.Function</code> == LspSymbolKind.Function</li>
 <li><code>OutlineDecl.TypeAlias</code> == LspSymbolKind.TypeParameter</li>
 <li><code>OutlineDecl.Tag</code> == LspSymbolKind.Key</li>
-<li><code>OutlineDecl.Projection</code> == LspSymbolKind.Event</li>
 <li><code>OutlineDecl.Field</code> == LspSymbolKind.Field</li>
 <li><code>OutlineDecl.Variant</code> == LspSymbolKind.EnumMember</li>
 <li><code>OutlineDecl.Member</code> == LspSymbolKind.EnumMember</li>
@@ -5728,7 +5707,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </section>
 <section id="requirements" class="page">
 <h1>Requirements Coverage</h1>
-<p>Every <code>fulfills("&lt;id&gt;")</code> annotation in the repo, grouped by reference id (e.g. <code>REQ-*</code>, <code>SPEC-*</code>, <code>GH-*</code>, <code>JIRA-*</code>). Anchors point at the fulfilling function, verification (on a function, a transitions block, or a projection), or transition arrow.</p>
+<p>Every <code>fulfills("&lt;id&gt;")</code> annotation in the repo, grouped by reference id (e.g. <code>REQ-*</code>, <code>SPEC-*</code>, <code>GH-*</code>, <code>JIRA-*</code>). Anchors point at the fulfilling function, verification (on a function or a transitions block), or transition arrow.</p>
 <h2><a href="https://example.com/privacy/12">PRIV-12</a></h2>
 <ul>
 <li><strong>Examples.Governance</strong> — function <code>SanitizeForPublic</code></li>
@@ -5963,7 +5942,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"><code>IsOverridable</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.CompletionRendering"><code>CompletionRendering</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.SymbolRendering"><code>SymbolRendering</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.SymbolRendering"><code>SymbolRendering</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RefusalOutcome"><code>RefusalOutcome</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.DefectLabel"><code>DefectLabel</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.TrxOutcome"><code>TrxOutcome</code></a></td><td>Happy paths 1/1</td></tr>
