@@ -140,6 +140,8 @@ internal static partial class LandingProofGenerator
                     }));
             }
         }
+        // A generic owner's seed, which no row run reads (plan H).
+        subjects.AddRange(SeedSubjects(module, sourceFile, analysis));
         return subjects;
     }
 

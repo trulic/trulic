@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
@@ -414,6 +415,13 @@ public static class VerifyRunner
         var paths = modulePaths.ToList();
         foreach (var result in results)
         {
+            if (result.Claim == ModuleVcClaim.None
+                && VerifyEntryNaming.IsValueJudgement(result.EntryName))
+            {
+                if (ValueJudgementFailure(result, modules, paths) is { } judged)
+                    yield return judged;
+                continue;
+            }
             if (result.Claim != ModuleVcClaim.None
                 || result.State == VerificationState.Verified
                 || result.Message is null
@@ -463,6 +471,51 @@ public static class VerifyRunner
                 + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
                 DiagnosticSeverity.Error, row));
         }
+    }
+
+    /// <summary>
+    /// What the build's read of an example or a seed found (#751, plan H):
+    /// nothing when it built, <c>TRULIC2173</c> at the value when the record's
+    /// guard refused it ("Not a valid T"), since the value fails on every
+    /// read, and <c>TRULIC3020</c> when it threw anything else or could not
+    /// be read, since then nothing shows the value is valid.
+    /// </summary>
+    private static ModuleDiagnostic? ValueJudgementFailure(
+        VerificationResult result, IReadOnlyList<ModuleDecl> modules, List<string> paths)
+    {
+        if (result.State == VerificationState.Verified)
+            return null;
+        var file = paths.IndexOf(result.SourceFile);
+        if (file < 0)
+            return null;
+        var module = modules[file];
+        var owner = result.TargetFunction.StartsWith(module.Name + ".", StringComparison.Ordinal)
+            ? result.TargetFunction[(module.Name.Length + 1)..]
+            : result.TargetFunction;
+        var what = result.EntryName.StartsWith(VerifyEntryNaming.SeedEntryPrefix, StringComparison.Ordinal)
+            ? "the `init { … }` seed"
+            : $"example `{result.EntryName[(VerifyEntryNaming.ExampleEntryPrefix.Length + owner.Length + 1)..]}`";
+        var at = new SourceLocation(result.Line, result.Column);
+        var message = result.Message ?? "";
+        if (ThrownLanding.Match(message) is { Success: true } thrown)
+        {
+            var type = thrown.Groups["alias"].Value;
+            return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                DiagnosticCodes.SureLandingFailure,
+                $"{what} is not a valid {type}: {message}. The build read it, and it fails on every read, "
+                + "so a declared rejection does not make it valid.",
+                DiagnosticSeverity.Error, at)
+            {
+                Help = $"build a {type} its checks accept.",
+            });
+        }
+        return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+            DiagnosticCodes.UnprovenLanding,
+            $"{what} could not be evaluated when the build ran: {message}",
+            DiagnosticSeverity.Error, at)
+        {
+            Help = $"build the {owner} from values the build can read, such as constants and calls that do not throw.",
+        });
     }
 
     /// <summary>

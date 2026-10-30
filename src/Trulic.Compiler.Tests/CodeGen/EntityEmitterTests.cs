@@ -159,7 +159,7 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("static readonly Order Draft", code);
+        Assert.Contains("public static Order Draft => __example_Draft ??= new(", code);
     }
 
     [Fact]
@@ -209,15 +209,16 @@ public class EntityEmitterTests
                 /// <summary>
                 /// Example: Empty
                 /// </summary>
-                public static readonly Page<long> Empty = new(
+                public static Page<long> Empty => __example_Empty ??= new(
                     Id: new global::System.Guid("00000000-0000-0000-0000-000000000000"),
                     Items: global::Trulic.Runtime.TrulicList.Of<long>()
                 );
+                private static Page<long>? __example_Empty;
 
             }
 
             """.ReplaceLineEndings("\n"), companion.ReplaceLineEndings("\n"));
-        Assert.DoesNotContain("static readonly Page<T>", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("static Page<T>", code, StringComparison.Ordinal);
     }
 
     [Fact]

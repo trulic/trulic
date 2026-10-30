@@ -120,7 +120,7 @@ public static class EntityEmitter
 
         sb.AppendLine("}");
         ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
-        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks);
+        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }

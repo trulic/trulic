@@ -433,18 +433,20 @@ public sealed record Point(
     /// <summary>
     /// Example: Origin
     /// </summary>
-    public static readonly Point Origin = new(
+    public static Point Origin => __example_Origin ??= new(
         X: 0,
         Y: 0
     );
+    private static Point? __example_Origin;
 
     /// <summary>
     /// Example: Up
     /// </summary>
-    public static readonly Point Up = new(
+    public static Point Up => __example_Up ??= new(
         X: 1,
         Y: 1
     );
+    private static Point? __example_Up;
 
 
     public static global::Trulic.Runtime.ParseResult<Point> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -600,9 +602,10 @@ public sealed record Amount(
     /// <summary>
     /// Example: Good
     /// </summary>
-    public static readonly Amount Good = new(
+    public static Amount Good => __example_Good ??= new(
         V: 5
     );
+    private static Amount? __example_Good;
 
 
     public static global::Trulic.Runtime.ParseResult<Amount> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -685,18 +688,20 @@ public sealed record Crate(
     /// <summary>
     /// Example: Big
     /// </summary>
-    public static readonly Crate Big = new(
+    public static Crate Big => __example_Big ??= new(
         Stage: Phase.Open,
         V: 500
     );
+    private static Crate? __example_Big;
 
     /// <summary>
     /// Example: Small
     /// </summary>
-    public static readonly Crate Small = new(
+    public static Crate Small => __example_Small ??= new(
         Stage: Phase.Open,
         V: 5
     );
+    private static Crate? __example_Small;
 
 
     public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

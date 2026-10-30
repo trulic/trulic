@@ -2081,6 +2081,23 @@ fails `Balance >= 0 - Limit` (Account.Overdrawn) ``). A check that reads a field
 the build does not read, or calls a function, leaves the record to the gate.
 A row's expectation is not judged, because the emitted row guards it.
 
+**An example or a seed the build cannot decide is read when it runs.** An
+`example` or an `init { … }` seed whose checks read a value the build does
+not decide (a call, such as `Balance: Neg(5)`, or another example's field), or
+one that builds a record with checks inside it, is read in the build's row
+run: the host builds it, and the record's guard runs its checks. One that
+fails a check is **`TRULIC2173`** at the example or the seed
+(`` example `ByCall` is not a valid Account: Not a valid Account: a balance is
+not negative. ``), whether or not a row reads it. One that throws anything
+else, such as an overflow, is `TRULIC3020` there, since nothing shows it is
+valid. A generic owner's seed has no `Initial` to read, since its type
+arguments are the host's to name. Its fields cannot involve the type
+parameters, so the gate models the seed as it does any landing and proves
+each check over the values the seed sets: `init { Total: Start(2) }` holds
+where Z3 proves `Start(2) >= 0`. A seed Z3 cannot prove is `TRULIC3020`.
+`trulic compile` reads these; `dotnet build` stays analysis-only, so it
+judges only the examples and seeds built from constants.
+
 **A record is a landing too.** A record literal or a `with` of a shape or an
 entity that has checks builds the record, and its guard runs the checks
 there, wherever it stands, a comparison included (§3.6). So it lands as an
@@ -8273,6 +8290,15 @@ them, so `Payload: "x"` in `example One: Box<Integer>` is `TRULIC2115`.
 declaration's examples emit into a non-generic class of its bare name, so that
 name must be free in the module: examples of `shape BoxFunctions<T>` in module
 `R.Box` meet the module's `BoxFunctions` functions class, `TRULIC2003`.
+
+**An example is built on its first read.** In C#, an example is a static
+property of its type (`Order.Standard`, or `Box.One` on the class of a generic
+declaration's bare name), built the first time it is read and kept. An
+example that fails its checks throws at its own read, and the type's other
+examples still build; no read raises a `TypeInitializationException`. The
+build judges every example (§3.3): one built from constants when it analyses
+the module, and any other when it runs, so an example that fails its checks
+is `TRULIC2173` whether or not a row reads it.
 
 ```trulic emit
 module Docs.GenericExample

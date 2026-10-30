@@ -68,7 +68,9 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("public static readonly Flags Default", code);
+        // #751, plan H: an example is built on its first read and kept.
+        Assert.Contains("public static Flags Default => __example_Default ??= new(", code);
+        Assert.Contains("private static Flags? __example_Default;", code);
         Assert.Contains("Example: Default", code);
     }
 

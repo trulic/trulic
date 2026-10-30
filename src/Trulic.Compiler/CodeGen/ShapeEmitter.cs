@@ -115,7 +115,7 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
-        EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks);
+        EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -162,10 +162,13 @@ public static class ShapeEmitter
     /// A generic record's inline rejections (#751) are not of one
     /// instantiation, so they live in the non-generic <c>static partial
     /// class</c> of the same name, beside its examples, where
-    /// <c>Box.Empty</c> and <c>Box.Rejection</c> resolve.
+    /// <c>Box.Empty</c> and <c>Box.Rejection</c> resolve. The coverage
+    /// exclusion stands on one part of that class only, so where the examples'
+    /// part carries it (<paramref name="hasExamples"/>) this part does not.
     /// </summary>
     internal static void EmitRejectionCompanion(
-        StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks)
+        StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
+        bool hasExamples)
     {
         if (typeParams.Count == 0 || checks.Count == 0)
             return;
@@ -177,7 +180,8 @@ public static class ShapeEmitter
 
         sb.AppendLine();
         sb.AppendLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
-        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        if (!hasExamples)
+            sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public static partial class {name}");
         sb.AppendLine("{");
         sb.Append(members);
@@ -270,6 +274,17 @@ public static class ShapeEmitter
     /// Emits one example as a static member. Its summary is
     /// <c>Example: Name - doc</c>, the doc's Markdown rendered as every other
     /// summary renders it (#922).
+    /// <para>
+    /// The member is a property that builds the example on its first read and
+    /// keeps it (#751). A record's guard runs its checks wherever one is
+    /// built, and a field initializer would build every example of the type
+    /// in its type initializer, so one example that fails would fail the
+    /// type's first touch, as a <c>TypeInitializationException</c> that names
+    /// no example. Built on its own read, an example that fails throws its
+    /// own guard's exception there, and the type's other examples still read.
+    /// The build reads each example it cannot judge from constants
+    /// (<see cref="ManifestEmitter"/>), so a failing one does not build.
+    /// </para>
     /// </summary>
     internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
@@ -279,7 +294,8 @@ public static class ShapeEmitter
             ? $"Example: {example.Name}"
             : $"Example: {example.Name} - {exampleDoc}";
         sb.Append(CommonEmitter.EmitDocComment(new DocComment(summary, example.Location), "    ", crefs));
-        sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
+        var cache = ExampleCacheField(example.Name);
+        sb.AppendLine($"    public static {shapeName} {example.Name} => {cache} ??= new(");
 
         var assignments = example.Assignments.Select(a =>
         {
@@ -291,7 +307,11 @@ public static class ShapeEmitter
         });
         sb.AppendLine(string.Join(",\n", assignments));
         sb.AppendLine("    );");
+        sb.AppendLine($"    private static {shapeName}? {cache};");
         sb.AppendLine();
     }
+
+    /// <summary>The private field that keeps an example once it is built.</summary>
+    internal static string ExampleCacheField(string exampleName) => $"__example_{exampleName}";
 
 }

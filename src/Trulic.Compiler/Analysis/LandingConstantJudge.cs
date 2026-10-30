@@ -382,6 +382,46 @@ internal static class LandingConstantJudge
         return text.Length <= 80 ? text : text[..77] + "...";
     }
 
+    /// <summary>
+    /// Whether the build must read an example or an <c>init { … }</c> seed of
+    /// <paramref name="owner"/> in its row run (#751, plan H): the record it
+    /// builds has a check these constants do not decide, or one of its values
+    /// builds a record with checks (a literal of one, or a <c>with</c>), which
+    /// only the run reads. False for a value this judge decides, which
+    /// <see cref="Analyze"/> reports at build time.
+    /// </summary>
+    internal static bool NeedsRunJudgement(
+        AstNode owner, IReadOnlyList<FieldAssignment> fields, Func<string, bool> isCheckedRecord)
+    {
+        if (CheckedRecord.Of(owner) is { } record)
+        {
+            var environment = FieldsOf(fields);
+            if (record.Checks.Any(check => Evaluate(check.Condition, environment) is not bool))
+                return true;
+        }
+        return fields.Any(field => BuildsCheckedRecord(field.Value, isCheckedRecord));
+    }
+
+    /// <summary>
+    /// <see cref="NeedsRunJudgement(AstNode, IReadOnlyList{FieldAssignment}, Func{string, bool})"/>,
+    /// with the records that have checks named as <paramref name="analysis"/>
+    /// resolves them.
+    /// </summary>
+    internal static bool NeedsRunJudgement(
+        AstNode owner, IReadOnlyList<FieldAssignment> fields, ModuleAnalysis? analysis) =>
+        NeedsRunJudgement(owner, fields, name =>
+            analysis?.BindType(TypeRef.Simple(name)) is { } bound
+            && analysis.ResolvedDeclarationOf(bound) is { } declared
+            && CheckedType.OfRecord(declared.Declaration) is not null);
+
+    private static bool BuildsCheckedRecord(AstNode node, Func<string, bool> isCheckedRecord) =>
+        node switch
+        {
+            ConstructExpr construct when isCheckedRecord(construct.Type.Name) => true,
+            WithExpr => true,
+            _ => AstWalk.Children(node).Any(child => BuildsCheckedRecord(child, isCheckedRecord)),
+        };
+
     /// <summary>The fields a record literal, a <c>with</c>, an example or a
     /// seed sets to a value the judge reads; a nested path sets none.</summary>
     private static Dictionary<string, object> FieldsOf(IReadOnlyList<FieldAssignment> fields)
