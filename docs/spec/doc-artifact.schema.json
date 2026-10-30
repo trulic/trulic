@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.28; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.29; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.28",
-      "description": "Artifact schema version. Pinned to `0.28` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.29",
+      "description": "Artifact schema version. Pinned to `0.29` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -299,8 +299,8 @@
         "anchor": { "type": "string", "description": "Stable anchor fragment addressing this check (#210). Always emitted, but not required so `0.12` consumers predating it stay valid. A labelled check anchors on its label (`#/types/Age/check/at-least-18`); an unlabelled check falls back to its positional index within its scope (`#/types/Age/check/0`)." },
         "condition": { "type": "string", "description": "Source-like expression text for the guard." },
         "rejects": { "type": "string", "description": "Source-like expression text for the rejection value." },
-        "rejection": { "type": "string", "description": "Added in `0.28` (#751). On a type alias's check only: the rejection the check raises, scoped to the alias when the name is the alias's own (`WireId.OutOfRange`), or the declared error member it names (`OrderError.InvalidMoney`)." },
-        "message": { "type": "string", "description": "Added in `0.28` (#751). On a type alias's check only: the check's message, the `because` text or the string written after an inline rejection name. It is a message, not a payload." },
+        "rejection": { "type": "string", "description": "Added in `0.28` (#751) on a type alias's check; since `0.29` on a shape's and an entity's check too. The rejection the check raises, scoped to the declaring type when the name is its own (`WireId.OutOfRange`, `Account.Overdrawn`), or the declared error member it names (`OrderError.InvalidMoney`). Absent on a function's and a transition's check." },
+        "message": { "type": "string", "description": "Added in `0.28` (#751) on a type alias's check; since `0.29` on a shape's and an entity's check too. The check's message, the `because` text or the string written after an inline rejection name. It is a message, not a payload." },
         "because": { "type": "string", "description": "Optional rationale attached to the clause via `because \"...\"`." }
       }
     },
