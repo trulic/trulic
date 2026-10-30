@@ -1035,6 +1035,148 @@ public class TransitionChainGeneratorTests
             Arrows(output));
     }
 
+    /// <summary>
+    /// A <c>match</c> over a source's whole binding in a union's own block
+    /// encodes as any other match (#744; Codex 4421475692 follow-up): its
+    /// arms were left bare, because the rewrite did not resolve the union a
+    /// case binder names a case of, and the chain encoder refused every arrow
+    /// of the transition (TRULIC3006, "match arm pattern `CallExpr` is not
+    /// encoded"). Its payload is the one the source's other readings read, so
+    /// a second arrow whose guard repeats the first is never taken.
+    /// </summary>
+    [Theory]
+    [InlineData("Parked p", MatchP, "Parked(u)", "u > 3")]
+    [InlineData("Parked(u)", "u > 3", "Parked p", MatchP)]
+    [InlineData("Parked p", MatchP, "Parked q", "q.Until > 3")]
+    [InlineData("Parked { Until: w }", "w > 3", "Parked p", MatchPByField)]
+    public void AMatchOverASourcesWholeBinding_InAUnionsOwnBlock_IsEncoded(
+        string first, string firstGuard, string second, string secondGuard)
+    {
+        var output = Run($$"""
+            module Test.SourceChains
+
+            union Lot {
+              Empty
+              Parked(Until: Integer)
+              Done
+
+              transitions {
+                init Empty
+                Park(n: Integer): Empty => Parked(n)
+                Leave {
+                  {{first}} => Done when {{firstGuard}}
+                  {{second}} => Done when {{secondGuard}}
+                  Parked => Empty
+                }
+
+                verify "leaving" {
+                  Park(Empty, 4) == Lot.Parked(4)
+                  Leave(Lot.Parked(4)) == Done
+                  Leave(Lot.Parked(1)) == Empty
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Lot.Leave.Parked.0", VerificationState.Verified),
+                ("vc.arrow.Lot.Leave.Parked.1", VerificationState.Failed),
+                ("vc.arrow.Lot.Leave.Parked.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    private const string MatchP = "match p {\n  Parked(v) => v > 3\n  _ => false\n}";
+    private const string MatchPByField = "match p {\n  Parked { Until: v } => v > 3\n  _ => false\n}";
+
+    /// <summary>
+    /// A field machine's source binding and a fact's whole binding over a
+    /// union of two cases read the same way under a <c>match</c> that names
+    /// the binding's case and closes with <c>_</c> (#744; Codex 4421475692
+    /// follow-up sweep): the repeated guard's arrow is never taken.
+    /// </summary>
+    [Theory]
+    [InlineData("field", "Parked p", MatchP, "Parked(u)", "u > 3")]
+    [InlineData("field", "Parked(u)", "u > 3", "Parked p", MatchP)]
+    [InlineData("fact", "Captured c", MatchC, "Captured(n)", "n > 3")]
+    [InlineData("fact", "Captured(n)", "n > 3", "Captured c", MatchC)]
+    public void AMatchOverAWholeBinding_OnAFieldMachineOrAFact_IsEncoded(
+        string machine, string first, string firstGuard, string second, string secondGuard)
+    {
+        var source = machine == "field"
+            ? $$"""
+                module Test.Sweep
+
+                union Lot {
+                  Empty
+                  Parked(Until: Integer)
+                  Done
+                }
+
+                shape Car {
+                  Spot: Lot
+
+                  transitions on Spot {
+                    init { Spot: Lot.Empty }
+                    Park(n: Integer): Empty => Parked(n)
+                    Leave {
+                      {{first}} => Done when {{firstGuard}}
+                      {{second}} => Done when {{secondGuard}}
+                      Parked => Empty
+                    }
+
+                    verify "leaving" {
+                      Park({ Spot: Lot.Empty }, 4) is { Spot: Lot.Parked(4) }
+                      Leave({ Spot: Lot.Parked(4) }) is { Spot: Lot.Done }
+                      Leave({ Spot: Lot.Parked(1) }) is { Spot: Lot.Empty }
+                    }
+                  }
+                }
+                """
+            : $$"""
+                module Test.Sweep
+
+                union Ev {
+                  Captured(Amount: Integer)
+                  Refunded(Amount: Integer)
+                }
+
+                union Pay {
+                  Open
+                  Paid
+
+                  transitions {
+                    init Open
+                    Ev {
+                      {{first}}: Open => Paid when {{firstGuard}}
+                      {{second}}: Open => Paid when {{secondGuard}}
+                      Captured: _ => unchanged
+                      Refunded: _ => unchanged
+                    }
+
+                    verify "payments" {
+                      [Ev.Captured(4)] == Paid
+                      [Ev.Captured(0)] == Open
+                    }
+                  }
+                }
+                """;
+
+        var arrows = Arrows(Run(source));
+
+        var prefix = machine == "field" ? "vc.arrow.Car.Leave.Parked." : "vc.arrow.Pay.Ev.Captured.Open.";
+        Assert.Equal(
+            [
+                (prefix + "0", VerificationState.Verified),
+                (prefix + "1", VerificationState.Failed),
+                (prefix + "2", VerificationState.Verified),
+            ],
+            arrows.Where(a => a.EntryName.StartsWith(prefix, StringComparison.Ordinal)).ToList());
+    }
+
+    private const string MatchC = "match c {\n  Captured(x) => x > 3\n  _ => false\n}";
+
     private const string MatchSpot = "match Spot {\n  Parked(v) => v > 3\n  _ => false\n}";
 
     /// <summary>

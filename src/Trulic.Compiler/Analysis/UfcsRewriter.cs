@@ -226,6 +226,17 @@ internal static class UfcsRewriter
     private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
 
     /// <summary>
+    /// The union a case binder's type occurrence (<see cref="CaseBinderType"/>)
+    /// names a case of, so a <c>match</c> over the binder (<c>Parked p</c>
+    /// then <c>match p { Parked(v) =&gt; … }</c>) qualifies its arms against
+    /// that union, as a match over the subject does (#744; a source's and a
+    /// fact's whole binding in a guard). Keyed by occurrence, as
+    /// <see cref="_fieldsByTypeRef"/> is.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<TypeRef, VariantSubjectDomain>? _caseBinderDomains;
+
+    /// <summary>
     /// Named <c>example</c> values, keyed by the <c>Owner.Example</c> spelling
     /// an expression writes them as, mapped to a <see cref="TypeRef"/>
     /// occurrence for the declaring aggregate. That occurrence is registered in
@@ -482,6 +493,7 @@ internal static class UfcsRewriter
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
             _fieldsByTypeRef = null;
+            _caseBinderDomains = null;
             _exampleTypes = null;
             _calleeEmits = null;
             _calleeOwners = null;
@@ -1765,6 +1777,12 @@ internal static class UfcsRewriter
                 // Only for C#, which emits the owner with its namespace: other
                 // consumers read a bare owner, which a same-named union of
                 // this module would answer.
+                // A case binder's occurrence names its union's case: its
+                // arms are that union's (#744).
+                if (domain is null && _caseBinderDomains is not null
+                    && subject is IdentifierExpr named && scope.TryGetValue(named.Name, out var binderType)
+                    && _caseBinderDomains.TryGetValue(binderType, out var binderDomain))
+                    domain = binderDomain;
                 if (_codeGenPath)
                     domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
@@ -3650,6 +3668,7 @@ internal static class UfcsRewriter
         var caseType = new TypeRef($"{domain.UnionName}.{variant}", [], matched.Location);
         if (_fieldsByTypeRef is not null && owner.PayloadOf(variant) is { } payload)
             _fieldsByTypeRef[caseType] = payload;
+        (_caseBinderDomains ??= new Dictionary<TypeRef, VariantSubjectDomain>(TypeRefIdentity.Instance))[caseType] = domain;
         return caseType;
     }
 
