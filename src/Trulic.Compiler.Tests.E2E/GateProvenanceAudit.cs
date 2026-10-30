@@ -753,6 +753,16 @@ internal static class GateProvenanceAudit
                 + "case, a generic shape, a self-naming alias and a transitions block; each test "
                 + "hands one entry a value a host copy broke and asserts the exact throw or Result, "
                 + "or reads the emitted calls"),
+            ["LiteralLandingE2ETests"] = new(
+                NoClaim, "",
+                "the literal forms and the landing positions are hand-kept lists (#751); each "
+                + "cell is one function in one compiled fixture, and each test invokes it and "
+                + "asserts the exact value, rejection or throw"),
+            ["RecursiveAliasLoadE2ETests"] = new(
+                NoClaim, "",
+                "hand-kept aliases that name themselves through an inline generic value type "
+                + "(#751); each test compiles one fixture, loads the alias and asserts its "
+                + "default, value, equality and hash, or a nested value built in Trulic"),
             ["AliasLandingPositionE2ETests"] = new(
                 NoClaim, "",
                 "the landing positions and the clause states are hand-kept lists (#751); each "
