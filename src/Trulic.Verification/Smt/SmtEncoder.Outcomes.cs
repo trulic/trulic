@@ -28,7 +28,8 @@ internal sealed partial class SmtEncoder
 
     /// <summary>
     /// What <see cref="EncodeOutcomes"/> encoded. <see cref="Domain"/> holds
-    /// for every input the question ranges over; each alias in
+    /// for every input the question ranges over (the values its slot holds,
+    /// and a claim's <c>where</c>); each alias in
     /// <see cref="Aliases"/> constrains an input of that type. A call reaches
     /// the body when its <see cref="RowChecks"/> all hold; a call whose checks
     /// did not encode has none, and reaches nothing this encoding states.
@@ -78,8 +79,9 @@ internal sealed partial class SmtEncoder
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
-                BindIntoSlot(z3Const, type, name);
+                var width = BindIntoSlot(z3Const, type, name);
                 _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
+                AddInputWidthBound(z3Const, width);
                 AddRepresentableInputBound(z3Const, type);
                 env.Bind(name, z3Const);
                 var aliasEnv = new Environment();
@@ -89,6 +91,11 @@ internal sealed partial class SmtEncoder
                 aliases.AddRange(checks.Select(c => (c, type.Name)));
             }
             domain.AddRange(_representableInputBounds);
+            // An input is a value its slot holds: an `Integer` is a 64-bit
+            // value, which the proof's defect side assumes of every input.
+            // Over unbounded integers a condition no such value passes would
+            // read as reachable, and a claim would be credited with it.
+            domain.AddRange(_inputWidthBounds);
             if (claim?.Where is { } where)
                 domain.Add(Encode(where, env) as BoolExpr
                     ?? throw new EncoderUnknownException("`where` clause did not encode as Boolean"));

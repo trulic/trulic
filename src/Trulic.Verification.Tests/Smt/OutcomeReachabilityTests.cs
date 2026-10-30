@@ -203,6 +203,53 @@ public class OutcomeReachabilityTests
         Assert.Equal([5], outcome.ConditionLines);
     }
 
+    // Line numbers are load-bearing. No `Integer` is above its maximum.
+    private const string AboveTheMaximumSource = """
+        module Test.Reach
+
+        pure Cap(n: Integer): Integer
+          verify "a non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n > 9223372036854775807) {
+            return 0;
+          }
+          return n;
+        }
+        """;
+
+    [Fact]
+    public void BranchNoIntegerTakes_IsDead()
+    {
+        var outcome = Assert.Single(Dead(AboveTheMaximumSource));
+        Assert.Equal(
+            (new OutcomeKey(8, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "8", "", ""),
+            (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
+    }
+
+    [Fact]
+    public void ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes()
+    {
+        var (module, fn, analysis) = Parse(AboveTheMaximumSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void BranchTheLargestIntegerTakes_IsReached()
+    {
+        // The bound is the type's, not tighter: the maximum itself passes.
+        var source = AboveTheMaximumSource.Replace("n > 9223372036854775807", "n >= 9223372036854775807", System.StringComparison.Ordinal);
+        Assert.Empty(Dead(source));
+        var (module, fn, analysis) = Parse(source);
+
+        Assert.Equal(
+            [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
     private const string RoundedSumSource = """
         module Test.Reach
 
