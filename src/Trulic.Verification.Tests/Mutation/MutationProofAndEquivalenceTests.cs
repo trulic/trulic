@@ -31,7 +31,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         catch (UnauthorizedAccessException) { /* best-effort */ }
     }
 
-    private MutationBaseline Baseline(params string[] sources)
+    private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
+
+    private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
         var paths = sources.Select(source =>
         {
@@ -39,7 +41,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             File.WriteAllText(path, source);
             return path;
         }).ToList();
-        var result = MutationBaseline.Run(paths);
+        var result = MutationBaseline.Run(paths, config);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         return result.Value;
     }
@@ -445,7 +447,19 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
     // The checks are antecedents (#499): the body is compared only where
     // `n >= 0` admits the input, and an edit to the check is decided by where
-    // the check passes.
+    // the check passes. That makes `return 0` dead (no input the check
+    // admits is <= -1), which TRULIC3022 reports as an error (#1276); the
+    // fixture keeps it, because an edit the check makes equivalent is the
+    // point, so the build lowers the rule to a warning.
+    private static readonly Trulic.Compiler.Config.TrulicProjectConfig DeadCodeAllowed =
+        Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                [Trulic.Compiler.Diagnostics.DiagnosticCodes.UnreachableOutcome] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        };
+
     private const string CheckedSource = """
         module Probe.MutationChecked
 
@@ -472,7 +486,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     public void Equivalence_AssumesTheChecks_SoACheckBearingFunctionIsDecided()
     {
         using var runner = new MutationRunner();
-        var verdicts = runner.Run(Baseline(CheckedSource)).Variants
+        var verdicts = runner.Run(Baseline(DeadCodeAllowed, CheckedSource)).Variants
             .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {v.EquivalenceAssessment}")
             .ToList();
 
@@ -497,7 +511,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         // original rejects, so the row states the rejection.
         using var runner = new MutationRunner();
         var assessment = Assert.Single(
-            runner.Run(Baseline(CheckedSource.Replace("check n >= 0", "check n > 0", StringComparison.Ordinal)
+            runner.Run(Baseline(DeadCodeAllowed, CheckedSource.Replace("check n >= 0", "check n > 0", StringComparison.Ordinal)
                 .Replace("(-1) rejects", "(-5) rejects", StringComparison.Ordinal))).Variants,
             v => v.Variant.Original == ">" && v.Variant.Replacement == ">=" && v.Variant.Location.Line == 9).EquivalenceAssessment;
 

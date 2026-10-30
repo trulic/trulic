@@ -133,6 +133,7 @@ internal sealed class MutationBaseline
 
     /// <summary>
     /// Gate an already-executed verify run. Green = zero error diagnostics
+    /// (after <paramref name="config"/>'s severity overrides)
     /// and zero <c>Failed</c>/<c>Unverified</c> verify rows; anything else
     /// refuses with the offenders named. Failed forall claims or module VCs do not
     /// block — they are not row oracles — but their diagnostics do when they
@@ -150,7 +151,13 @@ internal sealed class MutationBaseline
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        var errorDiagnostics = run.Diagnostics
+        // The severities the system configured (trulic.json `diagnostics`):
+        // an error the system lowered, such as a dead outcome it keeps
+        // (TRULIC3022, #1276), does not refuse the baseline.
+        var diagnostics = config is null
+            ? run.Diagnostics
+            : Trulic.Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+        var errorDiagnostics = diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Select(Render)
             .ToList();

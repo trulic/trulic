@@ -188,22 +188,11 @@ internal static class OutcomeReachability
         var observed = encoding.Outcomes.Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null).ToList();
         if (observed.Count != 1) return null;
         var outcome = observed[0];
-        using var solver = SolverBounds.NewSolver(ctx);
-        foreach (var term in encoding.Domain) solver.Assert(term);
-        foreach (var fact in outcome.Facts) solver.Assert(fact);
-        var labels = new Dictionary<string, (IReadOnlyList<int> Lines, int? Check, string? Alias)>(StringComparer.Ordinal);
-        void Track(BoolExpr term, IReadOnlyList<int> lines, int? check, string? alias)
-        {
-            var literal = ctx.MkBoolConst($"__trulic_reach_{labels.Count}");
-            solver.Track(term, literal);
-            labels[literal.ToString()] = (lines, check, alias);
-        }
-        foreach (var (term, lines) in outcome.Path) Track(term, lines, null, null);
-        foreach (var (term, line) in encoding.RowChecks[outcome.Row]!) Track(term, [], line, null);
-        foreach (var (term, type) in encoding.Aliases) Track(term, [], null, type);
-        if (solver.Check() != Status.UNSATISFIABLE) return null;
-
-        var used = solver.UnsatCore.Where(labels.ContainsKey).Select(name => labels[name]).ToList();
+        var tracked = new List<(BoolExpr, (IReadOnlyList<int> Lines, int? Check, string? Alias))>();
+        foreach (var (term, lines) in outcome.Path) tracked.Add((term, (lines, null, null)));
+        foreach (var (term, line) in encoding.RowChecks[outcome.Row]!) tracked.Add((term, ([], line, null)));
+        foreach (var (term, type) in encoding.Aliases) tracked.Add((term, ([], null, type)));
+        if (UnsatCoreAnalyzer.Core(ctx, encoding.Domain.Concat(outcome.Facts), tracked) is not { } used) return null;
         return new DeadOutcome(
             key,
             outcome.Parent,
