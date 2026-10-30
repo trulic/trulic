@@ -295,12 +295,9 @@ public static class TrulicCoverage
     /// and the sampled claims, and whether its path holds a dead outcome.</summary>
     private readonly record struct Reach(int Rows, int Proofs, int Samples, bool Dead)
     {
+        // The ranking is CoveragePolicy.trulic's; this only passes it what reaches.
         public CoverageEvidence Evidence =>
-            Rows > 0 ? CoverageEvidence.ByExample
-            : Proofs > 0 ? CoverageEvidence.ByProofOnly
-            : Samples > 0 ? CoverageEvidence.SampledOnly
-            : Dead ? CoverageEvidence.Dead
-            : CoverageEvidence.None;
+            CoverageEvidencePolicy.EvidenceOf(Rows > 0, Proofs > 0, Samples > 0, Dead);
     }
 
     private sealed class LineAccumulator

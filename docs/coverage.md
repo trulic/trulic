@@ -62,6 +62,10 @@ A line takes the strongest evidence of the paths that reach it. An outcome a
 proven claim and a sampled claim both reach, and no row, is by proof only, and
 its Cobertura line is `proven`, not `sampled`
 (`TrulicCoverageTests.OutcomeAProofAndASampleReach_IsCreditedByProof_TheStrongerEvidence`).
+The ranking is `EvidenceOf` in `src/Trulic.Verification/CoveragePolicy.trulic`,
+whose verify rows state every combination, and coverage calls the function
+generated from it
+(`CoverageEvidencePolicyTests.EvidenceOf_MapsEveryCombination_StrongestFirst`).
 
 - A proven claim credits exactly the outcomes its domain reaches. `Abs` in
   `examples/PropertyVerification.trulic` reads 2 outcomes, 1 by example and 1

@@ -18,7 +18,7 @@
          every consumer. -->
     <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />
     <!-- Dogfooding: this tier's policies are written in Trulic
-         (SmtEncodingPolicy.trulic, MutationPolicy.trulic) and compiled into
+         (SmtEncodingPolicy.trulic, MutationPolicy.trulic, CoveragePolicy.trulic) and compiled into
          this assembly by the same source generator every adopter uses. The
          verification-outcome policy moved with the execution core (ADR-0023). -->
     <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"

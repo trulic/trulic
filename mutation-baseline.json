@@ -942,6 +942,14 @@
       "Logic": "3184c35945dc320f",
       "Rows": "579fdc71438cc72e"
     },
+    "Trulic.Verification.CoveragePolicy.EvidenceOf": {
+      "Logic": "43dc0ddfc1ce17d3",
+      "Rows": "8fbfdef93c946bf8"
+    },
+    "Trulic.Verification.CoveragePolicy.OutcomeEvidence": {
+      "Logic": "7f0e645851108590",
+      "Rows": "8fbfdef93c946bf8"
+    },
     "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
       "Logic": "62f26549bc1c3aca",
       "Rows": "37fcc4547946126a"
