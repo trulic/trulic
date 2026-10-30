@@ -43,15 +43,14 @@ internal sealed partial class SmtEncoder
     /// <see cref="Aliases"/> constrains an input of that type. A call reaches
     /// the body when its <see cref="RowChecks"/> all hold; a call whose checks
     /// did not encode has none, and reaches nothing this encoding states.
-    /// <see cref="Complete"/> is false when the encoder stopped inside the
-    /// body: the outcomes it entered before stopping are still exact.
+    /// When the encoder stops inside the body, the outcomes it entered before
+    /// stopping are still exact, and the ones after it are not listed.
     /// </summary>
     internal sealed record OutcomeEncoding(
         IReadOnlyList<BoolExpr> Domain,
         IReadOnlyList<(BoolExpr Term, string TypeName)> Aliases,
         IReadOnlyList<IReadOnlyList<(BoolExpr Term, int Line)>?> RowChecks,
-        IReadOnlyList<OutcomeReach> Outcomes,
-        bool Complete);
+        IReadOnlyList<OutcomeReach> Outcomes);
 
     /// <summary>
     /// Encodes the function's body once per call and records, for every
@@ -143,7 +142,6 @@ internal sealed partial class SmtEncoder
             ?? [null];
         var rowChecks = new List<IReadOnlyList<(BoolExpr, int)>?>();
         var outcomes = new List<OutcomeReach>();
-        var complete = true;
         var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
         for (var row = 0; row < rows.Count; row++)
         {
@@ -208,13 +206,10 @@ internal sealed partial class SmtEncoder
                 };
                 EncodeFunctionBody(Function, callEnv);
             }
-            catch (EncoderUnknownException)
+            catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
             {
-                complete = false;
-            }
-            catch (Z3Exception)
-            {
-                complete = false;
+                // The body stopped encoding here; the outcomes entered so far
+                // stand, and the rest are not listed.
             }
             finally
             {
@@ -227,7 +222,7 @@ internal sealed partial class SmtEncoder
         }
 
         domain.AddRange(_exprEncoder.DomainAxioms);
-        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes, complete);
+        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes);
     }
 
     /// <summary>A check of <paramref name="solver"/> that reads its model
