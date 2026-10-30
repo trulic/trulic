@@ -1,5 +1,7 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -21,6 +23,12 @@ public class RecordCheckAssumptionTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
+        // A claim is only worth discharging over a program a build admits.
+        // The fixture states the claim under test and no example row, so the
+        // missing happy-path row (TRULIC3001) is the one error it may carry.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
@@ -103,8 +111,9 @@ pure Spare(w: Wallet): Integer
     [Fact]
     public void ACheckZ3DoesNotRead_GivesNoFactAndFailsNothing()
     {
-        // `Tags.Length` is read, the index is not: the record's other check
-        // still holds, and the proof that needs only it closes.
+        // The tier does not read the index, so that check gives no fact; the
+        // record's other check still holds, and the proof that needs only it
+        // closes.
         var r = Discharge(@"
 module T
 
