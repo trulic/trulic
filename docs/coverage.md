@@ -89,11 +89,34 @@ generated from it
   `OutcomeReachabilityTests.BranchNoValueOfANestedShapeTakes_IsDead`,
   `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAnAliasOverTheShapeTakes`,
   `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAFieldsAliasOverAShapeTakes`).
-  An input whose record checks this cannot state (a record the module cannot
-  see, a name two declarations claim, a check that does not encode, a
-  nesting deeper than three records) credits nothing and reports nothing
-  dead
-  (`OutcomeReachabilityTests.ClaimOverARecordNestingOneThisModuleCannotSee_CreditsNothing_AndReportsNothingDead`). The dead-outcome rule
+- Each of those types is the declaration it binds, under nominal typing: an
+  input's type in the claim's module, a field's type in the module that
+  declares the record, and each alias's base in the module that declares the
+  alias. A name that the claim's module gives another declaration changes
+  nothing. A `Box` imported without the `Bag` inside it still holds the
+  library's `Bag` checks, a local `Bag` with other checks is not read in its
+  place, and a local union named like a shape in another module is read as
+  the union
+  (`OutcomeReachabilityTests.ClaimOverARecordNestingOneThisModuleDoesNotImport_HoldsThatRecordsChecks`,
+  `OutcomeReachabilityTests.FieldOfARecordAStricterLocalRecordIsNamedLike_HoldsTheLibrarysChecks_SoALiveBranchIsNotDead`,
+  `OutcomeReachabilityTests.FieldOfARecordALooserLocalRecordIsNamedLike_HoldsTheLibrarysChecks_SoADeadBranchIsNotCredited`,
+  `OutcomeReachabilityTests.InputOfAUnionARecordElsewhereIsNamedLike_IsCredited`,
+  `OutcomeReachabilityTests.FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported`,
+  `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
+  Some inputs credit nothing and report nothing dead, because their checks
+  cannot be stated:
+  - a type that does not bind;
+  - a name two declarations visible in the claim's module both claim;
+  - a record or alias of another module whose checks read any name besides
+    its own fields or `value` (a call, a constant, a variant), since such a
+    name would be read in the claim's module
+    (`OutcomeReachabilityTests.RecordOfAnotherModuleWhoseCheckCallsAFunction_CreditsNothing_AndReportsNothingDead`);
+  - a union input whose alias chain names another union in the claim's
+    module;
+  - a check that does not encode;
+  - a nesting deeper than three records.
+
+  The dead-outcome rule
   asks over the same values
   (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes`,
   `OutcomeReachabilityTests.ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits`,

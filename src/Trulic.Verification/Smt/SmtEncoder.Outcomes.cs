@@ -98,7 +98,7 @@ internal sealed partial class SmtEncoder
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
-                AssumeChecks(_analysis.CollectInheritedChecks(type.Name), aliasEnv, checks);
+                AssumeChecks(AliasChecksOf(type), aliasEnv, checks);
                 // An alias check's arithmetic stays in range for every value
                 // of the alias, as the proof assumes: one it overflows on
                 // never passes the check. It is the alias's, so a dead
@@ -110,12 +110,21 @@ internal sealed partial class SmtEncoder
                 // A shape or an entity is valid by construction (§3.6): every
                 // value of one a run holds passed its checks when it was
                 // built. The proof may range over more; credit may not.
-                AssumeRecordChecks(new IdentifierExpr(name, type.Location), _analysis.BaseTypeName(type), env, aliases, 0);
+                if (_analysis.IsAmbiguousAggregate(type.Name))
+                    throw new EncoderUnknownException($"`{type.Name}` names two records");
+                AssumeRecordChecks(new IdentifierExpr(name, type.Location), _analysis.BindType(type), env, aliases, 0);
                 // A union input is one of its variants and not two of them,
                 // as the proof asserts of it (UnionInputs).
+                // The variants are read by the union's name here, as the
+                // encoder reads the body's matches; an alias chain whose
+                // names bind other declarations here would name another union.
                 var union = _analysis.BaseTypeName(type);
                 if (_analysis.EffectiveVariantsOf(union) is { Count: > 0 } variants)
+                {
+                    if (union != type.Name && !_analysis.AliasChainReadsAsDeclared(type.Name))
+                        throw new EncoderUnknownException($"the alias chain of `{type.Name}` does not read as declared here");
                     _exprEncoder.AssertVariantDomain(z3Const, union, variants);
+                }
             }
             domain.AddRange(_representableInputBounds);
             // An input is a value its slot holds: an `Integer` is a 64-bit
@@ -236,49 +245,57 @@ internal sealed partial class SmtEncoder
 
     /// <summary>
     /// Adds to <paramref name="aliases"/> the <c>check</c> clauses of the
-    /// shape or entity <paramref name="typeName"/>, read of
+    /// shape or entity <paramref name="type"/> is, read of
     /// <paramref name="receiver"/>: a bare name in one is the value's field,
     /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
     /// is itself a record adds its own checks. The arithmetic of a check stays
     /// in range for every value built, since one it overflows on never passes
-    /// the check. An alias over a record reads as the record. A record whose
-    /// checks this cannot state (an ambiguous name, a record declared where
-    /// this module cannot see it, a check that does not encode, a nesting
-    /// deeper than three levels)
-    /// stops the encoding, so no outcome is credited over a value no run
-    /// holds.
+    /// the check.
+    /// <para>
+    /// Every type is the bound one (#1241): an alias reads as the record it
+    /// names, and a field's type is the one the record's own module names
+    /// (<see cref="ModuleAnalysis.MemberTypeOf"/>), so a declaration this
+    /// module gives the same name is never read in its place. A type that
+    /// does not bind, a record whose checks read a name of another module
+    /// (a call, a constant, a variant), a check that does not encode and a
+    /// nesting deeper than three records stop the encoding, so no outcome is
+    /// credited over a value no run holds.
+    /// </para>
     /// </summary>
     private void AssumeRecordChecks(
-        AstNode receiver, string typeName, Environment env,
+        AstNode receiver, BoundType? type, Environment env,
         List<(BoolExpr, string)> aliases, int depth)
     {
-        // A value of an alias over a record is a value of the record, so it
-        // passed the record's checks too.
-        typeName = _analysis.BaseTypeName(typeName);
-        if (_analysis.IsAmbiguousAggregate(typeName))
-            throw new EncoderUnknownException($"`{typeName}` names two records");
-        if (_analysis.AggregateEqualityFor(typeName) is not { } record)
+        if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
+            throw new EncoderUnknownException("a record input's type does not bind");
+        if (_analysis.DeclarationOf(record) is not { } declared) return;
+        var (name, fields, checks) = declared.Declaration switch
         {
-            // A record this module cannot see still holds its checks; not
-            // knowing them, the domain would range over values no run holds.
-            if (_analysis.IsDeclaredAggregateSomewhere(typeName))
-                throw new EncoderUnknownException($"the record `{typeName}` is not visible here");
-            return;
-        }
+            ShapeDecl shape => (shape.Name, shape.Fields, shape.Checks),
+            EntityDecl entity => (entity.Name, entity.Fields, entity.Checks),
+            _ => (null, null, null),
+        };
+        if (name is null || fields is null || checks is null) return;
         if (depth > 2)
-            throw new EncoderUnknownException($"`{typeName}` is nested deeper than this domain reads");
-        var checks = _analysis.RecordChecksFor(typeName)
-            ?? throw new EncoderUnknownException($"the checks of `{typeName}` are not known");
+            throw new EncoderUnknownException($"`{name}` is nested deeper than this domain reads");
+        // This encoder reads names in this module's scope; a field name means
+        // the same in every module, any other name may not.
+        if (!ReferenceEquals(declared.Module, _analysis.Module)
+            && checks.Any(check => ReadsBeyond(check.Condition, fields)))
+            throw new EncoderUnknownException($"the checks of `{name}` read names of `{declared.Module.Name}`");
         var fieldEnv = new Environment();
         var mark = _exprEncoder.OverflowObligations.Count;
-        foreach (var (field, fieldType) in record.FieldSignature)
+        foreach (var field in fields)
         {
-            var access = new MemberAccessExpr(receiver, field, receiver.Location);
-            AssumeRecordChecks(access, fieldType, env, aliases, depth + 1);
+            var access = new MemberAccessExpr(receiver, field.Name, receiver.Location);
+            AssumeRecordChecks(access,
+                _analysis.MemberTypeOf(record, field.Name)
+                    ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
+                env, aliases, depth + 1);
             if (checks.Count == 0) continue;
             try
             {
-                fieldEnv.Bind(field, Encode(access, env));
+                fieldEnv.Bind(field.Name, Encode(access, env));
             }
             catch (EncoderUnknownException)
             {
@@ -293,7 +310,54 @@ internal sealed partial class SmtEncoder
         for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
             stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
         _exprEncoder.DropObligationsSince(mark);
-        aliases.AddRange(stated.Select(c => (c, typeName)));
+        aliases.AddRange(stated.Select(c => (c, name)));
+    }
+
+    /// <summary>
+    /// The <c>check</c> clauses of every alias on <paramref name="type"/>'s
+    /// bound chain (#1241): each hop is the declaration the module that
+    /// declares the previous one names, so an alias this module declares under
+    /// a hop's name is never read in its place. A type that does not bind,
+    /// and a check of another module's alias that reads a name besides
+    /// <c>value</c>, stop the encoding.
+    /// </summary>
+    private List<CheckClause> AliasChecksOf(TypeRef type)
+    {
+        if (_analysis.BindType(type) is null)
+            throw new EncoderUnknownException($"`{type.Name}` does not bind");
+        var checks = new List<CheckClause>();
+        foreach (var hop in _analysis.AliasDeclarationsOf(type))
+        {
+            var alias = (TypeAliasDecl)hop.Declaration;
+            if (!ReferenceEquals(hop.Module, _analysis.Module)
+                && alias.Checks.Any(check => ReadsBeyond(check.Condition, ["value"])))
+                throw new EncoderUnknownException($"the checks of `{alias.Name}` read names of `{hop.Module.Name}`");
+            checks.AddRange(alias.Checks);
+        }
+        return checks;
+    }
+
+    private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>
+        ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
+
+    /// <summary>Whether <paramref name="condition"/> reads a name other than
+    /// one of <paramref name="names"/>, or calls anything.</summary>
+    private static bool ReadsBeyond(AstNode condition, IReadOnlyList<string> names)
+    {
+        var stack = new Stack<AstNode>([condition]);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            switch (node)
+            {
+                case CallExpr or QualifiedIdentifierExpr:
+                    return true;
+                case IdentifierExpr id when !names.Contains(id.Name, StringComparer.Ordinal):
+                    return true;
+            }
+            foreach (var child in AstWalk.Children(node)) stack.Push(child);
+        }
+        return false;
     }
 
     /// <summary>A check of <paramref name="solver"/> that reads its model
