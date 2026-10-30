@@ -1845,6 +1845,13 @@ internal sealed class SmtExprEncoder
             return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
         }
 
+        // A field of a union value's inline case is that case's payload,
+        // read through the one accessor a `match` arm, a fact's head, a
+        // source pattern, a built case and an equality read
+        // (CasePayloadRead; #744, Codex 4421475692).
+        if (CasePayloadRead(obj, receiverBase, memberName) is { } payloadRead)
+            return payloadRead;
+
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
         // sort. The range is driven by the member's *declared type* when a
@@ -2593,10 +2600,11 @@ internal sealed class SmtExprEncoder
     /// the value a type case holds, or the union value of an inline case.
     /// A type case's payload is its held value's fields, as an arm's is
     /// (<see cref="BindPayload"/>). An inline case's payload binder reads
-    /// the field off the union value, the term a whole binding's
-    /// <c>.Field</c> reads (<see cref="EncodeProjection"/>), so two members
-    /// of one fact that bind it whole and by position read one amount
-    /// (Codex 4396674802). The patterns are written unqualified, so the
+    /// the case's payload accessor, the term a whole binding's
+    /// <c>.Field</c> and a <c>match</c> over it read too
+    /// (<see cref="CasePayloadRead"/>), so two members of one fact that bind
+    /// it whole, by position or through a match read one amount (Codex
+    /// 4396674802, 4421475692). The patterns are written unqualified, so the
     /// caller names the case and asserts it. A null
     /// <paramref name="caseName"/> is the wildcard case: the name is the
     /// subject.
@@ -2628,7 +2636,7 @@ internal sealed class SmtExprEncoder
                 _ => (null, payload[i]),
             };
             if (field is not null && slot is IdentifierExpr binder && !ExpressionTypes.IsWildcard(binder))
-                bindings[binder.Name] = EncodeProjection(subject, field);
+                bindings[binder.Name] = BindPayloadField(subject, union, caseName, field);
         }
     }
 
@@ -2709,6 +2717,45 @@ internal sealed class SmtExprEncoder
 
             bindings[binder.Name] = BindPayloadField(subject, union, variant, fieldName);
         }
+    }
+
+    /// <summary>
+    /// <paramref name="memberName"/> read off a value of the union
+    /// <paramref name="receiverBase"/> names, where an inline case declares
+    /// it as a payload field: the case's payload accessor
+    /// (<see cref="BindPayloadField"/>), the one term every reading of that
+    /// payload reaches (#744; Codex 4421475692). A field projection of its
+    /// own (<c>Field_Amount</c>) beside the accessor a <c>match</c> reads
+    /// (<c>Ev_Captured_Amount</c>) left the solver free to answer the two
+    /// differently, so a guard read both ways could hold one way and fail
+    /// the other. Where several cases declare the field, the read is the
+    /// accessor of the case the value is in. Cases that give it different
+    /// sorts are refused rather than read through one of them. Null where
+    /// the receiver is no union or no inline case declares the member.
+    /// </summary>
+    private Expr? CasePayloadRead(Expr obj, string receiverBase, string memberName)
+    {
+        if (_variants?.VariantsOf(receiverBase) is not { Count: > 0 } variants)
+            return null;
+        var owners = variants
+            .Where(v => v.Holds is null && v.PayloadFields.Contains(memberName, StringComparer.Ordinal))
+            .ToList();
+        // A payload whose declared type has no sort here (a union's own
+        // type parameter) is read as before; its accessor refuses, so a
+        // match or a head over it refuses rather than meeting this read.
+        if (owners.Count == 0 || owners.Any(v => _variants.PayloadBaseType(receiverBase, v.Name, memberName) is null))
+            return null;
+        var reads = owners.Select(v => (Case: v.Name, Read: BindPayloadField(obj, receiverBase, v.Name, memberName))).ToList();
+        if (reads.Any(r => !Equals(r.Read.Sort, reads[0].Read.Sort)))
+        {
+            throw new EncoderUnknownException(
+                $"`{memberName}` is a payload field of several cases of `{receiverBase}` with different types, "
+                + "so a read of it off the union value is not encoded by the SMT expression encoder");
+        }
+        var read = reads[^1].Read;
+        for (var i = reads.Count - 2; i >= 0; i--)
+            read = Ite((BoolExpr)_ctx.MkApp(RecogniserFor(obj, receiverBase, reads[i].Case), obj), reads[i].Read, read);
+        return read;
     }
 
     /// <summary>

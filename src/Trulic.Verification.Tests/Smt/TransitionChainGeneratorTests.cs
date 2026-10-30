@@ -925,6 +925,119 @@ public class TransitionChainGeneratorTests
     }
 
     /// <summary>
+    /// A fact's payload is one accessor however it is read (#744; Codex
+    /// 4421475692): a nested <c>match</c> over the whole binding read it
+    /// through the case's payload accessor, while a head that binds by
+    /// position or by field, and a whole binding's <c>.Amount</c>, read it
+    /// through a field projection, and nothing equated the two. So a second
+    /// arrow whose guard is the first's was reported taken where it never is.
+    /// </summary>
+    [Theory]
+    [InlineData("Captured c", "match c { Captured(x) => x > 0 }", "Captured(n)", "n > 0")]
+    [InlineData("Captured(n)", "n > 0", "Captured c", "match c { Captured(x) => x > 0 }")]
+    [InlineData("Captured c", "match c { Captured { Amount: x } => x > 0 }", "Captured { Amount: y }", "y > 0")]
+    [InlineData("Captured c", "match c { Captured(x) => x > 0 }", "Captured d", "d.Amount > 0")]
+    [InlineData("Captured d", "d.Amount > 0", "Captured c", "match c { Captured(x) => x > 0 }")]
+    public void AFactsPayloadReadThroughAMatch_IsTheOnePayload(string first, string firstGuard, string second, string secondGuard)
+    {
+        var output = Run($$"""
+            module Test.FactChains
+
+            union Ev {
+              Captured(Amount: Integer)
+            }
+
+            union Pay {
+              Open
+              Paid
+
+              transitions {
+                init Open
+                Ev {
+                  {{first}}: Open => Paid when {{firstGuard}}
+                  {{second}}: Open => Paid when {{secondGuard}}
+                  Captured: _ => unchanged
+                }
+
+                verify "payments" {
+                  [Ev.Captured(1)] == Paid
+                  [Ev.Captured(0)] == Open
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Pay.Ev.Captured.Open.0", VerificationState.Verified),
+                ("vc.arrow.Pay.Ev.Captured.Open.1", VerificationState.Failed),
+                ("vc.arrow.Pay.Ev.Captured.Open.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    /// <summary>
+    /// A source pattern's binders over a state with a payload read the one
+    /// accessor a <c>match</c> over the governed field reads (#744; Codex
+    /// 4421475692 sweep): on a field machine, an arrow whose guard matches
+    /// <c>Spot</c> for the payload an earlier arrow's source bound, by
+    /// position, by field or whole through <c>.Until</c>, is never taken, in
+    /// either order. The source read a field projection and the match the
+    /// case's accessor, so the later arrow was reported taken. (In a union's
+    /// own block a <c>match</c> in a guard is refused by the chain encoder,
+    /// so the two never meet there.)
+    /// </summary>
+    [Theory]
+    [InlineData("Parked(u)", "u > 3", "Parked", MatchSpot)]
+    [InlineData("Parked { Until: w }", "w > 3", "Parked", MatchSpot)]
+    [InlineData("Parked p", "p.Until > 3", "Parked", MatchSpot)]
+    [InlineData("Parked", MatchSpot, "Parked(u)", "u > 3")]
+    [InlineData("Parked", MatchSpot, "Parked p", "p.Until > 3")]
+    public void AStatesPayloadBoundBySourceAndMatchedOverTheField_IsTheOnePayload(
+        string first, string firstGuard, string second, string secondGuard)
+    {
+        var output = Run($$"""
+            module Test.FieldChains
+
+            union Lot {
+              Empty
+              Parked(Until: Integer)
+              Done
+            }
+
+            shape Car {
+              Spot: Lot
+
+              transitions on Spot {
+                init { Spot: Lot.Empty }
+                Park(n: Integer): Empty => Parked(n)
+                Leave {
+                  {{first}} => Done when {{firstGuard}}
+                  {{second}} => Done when {{secondGuard}}
+                  Parked => Empty
+                }
+
+                verify "leaving" {
+                  Park({ Spot: Lot.Empty }, 4) is { Spot: Lot.Parked(4) }
+                  Leave({ Spot: Lot.Parked(4) }) is { Spot: Lot.Done }
+                  Leave({ Spot: Lot.Parked(1) }) is { Spot: Lot.Empty }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Car.Leave.Parked.0", VerificationState.Verified),
+                ("vc.arrow.Car.Leave.Parked.1", VerificationState.Failed),
+                ("vc.arrow.Car.Leave.Parked.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    private const string MatchSpot = "match Spot {\n  Parked(v) => v > 3\n  _ => false\n}";
+
+    /// <summary>
     /// A name each arrow binds is that arrow's (#744; Codex 4397022536,
     /// recheck R4 of 7b3bf025, repros a2 and a2e): two members of one fact
     /// that bind <c>c</c> whole and by position read the fact and its
