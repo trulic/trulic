@@ -11,7 +11,7 @@ namespace Trulic.Verification.Coverage;
 /// <param name="Line">1-based .trulic source line.</param>
 /// <param name="Hits">How many executed verify rows reached this line.</param>
 /// <param name="CoveredOutcomes">Decision lines only: outcomes taken by at least one row.</param>
-/// <param name="TotalOutcomes">Decision lines only: possible outcomes (arms / rows / then+else); 0 for plain lines.</param>
+/// <param name="TotalOutcomes">Decision lines only: possible outcomes (arms / rows / then+else / a false+true pair per guard leaf); 0 for plain lines.</param>
 public sealed record LineCoverage(int Line, int Hits, int CoveredOutcomes, int TotalOutcomes)
 {
     public bool IsBranchLine => TotalOutcomes > 0;
@@ -142,7 +142,7 @@ public static class TrulicCoverage
     }
 
     private sealed record WalkState(
-        IReadOnlyDictionary<(int Line, int Column, string Kind), EmittedBranchSite> SiteByLocation,
+        IReadOnlyDictionary<(int Line, int Column, BranchSiteKind Kind), EmittedBranchSite> SiteByLocation,
         IReadOnlyList<Dictionary<int, HashSet<int>>> RowOutcomes,
         LineAccumulator Lines);
 
@@ -156,7 +156,7 @@ public static class TrulicCoverage
         // a `match` sits at the same (line, column) as that match, and keying
         // by position alone let one silently shadow the other — dropping its
         // outcomes from the denominator while double-counting the survivor.
-        var siteByLocation = new Dictionary<(int, int, string), EmittedBranchSite>();
+        var siteByLocation = new Dictionary<(int, int, BranchSiteKind), EmittedBranchSite>();
         foreach (var site in sites)
             siteByLocation[(site.Location.Line, site.Location.Column, site.Kind)] = site;
 
@@ -211,7 +211,7 @@ public static class TrulicCoverage
                     Walk(stmt, state, currentChain);
                     if (stmt is IfStatement guard
                         && state.SiteByLocation.TryGetValue(
-                            (guard.Location.Line, guard.Location.Column, "if"), out var guardSite))
+                            (guard.Location.Line, guard.Location.Column, BranchSiteKind.If), out var guardSite))
                     {
                         var thenExits = AlwaysExits(guard.ThenBlock);
                         var elseExits = guard.ElseBlock is not null && AlwaysExits(guard.ElseBlock);
@@ -229,7 +229,7 @@ public static class TrulicCoverage
                 break;
 
             case IfStatement ifs:
-                WalkDecision(ifs.Location, "if", state, chain,
+                WalkDecision(ifs.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         Walk(ifs.Condition, state, ch);
@@ -248,7 +248,7 @@ public static class TrulicCoverage
                 // unhit line rather than vanishing from the denominator (on
                 // a single-line if-expression they collapse into the
                 // decision line, whose Max-merge keeps the higher hits).
-                WalkDecision(ife.Location, "if", state, chain,
+                WalkDecision(ife.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         Walk(ife.Condition, state, ch);
@@ -262,7 +262,7 @@ public static class TrulicCoverage
                 break;
 
             case MatchExpr match:
-                WalkDecision(match.Location, "match", state, chain,
+                WalkDecision(match.Location, BranchSiteKind.Match, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         Walk(match.Subject, state, ch);
@@ -282,7 +282,7 @@ public static class TrulicCoverage
                 break;
 
             case TableExpr table:
-                WalkDecision(table.Location, "table", state, chain,
+                WalkDecision(table.Location, BranchSiteKind.Table, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         foreach (var input in table.InputVars) Walk(input, state, ch);
@@ -316,7 +316,7 @@ public static class TrulicCoverage
     /// guard's own chain — the leaf that reached them is not itself gated.
     /// </summary>
     private static void WalkGuard(AstNode guard, WalkState state, List<(int, int)> chain) =>
-        WalkDecision(guard.Location, "guard", state, chain,
+        WalkDecision(guard.Location, BranchSiteKind.Guard, state, chain,
             walkOutcomes: (_, ch) => Walk(guard, state, ch));
 
     private static void WalkOutcome(
@@ -329,15 +329,14 @@ public static class TrulicCoverage
     /// <summary>
     /// Emits the decision line (with condition coverage when the emitter
     /// instrumented this construct) and delegates to the per-outcome walk.
-    /// <paramref name="kind"/> is the emitter's site kind (<c>"if"</c>,
-    /// <c>"match"</c>, <c>"table"</c>, <c>"guard"</c>) — part of the lookup key
-    /// so two sites sharing a position resolve to the right one.
+    /// <paramref name="kind"/> is part of the lookup key so two sites sharing
+    /// a position resolve to the right one.
     /// A construct absent from the branch table — a function without verify
     /// blocks is emitted without instrumentation — degrades to plain line
     /// coverage with an unextended chain.
     /// </summary>
     private static void WalkDecision(
-        SourceLocation location, string kind, WalkState state, List<(int, int)> chain,
+        SourceLocation location, BranchSiteKind kind, WalkState state, List<(int, int)> chain,
         Action<EmittedBranchSite?, List<(int, int)>> walkOutcomes)
     {
         state.SiteByLocation.TryGetValue((location.Line, location.Column, kind), out var site);
