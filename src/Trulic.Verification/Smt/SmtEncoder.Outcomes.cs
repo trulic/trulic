@@ -111,6 +111,11 @@ internal sealed partial class SmtEncoder
                 // value of one a run holds passed its checks when it was
                 // built. The proof may range over more; credit may not.
                 AssumeRecordChecks(new IdentifierExpr(name, type.Location), type.Name, env, aliases, 0);
+                // A union input is one of its variants and not two of them,
+                // as the proof asserts of it (UnionInputs).
+                var union = _analysis.BaseTypeName(type);
+                if (_analysis.EffectiveVariantsOf(union) is { Count: > 0 } variants)
+                    _exprEncoder.AssertVariantDomain(z3Const, union, variants);
             }
             domain.AddRange(_representableInputBounds);
             // An input is a value its slot holds: an `Integer` is a 64-bit
