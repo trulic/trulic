@@ -381,18 +381,35 @@ public sealed class CompileCommandTests
     {
         InTempWorkspace(PassingModule, dir =>
         {
-            // The report's exact document shape is pinned in
-            // Trulic.Verification.Tests; this exercises the command boundary:
-            // the report kind produces a well-formed Cobertura file at the path.
+            // The command boundary owns the path and the sources root; the
+            // engine's shape is pinned in TrulicCoverageTests. Any fully
+            // covered report satisfies a line-rate check, so pin the document.
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 
             Assert.Equal(0, exit);
             Assert.Contains("Coverage report written", output);
-            var xml = File.ReadAllText(coveragePath);
-            Assert.Contains("<coverage line-rate=\"1\"", xml, StringComparison.Ordinal);
-            Assert.Contains("name=\"Test.Verify.Pass.Double\"", xml, StringComparison.Ordinal);
-            Assert.Contains("filename=\"Module.trulic\"", xml, StringComparison.Ordinal);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="1" branch-rate="1" lines-covered="1" lines-valid="1" branches-covered="0" branches-valid="0" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.Pass" line-rate="1" branch-rate="1" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.Pass.Double" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="8" hits="1" branch="false" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
         });
     }
 

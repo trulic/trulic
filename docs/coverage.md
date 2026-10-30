@@ -22,24 +22,40 @@ travel together.
 ## What is measured
 
 - **Lines**: every executable line of a function body (statements, `check`
-  clauses, match arms, table rows, if branches), with real hit counts — how
-  many executed verify rows reached the line.
-- **Decision outcomes**: match arms, table rows, and if branches carry
-  `branch="true"` lines with `condition-coverage` (outcomes taken / possible).
-  The mapping is taken from the emitter's own branch instrumentation (#42),
-  so reported ids can never drift from what the runtime recorded, and ids
-  are unique across the whole compiled project, so a helper function called
-  inside a verify never misattributes outcomes to its caller.
-- A row counts as *executed* when a `verify` entry ran (`Verified` or
-  `Failed`). `verify … forall` blocks are proven symbolically, or sampled
-  outside the instrumented path when Z3 refuses, so they do not contribute —
-  coverage tells you what your **worked examples** exercise.
+  clauses, match arms, table rows, if branches), with real hit counts: how
+  many executed verify rows reached the line
+  (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`).
+- **Decision outcomes**: each side of an `if` statement or if-expression, each
+  match arm and each table row carries a `branch="true"` line with
+  `condition-coverage` (outcomes taken / possible)
+  (`TrulicCoverageTests.IfAndTable_ReportPerOutcomeCoverage`). A match guard is
+  a decision of its own (#403): each `&&`/`||` leaf of the guard reports a
+  false/true pair, gated on the decisions that reach the match, not on the arm
+  (`TrulicCoverageTests.GuardedArm_ReportsGuardOutcomeCoverage_GatedOnTheEnclosingChain`).
+- The mapping comes from the emitter's own branch instrumentation (#42), so
+  reported ids cannot drift from what the runtime recorded. Ids are unique
+  across the whole compiled project, so a helper called inside a verify row
+  never credits its outcomes to the caller
+  (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
+- A row counts as *executed* when a `verify` entry ran, `Verified` or
+  `Failed` (`TrulicCoverageTests.ExecutedRows_CarryTheRawBranchPath`).
 
-Known limits: `&&`/`||` short-circuits are not separately instrumented (the
-enclosing decision's outcome is what gets recorded), and match guards carry
-no outcome of their own — a guard's true/false is visible only through which
-arm was taken. If-expressions **are** instrumented, same as the statement
-form. Transitions (commands and facts) are not yet reported.
+## What a proof covers
+
+Nothing, today. A `verify … forall` claim is proven by Z3, or sampled outside
+the instrumented path when Z3 refuses, so it credits no line and no outcome:
+coverage tells you what your **worked examples** exercise. A body stated only
+by `forall` claims reads as unhit
+(`TrulicCoverageTests.ProvenForallClaim_CreditsNoLine`). #1276 changes this.
+
+## What is outside the report
+
+- `&&`/`||` leaves of an `if` condition: only the `if`'s two outcomes are
+  recorded (#1279).
+- Transitions (commands and facts), alias `check` clauses and shape checks:
+  their rows run, but they have no line in the report (#1277).
+- Cyclomatic complexity: every element carries `complexity="0"`
+  (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`, #1282).
 
 ## Feeding an existing coverage pipeline
 
