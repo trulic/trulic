@@ -69,7 +69,7 @@ internal static class EquivalenceWitness
                 if (Value(field, type, analysis) is not { } value) return null;
                 values[name] = value;
             }
-            return new ConjectureSampler.RecordValue(typeName, values);
+            return new ConjectureSampler.RecordValue(typeName, values, record.EqualityFields);
         }
         return witness.Kind == WitnessKind.Primitive
             ? Read(witness.PrimitiveValue, analysis.BaseTypeName(typeName))
@@ -144,7 +144,7 @@ internal static class EquivalenceWitness
                 return $"{tuple} rejects {TrulicExpressionFormatter.Format(Member(rejected.Check.RejectsExpr))}";
             }
             case ConjectureSampler.CallOutcome.LandingRejected landing
-                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Alias) is { } rejection:
+                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Type.Name) is { } rejection:
                 return $"{tuple} rejects {rejection}";
             default:
                 return null;
