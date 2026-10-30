@@ -17,6 +17,7 @@ namespace Trulic.Verification.Tests.Coverage;
 public class TrulicCoverageTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-coverage-").FullName;
+    private static readonly System.Text.Json.JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     public void Dispose()
     {
@@ -432,11 +433,40 @@ public class TrulicCoverageTests : IDisposable
         var cache = Path.Combine(_dir, "cache");
         var cold = VerifyRunner.RunFiles([path], cacheRoot: cache);
         // The entry stores the outcome by its decision's place in the body
-        // (the first decision, its else side), not by its line.
-        var stored = string.Concat(Directory.GetFiles(cache, "*.json", SearchOption.AllDirectories).Select(File.ReadAllText));
-        Assert.Contains("\"ReachedOutcomes\": [", stored, StringComparison.Ordinal);
-        Assert.Contains("\"Decision\": 0,", stored, StringComparison.Ordinal);
-        Assert.Contains("\"Kind\": \"If\",", stored, StringComparison.Ordinal);
+        // (the first decision, its else side), not by its line. The whole
+        // entry is pinned: the claim it caches and the one outcome it credits.
+        var file = Assert.Single(Directory.GetFiles(cache, "*.json", SearchOption.AllDirectories));
+        Assert.Equal("Test.CoverageForall-45eda2ca3f5a4201.json", Path.GetFileName(file));
+        using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file)))
+        {
+            var entry = Assert.Single(doc.RootElement.GetProperty("Entries").EnumerateObject());
+            Assert.Equal(16, entry.Name.Length);
+            Assert.Equal(
+                """
+                {
+                  "EntryName": "forall_Abs_non_negative_input_passes_through",
+                  "SourceFile": "SOURCE_FILE",
+                  "Line": 7,
+                  "Column": 3,
+                  "State": "Verified",
+                  "Message": null,
+                  "TargetFunction": "Test.CoverageForall.Abs",
+                  "BlockName": "non-negative input passes through",
+                  "Reason": null,
+                  "ProofEvidence": null,
+                  "ProofEvidenceLocationFingerprint": null,
+                  "SampledCases": null,
+                  "ReachedOutcomes": [
+                    {
+                      "Decision": 0,
+                      "Kind": "If",
+                      "OutcomeId": 0
+                    }
+                  ]
+                }
+                """.Replace("SOURCE_FILE", System.Text.Json.JsonEncodedText.Encode(path).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n"),
+                System.Text.Json.JsonSerializer.Serialize(entry.Value, Indented).ReplaceLineEndings("\n"));
+        }
 
         // Two blank lines above the function move every line by two; the
         // Logic Hash ignores locations, so the claim is still a cache hit.
