@@ -2221,10 +2221,14 @@ public static class DiagnosticCodes
     public const string RejectionMessageAsPayload = "TRULIC2172";
 
     /// <summary>
-    /// A landing fails its alias's check on every path that reaches it (#751):
-    /// a numeric constant the check refuses, such as <c>let w: WireId = -1;</c>.
+    /// A value fails the check of its type, an alias, a shape or an entity, on
+    /// every path that reaches it (#751): a numeric constant the check refuses,
+    /// such as <c>let w: WireId = -1;</c>, a list literal whose length it
+    /// refuses, or a record built from constants that fail a check
+    /// (<c>Account { Balance: -5, Limit: 2 }</c>, in a body, a <c>with</c>, an
+    /// example, an <c>init</c> seed, an arrow's <c>with</c> or a row's input).
     /// A declared rejection does not make it valid, because the value never
-    /// enters the alias; the author writes <c>reject WireId.OutOfRange</c>.
+    /// enters the type; the author writes <c>reject WireId.OutOfRange</c>.
     /// The build and the editor judge it without Z3.
     /// </summary>
     public const string SureLandingFailure = "TRULIC2173";

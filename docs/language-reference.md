@@ -2034,9 +2034,13 @@ counterexample, and one wraps the value in `match Alias(value)`.
 
 `dotnet build` runs no solver, so the source generator judges only a
 constant: a number (a literal, a negated one, or `+`, `-` and `*` over them)
-with the host's own `long` and `decimal` arithmetic, and a `String` literal,
+with the host's own `long` and `decimal` arithmetic, a `String` literal,
 whose `length`, `contains`, `startsWith`, `endsWith` and `==` it reads as the
-runtime does. A constant that fails a check of its alias fails on every path,
+runtime does, and a list literal, whose `length` it reads even where an item
+is no constant (`[n]` has one item) and whose `contains` of a constant it
+reads where an item matches or every item is a constant. A list literal the
+slot types as the alias itself (`let none: Items = [];`) is judged at that
+alias too. A constant that fails a check of its alias fails on every path,
 so it is **`TRULIC2173`**, an error, even when the function's clause carries
 the rejection and whether or not a row reaches it: write `reject` for a
 rejection the function means to raise. A check the build cannot evaluate on
@@ -2049,6 +2053,18 @@ compares and computes on the base value: `n > 1000` over `n: Small` builds no
 emitted row guards it and fails the row when its alias refuses it. A row
 input is a landing at its parameter: one that fails the parameter's alias
 fails the row on every run, and the run reports `TRULIC2173` at that input.
+
+A shape's or an entity's checks are judged the same way wherever a record is
+built from values the build reads: a record literal, a `with` (over the fields
+it sets; a field it keeps is unknown), an `example`, an `init { … }` seed, a
+transition arrow's `with { … }` and a verify row's input. A record a `rejects`
+row's input builds is judged too: no boundary refuses a record a row builds,
+so it fails before the function runs. A record that fails a check there is
+**`TRULIC2173`** at the value that builds it, naming the check and its
+rejection (`` `Account { Balance: -5, Limit: 2 }` is not a valid Account: it
+fails `Balance >= 0 - Limit` (Account.Overdrawn) ``). A check that reads a field
+the build does not read, or calls a function, leaves the record to the gate.
+A row's expectation is not judged, because the emitted row guards it.
 
 A landing whose rejection the clause carries owes no proof. But Z3 also asks
 whether any value that the landing can take passes the alias's checks. When
