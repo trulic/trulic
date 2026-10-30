@@ -249,7 +249,7 @@ internal static class DecisionTableGenerator
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
 
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
 
             var boolCount = 0;
             foreach (var c in columns)
@@ -501,7 +501,7 @@ internal static class DecisionTableGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var columns = PlanColumns(table, scope, analysis)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");

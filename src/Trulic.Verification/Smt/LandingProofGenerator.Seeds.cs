@@ -103,7 +103,7 @@ internal static partial class LandingProofGenerator
         var root = roots[0];
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var sites = RootSites.Collect(root, analysis);
             return new RootProof(ctx, root, sites, analysis, module).ProveSeed(record, seed);
         }

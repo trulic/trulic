@@ -25,7 +25,7 @@ internal static class ProofLogInspector
         if (!ProofLogCommandValidator.IsAllowed(File.ReadAllText(proofLogPath)))
             return Failed(ProofLogInspectionFailure.UnsafeOrMalformedCommand);
 
-        using var context = Z3ContextGate.Create([]);
+        using var context = new Context();
 
         BoolExpr[] assertions;
         try

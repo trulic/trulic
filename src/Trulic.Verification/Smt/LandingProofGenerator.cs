@@ -407,7 +407,7 @@ internal static partial class LandingProofGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var proof = new RootProof(ctx, root, sites, analysis, module);
             return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
         }

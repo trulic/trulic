@@ -83,7 +83,7 @@ internal static class RejectionProducibility
             foreach (var path in bodyPaths)
                 if (path is { Count: 0 }) return Verdict.Producible;
 
-        using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
         // The proof tier's inliner: a `check` or a body guard on the path to a
         // rejection site may call a same-module function (#897).
         var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);

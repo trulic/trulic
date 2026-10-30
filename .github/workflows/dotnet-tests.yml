@@ -40,12 +40,11 @@ env:
   # Measured 91.09% by ReportGenerator at d0b22c4, so the threshold keeps 0.59
   # points of headroom.
   MIN_BRANCH_COVERAGE: 90.5
-  # Capture a crash dump when the runtime/test host aborts on a native fault —
-  # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
-  # (#524). createdump handles SIGSEGV too when this is set, so a native Z3
-  # crash in the test host yields a dump. It is uploaded below on failure.
+  # Capture a crash dump when the runtime/test host aborts on a native fault,
+  # which otherwise dies with no stack (exit 139, #524, ADR-0043). createdump
+  # handles SIGSEGV too when this is set. The dump is uploaded below on failure.
   # Type 2 is a Heap dump (1=Mini, 2=Heap, 3=Triage, 4=Full). Heap keeps the
-  # managed state a native Z3 fault needs.
+  # managed state that a GC heap fault needs.
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
@@ -146,8 +145,7 @@ jobs:
         run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
 
       - name: Upload crash dumps
-        # On a native test-host crash (the recurring Z3-load segfault,
-        # exit 139 — #524), surface any captured dump so the next occurrence
+        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure
         # only; ignored when the run was clean.
         if: failure()
@@ -375,16 +373,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The SMT/Z3 verification suite, sharded across independent runners. It is
-  # fully serialized within a process (Z3 native-init race, #524) and has no
-  # throughput knob, so the only lever on its ~10-minute coverage-instrumented
-  # wall-clock is to split it across runners. The two filters are exact
+  # The SMT/Z3 verification suite, sharded across independent runners to cut
+  # its coverage-instrumented wall-clock. The two filters are exact
   # complements on the `Smt.` namespace — the encoder/discharge unit tests split
   # off from the end-to-end verification/runner/corpus tests, a roughly even
   # runtime cut — and `!~` catches EVERYTHING outside `Smt.`, so a newly added
-  # test class can never silently fall out of CI. Each shard is its own process
-  # on its own runner, so this stays consistent with the #524 mitigation of
-  # never co-locating two Z3 workloads on one runner. The shard size does not
+  # test class can never silently fall out of CI. The shard size does not
   # bound the memory: the test host holds its peak in glibc malloc arenas, and
   # the project's run settings bound those on every shard (#926). Merging the
   # per-shard cobertura reports unions their coverage back to the whole-suite
@@ -609,12 +603,9 @@ jobs:
             "  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)"
 
   benchmark-smoke:
-    # Isolated from the test job so a benchmark-smoke process crash (the
-    # recurring Z3-load segfault, exit 139 — #524; occurrences 1 and 3) can no
-    # longer sink the test suites or the coverage gate, and the two Z3-loading
-    # workloads don't share one runner's memory. The Z3ContextGate serializes
-    # native context construction in product code; this split bounds the blast
-    # radius of any residual native fault to the harness that produced it.
+    # Isolated from the test job so a benchmark-smoke process crash (exit 139,
+    # #524) cannot sink the test suites or the coverage gate, and the two
+    # Z3-loading workloads do not share one runner's memory.
     #
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
@@ -649,8 +640,7 @@ jobs:
         run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
 
       - name: Upload crash dumps
-        # On a native benchmark-process crash (the recurring Z3-load segfault,
-        # exit 139 — #524), surface any captured dump so the next occurrence
+        # On a native benchmark-process crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure only.
         if: failure()
         uses: actions/upload-artifact@v4

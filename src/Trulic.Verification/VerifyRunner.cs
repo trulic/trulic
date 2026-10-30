@@ -25,13 +25,20 @@ namespace Trulic.Verification;
 /// </summary>
 public static class VerifyRunner
 {
+    private static readonly AsyncLocal<Action<AssemblyLoadContext>?> LoadContextObserver = new();
+
     /// <summary>
-    /// Test-only hook: fired with the collectible <see cref="AssemblyLoadContext"/>
-    /// the runner creates per <see cref="RunFiles"/> invocation, before
-    /// <c>Unload</c> is called. Lets tests assert IsCollectible and capture
-    /// a <see cref="WeakReference"/> to verify GC reclamation.
+    /// Test-only hook: inside the returned scope, <paramref name="observer"/>
+    /// gets the collectible <see cref="AssemblyLoadContext"/> of each
+    /// <see cref="RunFiles"/> call, before <c>Unload</c>. The scope follows the
+    /// async flow, so a run in a parallel test collection does not reach it.
     /// </summary>
-    internal static event Action<AssemblyLoadContext>? __LoadContextCreatedForTests;
+    internal static IDisposable ObserveLoadContextsForTests(Action<AssemblyLoadContext> observer)
+    {
+        var previous = LoadContextObserver.Value;
+        LoadContextObserver.Value = observer;
+        return new ObserverScope(() => LoadContextObserver.Value = previous);
+    }
 
     /// <summary>
     /// Runs the full verification pipeline over every <c>.trulic</c>
@@ -244,7 +251,7 @@ public static class VerifyRunner
             parsedModules, modulePaths, config, references,
             entryFilter: null,
             cancellationToken,
-            loadContextObserver: alc => __LoadContextCreatedForTests?.Invoke(alc));
+            loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc));
         branchTables = fragment.BranchTables;
         AddDiagnostics(null, fragment.Diagnostics);
         if (!fragment.Executed || HasErrors(diagnostics))
@@ -596,6 +603,11 @@ public static class VerifyRunner
 
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
         VerificationPipeline.HasErrors(diagnostics);
+
+    private sealed class ObserverScope(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
+    }
 }
 
 /// <summary>A source file the caller has read and parsed, with its parse diagnostics.</summary>
