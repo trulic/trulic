@@ -20,6 +20,14 @@ public class OutcomeReachabilityTests
     private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source)
     {
         var module = TrulicParser.Parse(source);
+        // The gate production applies: a fixture analysis refuses is a
+        // program no build asks these questions of. Most fixtures state a
+        // claim and no example row, so the missing happy-path row
+        // (TRULIC3001) is the one error a fixture may carry.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
         var analysis = ModuleAnalysis.Build(module);
         return (module, module.Declarations.OfType<FunctionDecl>().First(), analysis);
     }
@@ -132,6 +140,10 @@ public class OutcomeReachabilityTests
             pure Clamp(n: Integer): Integer
               rejects E
               check n >= 0 rejects E.Negative
+              verify "clamps" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
             {
               if (n < 0) {
                 return 0;
@@ -141,8 +153,8 @@ public class OutcomeReachabilityTests
             """);
 
         var outcome = Assert.Single(dead);
-        Assert.Equal(new OutcomeKey(9, 3, BranchSiteKind.If, 1), outcome.Key);
-        Assert.Equal([9], outcome.ConditionLines);
+        Assert.Equal(new OutcomeKey(13, 3, BranchSiteKind.If, 1), outcome.Key);
+        Assert.Equal([13], outcome.ConditionLines);
         Assert.Equal([7], outcome.CheckLines);
         Assert.Empty(outcome.AliasTypes);
     }
