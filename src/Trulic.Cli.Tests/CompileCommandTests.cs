@@ -382,8 +382,7 @@ public sealed class CompileCommandTests
         InTempWorkspace(PassingModule, dir =>
         {
             // The command boundary owns the path and the sources root; the
-            // engine's shape is pinned in TrulicCoverageTests. Any fully
-            // covered report satisfies a line-rate check, so pin the document.
+            // engine's shape is pinned in TrulicCoverageTests.
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 
@@ -408,7 +407,7 @@ public sealed class CompileCommandTests
                     </package>
                   </packages>
                 </coverage>
-                """.Replace("SOURCES_ROOT", dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
             Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
         });
     }

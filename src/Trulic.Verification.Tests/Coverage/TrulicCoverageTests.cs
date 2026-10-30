@@ -288,6 +288,27 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void FailedRow_CountsAsExecuted()
+    {
+        // The `(true)` row runs the then side and fails its assertion; its
+        // path still ran, so it credits the line and the outcome.
+        var source = IfExpressionSource.Replace(
+            "(true) == 1", "(true) == 99\n    (false) == 2", StringComparison.Ordinal);
+        var run = RunSource("IfExprFailed.trulic", source);
+        Assert.Equal(
+            new[] { VerificationState.Verified, VerificationState.Failed },
+            run.Results.Where(r => r.TargetFunction == "Test.CoverageIfExpr.Pick")
+                .Select(r => r.State).OrderBy(s => s));
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+
+        Assert.Equal(
+            new[] { (9, 2, 2, 2) },
+            fn.Lines.Select(l => (l.Line, l.Hits, l.CoveredOutcomes, l.TotalOutcomes)));
+    }
+
+    [Fact]
     public void CoberturaReport_PinsTheWholeDocument()
     {
         var run = RunSource("Partial.trulic", PartialSource);
@@ -320,7 +341,7 @@ public class TrulicCoverageTests : IDisposable
                 </package>
               </packages>
             </coverage>
-            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
 
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }

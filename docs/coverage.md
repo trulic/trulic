@@ -24,11 +24,16 @@ travel together.
 - **Lines**: every executable line of a function body (statements, `check`
   clauses, match arms, table rows, if branches), with real hit counts: how
   many executed verify rows reached the line
-  (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`).
+  (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`). A
+  `check` line counts every executed row, and a row its `check` rejected does
+  not count on the body's lines
+  (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
-  match arm and each table row carries a `branch="true"` line with
-  `condition-coverage` (outcomes taken / possible)
-  (`TrulicCoverageTests.IfAndTable_ReportPerOutcomeCoverage`). A match guard is
+  match arm and each table row is an outcome of its decision. The decision's
+  own line carries `branch="true"` and `condition-coverage` (outcomes taken /
+  possible) (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`,
+  `TrulicCoverageTests.IfExpression_WithOneOutcome_ReportsHalfConditionCoverage`,
+  `TrulicCoverageTests.IfAndTable_ReportPerOutcomeCoverage`). A match guard is
   a decision of its own (#403): each `&&`/`||` leaf of the guard reports a
   false/true pair, gated on the decisions that reach the match, not on the arm
   (`TrulicCoverageTests.GuardedArm_ReportsGuardOutcomeCoverage_GatedOnTheEnclosingChain`).
@@ -38,23 +43,24 @@ travel together.
   never credits its outcomes to the caller
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
-  `Failed` (`TrulicCoverageTests.ExecutedRows_CarryTheRawBranchPath`).
+  `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
 
 ## What a proof covers
 
 Nothing, today. A `verify … forall` claim is proven by Z3, or sampled outside
 the instrumented path when Z3 refuses, so it credits no line and no outcome:
-coverage tells you what your **worked examples** exercise. A body stated only
-by `forall` claims reads as unhit
+coverage tells you what your **worked examples** exercise. An outcome stated
+only by a `forall` claim reads as unhit
 (`TrulicCoverageTests.ProvenForallClaim_CreditsNoLine`). #1276 changes this.
 
 ## What is outside the report
 
 - `&&`/`||` leaves of an `if` condition: only the `if`'s two outcomes are
   recorded (#1279).
-- Transitions (commands and facts), alias `check` clauses and shape checks:
-  their rows run, but they have no line in the report (#1277).
-- Cyclomatic complexity: every element carries `complexity="0"`
+- Transitions (commands and facts) and alias `check` clauses: their rows
+  run, but they have no line in the report (#1277).
+- Cyclomatic complexity: the root, each package and each class carry
+  `complexity="0"`
   (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`, #1282).
 
 ## Feeding an existing coverage pipeline

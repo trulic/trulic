@@ -30,7 +30,7 @@ public enum BranchSiteKind
     /// <summary>An <c>if</c> statement or if-expression: outcome 1 is then, 0 is else.</summary>
     If,
 
-    /// <summary>A <c>match</c>: one outcome per arm, in source order.</summary>
+    /// <summary>A <c>match</c>: one outcome per emitted arm (<see cref="Analysis.MatchArmSubsumption.LiveArms"/>), numbered by source index.</summary>
     Match,
 
     /// <summary>A match-arm <c>when</c> guard (#403): a false/true pair per <c>&amp;&amp;</c>/<c>||</c> leaf.</summary>
