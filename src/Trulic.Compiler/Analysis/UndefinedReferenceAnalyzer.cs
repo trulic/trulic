@@ -63,10 +63,10 @@ public static class UndefinedReferenceAnalyzer
         ["Select"] = "map",
         ["Where"] = "filter",
         ["Aggregate"] = "fold",
-        ["First"] = "head",
-        ["FirstOrDefault"] = "firstOrNone",
+        ["First"] = "Head",
+        ["FirstOrDefault"] = "FirstOrNone",
         ["OrderBy"] = "sort",
-        ["Count"] = "length",
+        ["Count"] = "Length",
         ["Append"] = "add",
         ["Sum"] = "sum",
         ["Min"] = "min",
@@ -274,7 +274,8 @@ public static class UndefinedReferenceAnalyzer
                     || typed && root.Scope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
-                CheckMemberCall(member, target.Location, context);
+                CheckMemberCall(
+                    member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context);
                 continue;
             }
 
@@ -1321,15 +1322,29 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void CheckMemberCall(MemberAccessExpr member, Context context) =>
-        CheckMemberCall(member.MemberName, member.Location, context);
+        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context);
 
-    private static void CheckMemberCall(string memberName, SourceLocation location, Context context)
+    private static void CheckMemberCall(
+        string memberName, SourceLocation location, SourceLocation nameAt, Context context)
     {
         // Intrinsic member calls and UFCS calls to known functions (which may
         // stay member-shaped when the receiver type can't be inferred) are the
         // two legitimate member-call forms.
         if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
             return;
+        // A member renamed by #1249 names its new spelling, and the fix.
+        if (MemberSpellings.CurrentOf(memberName) is not null)
+        {
+            context.Diagnostics.Add(MemberSpellings.OldSpelling(memberName, nameAt));
+            return;
+        }
+        // A time member that takes no argument is a value (`d.Year`), and no
+        // function answers the call.
+        if (TemporalMembers.All.Any(row => row.Arity == 0 && row.Name == memberName))
+        {
+            context.Diagnostics.Add(MemberSpellings.CallSpelling(memberName, nameAt));
+            return;
+        }
 
         string? suggestion;
         if (LinqSynonyms.TryGetValue(memberName, out var synonym))

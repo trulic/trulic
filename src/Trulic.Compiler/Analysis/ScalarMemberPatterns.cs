@@ -39,7 +39,7 @@ public static class ScalarMemberPatterns
         .. TemporalMembers.All
             .Where(member => member.Arity == 0 && string.Equals(member.Receiver, scalar, StringComparison.Ordinal))
             .Select(member => member.Name)
-            .Concat(scalar is "String" or IntrinsicReceivers.Bytes ? ["length"] : [])
+            .Concat(scalar is "String" or IntrinsicReceivers.Bytes ? ["Length"] : [])
             .Concat(IntrinsicMemberCalls.UniversalProjectionNames)
             .Distinct(StringComparer.Ordinal)
             .OrderBy(member => member, StringComparer.Ordinal),

@@ -30,6 +30,12 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                // A member renamed by #1249 names its new spelling, and the fix.
+                if (MemberSpellings.CurrentOf(refusal.Value.Member) is not null)
+                {
+                    diagnostics.Add(MemberSpellings.OldSpelling(refusal.Value.Member, refusal.Value.Location));
+                    continue;
+                }
                 // A whole map entry carries only its two fields; the message
                 // describes it as the receiver rule does (#1143).
                 if (EntryReceiver(site, refusal.Value.Member, analysis) is { } entry)
@@ -441,14 +447,10 @@ internal static class MemberSurfaceAnalyzer
             .Concat(VariantDomains.BuiltInErrorDomains)
             .Any(domain => domain.Name == head && domain.Declares(member));
 
-    private static SourceLocation MemberLocation(MemberAccessExpr member) =>
-        member.Object.End is { } end && end.Line == member.Location.Line
-            ? new SourceLocation(end.Line, end.Column + 1)
-            : member.Location;
+    private static SourceLocation MemberLocation(MemberAccessExpr member) => MemberSpellings.NameLocation(member);
 
     private static SourceLocation SegmentLocation(QualifiedIdentifierExpr path, int index) =>
-        new(path.Location.Line,
-            path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
+        MemberSpellings.NameLocation(path, index);
 
     /// <summary>
     /// Whether a member of <c>state</c> answers to an owner other than this

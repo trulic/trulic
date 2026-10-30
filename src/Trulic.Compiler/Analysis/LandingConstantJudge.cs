@@ -279,7 +279,7 @@ internal static class LandingConstantJudge
                     when decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) => d,
                 LiteralExpr { Kind: LiteralKind.Boolean } literal => literal.RawValue == "true",
                 LiteralExpr { Kind: LiteralKind.String } literal when !HasSurrogate(literal.RawValue) => literal.RawValue,
-                MemberAccessExpr { MemberName: "length" } member => Evaluate(member.Object, value) is string text
+                MemberAccessExpr { MemberName: "Length" } member => Evaluate(member.Object, value) is string text
                     ? (long)text.Length
                     : null,
                 CallExpr { Target: MemberAccessExpr member } call => StringMember(
@@ -322,7 +322,7 @@ internal static class LandingConstantJudge
         if (receiver is not string text)
             return null;
         if (arguments.Count == 0)
-            return member == "length" ? (long)text.Length : null;
+            return member == "Length" ? (long)text.Length : null;
         if (arguments.Count != 1 || Evaluate(arguments[0], value) is not string other)
             return null;
         return member switch

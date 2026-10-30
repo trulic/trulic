@@ -957,9 +957,9 @@ internal static class DecisionTableGenerator
         // anything else.
         private static string? LengthReceiver(AstNode node) => node switch
         {
-            MemberAccessExpr { MemberName: "length", Object: IdentifierExpr id } => id.Name,
+            MemberAccessExpr { MemberName: "Length", Object: IdentifierExpr id } => id.Name,
             QualifiedIdentifierExpr { Parts.Count: 2 } q
-                when string.Equals(q.Parts[1], "length", System.StringComparison.Ordinal) => q.Parts[0],
+                when string.Equals(q.Parts[1], "Length", System.StringComparison.Ordinal) => q.Parts[0],
             _ => null,
         };
 

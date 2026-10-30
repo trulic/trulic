@@ -1667,7 +1667,7 @@ internal sealed class SmtExprEncoder
     internal static readonly IReadOnlyDictionary<string, string> NameKeyedRefusals =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["reverse"] =
+            ["Reverse"] =
                 "Z3's sequence theory has no reverse, and a recursive definition over an "
                 + "unbounded sequence returns unknown — which reports unverified and fails the "
                 + "build rather than declining (ADR-0028)",
@@ -1675,8 +1675,8 @@ internal sealed class SmtExprEncoder
             // would not help. Naming the array first described a model this
             // encoder does not build — the same mistake as a refusal that named
             // the Z3 sort `Seq` where the user wrote `List`.
-            ["keys"] = MapHasNoStructure,
-            ["values"] = MapHasNoStructure,
+            ["Keys"] = MapHasNoStructure,
+            ["Values"] = MapHasNoStructure,
             ["toLower"] = NoCaseAxioms,
             ["toUpper"] = NoCaseAxioms,
             ["startsWith"] =
@@ -1688,13 +1688,13 @@ internal sealed class SmtExprEncoder
             ["slice"] =
                 "`slice` selects `String` code points, but `String` encodes as an "
                 + "uninterpreted sort with no sequence structure (ADR-0028)",
-            ["last"] =
+            ["Last"] =
                 "`last` returns an `Option` from a `List`, and the encoder has no term that "
                 + "relates that option to the final sequence element (ADR-0028)",
-            ["distinct"] =
+            ["Distinct"] =
                 "`distinct` applies Trulic declared equality while it traverses a `List`, "
                 + "which the sequence encoding cannot express (ADR-0028)",
-            ["flatten"] =
+            ["Flatten"] =
                 "`flatten` concatenates a nested `List`, but the encoder does not retain "
                 + "nested sequence structure (ADR-0028)",
             ["remove"] =
@@ -1812,7 +1812,7 @@ internal sealed class SmtExprEncoder
         // really the encoder modelling one member two ways (#729).
         // Guarded on the SORT, not the CLR type: a seq-sorted constant comes
         // back as a plain Expr, so an `is SeqExpr` test silently never fires.
-        if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
+        if (obj.Sort is SeqSort && string.Equals(memberName, "Length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 
         // A field of a conditional record (an `if`, a `match`, a
@@ -2005,7 +2005,7 @@ internal sealed class SmtExprEncoder
     // so a user-declared shape field that happens to share one of these names
     // (resolved to its declared type) is unaffected.
     private static bool IsSizeProjection(string memberName) =>
-        memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
+        memberName is "Length" or "count" or "Count" or "size" or "Size";
 
     private (Sort Sort, bool NonNegative, IntWidth Width, string? BaseType) ResolveProjectionRange(
         string declaringType, string memberName)

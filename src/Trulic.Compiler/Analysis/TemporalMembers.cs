@@ -79,14 +79,14 @@ public static class TemporalMembers
         new("Date", "DayOfYear", "Integer", 0, "(long)({0}).DayOfYear"),
         new("Date", "DayOfWeek", "DayOfWeek", 0,
             CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
-        new("Date", "startOfMonth", "Date", 0,
+        new("Date", "StartOfMonth", "Date", 0,
             $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
         // adopters write. Neither of the next two needs a `CalendarDuration`.
-        new("Date", "endOfMonth", "Date", 0,
+        new("Date", "EndOfMonth", "Date", 0,
             $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
             + $"__d.Year, __d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})"),
-        new("Date", "daysInMonth", "Integer", 0,
+        new("Date", "DaysInMonth", "Integer", 0,
             $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
         // Total and exact. A day number runs from year 1 to year 9999. So the
         // difference of two of them cannot overflow, and the proof tier
@@ -118,7 +118,7 @@ public static class TemporalMembers
 
         new("LocalDateTime", "Date", "Date", 0, CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
         new("LocalDateTime", "Time", "Time", 0, CodeGen.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
-        new("LocalDateTime", "startOfDay", "LocalDateTime", 0, "({0}).Date"),
+        new("LocalDateTime", "StartOfDay", "LocalDateTime", 0, "({0}).Date"),
 
         // The conversion UP, and the one member that rejects (#797). A label
         // and a zone do not always name one instant, and neither answer the

@@ -57,7 +57,7 @@ internal sealed record CheckFailureDescriptor(
     {
         nonEmpty = false;
         if (node is not BinaryExpr { Operator: ">=" or "<=" or ">" or "<" or "==" } b
-            || b.Left is not MemberAccessExpr { MemberName: "length" })
+            || b.Left is not MemberAccessExpr { MemberName: "Length" })
             return false;
         nonEmpty = (b.Operator == ">" && IsZero(b.Right)) || (b.Operator == ">=" && IsOne(b.Right));
         return true;
@@ -66,7 +66,7 @@ internal sealed record CheckFailureDescriptor(
     private static bool ReferencesLength(AstNode node) => node switch
     {
         BinaryExpr b => ReferencesLength(b.Left) || ReferencesLength(b.Right),
-        MemberAccessExpr { MemberName: "length" } => true,
+        MemberAccessExpr { MemberName: "Length" } => true,
         _ => false,
     };
 

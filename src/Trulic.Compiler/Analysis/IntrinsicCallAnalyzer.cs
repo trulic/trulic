@@ -17,7 +17,9 @@ public static class IntrinsicCallAnalyzer
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                if (ParenlessMember(site.Node, qualifiers) is { } parenless)
+                if (CalledValueMember(site, analysis) is var (value, at))
+                    diagnostics.Add(MemberSpellings.CallSpelling(value, at));
+                else if (ParenlessMember(site.Node, qualifiers) is { } parenless)
                     CheckParenless(site, parenless, analysis, diagnostics);
                 else
                     Check(site, analysis, diagnostics);
@@ -59,6 +61,35 @@ public static class IntrinsicCallAnalyzer
             if (qualifiers.Contains(string.Join(".", path.Parts.Take(i)))) first = i;
         }
         return first;
+    }
+
+    /// <summary>
+    /// A built-in member that takes no argument, written as a call:
+    /// <c>xs.Head()</c> (#1249). It is a value, so
+    /// <see cref="DiagnosticCodes.MemberSpelling"/> refuses the parentheses,
+    /// whatever they hold. A member the receiver declares and a case of a
+    /// type (<c>Kind.Text("a")</c>) are not built-in members, and are left
+    /// alone. A time member written as a call names no intrinsic, so the
+    /// undefined-reference rule reports it.
+    /// </summary>
+    private static (string Member, SourceLocation At)? CalledValueMember(BoundSite site, ModuleAnalysis analysis)
+    {
+        var (receiver, member, at) = site.Node switch
+        {
+            CallExpr { Target: MemberAccessExpr access } => (access.Object, access.MemberName, MemberSpellings.NameLocation(access)),
+            CallExpr { Target: QualifiedIdentifierExpr path }
+                when site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]) =>
+                (path.Parts.Count == 2
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : (AstNode)new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+                    path.Parts[^1],
+                    MemberSpellings.NameLocation(path, path.Parts.Count - 1)),
+            _ => (null, null, default!),
+        };
+        if (receiver is null || member is null) return null;
+        if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
+        var type = ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        return type is not null && analysis.DeclaresMember(type, member) ? null : (member, at);
     }
 
     private static bool NeedsParentheses(string name) =>

@@ -2152,8 +2152,8 @@ internal sealed class SmtEncoder : IDisposable
             // for any unbounded intermediate, not a rule this member invents —
             // it is worth naming here only because `length` is the first place
             // most adopters will meet it.
-            case "length" when arguments.Count == 0:
-                return _ctx.MkLength(AsSequence(member.Object, env, "length"));
+            case "Length" when arguments.Count == 0:
+                return _ctx.MkLength(AsSequence(member.Object, env, "Length"));
 
             // `seq.extract(s, 0, n)` is empty for a non-positive n and the whole
             // sequence for an n past the length — the clamp §3.13 promises, so

@@ -19,12 +19,12 @@ public static class IntrinsicMemberCalls
     private static readonly string[] CollectionAndStringNames =
     [
         "add", "contains", "containsKey", "get", "set", "remove",
-        "map", "filter", "sort", "distinct", "flatten", "split", "slice", "startsWith", "endsWith",
+        "map", "filter", "sort", "Distinct", "Flatten", "split", "slice", "startsWith", "endsWith",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
         "sum", "count", "min", "max",
-        "head", "firstOrNone", "last", "length", "text",
-        "take", "drop", "reverse",
-        "keys", "values",
+        "Head", "FirstOrNone", "Last", "Length", "Text",
+        "take", "drop", "Reverse",
+        "Keys", "Values",
         "toLower", "toUpper",
     ];
 
@@ -77,8 +77,8 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> ZeroArity = new(StringComparer.Ordinal)
     {
-        "head", "firstOrNone", "last", "flatten", "length", "text", "reverse",
-        "keys", "values",
+        "Head", "FirstOrNone", "Last", "Distinct", "Flatten", "Length", "Text", "Reverse",
+        "Keys", "Values",
     };
 
     /// <summary>
@@ -101,7 +101,7 @@ public static class IntrinsicMemberCalls
     /// </summary>
     private static readonly HashSet<string> Universal = new(StringComparer.Ordinal)
     {
-        "text",
+        "Text",
     };
 
     // Read-only VIEWS over the sets, initialized after them (static field

@@ -261,9 +261,9 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReplaceMember => RenameMember(site.Node, signature.MutationMember!),
             IntrinsicMutationKind.ReplaceWithReceiver =>
                 UnwrapReceiver(member.Object, operation.AliasHops),
-            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "head"),
+            IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "Head"),
             IntrinsicMutationKind.ReverseResult =>
-                new MemberAccessExpr(site.Node, "reverse", site.Node.Location),
+                new MemberAccessExpr(site.Node, "Reverse", site.Node.Location),
             _ => null,
         };
         if (replacement is null) return;

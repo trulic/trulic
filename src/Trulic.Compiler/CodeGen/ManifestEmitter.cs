@@ -2292,12 +2292,14 @@ public static class ManifestEmitter
     /// </summary>
     private static string AccessPath(string receiver, IReadOnlyList<string> path)
     {
-        if (path.Count > 0 && path[^1] == "length")
+        // The first segment is a field the event declares, whatever it is
+        // spelled: `is { Text: "a" }` reads a declared `Text` (#1249).
+        if (path.Count > 1 && path[^1] == "Length")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
             return $"{EmittedTypeNames.TrulicString}.Length({inner})";
         }
-        if (path.Count > 0 && path[^1] == "text")
+        if (path.Count > 1 && path[^1] == "Text")
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
             return $"{EmittedTypeNames.TrulicText}.Of({inner})";

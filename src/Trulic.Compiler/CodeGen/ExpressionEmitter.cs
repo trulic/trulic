@@ -2308,14 +2308,14 @@ public static partial class ExpressionEmitter
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "length" } ma => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
+        MemberAccessExpr { MemberName: "Length" } ma when !ReadsDeclaredMember(ma) => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
         // `.length` it is a compiler-known projection, not a host member: a
         // passthrough would emit `x.text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "text" } tx =>
+        MemberAccessExpr { MemberName: "Text" } tx when !ReadsDeclaredMember(tx) =>
             EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
         // Every OTHER zero-argument intrinsic, written without parentheses.
         // `length` and `text` are spelled out above because they lower to a
@@ -2325,10 +2325,11 @@ public static partial class ExpressionEmitter
         // and emitted a C# member that does not exist — CS1061 on a program
         // analysis accepted (#729). An intrinsic that TAKES an argument is not
         // routed: parenless, it names no complete operation.
-        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
+        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName) && !ReadsDeclaredMember(ma)
             => EmitZeroArgumentIntrinsic(ma),
         MemberAccessExpr ma => DeclaredMember(
-            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName),
+            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName,
+            declared: ReadsDeclaredMember(ma)),
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -3021,6 +3022,7 @@ public static partial class ExpressionEmitter
         // keeps the static reading and C# refuses a static member read
         // through an instance (CS0176).
         var start = 1;
+        var typeHeaded = false;
         string path;
         if (count >= 2
             && IntrinsicValueDenotes(qid.Parts[0], qid.Parts[1]) is { } denotes
@@ -3054,6 +3056,7 @@ public static partial class ExpressionEmitter
                         ? declaredType
                         : CommonEmitter.MapType(parts[0]);
             start = stripped + 1;
+            typeHeaded = !valueHeaded;
         }
         // Every segment after the head is a member access, whatever the root
         // (#823, #809), and each one is lowered in turn: a time component
@@ -3063,15 +3066,21 @@ public static partial class ExpressionEmitter
         // declared member it names. A segment that takes an argument is
         // refused in analysis (TRULIC2120), so it never reaches this loop.
         for (var i = start; i < count; i++)
-            path = LowerSegment(qid, i, path);
+            path = LowerSegment(qid, i, path, staticMember: typeHeaded && i == start);
         return path;
     }
+
+    /// <summary>Whether a member access reads a member the receiver's own
+    /// declaration gives it, which wins over a built-in member of the same
+    /// spelling (#1249): a shape that declares <c>Text</c> reads its field.</summary>
+    private static bool ReadsDeclaredMember(MemberAccessExpr access) =>
+        SourceTypeOf(access.Object) is { } receiver && _typeAnalysis?.DeclaresMember(receiver, access.MemberName) == true;
 
     /// <summary>One member segment of a qualified path over the receiver
     /// emitted so far: a time component or a byte string's member through
     /// its table, an intrinsic through its lowering, any other member as the
     /// declared member it names.</summary>
-    private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver)
+    private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver, bool staticMember = false)
     {
         if (TemporalShapeOf(path, index) is { } temporal)
             return FormatTemporal(temporal, UnwrapMemberReceiver(path, index, receiver));
@@ -3082,12 +3091,18 @@ public static partial class ExpressionEmitter
             return FormatTemporal(bytesShape, receiver);
         }
         var segment = path.Parts[index];
+        // A segment read off a type (a case, an example, a static member) or
+        // one the receiver declares is that member, whatever it is spelled:
+        // `ScalarClass.Text` is a case, not the rendering of a type (#1249).
+        if (staticMember
+            || SourceTypeOf(path, index) is { } owner && _typeAnalysis?.DeclaresMember(owner, segment) == true)
+            return DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment, declared: true);
         if (Analysis.IntrinsicMemberCalls.IsReserved(segment))
             receiver = UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
-            "length" => EmitLength(receiver, SourceTypeOf(path, index)),
-            "text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
+            "Length" => EmitLength(receiver, SourceTypeOf(path, index)),
+            "Text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default,
                        IntrinsicTypesOf(
@@ -3179,9 +3194,9 @@ public static partial class ExpressionEmitter
     /// time table has no row for is refused in analysis, and an emitter run on
     /// that refused program must still produce a file the C# parser reads.
     /// </summary>
-    private static string DeclaredMember(string receiver, string member)
+    private static string DeclaredMember(string receiver, string member, bool declared = false)
     {
-        if (_callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
+        if (!declared && _callTargetDepth == 0 && Analysis.IntrinsicMemberCalls.IsReserved(member))
             throw new UnlowerableMemberException(member);
         return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
     }
@@ -4061,15 +4076,15 @@ public static partial class ExpressionEmitter
         new(".get", ".Get", MemberLoweringRoute.Native, MemberContractOwner.Other),
         new(".set", ".Set", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".remove", ".Remove", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
-        new(".distinct", ".Distinct", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
+        new(".Distinct", ".Distinct", MemberLoweringRoute.Native, MemberContractOwner.CollectionOperation),
         new(".map", ".Select", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".filter", ".Where", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".sort", ".TrulicSortBy", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".take", "Take", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
         new(".drop", "Drop", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
-        new(".reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
-        new(".keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".Reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".Keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".Values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".fold", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".reduce", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".any", ".Any", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
@@ -4085,16 +4100,16 @@ public static partial class ExpressionEmitter
         new(".count", ".TrulicCount", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".min", ".TrulicMinBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".max", ".TrulicMaxBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
-        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
-        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
-        new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".Head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".FirstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
         new(".slice", null, MemberLoweringRoute.Slice, MemberContractOwner.IntrinsicSignature),
         new(".startsWith", null, MemberLoweringRoute.StartsWith, MemberContractOwner.IntrinsicSignature),
         new(".endsWith", null, MemberLoweringRoute.EndsWith, MemberContractOwner.IntrinsicSignature),
-        new(".flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
+        new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
     /// <summary>How one compile-time constructor lowers: the argument count it
@@ -4246,7 +4261,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static readonly HashSet<string> IntrinsicMethodNames = new(
         MemberLowerings.Select(lowering => lowering.Suffix.TrimStart('.'))
-            .Concat(new[] { "length", "text" })
+            .Concat(new[] { "Length", "Text" })
             .Concat(Analysis.TemporalMembers.CallNames),
         StringComparer.Ordinal);
 
@@ -4377,9 +4392,9 @@ public static partial class ExpressionEmitter
         // the target already lowered to `TrulicString.Length(x)`, so appending
         // an argument list would double-invoke it.
         if (call.Arguments.Count == 0
-            && (call.Target is MemberAccessExpr { MemberName: "length" or "text" }
+            && (call.Target is MemberAccessExpr { MemberName: "Length" or "Text" }
                 || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp }
-                   && qp[qp.Count - 1] is "length" or "text"))
+                   && qp[qp.Count - 1] is "Length" or "Text"))
         {
             return Emit(call.Target);
         }
@@ -4570,11 +4585,11 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
-            "last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
-            "distinct" => $"{value}.Distinct()",
+            "Head" or "FirstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
+            "Last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
+            "Distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
-            "flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
+            "Flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
     }
@@ -5142,7 +5157,7 @@ public static partial class ExpressionEmitter
     /// its signature first stays verbatim there, and the host refuses it.
     /// </summary>
     internal static readonly HashSet<string> LoweredBeforeTheirSignature =
-        new(StringComparer.Ordinal) { "head", "firstOrNone" };
+        new(StringComparer.Ordinal) { "Head", "FirstOrNone" };
 
     private static string? TypedIntrinsicName(AstNode target)
     {
@@ -6229,8 +6244,8 @@ public static partial class ExpressionEmitter
             ? FormatTemporal(temporal.Shape, receiver)
             : member switch
             {
-                "length" => EmitLength(receiver, scalar),
-                "text" => EmitTextProjection(receiver, scalar),
+                "Length" => EmitLength(receiver, scalar),
+                "Text" => EmitTextProjection(receiver, scalar),
                 _ => throw new InvalidOperationException(
                     $"a pattern reads no member `{member}` of a `{scalar.Type.Name}`"),
             };

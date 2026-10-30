@@ -2235,6 +2235,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string SureLandingFailure = "TRULIC2173";
 
+    /// <summary>
+    /// A built-in member spelled the old way, or a value member written as a
+    /// call (#1249). A member that takes no argument is a value, spelled
+    /// PascalCase without parentheses: <c>s.length</c> and <c>s.Length()</c>
+    /// are both <c>s.Length</c>. <c>trulic compile fix</c> rewrites either.
+    /// </summary>
+    public const string MemberSpelling = "TRULIC2174";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

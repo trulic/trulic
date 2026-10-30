@@ -382,7 +382,7 @@ internal static class ExpressionTypes
             {
                 return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
             }
-            if (member.MemberName == "length"
+            if (member.MemberName == "Length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
                     BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
@@ -1263,6 +1263,21 @@ internal static class ExpressionTypes
             : new MemberAccessExpr(receiver, path.Parts[^1], path.Location) { End = path.End };
     }
 
+    /// <summary>Whether a dotted name ending in <c>Text</c> reads a member a
+    /// declaration gives its prefix — a field, or a case or an example of a
+    /// type — rather than the rendering every value carries. The declared
+    /// member wins (#1249).</summary>
+    private static bool ReadsDeclaredText(
+        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count == 2 && !scope.ContainsKey(path.Parts[0]))
+            return VariantValueUnion(path.Parts, analysis) is not null || analysis.ExampleRoot(path.Parts) is not null;
+        AstNode prefix = path.Parts.Count == 2
+            ? new IdentifierExpr(path.Parts[0], path.Location)
+            : path with { Parts = [.. path.Parts.Take(path.Parts.Count - 1)] };
+        return DeclaredName(prefix, scope, analysis) is { } owner && ResolveMember(owner, "Text", analysis) is not null;
+    }
+
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
@@ -1311,7 +1326,9 @@ internal static class ExpressionTypes
             // explicit rendering compose with concatenation: `s.Label + s.At.text`
             // must read as String + String, which is the whole point of the
             // replacement TRULIC2106 points at.
-            case MemberAccessExpr { MemberName: "text" }:
+            case MemberAccessExpr { MemberName: "Text" } rendering
+                when DeclaredName(rendering.Object, scope, analysis) is not { } renderedType
+                     || ResolveMember(renderedType, "Text", analysis) is null:
                 return Synthesised("String", analysis);
             // A zero-argument member of a byte string — `d.reverse`,
             // `d.length`. Ordered before the member reading below, which
@@ -1342,7 +1359,7 @@ internal static class ExpressionTypes
                 // see the binder notes) inherits that gap here: a dropped binder named
                 // like a union reads as "not a value" and resolves as the
                 // union. Callers owning such scopes must decline upstream.
-                if (q.Parts[q.Parts.Count - 1] == "text")
+                if (q.Parts[q.Parts.Count - 1] == "Text" && !ReadsDeclaredText(q, scope, analysis))
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {

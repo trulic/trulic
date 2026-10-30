@@ -65,7 +65,7 @@ public static class BytesMembers
 
     private static readonly Member[] Table =
     [
-        new("length", "Integer", 0, ".Length", Static: true),
+        new("Length", "Integer", 0, ".Length", Static: true),
         new("get", "Option<Integer>", 1, ".Get({1})"),
         new("contains", "Boolean", 1, ".Contains({1})"),
         // The bounded truncations. Each gives a `Bytes` back, so none may take
@@ -74,7 +74,7 @@ public static class BytesMembers
         // passed).
         new("take", "Bytes", 1, ".Take({1})"),
         new("drop", "Bytes", 1, ".Drop({1})"),
-        new("reverse", "Bytes", 0, ".Reverse()"),
+        new("Reverse", "Bytes", 0, ".Reverse()"),
     ];
 
     /// <summary>

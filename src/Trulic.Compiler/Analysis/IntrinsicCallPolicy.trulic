@@ -76,7 +76,7 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithReceiver,
     })
-    ("last") == SignatureLookup.Found(IntrinsicSignature {
+    ("Last") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
@@ -84,31 +84,31 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
     })
-    ("head") == SignatureLookup.Found(IntrinsicSignature {
+    ("Head") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
       AllowsProperty: true,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReplaceMember("last"),
+      Mutation: MutationContract.ReplaceMember("Last"),
     })
-    ("firstOrNone") == SignatureLookup.Found(IntrinsicSignature {
+    ("FirstOrNone") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
       AllowsProperty: true,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReplaceMember("last"),
+      Mutation: MutationContract.ReplaceMember("Last"),
     })
-    ("distinct") == SignatureLookup.Found(IntrinsicSignature {
+    ("Distinct") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.ReceiverResult,
-      AllowsProperty: false,
+      AllowsProperty: true,
       RequiresDeclaredEquality: true,
       Mutation: MutationContract.ReplaceWithReceiver,
     })
-    ("flatten") == SignatureLookup.Found(IntrinsicSignature {
+    ("Flatten") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.NestedListReceiver,
       Arguments: [],
       Returns: ResultContract.ListOfNestedElement,
@@ -152,7 +152,7 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithReceiver,
     })
-    "last" => SignatureLookup.Found(IntrinsicSignature {
+    "Last" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
@@ -160,31 +160,31 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
     })
-    "head" => SignatureLookup.Found(IntrinsicSignature {
+    "Head" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
       AllowsProperty: true,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReplaceMember("last"),
+      Mutation: MutationContract.ReplaceMember("Last"),
     })
-    "firstOrNone" => SignatureLookup.Found(IntrinsicSignature {
+    "FirstOrNone" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.OptionOfElement,
       AllowsProperty: true,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReplaceMember("last"),
+      Mutation: MutationContract.ReplaceMember("Last"),
     })
-    "distinct" => SignatureLookup.Found(IntrinsicSignature {
+    "Distinct" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
       Returns: ResultContract.ReceiverResult,
-      AllowsProperty: false,
+      AllowsProperty: true,
       RequiresDeclaredEquality: true,
       Mutation: MutationContract.ReplaceWithReceiver,
     })
-    "flatten" => SignatureLookup.Found(IntrinsicSignature {
+    "Flatten" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.NestedListReceiver,
       Arguments: [],
       Returns: ResultContract.ListOfNestedElement,
@@ -298,19 +298,19 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.WalkResult,
       AllowsProperty: false,
     })
-    ("reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
+    ("Reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: true,
     })
-    ("distinct") == CollectionOperationLookup.Found(CollectionOperationContract {
+    ("Distinct") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
-      AllowsProperty: false,
+      AllowsProperty: true,
     })
     ("map") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListOrMapReceiver,
@@ -326,14 +326,14 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.StringList,
       AllowsProperty: false,
     })
-    ("keys") == CollectionOperationLookup.Found(CollectionOperationContract {
+    ("Keys") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.MapReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.MapKeys,
       AllowsProperty: true,
     })
-    ("values") == CollectionOperationLookup.Found(CollectionOperationContract {
+    ("Values") == CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.MapReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
@@ -424,7 +424,7 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.ElementOption,
       AllowsProperty: false,
     })
-    ("last") == CollectionOperationLookup.Unknown
+    ("Last") == CollectionOperationLookup.Unknown
   }
 {
   return match name {
@@ -470,19 +470,19 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.WalkResult,
       AllowsProperty: false,
     })
-    "reverse" => CollectionOperationLookup.Found(CollectionOperationContract {
+    "Reverse" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: true,
     })
-    "distinct" => CollectionOperationLookup.Found(CollectionOperationContract {
+    "Distinct" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
-      AllowsProperty: false,
+      AllowsProperty: true,
     })
     "map" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.ListOrMapReceiver,
@@ -498,14 +498,14 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.StringList,
       AllowsProperty: false,
     })
-    "keys" => CollectionOperationLookup.Found(CollectionOperationContract {
+    "Keys" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.MapReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.MapKeys,
       AllowsProperty: true,
     })
-    "values" => CollectionOperationLookup.Found(CollectionOperationContract {
+    "Values" => CollectionOperationLookup.Found(CollectionOperationContract {
       Receiver: CollectionReceiverContract.MapReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
