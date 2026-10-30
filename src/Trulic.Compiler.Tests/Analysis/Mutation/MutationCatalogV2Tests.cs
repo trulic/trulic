@@ -62,6 +62,43 @@ public class MutationCatalogV2Tests
         Assert.Empty(Errors(swap));
     }
 
+    [Fact]
+    public void AReceiverCall_SwapsItsReceiverAndArgumentsToo()
+    {
+        var variants = Generate("""
+            module Probe.TransposeReceiver
+
+            pure Diff(p: Integer, q: Integer): Integer
+              verify "diff" {
+                (5, 2) == 3
+              }
+            {
+              return p - q;
+            }
+
+            pure Spread(p: Integer, x: Integer, y: Integer): Integer
+              verify "spread" {
+                (1, 5, 2) == 4
+              }
+            {
+              return p + x - y;
+            }
+
+            pure Use(a: Integer, b: Integer): Integer
+              verify "use" {
+                (5, 2) == 7
+              }
+            {
+              return a.Diff(b) + a.Spread(b, 0);
+            }
+            """);
+
+        Assert.Equal(
+            ["a.Diff(b) -> b.Diff(a)", "a.Spread(b, 0) -> a.Spread(0, b)"],
+            Edits(variants, MutationOp.ArgumentTransposition));
+        Assert.All(variants.Where(v => v.Op == MutationOp.ArgumentTransposition), v => Assert.Empty(Errors(v)));
+    }
+
     // ---- Parameter transposition ------------------------------------------------
 
     [Fact]

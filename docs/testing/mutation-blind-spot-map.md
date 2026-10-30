@@ -300,9 +300,10 @@ because its swap is the original. Symmetry the generator cannot see (`a && b`,
 `a == "x" || b == "x"`, a check that makes two values equal) still derives the
 edit; when the equivalence check refuses it, the survivor needs a row or a
 reason in the baseline. A pair the body binds again (a `let`, a lambda
-parameter, a match binding of either name) declines, and so does a call in UFCS
-form (`p.Diff(q)`), two fields of one type in a positional variant constructor,
-and the parameters of a transition.
+parameter, a match binding of either name) declines. A receiver call
+(`p.Diff(q)`) swaps its receiver as the first argument. Two fields of one type
+in a positional variant constructor and the parameters of a transition derive
+no transposition.
 
 **One wrong variant, not every one.** A variant step takes the next declared
 variant with the same payload shape, not each sibling, so a ten-variant union

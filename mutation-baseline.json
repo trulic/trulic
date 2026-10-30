@@ -591,16 +591,16 @@
       "Rows": "789341d77d9d3246",
       "Accepted": [
         {
-          "Op": "RelationalSwap",
-          "Edit": "< -> <=",
-          "Occurrence": 1,
-          "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
-        },
-        {
           "Op": "ParameterTransposition",
           "Edit": "(left: String, right: String) -> (right: String, left: String)",
           "Occurrence": 1,
           "Reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side."
+        },
+        {
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
+          "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
         }
       ]
     },

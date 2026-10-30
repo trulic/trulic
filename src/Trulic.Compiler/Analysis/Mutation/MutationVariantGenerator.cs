@@ -627,25 +627,50 @@ internal static class MutationVariantGenerator
     /// </summary>
     private static void AddArgumentTranspositions(Context ctx, CallExpr call, string targetFqn)
     {
-        if (call.Arguments.Count < 2) return;
-        if (ctx.Analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
-        if (FunctionNamed(ctx, declared.Module, declared.Name) is not { } callee) return;
-        if (callee.Params.Count != call.Arguments.Count) return;
+        // A receiver call (`p.Diff(q)`) passes its receiver as the first
+        // argument, so the receiver takes part in the swap.
+        var receiver = call.Target as MemberAccessExpr;
+        FunctionDecl? callee;
+        if (receiver is not null)
+        {
+            if (ctx.Analysis.ReceiverCallParameterSlots(receiver) is not { } slots) return;
+            callee = ctx.AllModules
+                .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+                .FirstOrDefault(fn => fn.Params.Count == slots.Count
+                    && fn.Params.Count > 0 && ReferenceEquals(fn.Params[0], slots[0]));
+        }
+        else
+        {
+            if (ctx.Analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
+            callee = FunctionNamed(ctx, declared.Module, declared.Name);
+        }
+        if (callee is null) return;
 
-        for (var i = 0; i + 1 < call.Arguments.Count; i++)
+        var written = new List<AstNode>();
+        if (receiver is not null) written.Add(receiver.Object);
+        written.AddRange(call.Arguments);
+        if (written.Count < 2 || callee.Params.Count != written.Count) return;
+
+        for (var i = 0; i + 1 < written.Count; i++)
         {
             if (!TypeRef.StructurallyEquals(callee.Params[i].Type, callee.Params[i + 1].Type)) continue;
             if (string.Equals(
-                    LogicHasher.NormalForm(call.Arguments[i]), LogicHasher.NormalForm(call.Arguments[i + 1]),
+                    LogicHasher.NormalForm(written[i]), LogicHasher.NormalForm(written[i + 1]),
                     StringComparison.Ordinal))
                 continue;
             if (callee.Body is not null
                 && !Shadows(ctx, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
                 && ReadsSymmetrically(ctx, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
                 continue;
-            var arguments = new List<AstNode>(call.Arguments);
-            (arguments[i], arguments[i + 1]) = (arguments[i + 1], arguments[i]);
-            var swapped = call with { Arguments = arguments };
+            var swappedArguments = new List<AstNode>(written);
+            (swappedArguments[i], swappedArguments[i + 1]) = (swappedArguments[i + 1], swappedArguments[i]);
+            var swapped = receiver is null
+                ? call with { Arguments = swappedArguments }
+                : call with
+                {
+                    Target = receiver with { Object = swappedArguments[0] },
+                    Arguments = swappedArguments.Skip(1).ToList(),
+                };
             Emit(ctx, call, swapped, MutationOp.ArgumentTransposition, targetFqn,
                 TrulicExpressionFormatter.Format(call), TrulicExpressionFormatter.Format(swapped));
         }
