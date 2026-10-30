@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Z3;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -250,6 +252,30 @@ public class SolverBoundsTests
     }
 
     [Fact]
+    public async Task TheWorkerStartObserver_SeesOnlyItsOwnFlow()
+    {
+        using var context = new Context();
+        var seen = 0;
+        using (SolverBounds.ObserveWorkerStartsForTests(() => Interlocked.Increment(ref seen)))
+        {
+            // A check in another flow, as a parallel test collection makes.
+            Task<Status> other;
+            using (ExecutionContext.SuppressFlow())
+                other = Task.Run(() =>
+                {
+                    using var solver = SolverBounds.NewSolver(context);
+                    return solver.Check();
+                });
+            Assert.Equal(Status.SATISFIABLE, await other);
+            Assert.Equal(0, seen);
+
+            using var own = SolverBounds.NewSolver(context);
+            Assert.Equal(Status.SATISFIABLE, own.Check());
+            Assert.Equal(1, seen);
+        }
+    }
+
+    [Fact]
     public async Task Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
     {
         using var started = new ManualResetEventSlim();
@@ -258,19 +284,11 @@ public class SolverBoundsTests
         using var execution = SolverBounds.UseExecutionCancellation(cancellation.Token);
         using var context = new Context();
         using var solver = SolverBounds.NewSolver(context);
-        void OnStarted() => started.Set();
-        SmtWorkerProtocol.__WorkerStartedForTests += OnStarted;
-        try
-        {
-            var check = Task.Run(() => solver.Check());
-            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
-            cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
-        }
-        finally
-        {
-            SmtWorkerProtocol.__WorkerStartedForTests -= OnStarted;
-        }
+        using var observer = SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
+        var check = Task.Run(() => solver.Check());
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
 
         delay.Dispose();
         execution.Dispose();
@@ -285,8 +303,7 @@ public class SolverBoundsTests
         using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
         using var context = new Context();
         var solver = SolverBounds.NewSolver(context);
-        void OnStarted() => started.Set();
-        SmtWorkerProtocol.__WorkerStartedForTests += OnStarted;
+        using var observer = SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
         try
         {
             var check = Task.Run(() => solver.Check());
@@ -296,7 +313,6 @@ public class SolverBoundsTests
         }
         finally
         {
-            SmtWorkerProtocol.__WorkerStartedForTests -= OnStarted;
             solver.Dispose();
         }
 
