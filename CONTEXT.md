@@ -171,7 +171,7 @@ The adversarial instrument that measures a declaration's **distinguishing power*
 _Avoid_: mutation testing, anti-tautology engine (verify rows are not tests; the claim is a lower bound, not a proof).
 
 **Variant**:
-A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
+A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution, a guard deletion, an argument transposition. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
 _Avoid_: mutant (reserve Stryker vocabulary for export seams).
 
 **Distinguished** / **indistinguishable** (variant):
@@ -275,7 +275,7 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name. `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:

@@ -7,9 +7,16 @@ internal sealed record NativeMutationIdentity(
     string Target, string SubjectKind, string Operator, int Line, int Column,
     int EndLine, int EndColumn, string Original, string Replacement, ulong VariantModuleHash, ulong VariantLogicHash);
 
+/// <summary>One expected variant. <c>Fragment</c> inside <c>Anchor</c> is the
+/// variant's span. The source edit replaces that fragment with
+/// <c>EditedFragment</c>, or, when <c>Body</c> is given, replaces the body
+/// fragment instead: a parameter transposition spans the signature but edits
+/// the reads in the body.</summary>
 internal sealed record NativeMutationSite(
     string Function, string Operator, string Anchor, string Fragment, string EditedFragment,
-    string? Original = null, string? Replacement = null);
+    string? Original = null, string? Replacement = null, NativeBodyEdit? Body = null);
+
+internal sealed record NativeBodyEdit(string Anchor, string Fragment, string EditedFragment);
 
 internal static class NativePolicyMutationCatalog
 {
@@ -40,7 +47,9 @@ internal static class NativePolicyMutationCatalog
         var column = start - previousLine;
         if (site.Fragment.Contains('\n'))
             throw new InvalidOperationException("Native catalog spans must occupy one source line.");
-        var changedSource = source[..start] + site.EditedFragment + source[(start + site.Fragment.Length)..];
+        var changedSource = site.Body is { } body
+            ? Edit(source, body.Anchor, body.Fragment, body.EditedFragment)
+            : source[..start] + site.EditedFragment + source[(start + site.Fragment.Length)..];
         var (changedModule, diagnostics) = TrulicParser.TryParse(changedSource);
         if (changedModule is null || diagnostics.Count != 0)
             throw new InvalidOperationException("The independently edited native variant does not parse cleanly.");
@@ -49,6 +58,18 @@ internal static class NativePolicyMutationCatalog
             line, column + site.Fragment.Length, site.Original ?? site.Fragment,
             site.Replacement ?? site.EditedFragment, LogicHasher.NodeHash(changedModule),
             LogicHasher.ComputeTargetHashes([changedModule])[target]);
+    }
+
+    private static string Edit(string source, string anchor, string fragment, string edited)
+    {
+        var anchorStart = source.IndexOf(anchor, StringComparison.Ordinal);
+        if (anchorStart < 0 || source.IndexOf(anchor, anchorStart + 1, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException("A native catalog body anchor is missing or ambiguous.");
+        var withinAnchor = anchor.IndexOf(fragment, StringComparison.Ordinal);
+        if (withinAnchor < 0)
+            throw new InvalidOperationException("A native catalog body fragment is outside its anchor.");
+        var start = anchorStart + withinAnchor;
+        return source[..start] + edited + source[(start + fragment.Length)..];
     }
 
     private static readonly NativeMutationSite[] CliSites =
@@ -85,6 +106,12 @@ internal static class NativePolicyMutationCatalog
     private static readonly NativeMutationSite[] WorstOfSites =
     [
         new("WorstOf", "RelationalSwap", "return if (SeverityRank(a) >= SeverityRank(b))", "SeverityRank(a) >= SeverityRank(b)", "SeverityRank(a) > SeverityRank(b)", ">=", ">"),
+        new("WorstOf", "ParameterTransposition", "pure WorstOf(a: VerificationState, b: VerificationState)",
+            "a: VerificationState, b: VerificationState", "b: VerificationState, a: VerificationState",
+            "(a: VerificationState, b: VerificationState)", "(b: VerificationState, a: VerificationState)",
+            Body: new("return if (SeverityRank(a) >= SeverityRank(b)) { a } else { b };",
+                "SeverityRank(a) >= SeverityRank(b)) { a } else { b }",
+                "SeverityRank(b) >= SeverityRank(a)) { b } else { a }")),
     ];
 
     private static NativeMutationSite Arm(string function, string pattern, string before, string after) =>

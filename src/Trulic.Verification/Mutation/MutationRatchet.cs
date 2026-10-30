@@ -27,7 +27,17 @@ namespace Trulic.Verification.Mutation;
 /// </summary>
 internal static class MutationRatchet
 {
-    public const string SchemaVersion = "0.2";
+    public const string SchemaVersion = "0.3";
+
+    /// <summary>
+    /// The version of the edit catalog the baseline was measured with. Bump it
+    /// when the generator derives a variant it did not derive before: a stored
+    /// baseline of another version re-measures every declaration once, so
+    /// code the old catalog measured meets the new edits.
+    /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
+    /// holds it beside the operator set.
+    /// </summary>
+    public const int CatalogVersion = 2;
 
     /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";
@@ -53,10 +63,16 @@ internal static class MutationRatchet
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         IReadOnlyList<Acceptance>? Accepted = null);
 
-    /// <summary>Serializable shape of the baseline file.</summary>
+    /// <summary>Serializable shape of the baseline file. A schema-0.2 file
+    /// names no catalog, and was measured with catalog 1.</summary>
     internal sealed record BaselineFile(
         string SchemaVersion,
+        int? Catalog,
         IReadOnlyDictionary<string, Entry> Declarations);
+
+    /// <summary>A stored baseline: its entries and the catalog that measured
+    /// them.</summary>
+    internal sealed record Stored(IReadOnlyDictionary<string, Entry> Entries, int Catalog);
 
     /// <summary>Why a stored file could not be read.</summary>
     internal enum ReadProblem
@@ -114,7 +130,7 @@ internal static class MutationRatchet
         var sorted = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var (target, entry) in declarations)
             sorted[target] = entry.Accepted is { Count: 0 } ? entry with { Accepted = null } : entry;
-        return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, sorted), JsonOptions) + "\n";
+        return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, CatalogVersion, sorted), JsonOptions) + "\n";
     }
 
     /// <summary>Parse a stored baseline file, or say why it cannot be read: it
@@ -126,7 +142,7 @@ internal static class MutationRatchet
     /// hash would read as a CHANGED declaration — a gate failure — instead of
     /// the malformed-baseline rejection the contract promises. An EMPTY reason
     /// reads: the build reports it, because it is the author's to fill in.</summary>
-    public static (IReadOnlyDictionary<string, Entry>? Entries, ReadProblem? Problem) Read(string json)
+    public static (Stored? Stored, ReadProblem? Problem) Read(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
         try
@@ -143,8 +159,13 @@ internal static class MutationRatchet
             }
 
             var file = JsonSerializer.Deserialize<BaselineFile>(json);
-            if (file?.Declarations is null
-                || !string.Equals(file.SchemaVersion, SchemaVersion, StringComparison.Ordinal))
+            var catalog = file?.SchemaVersion switch
+            {
+                "0.2" when file.Catalog is null => 1,
+                SchemaVersion when file.Catalog is >= 1 => file.Catalog.Value,
+                _ => (int?)null,
+            };
+            if (file?.Declarations is null || catalog is null)
                 return (null, ReadProblem.Malformed);
             foreach (var entry in file.Declarations.Values)
             {
@@ -162,7 +183,7 @@ internal static class MutationRatchet
                         return (null, ReadProblem.Malformed);
                 }
             }
-            return (file.Declarations, null);
+            return (new Stored(file.Declarations, catalog.Value), null);
         }
         catch (JsonException)
         {
