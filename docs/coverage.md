@@ -24,10 +24,11 @@ travel together.
 - **Lines**: every executable line of a function body (statements, `check`
   clauses, match arms, table rows, if branches), with real hit counts: how
   many executed verify rows reached the line
-  (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`). A
-  `check` line counts every executed row, and a row its `check` rejected does
-  not count on the body's lines
-  (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`).
+  (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`),
+  plus, in Cobertura, the claims that reach it (see
+  [What a proof covers](#what-a-proof-covers)). A `check` line counts every
+  executed row, and a row its `check` rejected does not count on the body's
+  lines (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
@@ -47,11 +48,80 @@ travel together.
 
 ## What a proof covers
 
-Nothing, today. A `verify … forall` claim is proven by Z3, or sampled outside
-the instrumented path when Z3 refuses, so it credits no line and no outcome:
-coverage tells you what your **worked examples** exercise. An outcome stated
-only by a `forall` claim reads as unhit
-(`TrulicCoverageTests.ProvenForallClaim_CreditsNoLine`). #1276 changes this.
+A proof counts, and it is labelled (#1276). Each decision outcome is credited
+with the strongest evidence that establishes it, strongest first:
+
+| Evidence | The outcome is credited when |
+|---|---|
+| by example | an executed verify row (`Verified` or `Failed`) took it |
+| by proof only | no row took it, and Z3 finds an input in the domain of a proven `verify … forall` claim (its bindings, its `where`, their aliases' checks and the function's `check`s) whose path takes it |
+| sampled only | no row took it and no proof reaches it, and a run of a sampled `forall` claim took it |
+| dead | Z3 proves that no legal input reaches it |
+
+A line takes the strongest evidence of the paths that reach it.
+
+- A proven claim credits exactly the outcomes its domain reaches. `Abs` in
+  `examples/PropertyVerification.trulic` reads 2 outcomes, 1 by example and 1
+  by proof only: its row takes the then side, and its claim, `where n >= 0`,
+  reaches the else side and not the then side
+  (`TrulicCoverageTests.ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly`,
+  `TrulicCoverageTests.ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly`,
+  `OutcomeReachabilityTests.ProvenClaim_ReachesExactlyTheOutcomesItsWhereAdmits`).
+- A `Failed` claim credits nothing: its counterexample is a missing row
+  (`TrulicCoverageTests.FailedForallClaim_CreditsNothing`). Nor does a claim
+  whose domain no input passes
+  (`OutcomeReachabilityTests.ClaimWhoseWhereExcludesEveryInput_ReachesNothing`).
+- An outcome Z3 cannot decide gets no proof credit: a decision after a
+  construct the solver does not read (a `table`, for one) stays as the rows
+  leave it (`OutcomeReachabilityTests.ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt`).
+- The answers are stored with the claim's proof-cache entry, by each
+  decision's place in the body rather than its line, so a warm build asks Z3
+  nothing new and credits the same outcomes after the lines move
+  (`TrulicCoverageTests.ProofCredit_IsReadBackFromTheProofCache_OnAWarmBuild`).
+
+**Cobertura.** A line's `hits` counts the rows, the proven claims and the
+sampled claims that reach it, so a tool that reads only `hits` reads no false
+red. A line no row reaches carries `proven="true"` when a proof reaches it,
+or `sampled="true"` when only a sample ran it; an outcome a proof or a sample
+establishes counts as covered in `condition-coverage` and `branches-covered`
+(`TrulicCoverageTests.CoberturaReport_CountsAProofInHits_AndMarksTheProofOnlyLine`,
+`CompileCommandTests.Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine`).
+
+**Dead outcomes.** An outcome Z3 proves unreachable (an `else` the guards
+before it exclude, an arm the earlier arms cover, the false side of a guard
+the earlier ones imply) is dead code, and `trulic compile` reports it as
+`TRULIC3022`:
+
+```
+TRULIC3022: Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.
+```
+
+It is an error by default, and `diagnostics` in `trulic.json` can lower it
+(`DeadOutcomeRuleTests.ElseTheGuardsExclude_IsReported_WithTheConditionsThatExcludeIt`,
+`CompileCommandTests.DeadOutcome_FailsTheBuild_ByDefault`,
+`CompileCommandTests.DeadOutcome_LoweredToAWarning_PassesTheBuild_AndLeavesTheDeadLineOutOfTheReport`).
+Code inside a dead branch is reported once, at the branch
+(`DeadOutcomeRuleTests.CodeInsideADeadBranch_IsReportedOnce_AtTheBranch`). An
+outcome some input reaches, or one Z3 cannot decide, is never reported
+(`DeadOutcomeRuleTests.ElseSomeInputReaches_IsNotReported`,
+`DeadOutcomeRuleTests.OutcomeZ3CannotDecide_IsNotReported`). A dead outcome
+is left out of `branches-valid`, and a line every path to which is dead is
+left out of the report and out of `lines-valid`
+(`TrulicCoverageTests.DeadOutcome_IsCountedOutOfTheTotals_AndItsLineIsDead`,
+`TrulicCoverageTests.CoberturaReport_OmitsTheDeadLine_AndTheDeadOutcome`).
+
+`trulic compile fix` removes a dead outcome where the system still analyzes
+without a new error: a dead `else` goes, and an `if` that ends its block with
+one side dead becomes its live side, so the last `else { if … }` reads as
+`else`; a dead `then` of an `if` without an `else` takes the statement; a
+dead match arm goes. A removal that would add an error is left to the author,
+and the diagnostic stays without a fix
+(`DeadOutcomeRemovalTests`, `CompileFixCommandTests.Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse`).
+
+**The mix.** The engine counts each function's outcomes per evidence kind
+(`FunctionCoverage.Mix`) and sums them per module
+(`TrulicCoverage.MixByModule`); no percentage is derived from it. The docs
+page, `docs.json` and the trust report show it from #1280.
 
 ## What is outside the report
 

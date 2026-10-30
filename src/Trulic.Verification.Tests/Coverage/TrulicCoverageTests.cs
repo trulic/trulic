@@ -402,6 +402,61 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly()
+    {
+        // The shipped example #1276 names: its else side is stated only by
+        // the proven `forall` claim, so it is green without a filler row.
+        var run = VerifyRunner.RunFiles([Path.Combine(AppContext.BaseDirectory, "examples", "PropertyVerification.trulic")]);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var abs = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Examples.PropertyVerification.Abs");
+
+        Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 0), abs.Mix);
+        Assert.Equal(
+            Pin(abs),
+            new object[]
+            {
+                (110, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "110:3:If:1=ByExample 110:3:If:0=ByProofOnly"),
+                (111, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (113, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+            });
+    }
+
+    [Fact]
+    public void ProofCredit_IsReadBackFromTheProofCache_OnAWarmBuild()
+    {
+        // The warm build answers the claim from the cache; the outcomes it
+        // credits come back with it, at the body's current lines.
+        var path = Path.Combine(_dir, "Abs.trulic");
+        File.WriteAllText(path, AbsSource);
+        var cache = Path.Combine(_dir, "cache");
+        var cold = VerifyRunner.RunFiles([path], cacheRoot: cache);
+        // The entry stores the outcome by its decision's place in the body
+        // (the first decision, its else side), not by its line.
+        var stored = string.Concat(Directory.GetFiles(cache, "*.json", SearchOption.AllDirectories).Select(File.ReadAllText));
+        Assert.Contains("\"ReachedOutcomes\": [", stored, StringComparison.Ordinal);
+        Assert.Contains("\"Decision\": 0,", stored, StringComparison.Ordinal);
+        Assert.Contains("\"Kind\": \"If\",", stored, StringComparison.Ordinal);
+
+        // Two blank lines above the function move every line by two; the
+        // Logic Hash ignores locations, so the claim is still a cache hit.
+        File.WriteAllText(path, AbsSource.Replace("module Test.CoverageForall\n", "module Test.CoverageForall\n\n\n", StringComparison.Ordinal));
+        var warm = VerifyRunner.RunFiles([path], cacheRoot: cache);
+
+        Assert.Equal(
+            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=11:3:If:0",
+            Credits(cold));
+        Assert.Equal(
+            "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=13:3:If:0",
+            Credits(warm));
+        Assert.Equal(fn(cold).Mix, fn(warm).Mix);
+
+        static FunctionCoverage fn(VerifyRun run) => Assert.Single(TrulicCoverage.Compute(run));
+        static string Credits(VerifyRun run) => string.Join("; ", run.ClaimOutcomes.Select(kv =>
+            $"{kv.Key}={string.Join(",", kv.Value.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}"))}"));
+    }
+
+    [Fact]
     public void FailedForallClaim_CreditsNothing()
     {
         // `0 - n == n` fails for every n > 0: a counterexample is a missing
