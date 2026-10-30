@@ -220,11 +220,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline, new MutationRunOptions { CheckEquivalence = true });
 
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.EquivalentProved, variant.Outcome);
         Assert.Equal(EquivalenceVerdict.Proved, variant.EquivalenceAssessment?.Verdict);
         Assert.False(variant.CountsInDenominator);
-        Assert.Equal(0, report.DenominatorSize);
+        // The denominator holds only the guard deletion, which the (5) row kills.
+        var deletion = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.GuardDeletion);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, deletion.Outcome);
+        Assert.Equal(1, report.DenominatorSize);
     }
 
     [Fact]
@@ -478,6 +481,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
                     + "Witness = n = 0, Row = (0) == 1, RowNote =  }",
+                // Without the guard every n returns 0, which the rows see.
+                "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
                     + "Witness = , Row = , RowNote =  }",
@@ -1165,7 +1170,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(">", check.Variant.Replacement);
         Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
         Assert.Equal(0, check.ExecutedRowCount);
-        var guard = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.Function);
+        var guard = Assert.Single(report.Variants,
+            v => v.Variant.SubjectKind == MutationSubjectKind.Function && v.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(">", guard.Variant.Replacement);
         Assert.Equal(2, guard.ExecutedRowCount);
         Assert.NotEqual(MutationVariantOutcome.DistinguishedByAnalysis, guard.Outcome);

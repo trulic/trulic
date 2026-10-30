@@ -91,10 +91,7 @@ public sealed class MutationRunnerTests : IDisposable
             (20) == 1
           }
         {
-          if (n < 10) {
-            return 0;
-          }
-          return 1;
+          return if (n < 10) { 0 } else { 1 };
         }
         """;
 
@@ -108,10 +105,7 @@ public sealed class MutationRunnerTests : IDisposable
             (10) == 1
           }
         {
-          if (n < 10) {
-            return 0;
-          }
-          return 1;
+          return if (n < 10) { 0 } else { 1 };
         }
         """;
 
@@ -208,16 +202,14 @@ public sealed class MutationRunnerTests : IDisposable
         using var runner = new MutationRunner();
 
         var weak = runner.Run(Baseline(weakSource));
-        var weakVariant = Assert.Single(weak.Variants);
-        Assert.Equal(MutationOp.IntrinsicCallReplacement, weakVariant.Variant.Op);
+        var weakVariant = Assert.Single(weak.Variants, v => v.Variant.Op == MutationOp.IntrinsicCallReplacement);
         Assert.Equal("value.slice(start, count)", weakVariant.Variant.Original);
         Assert.Equal("value", weakVariant.Variant.Replacement);
         Assert.Equal(MutationVariantOutcome.Indistinguishable, weakVariant.Outcome);
         Assert.Equal(1, weakVariant.ExecutedRowCount);
 
         var strong = runner.Run(Baseline(strongSource));
-        var strongVariant = Assert.Single(strong.Variants);
-        Assert.Equal(weakVariant.Variant.Op, strongVariant.Variant.Op);
+        var strongVariant = Assert.Single(strong.Variants, v => v.Variant.Op == MutationOp.IntrinsicCallReplacement);
         Assert.Equal(weakVariant.Variant.Original, strongVariant.Variant.Original);
         Assert.Equal(weakVariant.Variant.Replacement, strongVariant.Variant.Replacement);
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strongVariant.Outcome);
@@ -336,12 +328,18 @@ public sealed class MutationRunnerTests : IDisposable
         // Lamp's two check variants: the check's relational swap and the
         // rejection-kind swap (TooBright → TooDim, identical payloads). The
         // third is the arrow's target swap (#744), which the kept transition
-        // row kills.
-        Assert.Equal(3, report.Variants.Count);
+        // row kills. The fourth steps MakeLamp's `LampState.Off` value to
+        // `On` (#755); MakeLamp's own row judges it, so nothing is disqualified.
+        Assert.Equal(4, report.Variants.Count);
         var swap = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
         Assert.Equal(2, swap.DisqualifiedRowCount);
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, swap.Outcome);
-        var checkEdits = report.Variants.Where(v => v.Variant.Op != MutationOp.ArrowTargetSwap).ToList();
+        var step = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.VariantValueStep);
+        Assert.Equal("Probe.MutationClosure.MakeLamp", step.Variant.TargetFqn);
+        Assert.Equal(0, step.DisqualifiedRowCount);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, step.Outcome);
+        var checkEdits = report.Variants
+            .Where(v => v.Variant.Op is not (MutationOp.ArrowTargetSwap or MutationOp.VariantValueStep)).ToList();
         Assert.Equal(2, checkEdits.Count);
         Assert.All(checkEdits, v =>
         {
@@ -601,7 +599,8 @@ public sealed class MutationRunnerTests : IDisposable
         // division-safety guarantee: a REAL generated variant the type system
         // itself distinguishes, statically, before any compile. The `/` → `*`
         // swap in the then-arm stays a plain row failure — and only the (4.0)
-        // row reaches the division, so exactly one stage run happens.
+        // row reaches the division. Deleting the guard returns 0.0 for every
+        // input, which the (4.0) row also sees: two stage runs.
         const string source = """
             module Probe.MutationGuard
 
@@ -621,7 +620,7 @@ public sealed class MutationRunnerTests : IDisposable
         using var runner = new MutationRunner(stage);
         var report = runner.Run(Baseline(source));
 
-        Assert.Equal(2, report.Variants.Count);
+        Assert.Equal(3, report.Variants.Count);
         var byOp = report.Variants.ToDictionary(v => v.Variant.Op);
 
         var relational = byOp[MutationOp.RelationalSwap];
@@ -633,10 +632,13 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, arithmetic.Outcome);
         Assert.Equal(1, arithmetic.ExecutedRowCount);
 
-        // Only the arithmetic variant was ever compiled and executed.
-        Assert.Equal(1, stage.Invocations);
-        Assert.Equal(1, report.DenominatorSize);
-        Assert.Equal(1, report.DistinguishedCount);
+        var deletion = byOp[MutationOp.GuardDeletion];
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, deletion.Outcome);
+
+        // The relational variant was never compiled or executed.
+        Assert.Equal(2, stage.Invocations);
+        Assert.Equal(2, report.DenominatorSize);
+        Assert.Equal(2, report.DistinguishedCount);
     }
 
     // ---- (i) coverage pre-filter ---------------------------------------------
@@ -741,7 +743,8 @@ public sealed class MutationRunnerTests : IDisposable
         var a = Render(first.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 4 }));
         var b = Render(second.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 1 }));
 
-        Assert.Equal(5, a.Count);
+        // Share: guard deletion, `>`, `/`. Step: `>`, `+`, `-`.
+        Assert.Equal(6, a.Count);
         Assert.Equal(a, b);
 
         // Ordering is module order, then site location.
