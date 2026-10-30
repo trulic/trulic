@@ -85,6 +85,15 @@ public class LandingQuickFixTests
         Assert.Equal("-1", reading.Inputs["n"]);
     }
 
+    [Theory]
+    // A transition arrow's update owes its record's checks (S6b); the
+    // remedies are the arrow's own `when` or `check … rejects`, so no fix
+    // reads its message as a function's landing.
+    [InlineData("`Deposit`'s `with { Balance: Balance + amount }` may not be a valid Wallet: Z3 found that for amount = -1, Balance = 0 it fails `Balance >= 0` (Wallet.Overdrawn).")]
+    [InlineData("cannot prove that `Deposit`'s `with { Items: Items.map(i => i) }` is a valid Wallet: Z3 does not read `Items`.")]
+    public void AnArrowsMessage_IsNoLandingToFix(string message) =>
+        Assert.Null(LandingQuickFixes.Read(message));
+
     [Fact]
     public void ALandingZ3CannotRead_HasNoRejectionToDeclare()
     {

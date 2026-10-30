@@ -40,6 +40,12 @@ internal static class LandingQuickFixes
         @"^cannot prove that `(?<expr>.+?)` is a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*): ",
         RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
+    // An arrow's update (S6b) is no value a function lands: its remedies are
+    // the arrow's own `when` or `check … rejects`, which stay with the author.
+    private static readonly Regex Arrow = new(
+        @"^(?:cannot prove that )?`[A-Za-z_][A-Za-z0-9_]*`'s `",
+        RegexOptions.CultureInvariant);
+
     private static readonly Regex Input = new(
         @"(?<name>[A-Za-z_][A-Za-z0-9_]*) = (?<value>[^,]+)",
         RegexOptions.CultureInvariant);
@@ -53,6 +59,8 @@ internal static class LandingQuickFixes
         var newline = message.IndexOf('\n', StringComparison.Ordinal);
         if (newline >= 0)
             message = message[..newline].TrimEnd('\r');
+        if (Arrow.IsMatch(message))
+            return null;
         if (Counterexample.Match(message) is { Success: true } found)
         {
             var expression = found.Groups["expr"].Value;

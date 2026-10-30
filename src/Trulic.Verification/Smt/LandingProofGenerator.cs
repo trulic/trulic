@@ -60,7 +60,7 @@ namespace Trulic.Verification.Smt;
 /// landing whose every check is restated is verified without Z3.
 /// </para>
 /// </summary>
-internal static class LandingProofGenerator
+internal static partial class LandingProofGenerator
 {
     /// <summary>One landing that owes a proof, found without Z3. A
     /// <paramref name="Carried"/> landing owes none, because the clause
@@ -432,7 +432,7 @@ internal static class LandingProofGenerator
         public string? Failure { get; set; }
     }
 
-    private sealed class RootProof
+    private sealed partial class RootProof
     {
         private readonly Context _ctx;
         private readonly CodeRoot _root;
