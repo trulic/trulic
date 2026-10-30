@@ -2011,7 +2011,16 @@ there), an earlier `return` or `reject` that leaves the path (also when the
 path. A name a `match` arm or a lambda binds is its own value, never an outer
 name it shadows. A fact that code states, such as a callee's check or an
 earlier landing, holds only where that code ran, so a branch whose condition
-Z3 does not read gives no fact outside it. When Z3 cannot prove
+Z3 does not read gives no fact outside it. A guard that restates a check
+proves it there, whatever Z3 reads of the check: under
+`if (xs.all(x => x > 0))` the landing `let p: Positives = xs;` passes
+`check value.all(x => x > 0)`, because the guard is that check with `value`
+read as `xs`. The guard may be one conjunct of an `&&`, the condition of an
+`if` that leaves taken on its other side (`if (!xs.all(x => x > 0)) { return
+0; }`), or one of the function's own `check` preconditions. It must read as
+the check reads: a guard that only implies the check (`n > 5` for
+`value >= 0`, `xs.any(…)` for `value.all(…)`) is left to Z3, and a name an
+arm or a lambda rebinds restates nothing about the outer name. When Z3 cannot prove
 that the value passes every check of the alias, the build fails with
 **`TRULIC3020`** at the value. The message gives one of two reasons:
 

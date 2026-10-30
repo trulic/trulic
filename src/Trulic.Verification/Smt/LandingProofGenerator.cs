@@ -53,6 +53,12 @@ namespace Trulic.Verification.Smt;
 /// or a string whose checks it evaluates) never reaches Z3 here; every other
 /// value, a call over constants among them, does.
 /// </para>
+/// <para>
+/// A check a guard on the landing's path restates (<see cref="RestatedGuards"/>:
+/// <c>if (xs.all(x =&gt; x &gt; 0)) { let p: Positives = xs; }</c>) holds there,
+/// whatever Z3 reads of it, so the landing owes only its other checks. A
+/// landing whose every check is restated is verified without Z3.
+/// </para>
 /// </summary>
 internal static class LandingProofGenerator
 {
@@ -60,7 +66,9 @@ internal static class LandingProofGenerator
     /// <paramref name="Carried"/> landing owes none, because the clause
     /// carries each rejection it can raise; Z3 only asks whether it fails on
     /// every path (TRULIC2173), and <paramref name="Checks"/> holds every
-    /// check of the alias.</summary>
+    /// check of the alias. A <paramref name="Restated"/> landing owes none,
+    /// because a guard on its path restates each check; its
+    /// <paramref name="Checks"/> is empty.</summary>
     internal sealed record Owed(
         AstNode Node,
         AstNode Value,
@@ -70,7 +78,8 @@ internal static class LandingProofGenerator
         bool InLambda,
         FunctionDecl? Function,
         int Ordinal,
-        bool Carried = false);
+        bool Carried = false,
+        bool Restated = false);
 
     /// <summary>A landing's answer: the result row and, unless it proved,
     /// the error it reports.</summary>
@@ -154,9 +163,20 @@ internal static class LandingProofGenerator
                 var reached = ValueOf(site.Site.Node, alias, site.Known, analysis);
                 if (ResultFlow.Leaves(reached).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
                     continue;
+                // A check a guard on the path restates holds there: it owes
+                // no proof and cannot fail on every path.
+                var holding = RestatedGuards.HoldingConditions(site.Site.Guards);
+                var bindings = new Dictionary<string, AstNode>(StringComparer.Ordinal) { ["value"] = value };
+                var open = alias.Checks.Where(check => !RestatedGuards.Restates(check.Condition, bindings, holding)).ToList();
+                if (open.Count == 0)
+                {
+                    owed.Add((new Owed(site.Known, value, alias, declaring, [], site.InLambda, function,
+                        owed.Count, Restated: true), site));
+                    continue;
+                }
                 var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, alias, declaring, analysis);
                 var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-                var checks = alias.Checks
+                var checks = open
                     .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is not { } kind
                         || !accepted.Any(k => k.SameAs(kind)))
                     .ToList();
@@ -164,9 +184,8 @@ internal static class LandingProofGenerator
                 {
                     // Carried: a failure rejects through the clause, unless it
                     // fails on every path.
-                    if (alias.Checks.Count > 0)
-                        owed.Add((new Owed(site.Known, value, alias, declaring, alias.Checks.ToList(), site.InLambda, function,
-                            owed.Count, Carried: true), site));
+                    owed.Add((new Owed(site.Known, value, alias, declaring, open, site.InLambda, function,
+                        owed.Count, Carried: true), site));
                     continue;
                 }
                 owed.Add((new Owed(site.Known, value, alias, declaring, checks, site.InLambda, function, owed.Count), site));
@@ -406,6 +425,8 @@ internal static class LandingProofGenerator
 
         public Outcome Prove(Owed landing, LandingSite site, string sourceFile)
         {
+            if (landing.Restated)
+                return new Outcome(Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
             var value = ValueOf(site.Site.Node, landing.Alias, site.Known, _analysis);
             var leaves = ResultFlow.Leaves(value).ToList();
             if (leaves.Count == 1 && ReferenceEquals(leaves[0], value))
