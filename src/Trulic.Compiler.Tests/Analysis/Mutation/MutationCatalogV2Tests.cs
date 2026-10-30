@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis.Mutation;
 
@@ -252,6 +253,109 @@ public class MutationCatalogV2Tests
         Assert.Equal(
             ["Gap(x, y) -> Gap(y, x)"],
             Edits(variants, MutationOp.ArgumentTransposition));
+    }
+
+    [Fact]
+    public void OperandsThatCall_DoNotTradePlaces()
+    {
+        // The calls run in order and the first rejection wins: with a = -1
+        // and b = 200, `Risky(a) + Risky(b)` rejects Low and the swap rejects
+        // High. So the pair is not symmetric, at the parameter or at the call.
+        var variants = Generate("""
+            module Probe.TransposeCalls
+
+            error RiskError {
+              Low
+              High
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects RiskError
+              verify "risky" {
+                (5) == 5
+                (-1) rejects RiskError.Low
+                (200) rejects RiskError.High
+              }
+            {
+              if (n < 0) {
+                reject RiskError.Low;
+              }
+              if (n > 100) {
+                reject RiskError.High;
+              }
+              return n;
+            }
+
+            pure Both(a: Integer, b: Integer): Integer
+              rejects RiskError
+              verify "both" {
+                (1, 2) == 3
+                (-1, 200) rejects RiskError.Low
+              }
+            {
+              return Risky(a) + Risky(b);
+            }
+
+            pure Use(x: Integer, y: Integer): Integer
+              rejects RiskError
+              verify "use" {
+                (1, 2) == 3
+              }
+            {
+              return Both(x, y);
+            }
+            """);
+
+        Assert.Contains(
+            "(a: Integer, b: Integer) -> (b: Integer, a: Integer)",
+            Edits(variants, MutationOp.ParameterTransposition));
+        Assert.Contains("Both(x, y) -> Both(y, x)", Edits(variants, MutationOp.ArgumentTransposition));
+    }
+
+    [Fact]
+    public void AnImportedCallee_IsReadThroughItsOwnModule()
+    {
+        // The imported `Gap` reads its pair asymmetrically and `Sum`
+        // symmetrically; the caller's own analysis has typed neither body.
+        var lib = TrulicParser.Parse("""
+            module Probe.TransposeLib
+
+            pure Gap(a: Integer, b: Integer): Integer
+              verify "gap" {
+                (5, 2) == 3
+              }
+            {
+              return a - b;
+            }
+
+            pure Sum(a: Integer, b: Integer): Integer
+              verify "sum" {
+                (5, 2) == 7
+              }
+            {
+              return a + b;
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Probe.TransposeApp
+
+            import Probe.TransposeLib
+
+            pure Use(x: Integer, y: Integer): Integer
+              verify "use" {
+                (5, 2) == 10
+              }
+            {
+              return Gap(x, y) + Sum(x, y);
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([app, lib]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        var variants = MutationVariantGenerator.Generate(app, [app, lib]);
+
+        Assert.Equal(["Gap(x, y) -> Gap(y, x)"], Edits(variants, MutationOp.ArgumentTransposition));
     }
 
     [Fact]

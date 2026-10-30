@@ -296,7 +296,10 @@ arguments or parameters of one declared type swap. `F(a, b, c)` never swaps `a`
 and `c`, and a `Money` beside a `Decimal` never swaps, because that edit would
 not compile. A pair the function reads symmetrically, up to the order of the
 operands of `==`, `!=`, and of `+` and `*` over numbers (`a + b`), declines,
-because its swap is the original. Symmetry the generator cannot see (`a && b`,
+because its swap is the original. An operand that calls a function keeps its
+place: the calls run in order and the first rejection wins, so
+`Risky(a) + Risky(b)` still swaps. An imported callee is read through its own
+module. Symmetry the generator cannot see (`a && b`,
 `a == "x" || b == "x"`, a check that makes two values equal) still derives the
 edit; when the equivalence check refuses it, the survivor needs a row or a
 reason in the baseline. A pair the body binds again (a `let`, a lambda

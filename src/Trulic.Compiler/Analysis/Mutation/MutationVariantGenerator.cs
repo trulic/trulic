@@ -630,21 +630,26 @@ internal static class MutationVariantGenerator
         // A receiver call (`p.Diff(q)`) passes its receiver as the first
         // argument, so the receiver takes part in the swap.
         var receiver = call.Target as MemberAccessExpr;
-        FunctionDecl? callee;
+        (ModuleDecl Module, FunctionDecl Function)? resolved;
         if (receiver is not null)
         {
             if (ctx.Analysis.ReceiverCallParameterSlots(receiver) is not { } slots) return;
-            callee = ctx.AllModules
-                .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-                .FirstOrDefault(fn => fn.Params.Count == slots.Count
-                    && fn.Params.Count > 0 && ReferenceEquals(fn.Params[0], slots[0]));
+            resolved = ctx.AllModules
+                .SelectMany(m => m.Declarations.OfType<FunctionDecl>().Select(fn => (Module: m, Function: fn)))
+                .Where(c => c.Function.Params.Count == slots.Count
+                    && c.Function.Params.Count > 0 && ReferenceEquals(c.Function.Params[0], slots[0]))
+                .Select(c => ((ModuleDecl, FunctionDecl)?)c)
+                .FirstOrDefault();
         }
         else
         {
             if (ctx.Analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
-            callee = FunctionNamed(ctx, declared.Module, declared.Name);
+            resolved = FunctionNamed(ctx, declared.Module, declared.Name);
         }
-        if (callee is null) return;
+        if (resolved is not var (calleeModule, callee)) return;
+        // The callee's nodes are typed by its own module's analysis: an
+        // imported callee's reads are not in this module's table.
+        var calleeAnalysis = ctx.AnalysisOf(calleeModule);
 
         var written = new List<AstNode>();
         if (receiver is not null) written.Add(receiver.Object);
@@ -659,8 +664,8 @@ internal static class MutationVariantGenerator
                     StringComparison.Ordinal))
                 continue;
             if (callee.Body is not null
-                && !Shadows(ctx, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
-                && ReadsSymmetrically(ctx, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
+                && !Shadows(calleeAnalysis, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
+                && ReadsSymmetrically(calleeAnalysis, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
                 continue;
             var swappedArguments = new List<AstNode>(written);
             (swappedArguments[i], swappedArguments[i + 1]) = (swappedArguments[i + 1], swappedArguments[i]);
@@ -676,11 +681,13 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private static FunctionDecl? FunctionNamed(Context ctx, string module, string name) =>
+    private static (ModuleDecl Module, FunctionDecl Function)? FunctionNamed(Context ctx, string module, string name) =>
         ctx.AllModules
             .Where(m => string.Equals(m.Name, module, StringComparison.Ordinal))
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-            .FirstOrDefault(fn => string.Equals(fn.Name, name, StringComparison.Ordinal));
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>().Select(fn => (Module: m, Function: fn)))
+            .Where(c => string.Equals(c.Function.Name, name, StringComparison.Ordinal))
+            .Select(c => ((ModuleDecl, FunctionDecl)?)c)
+            .FirstOrDefault();
 
     /// <summary>
     /// For each adjacent pair of parameters declared with the same type, make
@@ -702,12 +709,12 @@ internal static class MutationVariantGenerator
             var first = function.Params[i];
             var second = function.Params[i + 1];
             if (!TypeRef.StructurallyEquals(first.Type, second.Type)) continue;
-            if (Shadows(ctx, function.Body, first.Name, second.Name)) continue;
+            if (Shadows(ctx.Analysis, function.Body, first.Name, second.Name)) continue;
 
             var reads = new List<IdentifierExpr>();
-            CollectParameterReads(ctx, function.Body, first.Name, second.Name, reads);
+            CollectParameterReads(ctx.Analysis, function.Body, first.Name, second.Name, reads);
             if (reads.Count == 0) continue;
-            if (ReadsSymmetrically(ctx, [function.Body], first.Name, second.Name)) continue;
+            if (ReadsSymmetrically(ctx.Analysis, [function.Body], first.Name, second.Name)) continue;
 
             ModuleDecl? rewritten = ctx.Module;
             foreach (var read in reads)
@@ -729,10 +736,10 @@ internal static class MutationVariantGenerator
 
     /// <summary>Whether the body binds <paramref name="first"/> or
     /// <paramref name="second"/> again anywhere under it.</summary>
-    private static bool Shadows(Context ctx, Block body, string first, string second)
+    private static bool Shadows(ModuleAnalysis analysis, Block body, string first, string second)
     {
         var binders = BoundSites.BindersUnder(
-            body, new Dictionary<string, string>(StringComparer.Ordinal), ctx.Analysis);
+            body, new Dictionary<string, string>(StringComparer.Ordinal), analysis);
         return binders.Contains(first) || binders.Contains(second);
     }
 
@@ -753,22 +760,22 @@ internal static class MutationVariantGenerator
     /// Whether <paramref name="logic"/> reads the two parameters symmetrically:
     /// with every read of one renamed to the other, it is the same program, up
     /// to the order of the operands of <c>==</c>, <c>!=</c>, and of <c>+</c>
-    /// and <c>*</c> over numbers. A variant that swaps the two is then the
-    /// original, so no row could ever tell it apart. The caller rules out a
-    /// body that binds either name again.
+    /// and <c>*</c> over numbers whose operands call nothing. A variant that
+    /// swaps the two is then the original, so no row could ever tell it apart.
+    /// The caller rules out a body that binds either name again.
     /// </summary>
-    private static bool ReadsSymmetrically(Context ctx, IReadOnlyList<AstNode> logic, string first, string second)
+    private static bool ReadsSymmetrically(ModuleAnalysis analysis, IReadOnlyList<AstNode> logic, string first, string second)
     {
         var reads = new List<IdentifierExpr>();
         foreach (var node in logic)
-            CollectParameterReads(ctx, node, first, second, reads);
+            CollectParameterReads(analysis, node, first, second, reads);
         var swapped = new HashSet<AstNode>(reads, ByReference.Instance);
 
         string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.NormalForm(node, (child, form) => child switch
         {
             IdentifierExpr read when swap && swapped.Contains(read) =>
                 form(read with { Name = string.Equals(read.Name, first, StringComparison.Ordinal) ? second : first }),
-            BinaryExpr binary when Commutes(ctx, binary) =>
+            BinaryExpr binary when Commutes(analysis, binary) =>
                 $"Commuted{binary.Operator}[{string.Join(",", new[] { form(binary.Left), form(binary.Right) }.OrderBy(f => f, StringComparer.Ordinal))}]",
             _ => null,
         })));
@@ -776,24 +783,34 @@ internal static class MutationVariantGenerator
         return string.Equals(Form(swap: false), Form(swap: true), StringComparison.Ordinal);
     }
 
-    private static bool Commutes(Context ctx, BinaryExpr binary) => binary.Operator switch
+    /// <summary>
+    /// Whether the two operands of <paramref name="binary"/> may trade places.
+    /// An operand that calls a function does not: the calls run in order and
+    /// the first rejection or failure wins, so <c>Risky(a) + Risky(b)</c>
+    /// rejects with <c>a</c>'s payload where the swap rejects with
+    /// <c>b</c>'s.
+    /// </summary>
+    private static bool Commutes(ModuleAnalysis analysis, BinaryExpr binary) => binary.Operator switch
     {
-        "==" or "!=" => true,
-        "+" or "*" => ctx.Analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal",
+        "==" or "!=" => CallsNothing(binary),
+        "+" or "*" => analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" && CallsNothing(binary),
         _ => false,
     };
 
+    private static bool CallsNothing(AstNode node) =>
+        node is not CallExpr && AstWalk.Children(node).All(CallsNothing);
+
     private static void CollectParameterReads(
-        Context ctx, AstNode node, string first, string second, List<IdentifierExpr> reads)
+        ModuleAnalysis analysis, AstNode node, string first, string second, List<IdentifierExpr> reads)
     {
         if (node is IdentifierExpr id
-            && ctx.Analysis.Typed.SymbolOf(id) is Symbol.Parameter { Name: var name }
+            && analysis.Typed.SymbolOf(id) is Symbol.Parameter { Name: var name }
             && (string.Equals(name, first, StringComparison.Ordinal) || string.Equals(name, second, StringComparison.Ordinal)))
         {
             reads.Add(id);
         }
         foreach (var child in AstWalk.Children(node))
-            CollectParameterReads(ctx, child, first, second, reads);
+            CollectParameterReads(analysis, child, first, second, reads);
     }
 
     // ---- Rejection-kind substitution ------------------------------------------
@@ -1298,6 +1315,19 @@ internal static class MutationVariantGenerator
         public ModuleDecl Module { get; }
         public IReadOnlyList<ModuleDecl> AllModules { get; }
         public ModuleAnalysis Analysis { get; }
+
+        private readonly Dictionary<ModuleDecl, ModuleAnalysis> _imported = new(ByReference.Instance);
+
+        /// <summary>The analysis that typed <paramref name="module"/>'s nodes:
+        /// this module's own, or an imported module's, built once.</summary>
+        public ModuleAnalysis AnalysisOf(ModuleDecl module)
+        {
+            if (ReferenceEquals(module, Module)) return Analysis;
+            if (!_imported.TryGetValue(module, out var analysis))
+                _imported[module] = analysis = ModuleAnalysis.Build(module, AllModules);
+            return analysis;
+        }
+
         public VariantDomainIndex Domains { get; }
         public ISet<string> BoundNames { get; }
         public HashSet<string> VisibleFunctionNames { get; }
