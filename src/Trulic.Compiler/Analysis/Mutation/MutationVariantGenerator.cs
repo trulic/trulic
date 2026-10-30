@@ -429,11 +429,12 @@ internal static class MutationVariantGenerator
 
     /// <summary>
     /// Flip each output cell to the ADJACENT value within the cell's resolved
-    /// type, where that type is enumerable: a Boolean literal flips, a
-    /// zero-payload union variant steps to the next declared zero-payload
-    /// variant (cyclically, in declared order). Any cell whose type cannot be
-    /// positively determined — a computed result, a payload-carrying variant,
-    /// a plain numeric — is declined.
+    /// type, where that type is enumerable: a Boolean literal flips, a union
+    /// variant steps to the next declared variant whose payload has the same
+    /// shape (cyclically, in declared order; <see cref="AddVariantStep"/>).
+    /// Any cell whose type cannot be positively determined — a computed
+    /// result, a variant with no same-shaped sibling, a plain numeric — is
+    /// declined.
     /// </summary>
     private static void AddTableCellFlips(
         Context ctx, TableExpr table, IReadOnlyDictionary<string, string> scope, string targetFqn)
@@ -467,8 +468,8 @@ internal static class MutationVariantGenerator
     /// <summary>
     /// Step each <c>match</c> arm's RESULT the same way
     /// <see cref="AddTableCellFlips"/> steps a decision-table output cell: a
-    /// zero-payload union variant moves to the next declared zero-payload
-    /// variant, cyclically. An arm is a one-column row, so the cell mechanism
+    /// union variant moves to the next declared variant whose payload has the
+    /// same shape, cyclically. An arm is a one-column row, so the cell mechanism
     /// is reused whole and only the operator name differs.
     /// <para>
     /// The arm's own scope — the outer scope extended with the pattern's
@@ -476,9 +477,9 @@ internal static class MutationVariantGenerator
     /// from <see cref="BoundSites.BranchResults"/> rather than from the match's
     /// enclosing site: an arm that BINDS a name spelled like a variant
     /// (<c>Some(Normal) =&gt; Normal</c>) must decline, and only the arm scope
-    /// says so. A body whose type cannot be positively determined — a
-    /// payload-carrying variant, a call, a literal, a computed expression — is
-    /// declined by the cell mechanism itself.
+    /// says so. A body whose type cannot be positively determined — a variant
+    /// with no same-shaped sibling, a call, a literal, a computed expression —
+    /// is declined by the cell mechanism itself.
     /// </para>
     /// </summary>
     private static void AddMatchArmResultSteps(
@@ -489,9 +490,8 @@ internal static class MutationVariantGenerator
         {
             // The parser wraps an expression-bodied arm in an ExprStatement. A
             // block-bodied arm is a Block, which carries no single result THIS
-            // operator reads: its statements may well end in a variant, and
-            // reaching into them is a different edit, pinned as a decline by
-            // MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep.
+            // operator reads: a variant its statements return is a value, and
+            // VariantValueStep steps it (MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep).
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
             if (result is not (QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)) continue;
             AddVariantStep(
@@ -530,7 +530,8 @@ internal static class MutationVariantGenerator
 
     /// <summary>
     /// Step a rounding's precision one place each way: <c>to N</c> to
-    /// <c>to N-1</c> (never below 0) and <c>to N+1</c>; a literal <c>by</c>
+    /// <c>to N-1</c> (never below 0) and <c>to N+1</c> (never above the 28
+    /// places a Decimal holds, the parser's limit); a literal <c>by</c>
     /// increment to a tenth and to ten times itself. A step across the whole
     /// number boundary changes the result's type, and analysis judges it.
     /// </summary>
@@ -541,7 +542,7 @@ internal static class MutationVariantGenerator
             var places = rounded.DecimalPlaces;
             foreach (var step in new[] { places - 1, places + 1 })
             {
-                if (step < 0) continue;
+                if (step is < 0 or > MaxDecimalPlaces) continue;
                 Emit(ctx, rounded, rounded with { DecimalPlaces = step }, MutationOp.RoundingDigitStep,
                     targetFqn, $"to {places}", $"to {step}");
             }
@@ -550,12 +551,23 @@ internal static class MutationVariantGenerator
 
         if (rounded.Increment is not LiteralExpr literal || Rounding.IncrementOf(rounded) is not { } increment)
             return;
-        foreach (var step in new[] { increment / 10m, increment * 10m })
+        // A step a Decimal cannot hold, or one that rounds to zero, is not a
+        // program the language can write.
+        foreach (var step in new[] { Stepped(increment, up: false), Stepped(increment, up: true) })
         {
-            var stepped = IncrementLiteral(literal, step);
+            if (step is not { } next || next <= 0m || next == increment) continue;
+            var stepped = IncrementLiteral(literal, next);
             Emit(ctx, rounded, rounded with { Increment = stepped }, MutationOp.RoundingDigitStep,
                 targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}");
         }
+    }
+
+    private const int MaxDecimalPlaces = 28;
+
+    private static decimal? Stepped(decimal increment, bool up)
+    {
+        if (!up) return increment / 10m;
+        return increment > decimal.MaxValue / 10m ? null : increment * 10m;
     }
 
     /// <summary>An increment literal of <paramref name="value"/>: whole
@@ -587,7 +599,9 @@ internal static class MutationVariantGenerator
     }
 
     /// <summary>Drop each match arm's <c>when</c> guard, so the arm takes every
-    /// input its pattern matches.</summary>
+    /// input its pattern matches. The variant's span is the whole match: a row
+    /// that the guard sent to another arm reaches the edit too, and it is the
+    /// row most likely to tell the deletion apart.</summary>
     private static void AddArmGuardDeletions(Context ctx, MatchExpr match, string targetFqn)
     {
         for (var i = 0; i < match.Arms.Count; i++)
@@ -597,8 +611,7 @@ internal static class MutationVariantGenerator
             arms[i] = arms[i] with { Guard = null };
             var pattern = TrulicExpressionFormatter.Format(match.Arms[i].Pattern);
             Emit(ctx, match, match with { Arms = arms }, MutationOp.GuardDeletion, targetFqn,
-                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern,
-                guard.Location, guard.End);
+                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern);
         }
     }
 
@@ -606,9 +619,11 @@ internal static class MutationVariantGenerator
 
     /// <summary>
     /// Swap each adjacent pair of arguments whose two parameters the callee
-    /// declares with the same type. Only a call the binder resolved to exactly
-    /// one declared function qualifies, and two arguments written alike decline,
-    /// because their swap is the original.
+    /// declares with the same type. Only a call the binder resolved to a
+    /// declared function qualifies. Two arguments written alike decline,
+    /// because their swap is the original, and so does a pair the callee reads
+    /// symmetrically (<see cref="ReadsSymmetrically"/>), whose swap computes
+    /// the same value.
     /// </summary>
     private static void AddArgumentTranspositions(Context ctx, CallExpr call, string targetFqn)
     {
@@ -620,9 +635,14 @@ internal static class MutationVariantGenerator
         for (var i = 0; i + 1 < call.Arguments.Count; i++)
         {
             if (!TypeRef.StructurallyEquals(callee.Params[i].Type, callee.Params[i + 1].Type)) continue;
-            var first = TrulicExpressionFormatter.Format(call.Arguments[i]);
-            var second = TrulicExpressionFormatter.Format(call.Arguments[i + 1]);
-            if (string.Equals(first, second, StringComparison.Ordinal)) continue;
+            if (string.Equals(
+                    LogicHasher.NormalForm(call.Arguments[i]), LogicHasher.NormalForm(call.Arguments[i + 1]),
+                    StringComparison.Ordinal))
+                continue;
+            if (callee.Body is not null
+                && !Shadows(ctx, callee.Body, callee.Params[i].Name, callee.Params[i + 1].Name)
+                && ReadsSymmetrically(ctx, CalleeLogic(callee), callee.Params[i].Name, callee.Params[i + 1].Name))
+                continue;
             var arguments = new List<AstNode>(call.Arguments);
             (arguments[i], arguments[i + 1]) = (arguments[i + 1], arguments[i]);
             var swapped = call with { Arguments = arguments };
@@ -631,27 +651,23 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private static FunctionDecl? FunctionNamed(Context ctx, string module, string name)
-    {
-        FunctionDecl? found = null;
-        foreach (var m in ctx.AllModules)
-        {
-            if (!string.Equals(m.Name, module, StringComparison.Ordinal)) continue;
-            foreach (var decl in m.Declarations)
-            {
-                if (decl is not FunctionDecl fn || !string.Equals(fn.Name, name, StringComparison.Ordinal)) continue;
-                if (found is not null) return null; // an overload set — decline
-                found = fn;
-            }
-        }
-        return found;
-    }
+    private static FunctionDecl? FunctionNamed(Context ctx, string module, string name) =>
+        ctx.AllModules
+            .Where(m => string.Equals(m.Name, module, StringComparison.Ordinal))
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            .FirstOrDefault(fn => string.Equals(fn.Name, name, StringComparison.Ordinal));
 
     /// <summary>
     /// For each adjacent pair of parameters declared with the same type, make
     /// the body read each in the other's place: every name the binder resolved
     /// to one of the two is renamed to the other. The checks keep their reads,
     /// so the variant is the body called with the two arguments swapped.
+    /// <para>
+    /// A pair declines when the body binds either name again (a <c>let</c>, a
+    /// lambda parameter, a match binding): the renamed read would land in
+    /// that binder. It also declines when the body reads the pair
+    /// symmetrically, because the swap then computes the same value.
+    /// </para>
     /// </summary>
     private static void AddParameterTranspositions(Context ctx, FunctionDecl function)
     {
@@ -661,10 +677,12 @@ internal static class MutationVariantGenerator
             var first = function.Params[i];
             var second = function.Params[i + 1];
             if (!TypeRef.StructurallyEquals(first.Type, second.Type)) continue;
+            if (Shadows(ctx, function.Body, first.Name, second.Name)) continue;
 
             var reads = new List<IdentifierExpr>();
             CollectParameterReads(ctx, function.Body, first.Name, second.Name, reads);
             if (reads.Count == 0) continue;
+            if (ReadsSymmetrically(ctx, [function.Body], first.Name, second.Name)) continue;
 
             ModuleDecl? rewritten = ctx.Module;
             foreach (var read in reads)
@@ -683,6 +701,62 @@ internal static class MutationVariantGenerator
                 ctx.SubjectKind));
         }
     }
+
+    /// <summary>Whether the body binds <paramref name="first"/> or
+    /// <paramref name="second"/> again anywhere under it.</summary>
+    private static bool Shadows(Context ctx, Block body, string first, string second)
+    {
+        var binders = BoundSites.BindersUnder(
+            body, new Dictionary<string, string>(StringComparer.Ordinal), ctx.Analysis);
+        return binders.Contains(first) || binders.Contains(second);
+    }
+
+    /// <summary>What a call runs: the callee's body, and its checks with the
+    /// rejections they name.</summary>
+    private static List<AstNode> CalleeLogic(FunctionDecl callee)
+    {
+        var logic = new List<AstNode> { callee.Body! };
+        foreach (var check in callee.Checks)
+        {
+            logic.Add(check.Condition);
+            logic.Add(check.RejectsExpr);
+        }
+        return logic;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="logic"/> reads the two parameters symmetrically:
+    /// with every read of one renamed to the other, it is the same program, up
+    /// to the order of the operands of <c>==</c>, <c>!=</c>, and of <c>+</c>
+    /// and <c>*</c> over numbers. A variant that swaps the two is then the
+    /// original, so no row could ever tell it apart. The caller rules out a
+    /// body that binds either name again.
+    /// </summary>
+    private static bool ReadsSymmetrically(Context ctx, IReadOnlyList<AstNode> logic, string first, string second)
+    {
+        var reads = new List<IdentifierExpr>();
+        foreach (var node in logic)
+            CollectParameterReads(ctx, node, first, second, reads);
+        var swapped = new HashSet<AstNode>(reads, ByReference.Instance);
+
+        string Form(bool swap) => string.Join("|", logic.Select(node => LogicHasher.NormalForm(node, (child, form) => child switch
+        {
+            IdentifierExpr read when swap && swapped.Contains(read) =>
+                form(read with { Name = string.Equals(read.Name, first, StringComparison.Ordinal) ? second : first }),
+            BinaryExpr binary when Commutes(ctx, binary) =>
+                $"Commuted{binary.Operator}[{string.Join(",", new[] { form(binary.Left), form(binary.Right) }.OrderBy(f => f, StringComparer.Ordinal))}]",
+            _ => null,
+        })));
+
+        return string.Equals(Form(swap: false), Form(swap: true), StringComparison.Ordinal);
+    }
+
+    private static bool Commutes(Context ctx, BinaryExpr binary) => binary.Operator switch
+    {
+        "==" or "!=" => true,
+        "+" or "*" => ctx.Analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal",
+        _ => false,
+    };
 
     private static void CollectParameterReads(
         Context ctx, AstNode node, string first, string second, List<IdentifierExpr> reads)

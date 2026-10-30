@@ -294,8 +294,15 @@ expression's type. An `Integer` `*` derives no variant.
 **A transposition that is not adjacent, or crosses a type.** Only two adjacent
 arguments or parameters of one declared type swap. `F(a, b, c)` never swaps `a`
 and `c`, and a `Money` beside a `Decimal` never swaps, because that edit would
-not compile. A transposition of two parameters a function reads symmetrically
-(`a + b`) is equivalent, and the equivalence check proves it.
+not compile. A pair the function reads symmetrically, up to the order of the
+operands of `==`, `!=`, and of `+` and `*` over numbers (`a + b`), declines,
+because its swap is the original. Symmetry the generator cannot see (`a && b`,
+`a == "x" || b == "x"`, a check that makes two values equal) still derives the
+edit; when the equivalence check refuses it, the survivor needs a row or a
+reason in the baseline. A pair the body binds again (a `let`, a lambda
+parameter, a match binding of either name) declines, and so does a call in UFCS
+form (`p.Diff(q)`), two fields of one type in a positional variant constructor,
+and the parameters of a transition.
 
 **One wrong variant, not every one.** A variant step takes the next declared
 variant with the same payload shape, not each sibling, so a ten-variant union

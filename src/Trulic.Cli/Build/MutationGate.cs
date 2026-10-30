@@ -131,6 +131,15 @@ internal static class MutationGate
         var catalogChanged = storedCatalog != MutationRatchet.CatalogVersion;
         bool HashesChanged(string target) => MutationRatchet.IsChanged(target, current, stored);
         bool Changed(string target) => catalogChanged || HashesChanged(target);
+        if (catalogChanged && !updateBaseline)
+        {
+            // Only a written baseline records the catalog, so until then every
+            // build measures every declaration again.
+            AnsiConsole.MarkupLine(
+                $"[yellow]Note:[/] {BaselineFileName} was measured with mutation catalog {storedCatalog}; this build "
+                + $"measures every declaration again with catalog {MutationRatchet.CatalogVersion}. "
+                + "`trulic compile --update-baseline` records the new catalog.");
+        }
 
         MutationRunReport report;
         using (var runner = new MutationRunner())
@@ -244,7 +253,8 @@ internal static class MutationGate
 
         // An acceptance of a declaration that was mutated again no longer
         // holds; one whose survivor is gone is stale, because nothing needs it.
-        foreach (var target in current.Keys.Where(Changed).Order(StringComparer.Ordinal))
+        foreach (var target in current.Keys
+            .Where(t => Changed(t) && !baseline.SkippedTargets.Contains(t)).Order(StringComparer.Ordinal))
         {
             if (!stored.TryGetValue(target, out var then) || then.Accepted is null) continue;
             foreach (var acceptance in then.Accepted)
@@ -304,6 +314,11 @@ internal static class MutationGate
             foreach (var acceptance in entry.Accepted)
             {
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;
+                // Measured again for the catalog, a survivor that is gone is
+                // stale, reported above, and not accepted.
+                if (!updateBaseline && catalogChanged
+                    && !refusedIdentities.Contains((target, acceptance.Op, acceptance.Edit, acceptance.Occurrence)))
+                    continue;
                 accepted++;
                 honoured.Add((target, acceptance));
                 if (!string.IsNullOrWhiteSpace(acceptance.Reason)) continue;
@@ -333,8 +348,9 @@ internal static class MutationGate
             ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed"
             : "";
         // A changed declaration that yields no variant is not counted.
+        var measured = catalogChanged ? "declaration(s) measured again for the catalog" : "changed declaration(s)";
         AnsiConsole.MarkupLine(
-            $"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
+            $"Mutation: {report.Variants.Count} variant(s) from {declarations} {measured} with variants "
             + $"(against {BaselineFileName}), {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
         return new MutationGateResult(errors, honoured);
     }

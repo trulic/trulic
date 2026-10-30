@@ -5,7 +5,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Tests.Analysis.Mutation;
 
 /// <summary>
-/// The four edits #755 adds to the catalog: argument and parameter
+/// The five edits #755 adds to the catalog: argument and parameter
 /// transposition, rounding precision steps, variant steps in value positions,
 /// and guard deletion. Each fixture pins the exact edits of the operator under
 /// test, in both directions, and the sites it must leave alone.
@@ -109,6 +109,142 @@ public class MutationCatalogV2Tests
             Edits(variants, MutationOp.ParameterTransposition));
     }
 
+    [Fact]
+    public void APairTheBodyBindsAgain_Declines()
+    {
+        // Renamed into the lambda parameter, the `let` or the arm binding, the
+        // read would name the binder, not the other parameter.
+        var variants = Generate("""
+            module Probe.TransposeShadow
+
+            union Opt {
+              Has(V: Integer)
+              Empty
+            }
+
+            pure Lam(a: Integer, b: Integer, xs: List<Integer>): Integer
+              verify "lam" {
+                (1, 2, [3, 4]) == 2
+              }
+            {
+              return xs.count(b => b > a);
+            }
+
+            pure LetShadow(a: Integer, b: Integer): Integer
+              verify "lets" {
+                (1, 2) == 4
+              }
+            {
+              let b = a + 1;
+              return b + a + 1;
+            }
+
+            pure ArmShadow(a: Integer, b: Integer, o: Opt): Integer
+              verify "arm" {
+                (1, 2, Opt.Has(5)) == 6
+                (1, 2, Opt.Empty) == 2
+              }
+            {
+              return match o {
+                Has(b) => b + a
+                Empty => b
+              };
+            }
+            """);
+
+        Assert.Empty(Edits(variants, MutationOp.ParameterTransposition));
+    }
+
+    [Fact]
+    public void APairTheBodyReadsSymmetrically_Declines_AtTheParameterAndAtTheCall()
+    {
+        // `a + b` and `a == b` give the same value with a and b swapped, so the
+        // swap is the original and no row can tell it apart. `a - b` does not.
+        var variants = Generate("""
+            module Probe.TransposeSymmetric
+
+            pure Sum(a: Integer, b: Integer): Integer
+              verify "sum" {
+                (1, 2) == 3
+              }
+            {
+              return a * 2 + b * 2;
+            }
+
+            pure Same(a: Decimal, b: Decimal): Boolean
+              verify "same" {
+                (1.0, 2.0) == false
+              }
+            {
+              return a == b;
+            }
+
+            pure Joined(a: String, b: String): String
+              verify "joined" {
+                ("x", "y") == "xy"
+              }
+            {
+              return a + b;
+            }
+
+            pure Gap(a: Integer, b: Integer): Integer
+              verify "gap" {
+                (5, 2) == 3
+              }
+            {
+              return a - b;
+            }
+
+            pure Use(x: Integer, y: Integer): Integer
+              verify "use" {
+                (5, 2) == 10
+              }
+            {
+              return Sum(x, y) + Gap(x, y);
+            }
+            """);
+
+        // String `+` joins in order, so it is not symmetric.
+        Assert.Equal(
+            [
+                "(a: String, b: String) -> (b: String, a: String)",
+                "(a: Integer, b: Integer) -> (b: Integer, a: Integer)",
+                "(x: Integer, y: Integer) -> (y: Integer, x: Integer)",
+            ],
+            Edits(variants, MutationOp.ParameterTransposition));
+        Assert.Equal(
+            ["Gap(x, y) -> Gap(y, x)"],
+            Edits(variants, MutationOp.ArgumentTransposition));
+    }
+
+    [Fact]
+    public void TwoArgumentsThatDiffer_SwapEvenWhenTheFormatterPrintsThemAlike()
+    {
+        // The formatter prints any `if` expression as `<IfExpr>`; the swap
+        // compares the arguments themselves.
+        var variants = Generate("""
+            module Probe.TransposeIfArgs
+
+            pure Gap(a: Integer, b: Integer): Integer
+              verify "gap" {
+                (5, 2) == 3
+              }
+            {
+              return a - b;
+            }
+
+            pure Use(n: Integer): Integer
+              verify "use" {
+                (5) == 1
+              }
+            {
+              return Gap(if (n > 0) { 1 } else { 2 }, if (n > 0) { 0 } else { 3 });
+            }
+            """);
+
+        Assert.Single(variants, v => v.Op == MutationOp.ArgumentTransposition);
+    }
+
     // ---- Rounding precision -----------------------------------------------------
 
     [Fact]
@@ -169,6 +305,45 @@ public class MutationCatalogV2Tests
             ["to 0 -> to 1", "by 10 -> by 1"],
             variants.Where(v => v.Op == MutationOp.RoundingDigitStep && Errors(v).Any())
                 .Select(v => $"{v.Original} -> {v.Replacement}").ToArray());
+    }
+
+    [Fact]
+    public void ARoundingAtTheLastPlace_DoesNotStepPastIt()
+    {
+        // A Decimal holds 28 places, and `to 29` is not a program.
+        var variants = Generate("""
+            module Probe.RoundingLastPlace
+
+            pure Fine(total: Decimal): Decimal
+              verify "fine" {
+                (1.5) == 1.5
+              }
+            {
+              return total rounded HalfUp to 28;
+            }
+            """);
+
+        Assert.Equal(["to 28 -> to 27"], Edits(variants, MutationOp.RoundingDigitStep));
+    }
+
+    [Fact]
+    public void AnIncrementADecimalCannotHoldTenTimes_StepsOnlyDown()
+    {
+        var variants = Generate("""
+            module Probe.RoundingHugeIncrement
+
+            pure Coarse(total: Decimal): Decimal
+              verify "coarse" {
+                (1.0) == 0.0
+              }
+            {
+              return total rounded HalfUp by 10000000000000000000000000000.0;
+            }
+            """);
+
+        Assert.Equal(
+            ["by 10000000000000000000000000000.0 -> by 1000000000000000000000000000.0"],
+            Edits(variants, MutationOp.RoundingDigitStep));
     }
 
     // ---- Variant steps in value positions ---------------------------------------

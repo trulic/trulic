@@ -240,6 +240,31 @@ public static class LogicHasher
         return sb.ToString();
     }
 
+    /// <summary>
+    /// <see cref="NormalForm(AstNode)"/> with a hook: for each node, before it
+    /// is normalized, <paramref name="intercept"/> may return the text that
+    /// stands for it instead. The hook gets the normalizer, so it can build
+    /// that text from the node's children.
+    /// </summary>
+    internal static string NormalForm(AstNode node, Func<AstNode, Func<AstNode, string>, string?> intercept)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        if (intercept is null) throw new ArgumentNullException(nameof(intercept));
+        string Form(AstNode child)
+        {
+            var sb = new StringBuilder(256);
+            Normalize(child, sb, PropertiesOf, Intercepted);
+            return sb.ToString();
+        }
+        bool Intercepted(AstNode child, StringBuilder sb)
+        {
+            if (intercept(child, Form) is not { } text) return false;
+            sb.Append(text);
+            return true;
+        }
+        return Form(node);
+    }
+
     private static ulong NodeHash(AstNode node, Func<Type, PropertyInfo[]> propertiesOf)
     {
         var sb = new StringBuilder(256);
@@ -309,12 +334,16 @@ public static class LogicHasher
 
     private static void Normalize(object? value, StringBuilder sb) => Normalize(value, sb, PropertiesOf);
 
-    private static void Normalize(object? value, StringBuilder sb, Func<Type, PropertyInfo[]> propertiesOf)
+    private static void Normalize(
+        object? value, StringBuilder sb, Func<Type, PropertyInfo[]> propertiesOf,
+        Func<AstNode, StringBuilder, bool>? intercepted = null)
     {
         switch (value)
         {
             case null:
                 sb.Append("~;");
+                break;
+            case AstNode hooked when intercepted is not null && intercepted(hooked, sb):
                 break;
             case AstNode node:
                 sb.Append(node.GetType().Name).Append('{');
@@ -335,7 +364,7 @@ public static class LogicHasher
                         && prop.Name == nameof(FunctionDecl.MoreRejects))
                         continue;
                     sb.Append(prop.Name).Append('=');
-                    Normalize(prop.GetValue(node), sb, propertiesOf);
+                    Normalize(prop.GetValue(node), sb, propertiesOf, intercepted);
                 }
                 sb.Append('}');
                 break;
@@ -345,7 +374,7 @@ public static class LogicHasher
             case IEnumerable seq:
                 sb.Append('[');
                 foreach (var item in seq)
-                    Normalize(item, sb, propertiesOf);
+                    Normalize(item, sb, propertiesOf, intercepted);
                 sb.Append("];");
                 break;
             default:

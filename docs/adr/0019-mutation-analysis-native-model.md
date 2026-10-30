@@ -82,13 +82,19 @@ the four-state verification model. This ADR records the native re-derivation.
 > not see the slot that decides whether it compiles: an `Integer` slot refuses
 > `to 1` where `to 0` was written, and a `Decimal` slot widens the `Integer` that
 > `to 0` makes, which is the slip from öre to krona. So that step is generated
-> and the analysis gate judges it, the one edit whose type check the catalog
-> leaves to analysis. Numeric literal perturbation and an `Integer` `*` edit
+> and the analysis gate judges it, as it judges a `by` step to a whole
+> increment of 1 over an `Integer`, which changes nothing (TRULIC2155). Numeric literal perturbation and an `Integer` `*` edit
 > stay out: a literal edit is killed by almost any row and says little, and
 > `*` to `/` changes an `Integer` expression's type. The baseline (schema 0.3)
-> names the catalog version that measured it. A newer catalog mutates every
-> declaration once, and an acceptance whose two hashes still match holds and
-> keeps its reason.
+> names the catalog version that measured it. Another catalog mutates every
+> declaration, and an acceptance whose two hashes still match holds and keeps
+> its reason. Only `--update-baseline` writes the file, so a plain build
+> measures again, and says so, until the new catalog is recorded. A
+> transposition declines when the body binds either name again, and when it
+> reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
+> and of `+` and `*` over numbers: that swap is the original, and the
+> equivalence check refuses many of them (an `Integer` overflow is
+> reachable), so each would need a reason in the baseline.
 
 ## Decision
 
@@ -138,8 +144,9 @@ decision-table cell flips; and typed intrinsic replacements through compatible
 member substitution, receiver replacement, or flattened-result reversal; and
 collated-sort capability elision from `sort(key, Collation)` to `sort(key)`.
 A match-arm result step joins that list at the other construct which writes one
-result per branch. An arm whose result is a zero-payload variant steps to the
-next declared zero-payload variant. It answers #755 gap 3, narrowed to a variant
+result per branch. An arm whose result is a variant steps to the next declared
+variant whose payload has the same shape (zero-payload only before the
+amendment of 2026-10-30). It answers #755 gap 3, narrowed to a variant
 result so the variant count stays linear. The amendment of 2026-10-30 adds the
 rest of #755.
 

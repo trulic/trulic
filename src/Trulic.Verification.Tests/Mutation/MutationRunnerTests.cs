@@ -692,6 +692,43 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(2, stage.Invocations);
     }
 
+    [Fact]
+    public void ADroppedArmGuard_IsJudgedByTheRowTheGuardSentElsewhere()
+    {
+        // Only (Pending, 3) tells the deletion apart, and the guard sent it to
+        // the `_` arm, not the arm whose guard the edit drops.
+        var baseline = Baseline(
+            """
+            module Probe.MutationArmGuard
+
+            union Status {
+              Pending
+              Overdue
+              Done
+            }
+
+            pure Age(status: Status, days: Integer): Status
+              verify "age" {
+                (Status.Pending, 40) == Status.Overdue
+                (Status.Pending, 3) == Status.Pending
+                (Status.Done, 40) == Status.Done
+              }
+            {
+              return match status {
+                Pending when days > 30 => Status.Overdue
+                _ => status
+              };
+            }
+            """);
+        using var runner = new MutationRunner();
+
+        var report = runner.Run(baseline);
+
+        var deletion = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.GuardDeletion);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, deletion.Outcome);
+        Assert.Equal(3, deletion.ExecutedRowCount);
+    }
+
     // ---- (h) determinism ------------------------------------------------------
 
     [Fact]

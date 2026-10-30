@@ -275,7 +275,7 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration once when the catalog is newer (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:

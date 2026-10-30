@@ -376,17 +376,80 @@ public sealed class MutationGateTests : IDisposable
         Assert.NotEqual(current, older);
         File.WriteAllText(BaselinePath, older);
 
-        var (exit, output) = Compile();
+        // A plain build does not write the baseline, so each one measures
+        // again and says how to stop it.
+        foreach (var _ in new[] { 1, 2 })
+        {
+            var (exit, output) = Compile();
 
-        Assert.Equal(0, exit);
-        Assert.Equal(
-            "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-            + "Build passed.\n",
-            AfterSummary(output));
+            Assert.Equal(0, exit);
+            Assert.Equal(
+                OlderCatalogNote
+                + "Mutation: 2 variant(s) from 1 declaration(s) measured again for the catalog with variants "
+                + "(against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
+                + "Build passed.\n",
+                AfterSummary(output));
+            Assert.Equal(older, File.ReadAllText(BaselinePath));
+        }
 
         var (written, _) = Compile("--update-baseline");
         Assert.Equal(0, written);
         Assert.Equal(current, File.ReadAllText(BaselinePath));
+    }
+
+    private const string OlderCatalogNote =
+        "Note: mutation-baseline.json was measured with mutation catalog 1; this build measures every declaration again with "
+        + "catalog 2. `trulic compile --update-baseline` records the new catalog.\n";
+
+    /// <summary>The baseline file at catalog 1, with its acceptances replaced
+    /// by <paramref name="accepted"/> for <c>Examples.Refused.Cap</c>.</summary>
+    private void WriteCatalog1Baseline(params System.Text.Json.Nodes.JsonObject[] accepted)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!.AsObject();
+        root["SchemaVersion"] = "0.2";
+        root.Remove("Catalog");
+        var cap = root["Declarations"]!["Examples.Refused.Cap"]!.AsObject();
+        cap.Remove("Accepted");
+        if (accepted.Length > 0) cap["Accepted"] = new System.Text.Json.Nodes.JsonArray(accepted);
+        File.WriteAllText(BaselinePath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    [Fact]
+    public void ABaselineAnOlderCatalogMeasured_ReportsASurvivorItsUnchangedHashesHid()
+    {
+        // The older catalog never derived this survivor, so its baseline holds
+        // no acceptance for it. The hashes alone would skip the declaration.
+        Write("Refused.trulic", RefusedSource);
+        Compile("--update-baseline");
+        WriteCatalog1Baseline();
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Contains(RefusedDiagnostic, AfterSummary(output), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABaselineAnOlderCatalogMeasured_DoesNotAcceptAStaleAcceptance()
+    {
+        Write("Refused.trulic", RefusedSource);
+        Compile("--update-baseline");
+        WriteCatalog1Baseline(
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["Op"] = "RelationalSwap", ["Edit"] = "> -> >=", ["Occurrence"] = 1, ["Reason"] = "n == 10 is the boundary",
+            },
+            new System.Text.Json.Nodes.JsonObject
+            {
+                ["Op"] = "RelationalSwap", ["Edit"] = "< -> <=", ["Occurrence"] = 1, ["Reason"] = "no such edit",
+            });
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        var after = AfterSummary(output);
+        Assert.Contains("stale acceptance in mutation-baseline.json for 'Examples.Refused.Cap': `< -> <=`", after, StringComparison.Ordinal);
+        Assert.Contains("1 survivor(s), 1 accepted.", after, StringComparison.Ordinal);
     }
 
     [Fact]
