@@ -99,6 +99,11 @@ internal sealed partial class SmtEncoder
             if (claim?.Where is { } where)
                 domain.Add(Encode(where, env) as BoolExpr
                     ?? throw new EncoderUnknownException("`where` clause did not encode as Boolean"));
+            // A callee the `where` or an alias check calls holds its checks
+            // for every input of the domain: the proof assumes them, and an
+            // input one rejects is outside the claim. A row's own callee
+            // checks are its outcomes' facts, past each row's mark.
+            domain.AddRange(_calleeCheckAssumptions);
         }
         catch (EncoderUnknownException)
         {

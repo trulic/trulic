@@ -250,6 +250,60 @@ public class OutcomeReachabilityTests
             OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
     }
 
+    // Line numbers are load-bearing. `Id` rejects a negative input, so the
+    // claim's `where` admits only n >= 0, as its proof assumes.
+    private const string WhereThroughACheckedCallSource = """
+        module Test.Reach
+
+        error E { Negative }
+
+        pure Keep(n: Integer): Integer
+          rejects E
+          verify "an input Id passes is kept" forall (n: Integer) where Id(n) == n {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0;
+          }
+          return n;
+        }
+
+        pure Id(n: Integer): Integer
+          rejects E
+          check n >= 0 rejects E.Negative
+          verify "id" {
+            (1) == 1
+            (-1) rejects E.Negative
+          }
+        {
+          return n;
+        }
+        """;
+
+    [Fact]
+    public void ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits()
+    {
+        var (module, fn, analysis) = Parse(WhereThroughACheckedCallSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(11, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void ClaimWhoseWhereCallsAFunctionWithNoCheck_IsCreditedWithBothSides()
+    {
+        var source = WhereThroughACheckedCallSource
+            .Replace("  check n >= 0 rejects E.Negative\n", "", System.StringComparison.Ordinal)
+            .Replace("    (-1) rejects E.Negative\n", "    (-1) == -1\n", System.StringComparison.Ordinal);
+        var (module, fn, analysis) = Parse(source);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal(
+            [new OutcomeKey(11, 3, BranchSiteKind.If, 0), new OutcomeKey(11, 3, BranchSiteKind.If, 1)],
+            reached);
+    }
+
     private const string RoundedSumSource = """
         module Test.Reach
 
