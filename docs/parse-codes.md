@@ -37,7 +37,7 @@ to a code, in this order:
    predicate shape upgrades it to a standard code:
    - a numeric range comparison on the value (`>=`, `<=`, `>`, `<`, or an `&&`
      of them) → `OutOfRange`;
-   - a `.Length` bound → `InvalidLength`, except `length > 0` / `length >= 1` on
+   - a `.Length` bound → `InvalidLength`, except `Length > 0` / `Length >= 1` on
      a list-typed value → `EmptyList`.
    Ambiguous or compound predicates (e.g. `contains`, membership, regex) are not
    inferred.

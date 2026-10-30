@@ -47,7 +47,7 @@ public class FreeIdentifiersTests
     /// The condition of the single shape <c>check</c> in the parsed module.
     /// A shape check is where the parser actually produces a
     /// <see cref="QualifiedIdentifierExpr"/>: the atom parser folds a bare
-    /// <c>Head.member</c> chain into one, while the same text inside a function
+    /// <c>head.member</c> chain into one, while the same text inside a function
     /// body (<c>let a = order.Amount;</c>) parses as a
     /// <see cref="MemberAccessExpr"/> over an <see cref="IdentifierExpr"/> —
     /// which is why a fixture written there pins the IDENTIFIER case and leaves

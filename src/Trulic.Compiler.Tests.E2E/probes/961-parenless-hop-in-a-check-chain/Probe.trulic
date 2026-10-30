@@ -3,7 +3,7 @@ module Probe.ParenlessHop
 // A PARENLESS hop inside a check clause's chain. `Data.Reverse.Length` is
 // one three-segment qualified name, and its prefix `Data.Reverse` is no node
 // at all. The byte-string sites key such a segment by the path's span and the
-// segment's index, so `reverse` takes the byte-string lowering and the chain
+// segment's index, so `Reverse` takes the byte-string lowering and the chain
 // runs (#1036).
 
 error BadBlob {

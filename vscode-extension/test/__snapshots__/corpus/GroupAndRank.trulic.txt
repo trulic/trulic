@@ -254,7 +254,7 @@
     | "{"→-
 140 |   let totals = Totals(rows);
     | "let"→keyword.other.trulic  " totals "→-  "="→keyword.operator.assignment.trulic  "Totals"→entity.name.type.custom.trulic  "(rows)"→-  ";"→punctuation.terminator.statement.trulic
-141 |   return totals.keys.sort(k => TotalFor(totals, k)).reverse.take(n);
-    | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-  ";"→punctuation.terminator.statement.trulic
+141 |   return totals.Keys.sort(k => TotalFor(totals, k)).Reverse.take(n);
+    | "return"→keyword.control.trulic  " totals"→-  "."→punctuation.accessor.trulic  "Keys"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(k "→-  "=>"→keyword.operator.arrow.trulic  "TotalFor"→entity.name.type.custom.trulic  "(totals, k))"→-  "."→punctuation.accessor.trulic  "Reverse"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "take"→variable.other.member.trulic  "(n)"→-  ";"→punctuation.terminator.statement.trulic
 142 | }
     | "}"→-

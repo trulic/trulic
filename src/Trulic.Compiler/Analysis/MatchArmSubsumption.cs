@@ -482,7 +482,8 @@ internal static class MatchArmSubsumption
 
             // A field pattern over a built-in scalar whose every field binds
             // matches every value of it (#1249).
-            if (!handled && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
+            if (!handled && match.SubjectIsScalar
+                && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
                 return i;
 
             // Option arms that close the Option layer by layer close the match,
@@ -601,7 +602,8 @@ internal static class MatchArmSubsumption
                 && (ExpressionTypes.IsWildcard(match.Arms[i].Pattern)
                     || RejectionSites.HandlingOf(match) is null
                        && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
-                           || ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(match.Arms[i].Pattern)))))
+                           || match.SubjectIsScalar
+                              && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(match.Arms[i].Pattern)))))
                 yield break;
         }
     }
@@ -1037,7 +1039,7 @@ internal static class MatchArmSubsumption
             // So does a field pattern over a built-in scalar whose every
             // field binds (#1249). The emitted arm tests a bound member in a
             // `when`, which the host switch cannot read as total.
-            if (RejectionSites.HandlingOf(match) is null
+            if (RejectionSites.HandlingOf(match) is null && match.SubjectIsScalar
                 && (emitted
                     ? ScalarMemberPatterns.ReadsNoMember(ExpressionTypes.CaseOf(arm.Pattern))
                     : ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern))))

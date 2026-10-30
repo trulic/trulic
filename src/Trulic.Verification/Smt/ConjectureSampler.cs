@@ -1535,26 +1535,6 @@ public sealed class ConjectureSampler
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
 
-            // A field over a built-in scalar reads its member as
-            // `subject.member` does (#1249).
-            if (ScalarMemberPatterns.IsScalarPattern(pattern))
-            {
-                const string receiver = "__scalar";
-                var scope = new Dictionary<string, object>(bindings, bindings.Comparer) { [receiver] = subject };
-                foreach (var field in ((ConstructExpr)pattern).Assignments)
-                {
-                    if (ExpressionTypes.IsWildcard(field.Value)) continue;
-                    var member = Eval(
-                        new MemberAccessExpr(new IdentifierExpr(receiver, field.Location), field.Path[^1], field.Location),
-                        scope);
-                    if (field.Value is IdentifierExpr binder && ExpressionTypes.IsBinder(binder))
-                        bindings[binder.Name] = member;
-                    else if (!PatternTakes(field.Value, member, bindings))
-                        return false;
-                }
-                return true;
-            }
-
             throw new InterpreterUnknownException(
                 $"match arm pattern `{pattern.GetType().Name}`");
         }

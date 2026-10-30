@@ -1,11 +1,11 @@
 module Probe
 
 rationale {
-  The shared binder gives `head` and `firstOrNone` no result type: the
+  The shared binder gives `Head` and `FirstOrNone` no result type: the
   intrinsic signature table has no row for them. So no rule judges a member
-  after one, and `keys` over the Option that `head` gives reaches the host
-  (CS1061). The member after `last`, which has a row, is TRULIC2122. The path
-  spelling reads the same (review of #1079). Since #1081 `head` has a
+  after one, and `Keys` over the Option that `Head` gives reaches the host
+  (CS1061). The member after `Last`, which has a row, is TRULIC2122. The path
+  spelling reads the same (review of #1079). Since #1081 `Head` has a
   signature, and this probe pins the TRULIC2122 refusal.
 }
 

@@ -459,7 +459,7 @@ public static class IntrinsicReceivers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        // A call's own target is visited too; without this `m.Head` is two
+        // A call's own target is visited too; without this `m.Head()` is two
         // sites at one position — the call, and the parenless spelling inside
         // it — and one mistake earns two reports.
         var callTargets = new HashSet<BytesMembers.Site>();

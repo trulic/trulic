@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The <c>compile fix</c> rewrite for a built-in member spelled the old way
 /// or written as a call (<see cref="DiagnosticCodes.MemberSpelling"/>,
-/// #1249): <c>s.Length</c> and <c>s.Length</c> become <c>s.Length</c>, and
+/// #1249): <c>s.length</c> and <c>s.length()</c> become <c>s.Length</c>, and
 /// <c>xs.Head()</c> becomes <c>xs.Head</c>.
 /// <para>
 /// The sites are the analyzer's, not a token search's: an edit lands exactly

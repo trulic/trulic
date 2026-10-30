@@ -2238,8 +2238,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// A built-in member spelled the old way, or a value member written as a
     /// call (#1249). A member that takes no argument is a value, spelled
-    /// PascalCase without parentheses: <c>s.Length</c> and <c>s.Length()</c>
-    /// are both <c>s.Length</c>. <c>trulic compile fix</c> rewrites either.
+    /// PascalCase without parentheses: <c>s.length</c> and <c>s.Length()</c>
+    /// are both written <c>s.Length</c>. <c>trulic compile fix</c> rewrites
+    /// either.
     /// </summary>
     public const string MemberSpelling = "TRULIC2174";
 

@@ -30,10 +30,19 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                // A member read off a value member written as a call, or off
+                // an old spelling (`xs.head().Value`), follows the spelling
+                // rule's report, which is the one mistake (#1249).
+                if (MemberSpellings.ReadsAfterASpellingReport(site.Node)) continue;
                 // A member renamed by #1249 names its new spelling, and the fix.
+                // A path the parser built for an expectation (`Items.length: > 2`
+                // reads `Items.length > 2`) stands where its comparison does,
+                // not where its names are written: the expectation rule reports
+                // those, at the name.
                 if (MemberSpellings.CurrentOf(refusal.Value.Member) is not null)
                 {
-                    diagnostics.Add(MemberSpellings.OldSpelling(refusal.Value.Member, refusal.Value.Location));
+                    if (site.Node.End is not null)
+                        diagnostics.Add(MemberSpellings.OldSpelling(refusal.Value.Member, refusal.Value.Location));
                     continue;
                 }
                 // A whole map entry carries only its two fields; the message

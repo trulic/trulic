@@ -59,8 +59,8 @@ public static class IntrinsicMemberCalls
 
     /// <summary>
     /// The intrinsics that take no argument, so a receiver alone names the
-    /// whole projection and the parentheses are optional: <c>xs.Head</c> means
-    /// <c>xs.Head</c>.
+    /// whole projection: <c>xs.Head</c> is a value, and its call form
+    /// <c>xs.Head()</c> is <c>TRULIC2174</c> (#1249).
     /// <para>
     /// Owned here, beside the name list, for the reason the Boolean set is: the
     /// emitter must answer "does this parenless member access lower as an

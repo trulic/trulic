@@ -205,6 +205,41 @@ public class CompletionHandlerTests
                 .ToList());
     }
 
+    /// <summary>Every value member a built-in receiver carries completes as
+    /// a field, without parentheses (#1249), and a declared field of a value
+    /// member's name is offered once, as the field.</summary>
+    [Theory]
+    [InlineData("String", "Length,Reverse,Text")]
+    [InlineData("List<Integer>", "Distinct,FirstOrNone,Head,Last,Length,Reverse,Text")]
+    [InlineData("Map<String, Integer>", "Keys,Length,Text,Values")]
+    [InlineData("Date", "Day,DayOfWeek,DaysInMonth,EndOfMonth,Month,StartOfMonth,Text,Year")]
+    [InlineData("Bag", "Length,Text")]
+    public void Handle_AfterDot_OffersEveryValueMemberAsAField(string receiverType, string members)
+    {
+        var source = $$"""
+            module Test.ValueComplete
+
+            shape Bag {
+              Text: String
+              Length: Integer
+            }
+
+            pure Use(value: {{receiverType}}): Boolean {
+              return value.Text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///values.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///values.trulic", 9, 16);
+
+        foreach (var member in members.Split(','))
+            Assert.Single(completions, c => c.Label == member && c.Kind == CompKind.Field);
+        Assert.DoesNotContain(completions, c => c.Label.EndsWith("()", StringComparison.Ordinal)
+            && members.Split(',').Contains(c.Label[..^2]));
+    }
+
     [Fact]
     public void Handle_AfterDotInsideCollectionLambda_UsesTheElementType()
     {
@@ -636,7 +671,12 @@ public class CompletionHandlerTests
             line.IndexOf("kv.", StringComparison.Ordinal) + "kv.".Length + 1);
 
         Assert.Equal(
-            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Decimal")],
+            // An entry is a value, so it carries `Text` too (#1249).
+            [
+                new CompletionItem("Key", CompKind.Field, "String"),
+                new CompletionItem("Value", CompKind.Field, "Decimal"),
+                new CompletionItem("Text", CompKind.Field),
+            ],
             completions.Where(completion => completion.Kind == CompKind.Field).ToList());
     }
 
@@ -664,7 +704,12 @@ public class CompletionHandlerTests
             line.IndexOf("e.", StringComparison.Ordinal) + "e.".Length + 1);
 
         Assert.Equal(
-            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Integer")],
+            // An entry is a value, so it carries `Text` too (#1249).
+            [
+                new CompletionItem("Key", CompKind.Field, "String"),
+                new CompletionItem("Value", CompKind.Field, "Integer"),
+                new CompletionItem("Text", CompKind.Field),
+            ],
             completions.Where(completion => completion.Kind == CompKind.Field).ToList());
     }
 

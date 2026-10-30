@@ -275,7 +275,8 @@ public static class UndefinedReferenceAnalyzer
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
                 CheckMemberCall(
-                    member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context);
+                    member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context,
+                    arguments: ((CallExpr)site.Node).Arguments.Count > 0);
                 continue;
             }
 
@@ -1102,7 +1103,7 @@ public static class UndefinedReferenceAnalyzer
                 return;
 
             case MemberAccessExpr member:
-                CheckMemberCall(member, context);
+                CheckMemberCall(member, context, arguments: call.Arguments.Count > 0);
                 Walk(member.Object, scope, context);
                 break;
 
@@ -1321,11 +1322,13 @@ public static class UndefinedReferenceAnalyzer
             target.Location));
     }
 
-    private static void CheckMemberCall(MemberAccessExpr member, Context context) =>
-        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context);
+    private static void CheckMemberCall(MemberAccessExpr member, Context context, bool arguments) =>
+        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments);
 
+    /// <param name="arguments">Whether the call passes an argument, which a
+    /// value member's fix cannot drop.</param>
     private static void CheckMemberCall(
-        string memberName, SourceLocation location, SourceLocation nameAt, Context context)
+        string memberName, SourceLocation location, SourceLocation nameAt, Context context, bool arguments)
     {
         // Intrinsic member calls and UFCS calls to known functions (which may
         // stay member-shaped when the receiver type can't be inferred) are the
@@ -1342,7 +1345,7 @@ public static class UndefinedReferenceAnalyzer
         // function answers the call.
         if (TemporalMembers.All.Any(row => row.Arity == 0 && row.Name == memberName))
         {
-            context.Diagnostics.Add(MemberSpellings.CallSpelling(memberName, nameAt));
+            context.Diagnostics.Add(MemberSpellings.CallSpelling(memberName, nameAt, arguments: arguments));
             return;
         }
 

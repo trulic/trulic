@@ -1015,6 +1015,16 @@ internal sealed partial class Typer
             }
             && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
 
+        /// <summary>Whether <paramref name="node"/> reads a member by its old
+        /// spelling (<c>Items.length</c>, #1249): the spelling rule reports it
+        /// once, with the fix, so no hole stands beneath it.</summary>
+        private static bool ReadsAnOldSpelling(AstNode node) => node switch
+        {
+            QualifiedIdentifierExpr path => path.Parts.Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null),
+            MemberAccessExpr member => MemberSpellings.CurrentOf(member.MemberName) is not null,
+            _ => false,
+        };
+
         /// <summary>Whether <paramref name="node"/> reads a member of a
         /// projection state no shape declares; the first read records it.</summary>
         private bool ReadsShapelessState(AstNode node)
@@ -1247,7 +1257,7 @@ internal sealed partial class Typer
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
-                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
+                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
                         : node is MatchExpr ? "the arms of this `match` share no type"

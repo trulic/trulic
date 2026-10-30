@@ -443,8 +443,9 @@ internal static class ExpressionTypes
                 return collectionResult;
 
             // The call form of a zero-argument member gives what its parenless
-            // form gives (#1105): `r.Text` is `r.Text`, `xs.Length` is
-            // `xs.Length`.
+            // form gives (#1105): `r.Text()` is typed as `r.Text`. The call
+            // form is TRULIC2174 (#1249), and typing it keeps that report the
+            // only one.
             if (call.Arguments.Count == 0
                 && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
                 && Read(calledMember, scope, types, boundTypes, analysis, binders) is { } parenless)

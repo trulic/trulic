@@ -42,7 +42,7 @@ pure PickAll(ns: List<Integer>): Integer
   };
 }
 
-// The silence side: `length` is an intrinsic too, and it is NOT Boolean. Its
+// The silence side: `Length` is an intrinsic too, and it is NOT Boolean. Its
 // subject must stay undetermined, so the fallback stays and the emitted switch
 // over an integer keeps its `_` arm.
 pure PickLength(ns: List<Integer>): Integer

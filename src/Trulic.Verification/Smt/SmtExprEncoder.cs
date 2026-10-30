@@ -1617,7 +1617,7 @@ internal sealed class SmtExprEncoder
     {
         // A dotted name such as `order.Rate` or `outer.Inner.Rate` is a member
         // projection only when its head is a bound value (a field / parameter /
-        // forall binding). The atom parser folds a bare `Head.member` chain into
+        // forall binding). The atom parser folds a bare `head.member` chain into
         // a QualifiedIdentifierExpr (MemberAccessExpr is reserved for projections
         // off a non-atom object like `f(x).m`), so a shape check `check Inner.Rate
         // > 0` arrives here rather than as a MemberAccessExpr. Project each
@@ -1752,11 +1752,11 @@ internal sealed class SmtExprEncoder
         // receiver, which is #827's own objection on a different member set.
         if (_memberType?.Invoke(receiverBase, memberName) is not null) return null;
 
-        // Only the TEMPORAL half of that ordering is pinnable: every name the
-        // table below is keyed on is rejected as a field name by the parser, so
-        // no legal module crosses the two.
-        // `EncoderTypeContextTests.AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName`
-        // gates that, and goes red the day the crossing becomes expressible.
+        // The ordering holds for this table too: since #1249 a value member
+        // is PascalCase, so a shape may declare a field `Reverse` or `Keys`,
+        // and that field is read as declared.
+        // `EncoderTypeContextTests.AMemberTheNameKeyedTableRefuses_IsNoLegalFieldName_OrLosesToTheDeclaredField`
+        // pins it.
         if (RefusalReasonFor(memberName) is { } named) return named;
 
         // Reading a component off a time value is CIVIL CONVERSION, and civil
@@ -1812,6 +1812,12 @@ internal sealed class SmtExprEncoder
         // really the encoder modelling one member two ways (#729).
         // Guarded on the SORT, not the CLR type: a seq-sorted constant comes
         // back as a plain Expr, so an `is SeqExpr` test silently never fires.
+        // `seq.len` is a mathematical integer with no upper bound, so a
+        // length is an UNBOUNDED intermediate. Comparing two lengths is free;
+        // doing arithmetic on one meets ADR-0009's Integer-range obligation
+        // and refuses until the proof bounds it with a `where` clause or a
+        // `check` precondition. That is the existing mechanism for any
+        // unbounded intermediate, not a rule this member invents.
         if (obj.Sort is SeqSort && string.Equals(memberName, "Length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 

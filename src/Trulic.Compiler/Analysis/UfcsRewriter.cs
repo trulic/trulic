@@ -1768,6 +1768,9 @@ internal static class UfcsRewriter
                             }
                         : legacySubject && subjectType is not null
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
+                    SubjectIsScalar = handling is null && subjectResolution?.Base is { } subjectBase
+                        && _moduleAnalysis is { } scalarAnalysis
+                        && ScalarMemberPatterns.ScalarOf(subjectBase, scalarAnalysis) is not null,
                     Handling = handling,
                     Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,

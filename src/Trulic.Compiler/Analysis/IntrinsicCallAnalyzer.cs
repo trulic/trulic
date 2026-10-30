@@ -166,7 +166,7 @@ public static class IntrinsicCallAnalyzer
     /// <summary>
     /// The spelling the parenless member ends. On a called path it is the path
     /// up to that member, as a value spelling writes it apart from the call:
-    /// <c>r.plus.Length</c> is the site <c>r.plus</c> and the call. So a
+    /// <c>r.plus.Head()</c> is the site <c>r.plus</c> and the call. So a
     /// refusal of a later segment does not stand in for this one.
     /// </summary>
     private static AstNode ParenlessSpelling(AstNode node, string member)

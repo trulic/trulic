@@ -117,7 +117,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var valueNames = ValueNameCaseRewriter.Rewrite(
             spellings.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
         // Phase 2c, over the system: a built-in member takes its value
-        // spelling (#1249, TRULIC2174): `s.Length` is `s.Length`. Its sites
+        // spelling (#1249, TRULIC2174): `s.length` becomes `s.Length`, and
+        // `xs.Head()` becomes `xs.Head`. Its sites
         // are the ones analysis reports, so a declared field, a case and a
         // function keep their spelling.
         var members = MemberSpellingRewriter.Rewrite(

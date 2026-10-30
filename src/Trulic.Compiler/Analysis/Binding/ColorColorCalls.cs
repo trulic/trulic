@@ -25,7 +25,7 @@ internal static class ColorColorCalls
         Variant,
     }
 
-    /// <summary>The static reading of <c>Head.member</c> written on a value of
+    /// <summary>The static reading of <c>head.member</c> written on a value of
     /// <paramref name="headType"/>, or <see cref="StaticMember.None"/> when the
     /// value is not Color Color or its type carries no such member.</summary>
     internal static StaticMember StaticReading(
@@ -47,7 +47,7 @@ internal static class ColorColorCalls
     /// <paramref name="head"/> names, answers <paramref name="member"/> itself:
     /// <c>Value</c> on an <c>Option</c>, or a field of a generic shape. The
     /// binder types the member access, so this reads what the value reading
-    /// would give. Then <c>Head.member</c> has two readings (TRULIC2130).
+    /// would give. Then <c>head.member</c> has two readings (TRULIC2130).
     /// </summary>
     internal static bool WrapperMember(string head, string member, TypeRef headType, ModuleAnalysis analysis)
     {
@@ -61,7 +61,7 @@ internal static class ColorColorCalls
             analysis) is not null;
     }
 
-    /// <summary>Whether <c>Head.member</c> on a value of
+    /// <summary>Whether <c>head.member</c> on a value of
     /// <paramref name="headType"/> reads both a variant of the union it wraps
     /// and a member of the value's own type.</summary>
     internal static bool VariantAndWrapperMember(

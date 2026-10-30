@@ -3055,7 +3055,7 @@ public static class NumericNarrowingAnalyzer
         if (member is null || !IntrinsicMemberCalls.IsReserved(member))
             return null;
         // The call form of a zero-argument member lowers as its parenless
-        // form, so it is typed as that form (`xs.Length` as `xs.Length`).
+        // form, so it is typed as that form (`xs.Length()` as `xs.Length`).
         var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
             ? target
             : Unwrap(value);

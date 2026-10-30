@@ -2,7 +2,7 @@ module Probe
 
 rationale {
   `min` over a `Map` gives an `Option` of an `Entry<K, V>` (#1103), so a
-  member on it is judged as on any `Option`: an `Option` carries no `keys`
+  member on it is judged as on any `Option`: an `Option` carries no `Keys`
   (TRULIC2122).
 }
 

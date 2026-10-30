@@ -390,48 +390,6 @@ pure Uppered(s: String): Integer
         AssertRefused(r);
     }
 
-    /// <summary>
-    /// A member reached as a CALL and the same member reached as a projection
-    /// must answer alike. They do not share a code path: while only the call
-    /// form refused, the parenless spelling fell through to an uninterpreted
-    /// projection and Z3 ANSWERED a claim the encoder cannot model — the exact
-    /// unsoundness the refusal table exists to prevent. Both spellings are
-    /// legal Trulic for the same member, so both are pinned.
-    /// </summary>
-    [Fact]
-    public void Refuses_Reverse_InCallForm_AsWellAsPropertyForm()
-    {
-        var r = Discharge(@"
-module Test.Seq
-
-pure Backwards(xs: List<Integer>): Integer
-  verify ""reverse keeps length"" forall (xs) {
-    (xs) == xs.Length
-  }
-{
-  return xs.Reverse.Length;
-}
-");
-        AssertRefused(r);
-    }
-
-    [Fact]
-    public void Refuses_Keys_InCallForm_AsWellAsPropertyForm()
-    {
-        var r = Discharge(@"
-module Test.Seq
-
-pure KeyCount(m: Map<String, Integer>): Integer
-  verify ""a key count is never negative"" forall (m) {
-    (m) >= 0
-  }
-{
-  return m.Keys.Length;
-}
-");
-        AssertRefused(r);
-    }
-
     // ----------------------------------------------------------------------
     // Differential surface (ADR-0028). Moving a sort family is owner-level: it
     // can flip a claim that already had an answer. Equality is where that would

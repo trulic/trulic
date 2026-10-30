@@ -181,6 +181,6 @@ case is the value's own type.
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. |
-| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
+| accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. The declaration's text is unchanged since; its Logic Hash moved when a match expression gained its scalar-subject fact (#1249). |
+| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241), and again when a match expression gained its scalar-subject fact (#1249). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
 

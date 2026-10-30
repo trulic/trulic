@@ -66,8 +66,8 @@
    | "}"→punctuation.section.block.end.trulic
 38 | {
    | "{"→-
-39 |   return tags.last;
-   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "last"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+39 |   return tags.Last;
+   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Last"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
 40 | }
    | "}"→-
 42 | /// The first occurrence of each tag, in the author's order.
@@ -82,8 +82,8 @@
    | "}"→punctuation.section.block.end.trulic
 47 | {
    | "{"→-
-48 |   return tags.distinct();
-   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "distinct"→variable.other.member.trulic  "()"→-  ";"→punctuation.terminator.statement.trulic
+48 |   return tags.Distinct;
+   | "return"→keyword.control.trulic  " tags"→-  "."→punctuation.accessor.trulic  "Distinct"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
 49 | }
    | "}"→-
 51 | /// All tags from ordered batches, with one list level removed.
@@ -98,8 +98,8 @@
    | "}"→punctuation.section.block.end.trulic
 56 | {
    | "{"→-
-57 |   return batches.flatten;
-   | "return"→keyword.control.trulic  " batches"→-  "."→punctuation.accessor.trulic  "flatten"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
+57 |   return batches.Flatten;
+   | "return"→keyword.control.trulic  " batches"→-  "."→punctuation.accessor.trulic  "Flatten"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
 58 | }
    | "}"→-
 60 | /// Routing overrides without one destination.

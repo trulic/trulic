@@ -56,7 +56,7 @@ public static class MemberSpellings
     /// <see cref="Diagnostic.Found"/> carries the name, so a fix finds it
     /// after a parenthesised or a multi-line receiver too.</summary>
     internal static Diagnostic OldSpelling(string old, SourceLocation at) =>
-        new(DiagnosticCodes.MemberSpelling,
+        new Diagnostic(DiagnosticCodes.MemberSpelling,
             $"`{old}` is now spelled `{CurrentOf(old)}`, a value written without parentheses. "
             + "`trulic compile fix` renames it.",
             DiagnosticSeverity.Error,
@@ -77,7 +77,7 @@ public static class MemberSpellings
         string member, SourceLocation at, bool function = false, bool arguments = false)
     {
         var fixable = !function && !arguments;
-        return new(DiagnosticCodes.MemberSpelling,
+        return new Diagnostic(DiagnosticCodes.MemberSpelling,
             $"`{member}` is a value, not a call: write `.{member}` without parentheses. "
             + (function
                 ? $"A function `{member}` is called with its receiver as the first argument: `{member}(x)`."
@@ -90,6 +90,38 @@ public static class MemberSpellings
             Length = member.Length,
             Found = fixable ? member : null,
         };
+    }
+
+    /// <summary>Whether <paramref name="node"/> reads a member off a
+    /// receiver the spelling rule reports: a call of a value member
+    /// (<c>xs.Last(1)</c>) or an old spelling (<c>xs.head()</c>). What follows
+    /// such a receiver is no second mistake.</summary>
+    internal static bool ReadsAfterASpellingReport(AstNode node)
+    {
+        for (var current = node; ;)
+        {
+            switch (current)
+            {
+                case MemberAccessExpr member:
+                    current = member.Object;
+                    break;
+                case CallExpr { Target: MemberAccessExpr target }:
+                    if (Reported(target.MemberName)) return true;
+                    current = target.Object;
+                    break;
+                case CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }:
+                    return Reported(path.Parts[^1]) || path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
+                case QualifiedIdentifierExpr path:
+                    return path.Parts.Take(path.Parts.Count - 1).Skip(1).Any(part => CurrentOf(part) is not null);
+                default:
+                    return false;
+            }
+        }
+
+        static bool Reported(string member) =>
+            CurrentOf(member) is not null
+            || IntrinsicMemberCalls.ZeroArgument(member)
+            || TemporalMembers.All.Any(row => row.Arity == 0 && row.Rejects is null && row.Name == member);
     }
 
     /// <summary>Where the name of a member access starts: the access ends

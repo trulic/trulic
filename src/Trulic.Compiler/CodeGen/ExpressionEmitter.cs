@@ -4193,7 +4193,7 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// The built-in scalar the VALUE spelling <c>Head.member</c> is a value of,
+    /// The built-in scalar the VALUE spelling <c>head.member</c> is a value of,
     /// or null when this emitter lowers no such constructor.
     /// <para>
     /// Published for the same reason as
@@ -4216,7 +4216,7 @@ public static partial class ExpressionEmitter
         new ReadOnlyCollection<(string, string)>([.. IntrinsicValues.Keys]);
 
     /// <summary>
-    /// The built-in scalar a call of <c>Head.member</c> with
+    /// The built-in scalar a call of <c>head.member</c> with
     /// <paramref name="arguments"/> arguments is a value of, or null when this
     /// emitter lowers no such constructor, when the count disagrees, or when
     /// no one scalar name answers.
@@ -6209,7 +6209,9 @@ public static partial class ExpressionEmitter
             return null;
         var tests = _armMemberTests
             ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
-        var written = analysis.Typed.TypeOf(ctor) ?? target;
+        // The subject's type, alias included: the pattern's head names the
+        // scalar the alias renames, and the binder holds the subject itself.
+        var written = target ?? analysis.Typed.TypeOf(ctor);
         var scalar = analysis.BuiltInType(ctor.Type.Name, ctor.Location);
         var value = $"__m{_scalarPatternCounter++}";
         var receiver = UnwrapAlias(

@@ -192,6 +192,17 @@ public record MatchExpr(
     public bool SubjectIsBoolean { get; init; }
 
     /// <summary>
+    /// Whether the subject is a built-in scalar (#1249), recorded by
+    /// <see cref="Analysis.UfcsRewriter"/> beside <see cref="SubjectIsBoolean"/>.
+    /// A field pattern whose every field binds closes the match only over a
+    /// scalar: a union may name a case <c>Date</c>, and <c>Date { At: _ }</c>
+    /// over that union is the case, which leaves the other cases open.
+    /// <c>false</c> means "not determined", as it does for
+    /// <see cref="SubjectIsBoolean"/>.
+    /// </summary>
+    public bool SubjectIsScalar { get; init; }
+
+    /// <summary>
     /// The handling form (language reference §4.2), when the subject is a
     /// rejecting call: its arms name the kinds of <see cref="RejectionHandling.Errors"/>
     /// and a binding arm takes the <see cref="RejectionHandling.Success"/>

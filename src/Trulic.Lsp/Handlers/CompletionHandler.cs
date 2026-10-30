@@ -449,6 +449,30 @@ public static class CompletionProvider
                 }
             }
 
+            // The value members a built-in receiver carries that no signature
+            // row names: `Length`, `Reverse`, `Keys`, a time component, and
+            // `Text` (#1249). A signature row's member is offered above, where
+            // the element type decides it (`Flatten`, `Distinct`); a declared
+            // type offers its fields.
+            if (receiverBoundType is not null
+                && analysis.ResolveBaseType(receiverBoundType)?.Base is { } builtIn
+                && analysis.DeclarationOf(builtIn) is null)
+            {
+                var receiverName = builtIn.Type.Name;
+                var offered = completions.Select(c => c.Label).ToHashSet(StringComparer.Ordinal);
+                foreach (var name in IntrinsicReceivers.MembersOf(receiverName)
+                             .Concat(IntrinsicMemberCalls.UniversalProjectionNames)
+                             .Where(name => IntrinsicCallSignatures.Named(name).Count == 0
+                                 && (IntrinsicMemberCalls.ZeroArgument(name)
+                                     || IntrinsicMemberCalls.UniversalProjection(name)
+                                     || TemporalMembers.Of(receiverName, name) is { Arity: 0 }))
+                             .Order(StringComparer.Ordinal))
+                {
+                    if (offered.Add(name))
+                        completions.Add(new CompletionItem(name, CompletionItemKind.Field));
+                }
+            }
+
             foreach (var entry in symbolTable.AllFunctions)
             {
                 // UFCS lowering matches the full TypeRef (including generic

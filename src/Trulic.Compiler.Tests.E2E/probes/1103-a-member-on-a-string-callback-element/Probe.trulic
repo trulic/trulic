@@ -2,7 +2,7 @@ module Probe
 
 rationale {
   A callback over a `String` gets a one-code-point `String` (#1103), so a
-  member on it is judged as on any `String`: a `String` carries no `keys`
+  member on it is judged as on any `String`: a `String` carries no `Keys`
   (TRULIC2122).
 }
 

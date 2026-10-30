@@ -118,6 +118,34 @@ public sealed class MemberSpellingTests
         Assert.Null(refusal.Found);
     }
 
+    /// <summary>A time component given an argument carries no fix
+    /// either.</summary>
+    [Fact]
+    public void ATimeComponentGivenAnArgument_HasNoFix()
+    {
+        var refusal = Assert.Single(Errors("Date", "r.Year(1)"));
+
+        Assert.Equal(DiagnosticCodes.MemberSpelling, refusal.Code);
+        Assert.Equal(
+            "`Year` is a value, not a call: write `.Year` without parentheses. It takes no argument.",
+            refusal.Message);
+        Assert.Null(refusal.Found);
+    }
+
+    /// <summary>What a path reads after a reported member is no second
+    /// mistake: one report, the spelling rule's.</summary>
+    [Theory]
+    [InlineData("List<Integer>", "r.head().Value")]
+    [InlineData("List<Integer>", "r.Head().Value")]
+    [InlineData("List<Integer>", "r.Last(1).Value")]
+    [InlineData("Date", "r.startOfMonth().Day")]
+    public void AMemberAfterAReportedOne_IsNotReportedAgain(string receiverType, string expression)
+    {
+        var refusal = Assert.Single(Errors(receiverType, expression));
+
+        Assert.Equal(DiagnosticCodes.MemberSpelling, refusal.Code);
+    }
+
     /// <summary>The report sits at the name on every receiver spelling: a
     /// parenthesised receiver, a chain, and a path that starts at a
     /// declaration's example.</summary>

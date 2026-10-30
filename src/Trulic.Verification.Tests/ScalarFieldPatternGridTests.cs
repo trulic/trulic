@@ -129,6 +129,96 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
         Assert.NotEmpty(run.Results);
     }
 
+    /// <summary>A subject typed by an alias over a scalar reads the base's
+    /// members: the pattern's head names the base, and the binder holds the
+    /// alias value, a plain alias and a checked one alike.</summary>
+    [Fact]
+    public void AnAliasTypedSubject_ReadsItsBasesMembers()
+    {
+        var run = Run("""
+            module Probe.ScalarPattern
+
+            type Label: String
+
+            type Code: String
+              check value.Length > 0 rejects EmptyCode("a code is not empty")
+
+            type Day: Date
+
+            pure LabelSize(n: Label): Integer
+              verify "rows" { ("abc") == 3 }
+            {
+              return match n {
+                String { Length: k } => k
+              };
+            }
+
+            pure CodeSize(c: Code): Integer
+              verify "rows" {
+                ("ab") == 2
+                ("a") == 0
+              }
+            {
+              return match c {
+                String { Length: 1 } => 0
+                String { Length: k } => k
+              };
+            }
+
+            pure Days(d: Day): Integer
+              verify "rows" { ("2024-02-10") == 29 }
+            {
+              return match d {
+                Date { DaysInMonth: k } => k
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(4, run.Results.Count(r => r.EntryName.Contains("_rows", StringComparison.Ordinal)));
+        Assert.All(run.Results.Where(r => r.EntryName.Contains("_rows", StringComparison.Ordinal)),
+            row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    /// <summary>A declared field named like a value member is read as the
+    /// field when the row runs, in an expression and in a pattern.</summary>
+    [Fact]
+    public void ADeclaredField_NamedLikeAValueMember_IsReadAsTheField()
+    {
+        var run = Run("""
+            module Probe.ScalarPattern
+
+            shape Bag {
+              Text: String
+              Length: Integer
+              Head: Integer
+            }
+
+            pure Read(b: Bag): Integer
+              verify "rows" { (Bag { Text: "abc", Length: 7, Head: 20 }) == 30 }
+            {
+              return b.Text.Length + b.Length + b.Head;
+            }
+
+            pure Size(b: Bag): Integer
+              verify "rows" {
+                (Bag { Text: "abc", Length: 7, Head: 0 }) == 7
+                (Bag { Text: "abc", Length: 3, Head: 0 }) == 0
+              }
+            {
+              return match b {
+                Bag { Length: 3 } => 0
+                Bag { Length: n } => n
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rows = run.Results.Where(r => r.EntryName.Contains("_rows", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, row => Assert.True(row.State == VerificationState.Verified, $"{row.EntryName}: {row.State} {row.Message}"));
+    }
+
     private VerifyRun Run(string source)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-scalar-pattern-" + Guid.NewGuid().ToString("N"));
