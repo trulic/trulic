@@ -382,7 +382,7 @@ internal static class ExpressionTypes
             {
                 return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
             }
-            if (member.MemberName == "length"
+            if (member.MemberName == "Length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
                     BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
@@ -443,8 +443,9 @@ internal static class ExpressionTypes
                 return collectionResult;
 
             // The call form of a zero-argument member gives what its parenless
-            // form gives (#1105): `r.text()` is `r.text`, `xs.length()` is
-            // `xs.length`.
+            // form gives (#1105): `r.Text()` is typed as `r.Text`. The call
+            // form is TRULIC2175 (#1249), and typing it keeps that report the
+            // only one.
             if (call.Arguments.Count == 0
                 && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
                 && Read(calledMember, scope, types, boundTypes, analysis, binders) is { } parenless)
@@ -579,9 +580,9 @@ internal static class ExpressionTypes
     /// A dotted name with an intrinsic after its head, read as a member access
     /// on the path before its last segment (#1036). Each segment after the
     /// head is a member access, and an intrinsic is no declared member, so the
-    /// member index alone cannot type <c>Holder.Sample.Items.head</c>. Read
+    /// member index alone cannot type <c>Holder.Sample.Items.Head</c>. Read
     /// this way, the member-access reading above types each segment with the
-    /// result of the one before it, as it does for <c>xs.head</c>.
+    /// result of the one before it, as it does for <c>xs.Head</c>.
     /// </summary>
     private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
         path.Parts.Count >= 3 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
@@ -1263,6 +1264,21 @@ internal static class ExpressionTypes
             : new MemberAccessExpr(receiver, path.Parts[^1], path.Location) { End = path.End };
     }
 
+    /// <summary>Whether a dotted name ending in <c>Text</c> reads a member a
+    /// declaration gives its prefix — a field, or a case or an example of a
+    /// type — rather than the rendering every value carries. The declared
+    /// member wins (#1249).</summary>
+    private static bool ReadsDeclaredText(
+        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (path.Parts.Count == 2 && !scope.ContainsKey(path.Parts[0]))
+            return VariantValueUnion(path.Parts, analysis) is not null || analysis.ExampleRoot(path.Parts) is not null;
+        AstNode prefix = path.Parts.Count == 2
+            ? new IdentifierExpr(path.Parts[0], path.Location)
+            : path with { Parts = [.. path.Parts.Take(path.Parts.Count - 1)] };
+        return DeclaredName(prefix, scope, analysis) is { } owner && ResolveMember(owner, "Text", analysis) is not null;
+    }
+
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
@@ -1305,18 +1321,20 @@ internal static class ExpressionTypes
                 // Reading it as one refused `.in(zone)` inside a forall row,
                 // over a receiver whose type nothing had read.
                 return scope.TryGetValue(id.Name, out var t) && t.Length > 0 ? t : null;
-            // The `.text` intrinsic yields String for EVERY receiver, so it is
+            // The `.Text` intrinsic yields String for EVERY receiver, so it is
             // typed before the member index is consulted — the index answers for
-            // declared fields, and `.text` is not one. Typing it is what lets an
-            // explicit rendering compose with concatenation: `s.Label + s.At.text`
+            // declared fields, and `.Text` is not one. Typing it is what lets an
+            // explicit rendering compose with concatenation: `s.Label + s.At.Text`
             // must read as String + String, which is the whole point of the
             // replacement TRULIC2106 points at.
-            case MemberAccessExpr { MemberName: "text" }:
+            case MemberAccessExpr { MemberName: "Text" } rendering
+                when DeclaredName(rendering.Object, scope, analysis) is not { } renderedType
+                     || ResolveMember(renderedType, "Text", analysis) is null:
                 return Synthesised("String", analysis);
-            // A zero-argument member of a byte string — `d.reverse`,
-            // `d.length`. Ordered before the member reading below, which
+            // A zero-argument member of a byte string — `d.Reverse`,
+            // `d.Length`. Ordered before the member reading below, which
             // answers from the declaration index and knows nothing of the
-            // scalar's own members. Without it a chained `d.reverse.take(1)`
+            // scalar's own members. Without it a chained `d.Reverse.take(1)`
             // cannot type its receiver, so the outer member takes the
             // collection lowering and hands back a list (CS0029).
             case MemberAccessExpr or QualifiedIdentifierExpr
@@ -1342,7 +1360,7 @@ internal static class ExpressionTypes
                 // see the binder notes) inherits that gap here: a dropped binder named
                 // like a union reads as "not a value" and resolves as the
                 // union. Callers owning such scopes must decline upstream.
-                if (q.Parts[q.Parts.Count - 1] == "text")
+                if (q.Parts[q.Parts.Count - 1] == "Text" && !ReadsDeclaredText(q, scope, analysis))
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
@@ -1467,7 +1485,7 @@ internal static class ExpressionTypes
                 return Synthesised(member.Result, analysis);
             // A member of a byte string written as a call — `d.take(2)`. Same
             // reason the projection above is ordered here: the callee lookup
-            // answers null for a member target, so a chained `d.take(2).reverse()`
+            // answers null for a member target, so a chained `d.take(2).Reverse`
             // would lose its receiver's type and take the collection lowering.
             case CallExpr bytesMemberCall
                 when BytesMembers.AsMemberPath(bytesMemberCall.Target, scope) is { } bytesCall

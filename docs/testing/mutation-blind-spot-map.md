@@ -239,7 +239,7 @@ incomplete.
 The native catalog is a closed union, and these are its members:
 
 <!-- derived:mutation-op begin -->
-`ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `RejectionKindSwap` · `RelationalSwap` · `RoundingModeFlip` · `TableCellFlip`
+`ArgumentTransposition` · `ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `GuardDeletion` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `ParameterTransposition` · `RejectionKindSwap` · `RelationalSwap` · `RoundingDigitStep` · `RoundingModeFlip` · `TableCellFlip` · `VariantValueStep`
 <!-- derived:mutation-op end -->
 
 What each one edits is stated once, on the member itself in
@@ -276,45 +276,51 @@ are, and the rest is in `dotnet-tests.yml`.
 
 ## Native mutation: what it cannot derive
 
-Judgement again. #755 holds the run behind every entry below: across one
-brownfield adoption, every distinct edit that fired was a binary-operator or a
-rounding-mode swap. What follows describes the catalog as it stands. Whether any
-of it changes is #755's question, and nothing here depends on the answer.
+Judgement again. #755 measured one brownfield adoption where every edit that
+fired was a binary-operator or a rounding-mode swap, and added argument and
+parameter transposition, rounding precision steps, variant steps in value
+positions and guard deletion. What follows is what the catalog still leaves
+alone, each by decision (ADR-0019, amendment 2026-10-30).
 
-**Argument transposition.** The sharpest case, because the score is not merely
-incomplete there — it is perfect and wrong. `Nrr(startMrr, expansionMrr,
-contractionMrr, churnedMrr)` subtracts the last two, so transposing them in the
-signature, the body or a row leaves every verification green — and in #755's run
-it scored a perfect distinguishing ratio anyway. ADR-0013 requires named-record
-construction at two or more payload fields precisely because the positional form
-reintroduces this fault class, and `verify` rows are positional at every arity
-(#748), so a row cannot detect a transposition in the function it specifies.
+**Numeric literals.** No numeric literal is edited, so a domain constant
+embedded in an expression (`* 100.0`, `- 100.0`) is unperturbed. A literal edit
+is killed by almost any row and says little; a relational swap already probes
+the boundary a literal draws.
 
-**Rounding precision digits.** `RoundingModeFlip` edits the mode and never the
-digit count, and #755 records ten rounding sites mode-mutated with none
-digit-mutated. Precision is at least as error-prone as mode and its errors are
-less visible: on money, one digit is öre versus krona.
+**`Integer` multiplication.** `*` swaps to `/` only over two `Decimal`
+operands, because `/` yields a `Decimal` and the edit would change an `Integer`
+expression's type. An `Integer` `*` derives no variant.
 
-**Union-variant substitution outside a rejection, a table cell or a match
-arm.** Three operators already substitute variants, and between them they cover
-three positions: `RejectionKindSwap` at a rejection, within the declared closed
-set, `TableCellFlip` in a decision-table output cell, and `MatchArmResultStep`
-at a `match` arm's result — the last two step to the next declared zero-payload
-variant. Everywhere else a closed union is produced as a value — returned
-directly from a function body, or assigned into a constructed record's field —
-no variant is derived, so returning the wrong decision, the archetypal
-copy-paste error in a wide union, is an edit nothing produces. #755 measures a
-ten-variant union built into a record field at about twelve sites, none of them
-a table or a match, with zero variants derived.
+**A transposition that is not adjacent, or crosses a type.** Only two adjacent
+arguments or parameters of one declared type swap. `F(a, b, c)` never swaps `a`
+and `c`, and a `Money` beside a `Decimal` never swaps, because that edit would
+not compile. A pair the function reads symmetrically, up to the order of the
+operands of `==`, `!=`, and of `+` and `*` over numbers (`a + b`), declines,
+because its swap is the original. An operand that calls a function keeps its
+place: the calls run in order and the first rejection wins, so
+`Risky(a) + Risky(b)` still swaps, and so does `Sum(Risky(n), Risky(m))` into
+a symmetric `Sum`. An imported callee is read through its own
+module. Symmetry the generator cannot see (`a && b`,
+`a == "x" || b == "x"`, a check that makes two values equal) still derives the
+edit; when the equivalence check refuses it, the survivor needs a row or a
+reason in the baseline. A pair the body binds again (a `let`, a lambda
+parameter, a match binding of either name) declines. A receiver call
+(`p.Diff(q)`) swaps its receiver as the first argument. Two fields of one type
+in a positional variant constructor and the parameters of a transition derive
+no transposition.
 
-**Numeric literals, and guard deletion.** One literal position is covered:
-`TableCellFlip` flips a Boolean output cell of a decision table. No numeric
-literal is edited anywhere, and no literal of any kind outside a table cell —
-`MatchArmResultStep` steps a variant result and never a literal one — so
-a domain constant embedded in an expression is unperturbed. Nor is a guard ever
-removed, which matters here specifically because TRULIC2053 refuses an unguarded
-divisor — a guard may exist only to satisfy the compiler, with no row proving it
-does anything.
+**One wrong variant, not every one.** A variant step takes the next declared
+variant with the same payload shape, not each sibling, so a ten-variant union
+derives one edit at each site. A row that pins the site kills that edit; a row
+that pins only some of the wrong answers is not told apart.
+
+**An `if` with an `else`, and a guard forced true.** Guard deletion removes an
+`if` without `else` and drops a match arm's `when`. An `if` with an `else` is
+left to the operator swaps inside its condition, and no edit keeps a guard's
+body while removing its condition, because a row on the happy path almost
+always kills that edit. A guard the compiler requires (TRULIC2053, an unguarded
+divisor) is rejected by analysis when deleted, which is the compiler defending
+it.
 
 ## What holds this map, and what does not
 

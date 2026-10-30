@@ -46,7 +46,7 @@ public sealed class EnumDeclarationTests
               return match order.Channel {
                 Web => "online"
                 Store => "in store"
-                Channel.Phone => order.Channel.text
+                Channel.Phone => order.Channel.Text
                 Kiosk => "kiosk"
               };
             }

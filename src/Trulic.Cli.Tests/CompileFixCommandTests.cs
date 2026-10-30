@@ -1071,6 +1071,33 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Contains("return dateTime;", written, StringComparison.Ordinal);
     }
 
+    /// <summary>A member's old spelling and a value written as a call are
+    /// rewritten to the value spelling (#1249), across files, and the system
+    /// then builds with nothing left to fix.</summary>
+    [Fact]
+    public void Fix_RewritesAMembersOldSpelling_AndAValueWrittenAsACall()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Sizes(names: List<String>): Integer
+              verify "sizes" { (["ab", "c"]) == 4 }
+            {
+              return names.length() + names.reverse.head().Value.length;
+            }
+            """);
+        var (check, checkOutput) = RunFix("--check");
+        Assert.Equal(1, check);
+        Assert.Contains("would fix", checkOutput, StringComparison.Ordinal);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("return names.Length + names.Reverse.Head.Value.Length;", written, StringComparison.Ordinal);
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
     private static int Occurrences(string text, string word) =>
         System.Text.RegularExpressions.Regex.Count(text, $@"(?<![\w]){word}(?!\w)");
 }

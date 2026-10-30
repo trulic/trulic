@@ -28,11 +28,11 @@ namespace Trulic.Compiler.Analysis;
 /// them) or a string literal. The arithmetic is the host's: <c>long</c> with
 /// overflow checks for an <c>Integer</c> base and <c>decimal</c> for a
 /// <c>Decimal</c> one, so a value and a bound compare as the emitted check
-/// compares them. A string is read as the runtime reads it: <c>length</c>,
+/// compares them. A string is read as the runtime reads it: <c>Length</c>,
 /// <c>contains</c>, <c>startsWith</c>, <c>endsWith</c> and <c>==</c>, all
-/// ordinal, over a string with no surrogate pair (where <c>length</c> counts
+/// ordinal, over a string with no surrogate pair (where <c>Length</c> counts
 /// code points and the host counts UTF-16 units, the judge does not guess). A
-/// list literal is read for its <c>length</c>, also where an item is no
+/// list literal is read for its <c>Length</c>, also where an item is no
 /// constant, for <c>contains</c> of a constant, and for <c>all</c> and
 /// <c>any</c>, whose predicate is read for each item. <c>None</c> and
 /// <c>Some(…)</c> are read under <c>==</c> and <c>!=</c>, a <c>Some</c> also
@@ -445,11 +445,11 @@ internal static class LandingConstantJudge
                     when decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) => d,
                 LiteralExpr { Kind: LiteralKind.Boolean } literal => literal.RawValue == "true",
                 LiteralExpr { Kind: LiteralKind.String } literal when !HasSurrogate(literal.RawValue) => literal.RawValue,
-                MemberAccessExpr { MemberName: "length" } member => Evaluate(member.Object, scope) switch
+                MemberAccessExpr { MemberName: "Length" } member => Evaluate(member.Object, scope) switch
                 {
                     string text => (long)text.Length,
                     ListValue list => (long)list.Items.Count,
-                    RecordValue record => Lookup(record.Fields, "length"),
+                    RecordValue record => Lookup(record.Fields, "Length"),
                     _ => null,
                 },
                 MemberAccessExpr member => Evaluate(member.Object, scope) is RecordValue record
@@ -458,13 +458,13 @@ internal static class LandingConstantJudge
                 CallExpr { Target: MemberAccessExpr member } call => Member(
                     member.MemberName, Evaluate(member.Object, scope), call.Arguments, scope),
                 IdentifierExpr identifier => Lookup(scope, identifier.Name),
-                // A record's check reads `Items.length` as one dotted name.
+                // A record's check reads `Items.Length` as one dotted name.
                 QualifiedIdentifierExpr { Parts.Count: > 1 } dotted => dotted.Parts.Skip(1).Aggregate(
                     Lookup(scope, dotted.Parts[0]),
                     (receiver, part) => receiver switch
                     {
-                        string text when part == "length" => (long)text.Length,
-                        ListValue list when part == "length" => (long)list.Items.Count,
+                        string text when part == "Length" => (long)text.Length,
+                        ListValue list when part == "Length" => (long)list.Items.Count,
                         RecordValue record => Lookup(record.Fields, part),
                         _ => null,
                     }),
@@ -514,7 +514,7 @@ internal static class LandingConstantJudge
             if (member is "all" or "any" && arguments is [LambdaExpr predicate])
                 return Quantified(member == "all", list, predicate, scope);
             if (arguments.Count == 0)
-                return member == "length" ? (long)list.Items.Count : null;
+                return member == "Length" ? (long)list.Items.Count : null;
             if (member != "contains" || arguments.Count != 1 || Evaluate(arguments[0], scope) is not { } sought
                 || sought is ListValue or RecordValue)
                 return null;
@@ -525,7 +525,7 @@ internal static class LandingConstantJudge
         if (receiver is not string text)
             return null;
         if (arguments.Count == 0)
-            return member == "length" ? (long)text.Length : null;
+            return member == "Length" ? (long)text.Length : null;
         if (arguments.Count != 1 || Evaluate(arguments[0], scope) is not string other)
             return null;
         return member switch

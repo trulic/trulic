@@ -63,8 +63,12 @@ A closed sum type — mutually exclusive variants, exhaustively matched. Declare
 _Avoid_: ADT, discriminated union, tagged union.
 
 **Enum**:
-A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
+A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.Text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
 _Avoid_: enumeration type, flags, constant set.
+
+**Value member** (and **call member**):
+A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.Head`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2175`, which `trulic compile fix` rewrites.
+_Avoid_: property, getter, zero-arity call.
 
 **Error**:
 A union whose variants represent domain-level rejection kinds. Same syntax as `union`, distinct keyword to signal intent.
@@ -171,7 +175,7 @@ The adversarial instrument that measures a declaration's **distinguishing power*
 _Avoid_: mutation testing, anti-tautology engine (verify rows are not tests; the claim is a lower bound, not a proof).
 
 **Variant**:
-A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
+A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution, a guard deletion, an argument transposition. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
 _Avoid_: mutant (reserve Stryker vocabulary for export seams).
 
 **Distinguished** / **indistinguishable** (variant):
@@ -275,7 +279,7 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name. `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:

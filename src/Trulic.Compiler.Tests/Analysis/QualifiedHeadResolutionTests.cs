@@ -326,7 +326,7 @@ public class QualifiedHeadResolutionTests
 
     /// <summary>
     /// The collision the emitter's strip exists for (#593/#616), read from the
-    /// other side: `Contact.Address.length` is textually identical whether
+    /// other side: `Contact.Address.Length` is textually identical whether
     /// `Contact` is a FIELD of this module or the last segment of
     /// `import Probe.Contact`. Both must stay silent, so neither reading may be
     /// assumed.
@@ -356,7 +356,7 @@ public class QualifiedHeadResolutionTests
                 Contact: "a@b.c"
               }
 
-              check Contact.length > 0 rejects HolderError.Bad("empty")
+              check Contact.Length > 0 rejects HolderError.Bad("empty")
             }
             """);
         Assert.Empty(Undefined(asField));
@@ -516,7 +516,7 @@ public class QualifiedHeadResolutionTests
               Contact: Email
               Name: String
 
-              check Contact.Home.City.length > 0 rejects PersonError.Bad("no city")
+              check Contact.Home.City.Length > 0 rejects PersonError.Bad("no city")
             }
             """);
 
@@ -739,7 +739,7 @@ public class QualifiedHeadResolutionTests
             }
 
             public extern Hash(data: Bytes, mode: Mode): Result<Bytes, CryptoError>
-              check data.length > 0 rejects CryptoError.Empty
+              check data.Length > 0 rejects CryptoError.Empty
               verify "vector" {
                 (Bytes.Empty, Mode.Fast) == Bytes.Empty
               }

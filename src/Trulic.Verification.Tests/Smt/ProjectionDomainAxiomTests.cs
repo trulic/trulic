@@ -8,8 +8,8 @@ namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
 /// #500 — name-heuristic projections encoded as uninterpreted functions must
-/// carry their domain axioms. <c>Content.length</c> with no field-type
-/// resolution is a free integer; without <c>length &gt;= 0</c> the solver
+/// carry their domain axioms. <c>Content.Length</c> with no field-type
+/// resolution is a free integer; without <c>Length &gt;= 0</c> the solver
 /// satisfies <c>== -1</c> and the check-satisfiability VC reports an
 /// uninhabited type as inhabited (<c>Verified</c>) — precisely what the VC
 /// exists to catch. Sizes (<c>count</c>, <c>size</c>) get the same axiom.
@@ -36,7 +36,7 @@ module Test.Header
 shape Header {
   Content: String
 
-  check Content.length == 0 - 1 rejects BadHeader(""impossible"")
+  check Content.Length == 0 - 1 rejects BadHeader(""impossible"")
 }
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
@@ -47,8 +47,8 @@ shape Header {
     [Fact]
     public void CheckSatisfiability_RelationalLengthChain_FailsAsUninhabited()
     {
-        // The realistic trigger from the issue: Head.length == 0 forces
-        // Body.length == -1 through the relational chain.
+        // The realistic trigger from the issue: Head.Length == 0 forces
+        // Body.Length == -1 through the relational chain.
         var output = Run(@"
 module Test.Chain
 
@@ -56,8 +56,8 @@ shape Message {
   Head: String
   Body: String
 
-  check Head.length == 0 rejects BadMessage(""head"")
-  check Body.length == Head.length - 1 rejects BadMessage(""body"")
+  check Head.Length == 0 rejects BadMessage(""head"")
+  check Body.Length == Head.Length - 1 rejects BadMessage(""body"")
 }
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
@@ -68,11 +68,11 @@ shape Message {
     [Fact]
     public void CheckSatisfiability_NegativeLengthOnRefinedAlias_FailsAsUninhabited()
     {
-        // Same axiom through the type-alias path (`value.length`).
+        // Same axiom through the type-alias path (`value.Length`).
         var output = Run(@"
 module Test.Alias
 
-type BadSku: String check value.length < 0 rejects InvalidSku(""negative"")
+type BadSku: String check value.Length < 0 rejects InvalidSku(""negative"")
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Failed, checkVc.State);
@@ -90,7 +90,7 @@ module Test.Empty
 shape Blank {
   Content: String
 
-  check Content.length == 0 rejects NotBlank(""content"")
+  check Content.Length == 0 rejects NotBlank(""content"")
 }
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
@@ -151,7 +151,7 @@ shape Wrapper {
     [Fact]
     public void Proof_LengthProjection_NonNegativityAssumed()
     {
-        // `s.length >= 0` holds for every String by the domain axiom; without
+        // `s.Length >= 0` holds for every String by the domain axiom; without
         // it the free integer admits a negative witness and the proof fails.
         var module = TrulicParser.Parse(@"
 module T
@@ -161,7 +161,7 @@ pure LenFloor(s: String): Integer
     (s) >= 0
   }
 {
-  return s.length;
+  return s.Length;
 }
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);

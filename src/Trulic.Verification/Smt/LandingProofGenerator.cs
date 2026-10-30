@@ -1190,7 +1190,14 @@ internal static class LandingProofGenerator
     {
         var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
         var spelled = Describe(shown);
-        var found = shown is IdentifierExpr || bindings.Count == 0
+        // An element of an uninterpreted sort (a `String` Z3 holds as an
+        // opaque value) names nothing the author can write, so the message
+        // says a value was found without showing Z3's internal name for it.
+        var found = SmtEncoder.Readable(value) is null
+            ? bindings.Count == 0
+                ? "Z3 found a value of it"
+                : $"Z3 found that for {string.Join(", ", bindings)} it has a value"
+            : shown is IdentifierExpr || bindings.Count == 0
             ? $"Z3 found it can be {value}"
             : $"Z3 found that for {string.Join(", ", bindings)} it is {value}";
         var message =

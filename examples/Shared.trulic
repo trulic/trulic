@@ -16,7 +16,7 @@ type Quantity: Integer
   }
 
 type Sku: String
-  check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+  check value.Length > 0 rejects InvalidSku("SKU cannot be empty")
   verify "not empty" {
     ("") rejects InvalidSku
     ("A") == "A"
@@ -26,7 +26,7 @@ type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
 
 type ZipCode: String
-  check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
+  check value.Length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
 
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")

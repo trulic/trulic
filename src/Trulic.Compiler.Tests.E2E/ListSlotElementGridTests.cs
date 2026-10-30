@@ -746,8 +746,8 @@ public sealed class ListSlotElementGridTests
     public void AnIfOfNoneInAList_EvaluatesItsCondition(string position, string list)
     {
         var body = position == "let"
-            ? $"let xs: List<Option<Integer>> = {list};\n  return xs.length;"
-            : "return Make(n).length;";
+            ? $"let xs: List<Option<Integer>> = {list};\n  return xs.Length;"
+            : "return Make(n).Length;";
         var module = $$"""
             module Probe.ListSlot
 

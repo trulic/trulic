@@ -394,7 +394,7 @@ describe("P4 — operators inside every body that holds an expression", () => {
         "        check evt.Count > 0 rejects VisitError.Empty",
         "      Ignored: _ => unchanged",
         "      Counted(n, _): _ => with { Visits: Visits + n }",
-        "      List<Integer> xs: _ => with { Visits: Visits + xs.length() }",
+        "      List<Integer> xs: _ => with { Visits: Visits + xs.Length }",
         "      Paused {",
         "        _ => unchanged",
         "      }",

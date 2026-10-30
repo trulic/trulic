@@ -48,7 +48,7 @@ public class IfRejectRewriterTests
             pure AddItem(order: Order): Order
               rejects OrderError
             {
-              let n = order.Items.length;
+              let n = order.Items.Length;
               if (n >= 10) {
                 reject OrderError.TooManyItems(n, 10);
               }
@@ -58,7 +58,7 @@ public class IfRejectRewriterTests
 
         Assert.Equal(1, result.Applied);
         Assert.Contains(
-            "check order.Items.length < 10 rejects OrderError.TooManyItems(order.Items.length, 10)",
+            "check order.Items.Length < 10 rejects OrderError.TooManyItems(order.Items.Length, 10)",
             result.Output);
         Assert.DoesNotContain("let n =", result.Output);
         Assert.DoesNotContain("if (", result.Output);

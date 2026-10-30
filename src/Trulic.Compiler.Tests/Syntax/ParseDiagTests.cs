@@ -350,7 +350,7 @@ public class ParseDiagTests
                 Items: products,
                 PageNumber: 1,
                 PageSize: 50,
-                TotalCount: products.length,
+                TotalCount: products.Length,
               };
             }
             """);
@@ -385,7 +385,7 @@ public class ParseDiagTests
                 Items: products,
                 PageNumber: 1,
                 PageSize: 50,
-                TotalCount: products.length,
+                TotalCount: products.Length,
               };
             }
             """);
@@ -406,7 +406,7 @@ public class ParseDiagTests
                 ([Product.Widget]) == 1
               }
             {
-              return products.length;
+              return products.Length;
             }
             """);
     }
@@ -430,7 +430,7 @@ public class ParseDiagTests
                 (Attachment.Tiny) == 2
               }
             {
-              return a.Content.length;
+              return a.Content.Length;
             }
             """);
     }
@@ -688,7 +688,7 @@ public class ParseDiagTests
                 ([Product.Widget]) == 1
               }
             {
-              return ps.length;
+              return ps.Length;
             }
             """);
     }
@@ -800,7 +800,7 @@ public class ParseDiagTests
             shape Product { Name: String }
             pure Count(ps: List<Product>): Integer
             {
-              return ps.length;
+              return ps.Length;
             }
             """);
     }

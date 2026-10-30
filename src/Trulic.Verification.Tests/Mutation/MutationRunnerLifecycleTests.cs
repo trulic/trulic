@@ -52,10 +52,7 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
                 (20) == 1
               }
             {
-              if (n < 10) {
-                return 0;
-              }
-              return 1;
+              return if (n < 10) { 0 } else { 1 };
             }
             """);
         var result = MutationBaseline.Run(new[] { path });

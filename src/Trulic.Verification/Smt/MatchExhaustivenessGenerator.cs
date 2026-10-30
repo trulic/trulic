@@ -302,7 +302,7 @@ internal static class MatchExhaustivenessGenerator
                     solver.Assert(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
-            // `length >= 0` for a heuristic-fallback size projection) restrict
+            // `Length >= 0` for a heuristic-fallback size projection) restrict
             // the uncovered-input search to values that can exist.
             foreach (var axiom in encoder.DomainAxioms)
             {

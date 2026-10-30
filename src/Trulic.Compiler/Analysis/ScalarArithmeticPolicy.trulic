@@ -115,10 +115,7 @@ pure SumResult(left: String, right: String): ArithmeticResult
     ("Integer", "Integer") == ArithmeticResult.Denotes("Integer")
   }
 {
-  if (left == "Decimal") {
-    return ArithmeticResult.Denotes("Decimal");
-  }
-  if (right == "Decimal") {
+  if (left == "Decimal" || right == "Decimal") {
     return ArithmeticResult.Denotes("Decimal");
   }
   return ArithmeticResult.Denotes(left);

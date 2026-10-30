@@ -98,7 +98,7 @@ public static class Formatter
 
     /// <summary>
     /// Renders a single expression node to canonical one-line source text
-    /// (e.g. <c>order.Items.length &lt; 10</c>), independent of any surrounding
+    /// (e.g. <c>order.Items.Length &lt; 10</c>), independent of any surrounding
     /// document. Used to surface and apply the <c>if</c>-reject → <c>check</c>
     /// rewrite (#209): the analyzer embeds the result in its diagnostic and the
     /// rewriter inlines it into the new <c>check</c> clause. The expression

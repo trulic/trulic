@@ -111,9 +111,9 @@ public sealed class CallbackElementGridTests
         {
             ["String"] = new(StringComparer.Ordinal)
             {
-                ["length"] = new("e.length", false, [], e => TrulicString.Length((string)e)),
+                ["length"] = new("e.Length", false, [], e => TrulicString.Length((string)e)),
                 ["comparison"] = new("e == \"a\"", true, [], e => (string)e == "a" ? 1 : 0),
-                ["concatenation"] = new("(e + e).length", false, [], e => 2 * TrulicString.Length((string)e)),
+                ["concatenation"] = new("(e + e).Length", false, [], e => 2 * TrulicString.Length((string)e)),
                 ["ufcs"] = new("e.IsA()", true, [], e => (string)e == "a" ? 1 : 0),
                 ["match-literal"] = new("match e {\n      \"a\" => 2\n      _ => 1\n    }", false, [],
                     e => (string)e == "a" ? 2 : 1),
@@ -121,12 +121,12 @@ public sealed class CallbackElementGridTests
                 // with none (#1241, D16).
                 ["match-variant"] = new("match e {\n      Online => 2\n      _ => 1\n    }", false,
                     [DiagnosticCodes.ForeignUnionVariantPattern], null),
-                ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["keys"] = new("e.Keys.Length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Key"] = new("e.Key == \"a\"", true, [DiagnosticCodes.UndeclaredMember], null),
             },
             ["Map"] = new(StringComparer.Ordinal)
             {
-                ["Key"] = new("e.Key.length", false, [], e => TrulicString.Length(Key(e))),
+                ["Key"] = new("e.Key.Length", false, [], e => TrulicString.Length(Key(e))),
                 ["Value"] = new("e.Value", false, [], e => ((KeyValuePair<string, long>)e).Value),
                 ["comparison"] = new("e.Key == \"b\"", true, [], e => Key(e) == "b" ? 1 : 0),
                 ["ufcs-Key"] = new("e.Key.IsA()", true, [], e => Key(e) == "a" ? 1 : 0),
@@ -136,25 +136,20 @@ public sealed class CallbackElementGridTests
                 // An entry is known to be no number, so the divisor guard does
                 // not ask for a proof that it is not zero.
                 ["divide"] = new("(e / e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
-                ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["keys"] = new("e.Keys.Length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 // An entry carries only `Key` and `Value` (#1143).
                 ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
-                // An intrinsic the entry's field does not carry, in both
-                // spellings (#1133).
-                ["Value-length"] = new("e.Value.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
-                ["Value-length-call"] = new("e.Value.length() > 0", true,
-                    [DiagnosticCodes.IntrinsicMemberReceiver], null),
-                ["Key-keys"] = new("e.Key.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                // An intrinsic the entry's field does not carry (#1133).
+                ["Value-length"] = new("e.Value.Length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["Key-keys"] = new("e.Key.Keys.Length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
             },
-            // A map of strings, where an intrinsic on either field is legal,
-            // in both spellings (#1133).
+            // A map of strings, where an intrinsic on either field is legal
+            // (#1133).
             ["TextMap"] = new(StringComparer.Ordinal)
             {
-                ["Value-length"] = new("e.Value.length", false, [], e => TrulicString.Length(Text(e).Value)),
-                ["Value-length-call"] = new("e.Value.length()", false, [], e => TrulicString.Length(Text(e).Value)),
-                ["Key-length"] = new("e.Key.length", false, [], e => TrulicString.Length(Text(e).Key)),
-                ["Key-length-call"] = new("e.Key.length()", false, [], e => TrulicString.Length(Text(e).Key)),
-                ["Value-keys"] = new("e.Value.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["Value-length"] = new("e.Value.Length", false, [], e => TrulicString.Length(Text(e).Value)),
+                ["Key-length"] = new("e.Key.Length", false, [], e => TrulicString.Length(Text(e).Key)),
+                ["Value-keys"] = new("e.Value.Keys.Length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
             },
             ["StatusMap"] = new(StringComparer.Ordinal)
             {
@@ -218,7 +213,7 @@ public sealed class CallbackElementGridTests
                 (xs, p) => IntegerOf(p, xs.MaxBy(x => -IntegerOf(p, x))!)),
             ["take"] = ("return R.take(2).fold(0, acc => e => acc * 10 + P);", (xs, p) => Digits(xs.Take(2).Select(x => IntegerOf(p, x)))),
             ["drop"] = ("return R.drop(2).fold(0, acc => e => acc * 10 + P);", (xs, p) => Digits(xs.Skip(2).Select(x => IntegerOf(p, x)))),
-            ["reverse"] = ("return R.reverse.fold(0, acc => e => acc * 10 + P);", (xs, p) => Digits(xs.Reverse().Select(x => IntegerOf(p, x)))),
+            ["Reverse"] = ("return R.Reverse.fold(0, acc => e => acc * 10 + P);", (xs, p) => Digits(xs.Reverse().Select(x => IntegerOf(p, x)))),
         };
 
     /// <summary>
@@ -248,7 +243,7 @@ public sealed class CallbackElementGridTests
     public void TheMemberAxis_IsEveryCarriedWalk() =>
         Assert.Equal(
             "Map: all any count drop every exists filter fold forall map max min reduce some sort sum take\n"
-            + "String: all any count drop every exists fold forall reduce reverse some sum take",
+            + "String: Reverse all any count drop every exists fold forall reduce some sum take",
             string.Join("\n", Kinds.Values.Select(kind => kind.Receiver).Distinct().Order(StringComparer.Ordinal)
                 .Select(kind => kind + ": " + string.Join(" ", CrossedMembers(kind)))));
 
@@ -442,7 +437,7 @@ public sealed class CallbackElementGridTests
     [Fact]
     public void AnEntry_RendersAsTheMapRendersIt() =>
         Assert.Equal("a: 3|b: 1",
-            Run("return r.map(kv => kv.text).fold(\"\", acc => t => if (acc == \"\") { t } else { acc + \"|\" + t });",
+            Run("return r.map(kv => kv.Text).fold(\"\", acc => t => if (acc == \"\") { t } else { acc + \"|\" + t });",
                 "Map<String, Integer>", TrulicMap.Of(("b", 1L), ("a", 3L)), "String"));
 
     /// <summary>An entry is no scalar: it has no order as a key and takes no
@@ -451,7 +446,7 @@ public sealed class CallbackElementGridTests
     public void AnEntry_IsNotOrderable()
     {
         Assert.Equal([DiagnosticCodes.UnorderableKey],
-            CodesOf("return r.sort(kv => kv).length;", "Map<String, Integer>", "Integer"));
+            CodesOf("return r.sort(kv => kv).Length;", "Map<String, Integer>", "Integer"));
         Assert.Equal([DiagnosticCodes.UnorderableKey],
             CodesOf("return match r.min(kv => kv) {\n    Some(e) => 1\n    None => 0\n  };",
                 "Map<String, Integer>", "Integer"));
@@ -463,7 +458,7 @@ public sealed class CallbackElementGridTests
     /// so a count over a string equals its length.</summary>
     [Fact]
     public void AStringWalk_CountsASurrogatePairOnce() =>
-        Assert.Equal(2L, Run("return r.count(c => c.length == 1);", "String", "\U0001D11Ea", "Integer"));
+        Assert.Equal(2L, Run("return r.count(c => c.Length == 1);", "String", "\U0001D11Ea", "Integer"));
 
     /// <summary>
     /// A <c>Some(x)</c> arm over a CALL subject types its binding from the

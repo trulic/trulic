@@ -142,7 +142,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               return rs.filter(r => match r {
                 Sensor(v) when v > 0 => true
                 Missing when true => false
-              }).length;
+              }).Length;
             }
             """);
 
@@ -184,7 +184,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 Sensor(v) when v > 0 => true
                 Sensor(v) when v <= 0 => false
                 Missing when true => false
-              }).length;
+              }).Length;
             }
             """);
 
@@ -646,7 +646,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               verify "invalid alias element" { (2) == 2 }
             {
               let items: List<Positive> = [0, q];
-              return items.length;
+              return items.Length;
             }
             """);
         WriteSource("Base.trulic", """
@@ -659,7 +659,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
               verify "base elements" { (2) == 2 }
             {
               let items: List<Integer> = [0, q];
-              return items.length;
+              return items.Length;
             }
             """);
 

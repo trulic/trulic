@@ -7,7 +7,7 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Tests.Runtime;
 
 /// <summary>
-/// How every built-in union renders under <c>.text</c>
+/// How every built-in union renders under <c>.Text</c>
 /// (<c>docs/language-reference.md</c> §3.1.2, #795, ADR-0029).
 /// <para>
 /// §3.1.2's principle is that a rendering must be a DECISION rather than a host

@@ -861,7 +861,7 @@ public class TransitionHandlesExecutionTests
             Ev {
               Positive p: _ => with { Total: Total + 100 / p }
               Card { Number: n }: _ => with { Total: Total + n }
-              List<Positive> xs: _ => with { Total: Total + xs.length() }
+              List<Positive> xs: _ => with { Total: Total + xs.Length }
               Tick: _ => unchanged
             }
 
@@ -925,7 +925,7 @@ public class TransitionHandlesExecutionTests
           transitions {
             init { Total: 0 }
             Ev {
-              List<Integer> xs: _ => with { Total: Total + xs.length() }
+              List<Integer> xs: _ => with { Total: Total + xs.Length }
               Stop: _ => unchanged
             }
 

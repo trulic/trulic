@@ -41,7 +41,7 @@ public class TypeCaseBindingTests
         ["scalar whole"] = ("Positive", "Positive n", "n", "Positive", "n"),
         ["record whole"] = ("Card", "Card c", "c", "Card", "c.Number"),
         ["record field"] = ("Card", "Card { Number: n }", "n", "Positive", "n"),
-        ["list whole"] = ("List<Positive>", "List<Positive> xs", "xs", "List<Positive>", "xs.length()"),
+        ["list whole"] = ("List<Positive>", "List<Positive> xs", "xs", "List<Positive>", "xs.Length"),
     };
 
     private static readonly Dictionary<string, string> Owed = new()

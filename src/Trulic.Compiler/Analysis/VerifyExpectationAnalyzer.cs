@@ -36,7 +36,81 @@ public static class VerifyExpectationAnalyzer
                 DiagnosticSeverity.Error,
                 site.Item.Location);
         }
+        foreach (var diagnostic in OldMemberSpellings(module))
+            yield return diagnostic;
     }
+
+    /// <summary>
+    /// A member's old spelling in an expectation's field path,
+    /// <c>is { Items.length: 2 }</c> (#1249): <see cref="DiagnosticCodes.MemberSpelling"/>
+    /// at the segment, as in an expression, so <c>compile fix</c> renames it.
+    /// A path reads no call, so a value member's call form cannot occur here.
+    /// The parser writes a comparison chain (<c>Items.length: &gt; 2</c>) and
+    /// a nested block's entries as comparisons whose path stands at the
+    /// comparison, so the path is read here, where it is written: a field or
+    /// a chain at the item's start, a nested entry at the entry's start,
+    /// after its block's path.
+    /// </summary>
+    private static IEnumerable<Diagnostic> OldMemberSpellings(ModuleDecl module)
+    {
+        foreach (var item in PatternItems(module))
+        {
+            var (path, start, written) = item switch
+            {
+                { Field: { } field } => (field.Path, field.Location, 0),
+                { BoundPath: { } chain } => (chain, item.Location, 0),
+                _ => ((IReadOnlyList<string>?)null, item.Location, 0),
+            };
+            if (path is not null)
+            {
+                foreach (var diagnostic in OldSpellingsIn(path, start, written))
+                    yield return diagnostic;
+                continue;
+            }
+            if (!item.ColonBound || item.Predicate is null)
+                continue;
+            // A chained entry, `length: > 1 && < 3`, writes its path once.
+            var reported = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (entry, at, parent) in NestedEntries(item.Predicate))
+                if (reported.Add(string.Join(".", entry)))
+                    foreach (var diagnostic in OldSpellingsIn(entry, at, parent))
+                        yield return diagnostic;
+        }
+    }
+
+    /// <summary>The old spellings among <paramref name="path"/>'s segments
+    /// from <paramref name="written"/> on, the first of which is written at
+    /// <paramref name="start"/>.</summary>
+    private static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written)
+    {
+        for (var i = written; i < path.Count; i++)
+        {
+            if (MemberSpellings.CurrentOf(path[i]) is null)
+                continue;
+            yield return MemberSpellings.OldSpelling(
+                path[i],
+                new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(segment => segment.Length + 1)));
+        }
+    }
+
+    /// <summary>The written entries of a nested block, <c>Items: { length: 2 }</c>:
+    /// each equality or comparison the parser built, its path, and where it
+    /// stands. The parser keeps no count of the segments an entry writes, so
+    /// only its last segment is read. An equality stands at the entry's
+    /// start, and a comparison (<c>length: &gt; 1</c>) at its operator, just
+    /// after the name and its colon, where the fix finds the name.</summary>
+    private static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent)> NestedEntries(
+        AstNode predicate) => predicate switch
+    {
+        BinaryExpr { Operator: "&&" } both => NestedEntries(both.Left).Concat(NestedEntries(both.Right)),
+        BinaryExpr { Operator: "==", Left: QualifiedIdentifierExpr { End: null } path } equality
+            when path.Location == equality.Location
+            => [(path.Parts, path.Location, path.Parts.Count - 1)],
+        BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "!=", Left: QualifiedIdentifierExpr { End: null } path } comparison
+            when path.Location == comparison.Location
+            => [(path.Parts, path.Location, path.Parts.Count - 1)],
+        _ => [],
+    };
 
     /// <summary>Every colon-less field comparison in the module's verify blocks,
     /// in declaration order. Shared by <see cref="Analyze"/> and the

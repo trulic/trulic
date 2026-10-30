@@ -128,9 +128,9 @@ public class RejectingCallHandlingFormE2ETests
         // reachable (a second binding there is TRULIC2049, see Refusals).
         new("kind-after-the-binding", "K1 => fallback\nv => v\nK2 => fallback", AcceptedIsValue: true),
         new("qualified-kinds-and-binding", "OWNER.K1 => fallback\nOWNER.K2 => fallback\nv => v", AcceptedIsValue: true),
-        new("payload-kind-positional", "K1 => fallback\nBad(why) => fallback + why.length - why.length\nv => v",
+        new("payload-kind-positional", "K1 => fallback\nBad(why) => fallback + why.Length - why.Length\nv => v",
             AcceptedIsValue: true, NeedsPayloadKind: true),
-        new("payload-kind-named", "K1 => fallback\nBad { Why: why } => fallback + why.length - why.length\nv => v",
+        new("payload-kind-named", "K1 => fallback\nBad { Why: why } => fallback + why.Length - why.Length\nv => v",
             AcceptedIsValue: true, NeedsPayloadKind: true),
         new("binding-in-guard-and-body", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => v\n_ => OTHER",
             AcceptedIsValue: true),
@@ -1127,7 +1127,7 @@ public class RejectingCallHandlingFormE2ETests
     /// the callee declares, read in the module that declares it. The consumer
     /// imports only the callee, and declares a kind of the same name whose
     /// payload is an Integer; read by name here, <c>why</c> would be that
-    /// Integer and <c>why.length</c> refused.
+    /// Integer and <c>why.Length</c> refused.
     /// </summary>
     [Fact]
     public void AKindPayload_IsTypedByTheUnionTheCalleeDeclares()
@@ -1152,7 +1152,7 @@ public class RejectingCallHandlingFormE2ETests
             {
               return match L.Risky(n) {
                 DivideByZero => 0
-                Bad(why) => why.length
+                Bad(why) => why.Length
                 v => v
               };
             }
@@ -1197,7 +1197,7 @@ public class RejectingCallHandlingFormE2ETests
             {
               return match L.Risky(n) {
                 L.MathError.DivideByZero => 0
-                L.MathError.Bad(why) => why.length
+                L.MathError.Bad(why) => why.Length
                 v => v
               };
             }
@@ -1218,9 +1218,9 @@ public class RejectingCallHandlingFormE2ETests
     /// handling form lowers it through the union the callee declares.
     /// </summary>
     [Theory]
-    [InlineData("L.MathError.Bad(why) => why.length")]
-    [InlineData("L.MathError.Bad { Why: why } => why.length")]
-    [InlineData("Hf.Lib.MathError.Bad(why) => why.length")]
+    [InlineData("L.MathError.Bad(why) => why.Length")]
+    [InlineData("L.MathError.Bad { Why: why } => why.Length")]
+    [InlineData("Hf.Lib.MathError.Bad(why) => why.Length")]
     public void AKindSpelledThroughAnImportThatDoesNotNameTheUnion_Runs(string arm)
     {
         var app = $$"""

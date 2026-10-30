@@ -157,7 +157,7 @@ capabilities, generic envelopes, and small binary payload handling.</p>
 <p><strong>Base type:</strong> <code>String</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length &gt; 0</code> rejects <code>InvalidUserId("User ID cannot be empty")</code></li>
+<li><code>value.Length &gt; 0</code> rejects <code>InvalidUserId("User ID cannot be empty")</code></li>
 </ul>
 <p><strong>Verified construction:</strong></p>
 <ul>
@@ -827,7 +827,7 @@ flowchart LR
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.Core.ChannelLabel" data-name="channellabel">
 <h3><code>pure ChannelLabel(channel: Channel): String</code></h3>
-<p>A label per channel. <code>.text</code> renders the alias where one is declared.</p>
+<p>A label per channel. <code>.Text</code> renders the alias where one is declared.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -846,13 +846,13 @@ flowchart LR
 <p><strong>Rejects:</strong> <code>ItemLimitError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
-<li><code>order.Items.length &lt; 10</code> rejects <code>ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }</code></li>
+<li><code>order.Items.Length &lt; 10</code> rejects <code>ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }</code></li>
 </ul>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Add Item</strong> <em>[verified]</em>
 <ul>
-<li><code>(Order.Draft, LineItem.Standard)</code> is { Items.length: 2, Total &gt; 30.00, Items.contains(LineItem.Standard) }</li>
+<li><code>(Order.Draft, LineItem.Standard)</code> is { Items.Length: 2, Total &gt; 30.00, Items.contains(LineItem.Standard) }</li>
 </ul>
 </li>
 <li><strong>Item limit rejects</strong> <em>[verified]</em>
@@ -1218,6 +1218,11 @@ first argument.</p>
 <li><code>(0, 10, 100)</code> == 10</li>
 <li><code>(0, 0, 0)</code> == 0</li>
 <li><code>(1, 1, 0)</code> rejects ClampError.BoundsCrossed</li>
+</ul>
+</li>
+<li><strong>qualified call above range</strong> <em>[verified]</em>
+<ul>
+<li><code>(200, 0, 100)</code> == 100</li>
 </ul>
 </li>
 </ul>
@@ -1952,7 +1957,7 @@ and avoid repeating core primitives in every file.</p>
 <p><strong>Base type:</strong> <code>String</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length &gt; 0</code> rejects <code>InvalidSku("SKU cannot be empty")</code></li>
+<li><code>value.Length &gt; 0</code> rejects <code>InvalidSku("SKU cannot be empty")</code></li>
 </ul>
 <p><strong>Verified construction:</strong></p>
 <ul>
@@ -1977,7 +1982,7 @@ and avoid repeating core primitives in every file.</p>
 <p><strong>Base type:</strong> <code>String</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 5</code> rejects <code>InvalidZipCode("ZipCode must be 5 characters")</code></li>
+<li><code>value.Length == 5</code> rejects <code>InvalidZipCode("ZipCode must be 5 characters")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Examples.Shared.Rate" data-name="rate">
@@ -2155,7 +2160,7 @@ Currency: "USD"
 </table>
 </div>
 <h2>Functions</h2>
-<div class="decl" id="d-Patterns.Money.Add" data-name="add">
+<div class="decl" id="d-Patterns.Money.Add" data-name="add" data-trust="acceptedsurvivor">
 <h3><code>pure Add(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
 <p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
@@ -2359,7 +2364,14 @@ Kept in the template so the property survives every local edit.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>Add</code></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Cli.CliPolicy" class="page module">
 <h1>Module: Trulic.Cli.CliPolicy</h1>
@@ -2725,8 +2737,9 @@ case is the value's own type.</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 </tbody>
 </table>
 </section>
@@ -2930,11 +2943,11 @@ for a <code>Map</code>.</p>
 <li><code>"startsWith"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })</li>
 <li><code>"endsWith"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })</li>
 <li><code>"slice"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</li>
-<li><code>"last"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })</li>
-<li><code>"head"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("last") })</li>
-<li><code>"firstOrNone"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("last") })</li>
-<li><code>"distinct"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })</li>
-<li><code>"flatten"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })</li>
+<li><code>"Last"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })</li>
+<li><code>"Head"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })</li>
+<li><code>"FirstOrNone"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })</li>
+<li><code>"Distinct"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })</li>
+<li><code>"Flatten"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })</li>
 <li><code>"remove"</code> == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</li>
 <li><code>"sort"</code> == SignatureLookup.Unknown</li>
 </ul>
@@ -2954,12 +2967,12 @@ for a <code>Map</code>.</p>
 <li><code>"sort"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</li>
 <li><code>"take"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</li>
 <li><code>"drop"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</li>
-<li><code>"reverse"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</li>
-<li><code>"distinct"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</li>
+<li><code>"Reverse"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</li>
+<li><code>"Distinct"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</li>
 <li><code>"map"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })</li>
 <li><code>"split"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })</li>
-<li><code>"keys"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })</li>
-<li><code>"values"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })</li>
+<li><code>"Keys"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })</li>
+<li><code>"Values"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })</li>
 <li><code>"fold"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })</li>
 <li><code>"reduce"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })</li>
 <li><code>"any"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</li>
@@ -2972,7 +2985,7 @@ for a <code>Map</code>.</p>
 <li><code>"count"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })</li>
 <li><code>"min"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</li>
 <li><code>"max"</code> == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</li>
-<li><code>"last"</code> == CollectionOperationLookup.Unknown</li>
+<li><code>"Last"</code> == CollectionOperationLookup.Unknown</li>
 </ul>
 </li>
 </ul>
@@ -3420,7 +3433,7 @@ few rows cannot reach the required distinct traces (TRULIC3005).</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>accepted survivor</td><td><code>RequiredTraces</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
+<tr><td>accepted survivor</td><td><code>RequiredTraces</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
 </tbody>
 </table>
 </section>
@@ -3510,7 +3523,7 @@ analyzers that read them and the row rule ask one set (#908).</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" data-name="numericresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" data-name="numericresult" data-trust="acceptedsurvivor">
 <h3><code>pure NumericResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>What an operator over two numeric scalars denotes (#882). Every pairing
 carries +, -, *, / and ordering, because the host widens an Integer
@@ -3536,7 +3549,7 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" data-name="sumresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" data-name="sumresult" data-trust="acceptedsurvivor">
 <h3><code>pure SumResult(left: String, right: String): ArithmeticResult</code></h3>
 <p>The type a sum, difference or product over two numbers denotes.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
@@ -3605,7 +3618,7 @@ no date (#798).</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult" data-name="temporalresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult" data-name="temporalresult" data-trust="acceptedsurvivor">
 <h3><code>pure TemporalResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>What an operator with a temporal operand denotes (#793, #798). An Instant
 moves by a Duration, two Durations add and subtract, two Instants
@@ -3641,7 +3654,7 @@ Duration / Integer would round with no rounding mode named.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult" data-trust="acceptedsurvivor">
 <h3><code>pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>Boolean for an ordering of two values of one timeline, refused for every
 other operator. No row of TemporalResult's table names an ordering
@@ -3678,7 +3691,20 @@ round, and the language names no rounding mode there.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>SumResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>accepted survivor</td><td><code>TemporalResult</code></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>TimelineOrderResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.TypeSpellingPolicy</h1>
@@ -4587,6 +4613,8 @@ so it counts only when <code>"sampled"</code> is opted in too.</p>
 <li><code>(2, 1, 3, 4, false, false, false, false)</code> == 0</li>
 <li><code>(0, 0, 5, 0, true, true, false, false)</code> == 0</li>
 <li><code>(0, 0, 0, 2, false, false, false, true)</code> == 2</li>
+<li><code>(2, 1, 0, 0, true, false, false, false)</code> == 2</li>
+<li><code>(2, 1, 0, 0, false, true, false, false)</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -4606,6 +4634,8 @@ by the <code>verify.failOn</code> policy occurred.</p>
 <li><code>(0, 0, 4, 0, true, true, true, false)</code> == 1</li>
 <li><code>(0, 0, 0, 3, true, true, false, false)</code> == 0</li>
 <li><code>(0, 0, 0, 3, true, true, false, true)</code> == 1</li>
+<li><code>(0, 1, 0, 0, true, false, false, false)</code> == 0</li>
+<li><code>(0, 1, 0, 0, false, true, false, false)</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -5037,7 +5067,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodedMapMember</code></strong> — A member only a <code>Map</code> carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.</li>
 <li><strong><code>UnencodedCollectionMember</code></strong> — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.</li>
 <li><strong><code>UnencodableTableColumn</code></strong> — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.</li>
-<li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
+<li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.Length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
 <li><strong><code>NonExactDecimalDivision</code></strong> — <code>/</code> whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).</li>
 <li><strong><code>InexactDecimalArithmetic</code></strong> — <code>+</code>, <code>-</code> or <code>*</code> over <code>Decimal</code> whose exact result can need more than a <code>Decimal</code> holds: more than 28 decimal places, or more digits than its 96-bit mantissa. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other.</li>
 <li><strong><code>CivilConversion</code></strong> — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).</li>
@@ -5297,7 +5327,7 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 32</code> rejects <code>InvalidSha256Digest("A SHA-256 digest is 32 bytes")</code></li>
+<li><code>value.Length == 32</code> rejects <code>InvalidSha256Digest("A SHA-256 digest is 32 bytes")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Sha512Digest" data-name="sha512digest">
@@ -5306,7 +5336,7 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 64</code> rejects <code>InvalidSha512Digest("A SHA-512 digest is 64 bytes")</code></li>
+<li><code>value.Length == 64</code> rejects <code>InvalidSha512Digest("A SHA-512 digest is 64 bytes")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.HmacSha256Tag" data-name="hmacsha256tag">
@@ -5315,7 +5345,7 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 32</code> rejects <code>InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")</code></li>
+<li><code>value.Length == 32</code> rejects <code>InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.HmacSha512Tag" data-name="hmacsha512tag">
@@ -5324,7 +5354,7 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 64</code> rejects <code>InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")</code></li>
+<li><code>value.Length == 64</code> rejects <code>InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Md5Digest" data-name="md5digest">
@@ -5334,7 +5364,7 @@ interoperability, exactly as Standard.Security.Md5 does.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 16</code> rejects <code>InvalidMd5Digest("An MD5 digest is 16 bytes")</code></li>
+<li><code>value.Length == 16</code> rejects <code>InvalidMd5Digest("An MD5 digest is 16 bytes")</code></li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Sha1Digest" data-name="sha1digest">
@@ -5344,7 +5374,7 @@ interoperability, exactly as Standard.Security.Sha1 does.</p>
 <p><strong>Base type:</strong> <code>Bytes</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value.length == 20</code> rejects <code>InvalidSha1Digest("A SHA-1 digest is 20 bytes")</code></li>
+<li><code>value.Length == 20</code> rejects <code>InvalidSha1Digest("A SHA-1 digest is 20 bytes")</code></li>
 </ul>
 </div>
 <h2>Trust</h2>
@@ -5591,7 +5621,7 @@ derivations, not a recommendation; prefer current OWASP guidance
 <p><strong>Rejects:</strong> <code>SecurityError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
-<li><code>salt.length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }</code></li>
+<li><code>salt.Length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }</code></li>
 <li><code>iterations &gt;= 100000</code> rejects <code>SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }</code></li>
 </ul>
 <p><strong>Verified behaviors:</strong></p>
@@ -5619,7 +5649,7 @@ Same parameter floors as Pbkdf2: salt &gt;= 8 bytes, iterations &gt;= 100_000.</
 <p><strong>Rejects:</strong> <code>SecurityError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
-<li><code>salt.length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }</code></li>
+<li><code>salt.Length &gt;= 8</code> rejects <code>SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }</code></li>
 <li><code>iterations &gt;= 100000</code> rejects <code>SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }</code></li>
 </ul>
 <p><strong>Verified behaviors:</strong></p>
@@ -5786,9 +5816,18 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
+<tr><td>Patterns.Money</td><td>accepted survivor</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5801,9 +5840,18 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </thead>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 </tbody>
 </table>
 </section>

@@ -24,6 +24,6 @@ pure Label(order: Order): String
   return match order.Channel {
     Web => "online"
     Store => "in store"
-    Phone => order.Channel.text
+    Phone => order.Channel.Text
   };
 }

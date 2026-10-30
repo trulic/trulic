@@ -121,3 +121,8 @@
 + probe:979-a-contextual-call-in-a-shape-check	Error TRULIC2119 20:9 # #979: a declaration's check holds no capability, so a capability call in a shape's check is TRULIC2119
 + probe:979-a-contextual-call-in-an-alias-check	Error TRULIC2119 14:9 # #979: a declaration's check holds no capability, so a capability call in an alias's check is TRULIC2119
 + probe:1149-arithmetic-over-a-type-parameter-entry-field	Error TRULIC2003 12:59 # shape checks: a record's bare rejection name is its own inline rejection (Bag.Bad), and it may not also be a member of a declared error (BagFault.Bad)
+// #1249 renames zero-argument members to PascalCase values. The reference's shipping-table block spells `value.Length`, so
+// its hash-named baseline key (block-99786080) is renamed to the block's new hash; its verdict is unchanged.
+- doc:docs/language-reference.md#Docs.HostMemberPattern	Error TRULIC2123 10:14 # #1249: a pattern over a built-in scalar reads its members, so `String { Length: 4 }` is no longer refused and the block demonstrates a Uuid member the language does not declare
++ doc:docs/language-reference.md#Docs.HostMemberPattern	Error TRULIC2123 10:12 # the same refusal, at the `Variant` field of the rewritten block
+- probe:688-total-member-pattern-over-scalar	Warning TRULIC2102 22:10 # #1249: a field pattern whose every field binds closes the match over a scalar, so the arm is total and the probe flips to clean

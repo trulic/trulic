@@ -112,7 +112,7 @@ internal static class SweepCells
                     ([1, 2]) == 2
                   }
                 {
-                  return xs.length;
+                  return xs.Length;
                 }
 
                 {{RuntimeUse(name)}}
@@ -225,7 +225,7 @@ internal static class SweepCells
         "TrulicText" => """
             pure Render(value: Integer): String
               verify "renders" { (1) == "1" }
-            { return value.text; }
+            { return value.Text; }
             """,
         _ => string.Empty,
     };

@@ -50,7 +50,7 @@ public class RecursiveAliasLoadE2ETests
             pure Size(p: Pile): Integer
               verify "rows" { ({{empty}}) == 0 }
             {
-              return p.length;
+              return p.Length;
             }
             """);
     }
@@ -93,7 +93,7 @@ public class RecursiveAliasLoadE2ETests
             pure Depth(p: Pile): Integer
               verify "rows" { ([None]) == 1 }
             {
-              return p.length;
+              return p.Length;
             }
             """);
 

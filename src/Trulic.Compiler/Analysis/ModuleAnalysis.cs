@@ -2113,6 +2113,17 @@ internal sealed class ModuleAnalysis
                 type.TypeArguments))
             : null;
 
+    /// <summary>
+    /// Whether a value of <paramref name="type"/> reads
+    /// <paramref name="memberName"/> as a member its own declaration gives it:
+    /// a field of a shape or an entity, or of a case's payload. A declared
+    /// member wins over a built-in member of the same spelling, so a shape
+    /// that declares <c>Text</c> reads its field, not the rendering (#1249).
+    /// </summary>
+    public bool DeclaresMember(BoundType type, string memberName) =>
+        (UnionOfCase(type) is not null || ResolveBaseType(type) is { } resolved && DeclarationOf(resolved.Base) is not null)
+        && MemberTypeOf(type, memberName) is not null;
+
     public BoundType? MemberTypeOf(BoundType type, string memberName)
     {
         // A case narrowed by a pattern reads its payload (#1241, D16).
@@ -2463,7 +2474,7 @@ internal sealed class ModuleAnalysis
     /// colliding aggregate) union variant payload fields. Returns
     /// <see langword="null"/> when neither a shape/entity nor a visible variant
     /// owns the key, or the member isn't a declared field (e.g. a built-in
-    /// projection like <c>String.length</c>), so the caller can fall back to
+    /// projection like <c>String.Length</c>), so the caller can fall back to
     /// its heuristic.
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)

@@ -588,8 +588,8 @@ internal sealed class SmtEncoder : IDisposable
         assumptions.AddRange(_calleeCheckAssumptions);
         trackedAssumptions.AddRange(_calleeCheckEvidence);
 
-        // #500 — domain axioms accumulated while encoding (e.g. `length >= 0`
-        // for a `.length` projection encoded as an uninterpreted function) are
+        // #500 — domain axioms accumulated while encoding (e.g. `Length >= 0`
+        // for a `.Length` projection encoded as an uninterpreted function) are
         // universally-true facts about the world, so they belong on the
         // assumption side. Gathered after goal encoding so projections in the
         // goals contribute their axioms too.
@@ -2125,10 +2125,10 @@ internal sealed class SmtEncoder : IDisposable
     /// The collection and string members, under the sequence sort a `List`
     /// encodes to (#729, ADR-0028).
     /// <para>
-    /// Two outcomes, and the difference is the point. `length`, `take` and
-    /// `drop` DISCHARGE: Z3's sequence theory carries length and slicing, and
-    /// SMT-LIB's `seq.extract` clamps exactly as Trulic documents these members
-    /// to. Everything else REFUSES — a refusal is warning-level and leaves the
+    /// Two outcomes, and the difference is the point. `take` and `drop`
+    /// DISCHARGE, as the value `Length` does on the projection path: Z3's
+    /// sequence theory carries length and slicing, and SMT-LIB's
+    /// `seq.extract` clamps exactly as Trulic documents these members to. Everything else REFUSES — a refusal is warning-level and leaves the
     /// claim honestly undecided, where letting it fall through to the unknown
     /// path reports undischarged and fails the build on a correct program.
     /// </para>
@@ -2147,17 +2147,6 @@ internal sealed class SmtEncoder : IDisposable
                 throw new EncoderRefusalException(
                     "`sort` with linguistic collation is refused: the host supplies the collation table, and the proof tier has no pinned table to encode",
                     VerificationFailureReason.RefusedOperator);
-
-            // `seq.len` is a mathematical integer with no upper bound, so a
-            // length is an UNBOUNDED intermediate. Comparing two lengths is
-            // free; doing arithmetic on one meets ADR-0009's Integer-range
-            // obligation and refuses until the proof bounds it with a `where`
-            // clause or a `check` precondition. That is the existing mechanism
-            // for any unbounded intermediate, not a rule this member invents —
-            // it is worth naming here only because `length` is the first place
-            // most adopters will meet it.
-            case "length" when arguments.Count == 0:
-                return _ctx.MkLength(AsSequence(member.Object, env, "length"));
 
             // `seq.extract(s, 0, n)` is empty for a non-positive n and the whole
             // sequence for an n past the length — the clamp §3.13 promises, so

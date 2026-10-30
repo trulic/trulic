@@ -58,7 +58,7 @@ pure Ranks(xs: List<Account>): Integer
     ([Account { Balance: 3, Limit: 0 }]) == 1
   }
 {
-  return xs.map(a => Read(a)).length;
+  return xs.map(a => Read(a)).Length;
 }
 
 pure Read(a: Account): Integer
@@ -78,7 +78,7 @@ pure Depth(p: Pile): Integer
     (Map { }) == 0
   }
 {
-  return p.length;
+  return p.Length;
 }
 
 pure Plain(n: Integer): Integer

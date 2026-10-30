@@ -40,7 +40,7 @@ public sealed class ColorColorCallE2ETests
                 (Bytes.Empty) == 2
               }
             {
-              return Bytes.FromString("ab").length;
+              return Bytes.FromString("ab").Length;
             }
 
             pure NotColorColor(blobby: Bytes): Integer
@@ -93,7 +93,7 @@ public sealed class ColorColorCallE2ETests
                 (Bytes.Empty) == 2
               }
             {
-              return Bytes.FromHex("00ff").length;
+              return Bytes.FromHex("00ff").Length;
             }
             """);
     }
@@ -142,7 +142,7 @@ public sealed class ColorColorCallE2ETests
             pure UseOf(zone: Zone): String
               verify "the constructor" { (Zone.Utc) == "UTC" }
             {
-              return Zone.Of("UTC").text;
+              return Zone.Of("UTC").Text;
             }
 
             pure UseDays(calendarDuration: CalendarDuration): CalendarDuration

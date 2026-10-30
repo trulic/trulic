@@ -138,7 +138,7 @@ public sealed class MemberCallResolutionE2ETests
                 (Zone.Utc) == "UTC"
               }
             {
-              return Zone.Of("UTC").text;
+              return Zone.Of("UTC").Text;
             }
             """, Lib);
     }

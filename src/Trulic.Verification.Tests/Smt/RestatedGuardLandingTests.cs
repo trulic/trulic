@@ -52,7 +52,7 @@ public class RestatedGuardLandingTests
 
         type Short: List<Integer>
           check value.all(x => x > 0) rejects Unsigned("every item is positive")
-          check value.length <= 3 rejects TooLong("at most three items")
+          check value.Length <= 3 rejects TooLong("at most three items")
 
         pure Restated(xs: List<Integer>): Integer
           verify "rows" {
@@ -62,7 +62,7 @@ public class RestatedGuardLandingTests
         {
           if (xs.all(x => x > 0)) {
             let restated: Positives = xs;
-            return restated.length;
+            return restated.Length;
           }
           return 0;
         }
@@ -73,9 +73,9 @@ public class RestatedGuardLandingTests
             ([]) == 0
           }
         {
-          if (xs.length > 0 && xs.all(x => x > 0)) {
+          if (xs.Length > 0 && xs.all(x => x > 0)) {
             let conjunct: Positives = xs;
-            return conjunct.length;
+            return conjunct.Length;
           }
           return 0;
         }
@@ -90,7 +90,7 @@ public class RestatedGuardLandingTests
             return 0;
           }
           let afterExit: Positives = xs;
-          return afterExit.length;
+          return afterExit.Length;
         }
 
         error ListError {
@@ -106,7 +106,7 @@ public class RestatedGuardLandingTests
           }
         {
           let precondition: Positives = xs;
-          return precondition.length;
+          return precondition.Length;
         }
 
         pure Both(xs: List<Integer>): Integer
@@ -115,9 +115,9 @@ public class RestatedGuardLandingTests
             ([0]) == 0
           }
         {
-          if (xs.all(x => x > 0) && xs.length <= 3) {
+          if (xs.all(x => x > 0) && xs.Length <= 3) {
             let both: Short = xs;
-            return both.length;
+            return both.Length;
           }
           return 0;
         }
@@ -125,7 +125,7 @@ public class RestatedGuardLandingTests
         pure Size(p: Positives): Integer
           verify "rows" { ([1]) == 1 }
         {
-          return p.length;
+          return p.Length;
         }
 
         pure Shadowed(xs: List<Integer>, groups: List<List<Integer>>): Integer
@@ -135,7 +135,7 @@ public class RestatedGuardLandingTests
           }
         {
           if (xs.all(x => x > 0)) {
-            return groups.map(xs => Size(xs)).length;
+            return groups.map(xs => Size(xs)).Length;
           }
           return 0;
         }
@@ -163,7 +163,7 @@ public class RestatedGuardLandingTests
         {
           if (xs.any(x => x > 0)) {
             let resembles: Positives = xs;
-            return resembles.length;
+            return resembles.Length;
           }
           return 0;
         }
@@ -194,7 +194,7 @@ public class RestatedGuardLandingTests
     }
 
     [Theory]
-    [InlineData("return groups.map(xs => Size(xs)).length;")]
+    [InlineData("return groups.map(xs => Size(xs)).Length;")]
     [InlineData("Some(xs) => Size(xs)")]
     public void AGuardOverANameALambdaOrAnArmRebinds_RestatesNothingAboutTheNewName(string landing)
     {

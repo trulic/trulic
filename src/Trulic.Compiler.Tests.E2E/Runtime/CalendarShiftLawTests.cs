@@ -415,7 +415,7 @@ public class CalendarShiftLawTests
     }
 
     /// <summary>
-    /// The rendered span, which is what <c>.text</c> gives a rule and a
+    /// The rendered span, which is what <c>.Text</c> gives a rule and a
     /// document. Years come back out of the month count, a zero span is
     /// <c>P0D</c> rather than a bare <c>P</c>, and EACH COMPONENT carries its
     /// own sign.

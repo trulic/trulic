@@ -38,7 +38,7 @@ public class RecordSureFailureTests
         shape Order {
           Items: List<Integer>
 
-          check Items.length > 0 rejects Empty("an order holds an item")
+          check Items.Length > 0 rejects Empty("an order holds an item")
         }
 
         entity Ledger {
@@ -117,7 +117,7 @@ public class RecordSureFailureTests
     }
 
     [Theory]
-    [InlineData("Order { Items: [] }", "`Order { Items: [] }` is not a valid Order: it fails `Items.length > 0` (Order.Empty).")]
+    [InlineData("Order { Items: [] }", "`Order { Items: [] }` is not a valid Order: it fails `Items.Length > 0` (Order.Empty).")]
     [InlineData("Ledger { Id: \"a\", Total: -1 }", "`Ledger { Id: \"a\", Total: -1 }` is not a valid Ledger: it fails `Total >= 0` (Ledger.Negative).")]
     public void AListLiteralOrAnEntity_IsJudgedLikeAnyRecord(string literal, string message)
     {
@@ -265,7 +265,7 @@ public class RecordSureFailureTests
     {
         const string body = """
             type Items: List<Integer>
-              check value.length > 0 rejects NoItems("a list of items is not empty")
+              check value.Length > 0 rejects NoItems("a list of items is not empty")
 
             type Tagged: List<Integer>
               check value.contains(0) rejects Untagged
@@ -284,7 +284,7 @@ public class RecordSureFailureTests
 
         var errors = Sure(body).OrderBy(d => d.Location.Line).ToList();
         Assert.Equal(2, errors.Count);
-        Assert.StartsWith("`[]` is not a valid Items: it fails `value.length > 0` (Items.NoItems).", errors[0].Message, StringComparison.Ordinal);
+        Assert.StartsWith("`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).", errors[0].Message, StringComparison.Ordinal);
         Assert.StartsWith("`[1, 2]` is not a valid Tagged: it fails `value.contains(0)` (Tagged.Untagged).", errors[1].Message, StringComparison.Ordinal);
     }
 
@@ -295,7 +295,7 @@ public class RecordSureFailureTests
             module Judge.Lists
 
             type Items: List<Integer>
-              check value.length > 0 rejects NoItems
+              check value.Length > 0 rejects NoItems
             """);
         var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
         var known = new ListExpr([new IdentifierExpr("n", alias.Location)], alias.Location);

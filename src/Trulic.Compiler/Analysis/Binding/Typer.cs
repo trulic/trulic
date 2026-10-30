@@ -1315,6 +1315,16 @@ internal sealed partial class Typer
             }
             && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
 
+        /// <summary>Whether <paramref name="node"/> reads a member by its old
+        /// spelling (<c>Items.length</c>, #1249): the spelling rule reports it
+        /// once, with the fix, so no hole stands beneath it.</summary>
+        private static bool ReadsAnOldSpelling(AstNode node) => node switch
+        {
+            QualifiedIdentifierExpr path => path.Parts.Skip(1).Any(part => MemberSpellings.CurrentOf(part) is not null),
+            MemberAccessExpr member => MemberSpellings.CurrentOf(member.MemberName) is not null,
+            _ => false,
+        };
+
         /// <summary>Every node the walk could not type, and whether it is a
         /// cascade: one that reports nothing of its own, or one with a hole
         /// beneath it that is the cause.</summary>
@@ -1537,7 +1547,7 @@ internal sealed partial class Typer
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
-                        || typer.UntypedBindingUse(node) ? null
+                        || typer.UntypedBindingUse(node) || ReadsAnOldSpelling(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
                         : node is MatchExpr ? "the arms of this `match` share no type"
@@ -2076,7 +2086,7 @@ internal sealed partial class Typer
         }
 
         /// <summary>A member read on a path's value whose owner the table
-        /// knows: an intrinsic member such as <c>length</c>.</summary>
+        /// knows: an intrinsic member such as <c>Length</c>.</summary>
         private BoundType? MemberRead(BoundType owner, string member, AstNode node)
         {
             var receiver = new IdentifierExpr("__receiver", node.Location);
@@ -2290,7 +2300,7 @@ internal sealed partial class Typer
                 : null;
 
         /// <summary>Records the type of each value-headed prefix of a path:
-        /// the rewrite before emission splits <c>Box.Full.Items.head.Value</c>
+        /// the rewrite before emission splits <c>Box.Full.Items.Head.Value</c>
         /// at the intrinsic, and the emitter spells the receiver it reads.</summary>
         private void PathPrefixes(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env)
         {
@@ -3239,10 +3249,19 @@ internal sealed partial class Typer
                         : variantHead is not null
                         ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
                         : _analysis.ConstructFields(construct.Type);
+                    // A field over a built-in scalar reads a member of it
+                    // (#1249), typed as the member access is.
+                    var scalar = typeCase is null && variantHead is null
+                        ? ScalarMemberPatterns.ScalarOf(owner, _analysis)
+                        : null;
                     foreach (var assignment in construct.Assignments)
                     {
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
                         var slot = name is null ? null
+                            : scalar is not null
+                                ? ScalarMemberPatterns.Reads(scalar, name)
+                                    ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
+                                    : null
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 // A generic union's payload is read at the
                                 // instance the arm matches.
@@ -3250,10 +3269,6 @@ internal sealed partial class Typer
                                     ? _analysis.Instantiated(fieldType, owner)
                                     : _analysis.BindType(field.Type)
                             : owner is null ? null : _analysis.MemberTypeOf(owner, name);
-                        // A destructure reads the subject's own declared
-                        // fields. A built-in scalar declares none, and its host
-                        // member would answer otherwise than Trulic does
-                        // (`Length` counts UTF-16 units, `.length` code points).
                         var undeclared = slot is null && name is not null && owner is not null;
                         var start = _holes.Count;
                         // A binder reads the payload field of the instance the
@@ -3274,10 +3289,14 @@ internal sealed partial class Typer
                             for (var i = start; i < _holes.Count; i++)
                                 _followers.Add(_holes[i].Node);
                             Retract(start, _holes.Count);
-                            Hole(assignment, owner!.Identity is BoundTypeIdentity.BuiltIn
-                                ? $"`{owner.Type.Name}` declares no field `{name}` to match; read the subject in a guard instead: `_ when … => …`"
-                                : $"`{owner.Type.Name}` declares no field `{name}` to match",
-                                DiagnosticCodes.UndeclaredMember);
+                            if (scalar is not null)
+                                Hole(assignment, ScalarMemberPatterns.Refusal(scalar, name!),
+                                    ScalarMemberPatterns.TakesArguments(scalar, name!)
+                                        ? DiagnosticCodes.IntrinsicCallTypeMismatch
+                                        : DiagnosticCodes.UndeclaredMember);
+                            else
+                                Hole(assignment, $"`{owner!.Type.Name}` declares no field `{name}` to match",
+                                    DiagnosticCodes.UndeclaredMember);
                         }
                     }
                     if (headMisfit)

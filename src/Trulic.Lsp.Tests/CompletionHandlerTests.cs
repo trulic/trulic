@@ -145,8 +145,8 @@ public class CompletionHandlerTests
 
     [Theory]
     [InlineData("String", "startsWith()", "endsWith()", "slice()")]
-    [InlineData("List<Integer>", "last", "distinct()", null)]
-    [InlineData("List<List<Integer>>", "last", "flatten", "distinct()")]
+    [InlineData("List<Integer>", "Last", "Distinct", null)]
+    [InlineData("List<List<Integer>>", "Last", "Flatten", "Distinct")]
     [InlineData("Map<String, Integer>", "remove()", null, null)]
     public void Handle_AfterDot_ReturnsIntrinsicCompletions(
         string receiverType, string first, string? second, string? third)
@@ -155,7 +155,7 @@ public class CompletionHandlerTests
             module Test.IntrinsicComplete
 
             pure Use(value: {{receiverType}}): Boolean {
-              return value.text;
+              return value.Text;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -164,11 +164,12 @@ public class CompletionHandlerTests
         var completions = CompletionProvider.GetCompletions(
             workspace, "file:///intrinsics.trulic", 4, 16);
 
-        Assert.Contains(completions, c => c.Label == first && c.Kind == CompKind.Function);
+        static CompKind KindOf(string label) => label.EndsWith("()", StringComparison.Ordinal) ? CompKind.Function : CompKind.Field;
+        Assert.Contains(completions, c => c.Label == first && c.Kind == KindOf(first));
         if (second is not null)
-            Assert.Contains(completions, c => c.Label == second && c.Kind == CompKind.Function);
+            Assert.Contains(completions, c => c.Label == second && c.Kind == KindOf(second));
         if (third is not null)
-            Assert.Contains(completions, c => c.Label == third && c.Kind == CompKind.Function);
+            Assert.Contains(completions, c => c.Label == third && c.Kind == KindOf(third));
 
         IReadOnlyList<CompletionItem> expected = receiverType switch
         {
@@ -180,14 +181,14 @@ public class CompletionHandlerTests
             ],
             "List<Integer>" =>
             [
-                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
-                new CompletionItem("last", CompKind.Function, "List<T>"),
+                new CompletionItem("Distinct", CompKind.Field, "List<T>"),
+                new CompletionItem("Last", CompKind.Field, "List<T>"),
             ],
             "List<List<Integer>>" =>
             [
-                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
-                new CompletionItem("flatten", CompKind.Function, "List<List<T>>"),
-                new CompletionItem("last", CompKind.Function, "List<T>"),
+                new CompletionItem("Distinct", CompKind.Field, "List<T>"),
+                new CompletionItem("Flatten", CompKind.Field, "List<List<T>>"),
+                new CompletionItem("Last", CompKind.Field, "List<T>"),
             ],
             "Map<String, Integer>" =>
             [new CompletionItem("remove()", CompKind.Function, "Map<K, V>")],
@@ -195,13 +196,48 @@ public class CompletionHandlerTests
         };
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
         };
         Assert.Equal(
             expected,
             completions.Where(c => intrinsicLabels.Contains(c.Label))
                 .OrderBy(c => c.Label, StringComparer.Ordinal)
                 .ToList());
+    }
+
+    /// <summary>Every value member a built-in receiver carries completes as
+    /// a field, without parentheses (#1249), and a declared field of a value
+    /// member's name is offered once, as the field.</summary>
+    [Theory]
+    [InlineData("String", "Length,Reverse,Text")]
+    [InlineData("List<Integer>", "Distinct,FirstOrNone,Head,Last,Length,Reverse,Text")]
+    [InlineData("Map<String, Integer>", "Keys,Length,Text,Values")]
+    [InlineData("Date", "Day,DayOfWeek,DaysInMonth,EndOfMonth,Month,StartOfMonth,Text,Year")]
+    [InlineData("Bag", "Length,Text")]
+    public void Handle_AfterDot_OffersEveryValueMemberAsAField(string receiverType, string members)
+    {
+        var source = $$"""
+            module Test.ValueComplete
+
+            shape Bag {
+              Text: String
+              Length: Integer
+            }
+
+            pure Use(value: {{receiverType}}): Boolean {
+              return value.Text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///values.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///values.trulic", 9, 16);
+
+        foreach (var member in members.Split(','))
+            Assert.Single(completions, c => c.Label == member && c.Kind == CompKind.Field);
+        Assert.DoesNotContain(completions, c => c.Label.EndsWith("()", StringComparison.Ordinal)
+            && members.Split(',').Contains(c.Label[..^2]));
     }
 
     [Fact]
@@ -240,7 +276,7 @@ public class CompletionHandlerTests
             type Numbers: List<Integer>
 
             pure Use(value: Numbers): Boolean {
-              return value.text;
+              return value.Text;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -251,12 +287,12 @@ public class CompletionHandlerTests
 
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
         };
         Assert.Equal(
             [
-                new CompletionItem("distinct()", CompKind.Function, "List<T>"),
-                new CompletionItem("last", CompKind.Function, "List<T>"),
+                new CompletionItem("Distinct", CompKind.Field, "List<T>"),
+                new CompletionItem("Last", CompKind.Field, "List<T>"),
             ],
             completions.Where(c => intrinsicLabels.Contains(c.Label))
                 .OrderBy(c => c.Label, StringComparer.Ordinal)
@@ -270,7 +306,7 @@ public class CompletionHandlerTests
             module Test.AggregateComplete
 
             pure Use(values: List<String>): String {
-              return values.fold("", acc => item => item.text);
+              return values.fold("", acc => item => item.Text);
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -299,7 +335,7 @@ public class CompletionHandlerTests
             module Test.ShadowComplete
 
             pure Use(value: Bytes, values: List<String>): List<String> {
-              return values.map(value => value.text);
+              return values.map(value => value.Text);
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -332,7 +368,7 @@ public class CompletionHandlerTests
             pure Inspect(value: Boolean): Integer { return 1; }
             pure Use(values: List<Integer>): Integer {
               let predicate = values.any(value => value > 0);
-              return predicate.text;
+              return predicate.Text;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -389,7 +425,7 @@ public class CompletionHandlerTests
             trait Auditable { Key: String }
 
             pure Use(items: List<Auditable>): Option<Auditable> {
-              return items.last;
+              return items.Last;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -398,8 +434,8 @@ public class CompletionHandlerTests
         var completions = CompletionProvider.GetCompletions(
             workspace, "file:///equality-completion.trulic", 6, 16);
 
-        Assert.Contains(completions, completion => completion.Label == "last");
-        Assert.DoesNotContain(completions, completion => completion.Label == "distinct()");
+        Assert.Contains(completions, completion => completion.Label == "Last");
+        Assert.DoesNotContain(completions, completion => completion.Label == "Distinct");
     }
 
     [Fact]
@@ -410,7 +446,7 @@ public class CompletionHandlerTests
 
             pure Use(flag: Boolean): String {
               let selected = if (flag) { "alpha" } else { "beta" };
-              return selected.text;
+              return selected.Text;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -420,7 +456,7 @@ public class CompletionHandlerTests
             workspace, "file:///conditional-completion.trulic", 5, 19);
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
         };
 
         Assert.Equal(
@@ -441,7 +477,7 @@ public class CompletionHandlerTests
             pure Use(flag: Boolean): String {
               let matched = match flag { true => "alpha", false => "beta" };
               let tabulated = table (flag) { (true) => "alpha", (false) => "beta" };
-              return matched.text + tabulated.text;
+              return matched.Text + tabulated.Text;
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -463,7 +499,7 @@ public class CompletionHandlerTests
         {
             var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
             {
-                "startsWith()", "endsWith()", "slice()", "last", "distinct()", "flatten", "remove()",
+                "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
             };
             Assert.Equal(
                 ["endsWith()", "slice()", "startsWith()"],
@@ -635,7 +671,12 @@ public class CompletionHandlerTests
             line.IndexOf("kv.", StringComparison.Ordinal) + "kv.".Length + 1);
 
         Assert.Equal(
-            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Decimal")],
+            // An entry is a value, so it carries `Text` too (#1249).
+            [
+                new CompletionItem("Key", CompKind.Field, "String"),
+                new CompletionItem("Value", CompKind.Field, "Decimal"),
+                new CompletionItem("Text", CompKind.Field),
+            ],
             completions.Where(completion => completion.Kind == CompKind.Field).ToList());
     }
 
@@ -663,7 +704,12 @@ public class CompletionHandlerTests
             line.IndexOf("e.", StringComparison.Ordinal) + "e.".Length + 1);
 
         Assert.Equal(
-            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Integer")],
+            // An entry is a value, so it carries `Text` too (#1249).
+            [
+                new CompletionItem("Key", CompKind.Field, "String"),
+                new CompletionItem("Value", CompKind.Field, "Integer"),
+                new CompletionItem("Text", CompKind.Field),
+            ],
             completions.Where(completion => completion.Kind == CompKind.Field).ToList());
     }
 

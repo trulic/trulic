@@ -4,5 +4,5 @@ pure LengthOnFilter(xs: List<Integer>): Integer
   verify "counts the survivors" { ([1, 0 - 1, 2]) == 2 }
 {
   let ys = xs.filter(x => x > 0);
-  return ys.length;
+  return ys.Length;
 }

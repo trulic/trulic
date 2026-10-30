@@ -8,7 +8,7 @@ public class ExpressionEmitterTests
 {
     [Theory]
     [InlineData("value.slice(0, 1)", "value.slice(0, 1)")]
-    [InlineData("value.last", "value.last")]
+    [InlineData("value.Last", "value.Last")]
     public void TypedIntrinsicWithoutAReceiverFact_RemainsVerbatim(string source, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(source)));
@@ -40,36 +40,15 @@ public class ExpressionEmitterTests
     /// position, as it does on a value.
     /// </summary>
     [Theory]
-    [InlineData(new[] { "Zone", "Utc", "text", "length" },
+    [InlineData(new[] { "Zone", "Utc", "Text", "Length" },
         "global::Trulic.Runtime.TrulicString.Length(global::Trulic.Runtime.TrulicText.Of(global::Trulic.Runtime.Zone.Utc))")]
-    [InlineData(new[] { "Subject", "Sample", "Label", "length" },
+    [InlineData(new[] { "Subject", "Sample", "Label", "Length" },
         "global::Trulic.Runtime.TrulicString.Length(Subject.Sample.Label)")]
-    [InlineData(new[] { "Subject", "Sample", "Label", "reverse" },
+    [InlineData(new[] { "Subject", "Sample", "Label", "Reverse" },
         "global::Trulic.Runtime.TrulicSequence.Reverse(Subject.Sample.Label)")]
     public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
-    }
-
-    /// <summary>
-    /// The call form of a zero-argument intrinsic at the end of a path lowers
-    /// as its parenless form does, as <c>s.reverse()</c> does on a value
-    /// (#1036). <c>head</c> and <c>firstOrNone</c> have a signature (#1081),
-    /// so they lower from the binder's receiver type, which this altitude does
-    /// not have; <c>PathSegmentLoweringTests</c> runs their call form.
-    /// </summary>
-    [Theory]
-    [InlineData("Subject.Sample.Label.reverse")]
-    [InlineData("Subject.Sample.Label.length")]
-    [InlineData("Zone.Utc.text.reverse")]
-    public void TheCallFormOfAZeroArityMemberOnAPath_LowersAsItsParenlessForm(string path)
-    {
-        static string Normalised(string emitted) =>
-            System.Text.RegularExpressions.Regex.Replace(emitted, "__seq[0-9]+", "__seq");
-
-        Assert.Equal(
-            Normalised(ExpressionEmitter.Emit(TrulicParser.ParseExpression(path))),
-            Normalised(ExpressionEmitter.Emit(TrulicParser.ParseExpression(path + "()"))));
     }
 
     private static string EmitFunction(string body)
@@ -407,61 +386,40 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(s: String): Integer
             {
-              return s.length;
+              return s.Length;
             }
             """;
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Length", code);
-        Assert.DoesNotContain(".length", code);
+        Assert.Contains("TrulicString.Length(s)", code);
+        Assert.DoesNotContain("s.Length", code);
     }
 
     [Fact]
     public void QualifiedIdentifier_FieldLength_LowersToTrulicStringLength()
     {
-        // A bare capitalized field followed by `.length` in a shape check parses
-        // as a qualified identifier (`Items.length`), not a member-access node.
+        // A bare capitalized field followed by `.Length` in a shape check parses
+        // as a qualified identifier (`Items.Length`), not a member-access node.
         // The intrinsic must still lower through TrulicString.Length (#375) so
-        // the emitted check compiles, not the invalid verbatim `.length`.
+        // the emitted check compiles, not the invalid verbatim `.Length`.
         var source = """
             module Test.Expr
 
             shape Bag<T> {
               Items: List<T>
               Capacity: Integer
-              check Items.length <= Capacity rejects BadBag("over")
+              check Items.Length <= Capacity rejects BadBag("over")
             }
             """;
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         // The emitted guard condition lowers through the runtime length
-        // intrinsic; the un-mapped verbatim `.length` would not compile against
+        // intrinsic; the un-mapped verbatim `.Length` would not compile against
         // List<T>. (The rendered doc comment still shows the Trulic surface
-        // `Items.length`, so assert on the lowered condition, not the whole file.)
+        // `Items.Length`, so assert on the lowered condition, not the whole file.)
         Assert.Contains("TrulicString.Length<T>(Items) <= Capacity", code);
-    }
-
-    [Fact]
-    public void CallExpression_Length_LowersToSingleIntrinsicInvocation()
-    {
-        var source = """
-            module Test.Expr
-            pure Fn(s: String): Integer
-            {
-              return s.length();
-            }
-            """;
-        var module = TrulicParser.Parse(source);
-        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-
-        // Call syntax `s.length()` lowers to exactly one intrinsic invocation —
-        // never `TrulicString.Length(s)()` (double invocation) and never the
-        // verbatim `.length`.
-        Assert.Contains("TrulicString.Length(s)", code);
-        Assert.DoesNotContain("TrulicString.Length(s)()", code);
-        Assert.DoesNotContain(".length", code);
     }
 
     [Fact]
@@ -654,8 +612,8 @@ public class ExpressionEmitterTests
         Assert.DoesNotContain(".containsKey(", code);
     }
 
-    /// <summary>The whole lowering of <c>items.head()</c> and
-    /// <c>items.firstOrNone()</c>: the receiver is evaluated once, and LINQ is
+    /// <summary>The whole lowering of <c>items.Head</c> and
+    /// <c>items.FirstOrNone</c>: the receiver is evaluated once, and LINQ is
     /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
     /// the call (#1102).</summary>
     private const string OptionWrappedFirst =
@@ -669,7 +627,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Option<Integer>
             {
-              return items.head();
+              return items.Head;
             }
             """;
         var module = TrulicParser.Parse(source);
@@ -685,7 +643,7 @@ public class ExpressionEmitterTests
             module Test.Expr
             pure Fn(items: List<Integer>): Option<Integer>
             {
-              return items.firstOrNone();
+              return items.FirstOrNone;
             }
             """;
         var module = TrulicParser.Parse(source);

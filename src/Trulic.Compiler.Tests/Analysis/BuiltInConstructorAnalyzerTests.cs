@@ -218,11 +218,11 @@ public class BuiltInConstructorAnalyzerTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Zone.Utc.text")]
-    [InlineData("Zone.Of(\"Europe/Stockholm\").text")]
+    [InlineData("Zone.Utc.Text")]
+    [InlineData("Zone.Of(\"Europe/Stockholm\").Text")]
     public void TheRenderingOfAZone_IsSilent(string expression)
     {
-        Assert.Equal(["text"], IntrinsicMemberCalls.UniversalProjectionNames);
+        Assert.Equal(["Text"], IntrinsicMemberCalls.UniversalProjectionNames);
         Assert.Empty(Refusals(expression));
     }
 
@@ -237,7 +237,7 @@ public class BuiltInConstructorAnalyzerTests
     /// </para>
     /// <para>
     /// The emitter lowers the last segment of a qualified name alone, so
-    /// <c>Zone.Utc.text.length</c> reads <c>.text</c> as a host member. A CALL
+    /// <c>Zone.Utc.Text.Length</c> reads <c>.Text</c> as a host member. A CALL
     /// keeps its receiver, so the same tail lowers over the rendered text and
     /// stays legal.
     /// </para>
@@ -270,7 +270,7 @@ public class BuiltInConstructorAnalyzerTests
         Assert.Equal(BuiltInConstructors.Of("Zone")!.Value.Constructors.Count + 1, ReceiverShapes.Length);
     }
 
-    private static readonly string[] MemberTails = [".Id", ".Id.text", ".text.length"];
+    private static readonly string[] MemberTails = [".Id", ".Id.Text", ".Text.Length"];
 
     /// <summary>
     /// The full cross. A new receiver shape crosses every tail without an edit
@@ -282,11 +282,11 @@ public class BuiltInConstructorAnalyzerTests
         var refused = new HashSet<string>(StringComparer.Ordinal)
         {
             "Zone.Utc.Id",
-            "Zone.Utc.Id.text",
+            "Zone.Utc.Id.Text",
             "Zone.Of(\"UTC\").Id",
-            "Zone.Of(\"UTC\").Id.text",
+            "Zone.Of(\"UTC\").Id.Text",
             "Zone.FixedOffset(1, 0).Id",
-            "Zone.FixedOffset(1, 0).Id.text",
+            "Zone.FixedOffset(1, 0).Id.Text",
         };
 
         var data = new TheoryData<string, string, bool>();
@@ -344,12 +344,12 @@ public class BuiltInConstructorAnalyzerTests
     [Theory]
     // A SIBLING match arm names the case `Zone` (#1241, D16); it binds nothing.
     [InlineData("return match s {\n    Ready(Zone) => false\n"
-        + "    Idle => Zone.Utc.text == \"UTC\"\n  };")]
+        + "    Idle => Zone.Utc.Text == \"UTC\"\n  };")]
     // A SIBLING table row names the case too.
     [InlineData("return table (s) {\n    (Ready(Zone)) => false\n"
-        + "    (Idle) => Zone.Utc.text == \"UTC\"\n  };")]
+        + "    (Idle) => Zone.Utc.Text == \"UTC\"\n  };")]
     // A lambda parameter binds the name inside the lambda alone.
-    [InlineData("return [1].map(Zone => Zone + 1).length == 1 && Zone.Utc.text == \"UTC\";")]
+    [InlineData("return [1].map(Zone => Zone + 1).Length == 1 && Zone.Utc.Text == \"UTC\";")]
     public void ABinderOutOfScope_DoesNotRefuseThePath(string body)
     {
         Assert.Empty(BuiltInConstructorAnalyzer.Analyze(Scoped(body), [Scoped(body)]));
@@ -364,7 +364,7 @@ public class BuiltInConstructorAnalyzerTests
     // No arm or row: an arm binder is lowercase (#1241, D16), so `Ready(Zone)`
     // names a case and binds nothing, and no binder there can collide.
     // The lambda body.
-    [InlineData("return [1].map(Zone => Zone.Utc.text == \"UTC\").length == 1;")]
+    [InlineData("return [1].map(Zone => Zone.Utc.Text == \"UTC\").Length == 1;")]
     public void ABinderInScope_RefusesThePathAsACollision(string body)
     {
         var module = Scoped(body);
@@ -448,7 +448,7 @@ public class BuiltInConstructorAnalyzerTests
         var other = TrulicParser.Parse("""
             module Test.App
             pure F(Zone: String): Boolean {
-              return Zone.Utc.text == "UTC";
+              return Zone.Utc.Text == "UTC";
             }
             """);
         var collision = Assert.Single(BuiltInConstructorAnalyzer.Analyze(other, [other]));

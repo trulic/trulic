@@ -7,10 +7,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class MemberSurfaceAnalyzerTests
 {
     [Theory]
-    [InlineData(1, "text")]
-    [InlineData(1, "text()")]
-    [InlineData(2, "text")]
-    [InlineData(2, "text()")]
+    [InlineData(1, "Text")]
+    [InlineData(2, "Text")]
     public void EnumAliasField_PreservesUniversalTextProjection(int depth, string spelling)
     {
         var source = $$"""
@@ -32,8 +30,8 @@ public class MemberSurfaceAnalyzerTests
     [Theory]
     [InlineData(1, "HostMember")]
     [InlineData(2, "HostMember")]
-    [InlineData(1, "text.HostMember")]
-    [InlineData(2, "text.HostMember")]
+    [InlineData(1, "Text.HostMember")]
+    [InlineData(2, "Text.HostMember")]
     public void EnumAliasField_RefusesTheNonUniversalMember(int depth, string suffix)
     {
         var source = $$"""
@@ -150,7 +148,7 @@ public class MemberSurfaceAnalyzerTests
     {
         var errors = Analyze("""
             module Test.StaticHostPaths
-            pure Text(): String { return String.Empty.Length.text; }
+            pure Text(): String { return String.Empty.Length.Text; }
             pure Now(): Integer { return LocalDateTime.Now.Year; }
             pure Id(): Integer { return Uuid.Empty.GetHashCode(); }
             """);
@@ -379,7 +377,7 @@ public class MemberSurfaceAnalyzerTests
 
             pure Normalize(s: String): String { return s.toUpper(Locale.Invariant); }
             pure Read(o: Outer): String {
-              return o.Inner.Name.Normalize().text;
+              return o.Inner.Name.Normalize().Text;
             }
             """);
 
@@ -531,7 +529,7 @@ public class MemberSurfaceAnalyzerTests
 
               transitions {
                 init {
-                  Count: [Inner { Amount: 1 }].map(state => state.Missing).length
+                  Count: [Inner { Amount: 1 }].map(state => state.Missing).Length
                 }
 
                 Ev {

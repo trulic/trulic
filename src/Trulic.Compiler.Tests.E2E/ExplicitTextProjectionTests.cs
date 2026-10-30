@@ -14,7 +14,7 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The <c>.text</c> intrinsic: the EXPLICIT, machine-independent rendering that
+/// The <c>.Text</c> intrinsic: the EXPLICIT, machine-independent rendering that
 /// replaces the implicit one <c>TRULIC2106</c> refuses (#724).
 ///
 /// <para>The refusal removes the only way a domain could turn a value into
@@ -70,39 +70,39 @@ public class ExplicitTextProjectionTests
 
         pure TextOfString(r: Row): String
           verify "s" { (Row.Sample) == "abc" }
-        { return r.S.text; }
+        { return r.S.Text; }
 
         pure TextOfInteger(r: Row): String
           verify "n" { (Row.Sample) == "-1234567" }
-        { return r.N.text; }
+        { return r.N.Text; }
 
         pure TextOfDecimal(r: Row): String
           verify "d" { (Row.Sample) == "-1234.5" }
-        { return r.D.text; }
+        { return r.D.Text; }
 
         pure TextOfBoolean(r: Row): String
           verify "b" { (Row.Sample) == "true" }
-        { return r.B.text; }
+        { return r.B.Text; }
 
         pure TextOfUuid(r: Row): String
           verify "u" { (Row.Sample) == "00000000-0000-0000-0000-000000000001" }
-        { return r.U.text; }
+        { return r.U.Text; }
 
         pure TextOfInstant(r: Row): String
           verify "at" { (Row.Sample) == "2026-01-01T00:00:00.0000000+00:00" }
-        { return r.At.text; }
+        { return r.At.Text; }
 
         pure TextOfDate(r: Row): String
           verify "day" { (Row.Sample) == "2026-01-01" }
-        { return r.Day.text; }
+        { return r.Day.Text; }
 
         pure TextOfTime(r: Row): String
           verify "clock" { (Row.Sample) == "09:30:00" }
-        { return r.Clock.text; }
+        { return r.Clock.Text; }
 
         pure TextOfBytes(r: Row): String
           verify "blob" { (Row.Sample) == "0102" }
-        { return r.Blob.text; }
+        { return r.Blob.Text; }
         """;
 
     private static readonly Assembly Compiled = CompileFixture();
@@ -200,7 +200,7 @@ public class ExplicitTextProjectionTests
 
     /// <summary>
     /// The strongest statement the format choice can make, and the one that ties
-    /// <c>.text</c> to the rest of this change: what <c>.text</c> produces, the
+    /// <c>.Text</c> to the rest of this change: what <c>.Text</c> produces, the
     /// boundary parser reads back as the same value. So the explicit rendering
     /// is not merely stable — it is the canonical spelling, and a value can make
     /// a round trip out of the domain and back without a format being agreed
@@ -238,7 +238,7 @@ public class ExplicitTextProjectionTests
 
     /// <summary>
     /// The refused form and the explicit form, side by side over the same value.
-    /// A rule that stopped firing once <c>.text</c> existed would be the worse
+    /// A rule that stopped firing once <c>.Text</c> existed would be the worse
     /// outcome of the two, so both directions are asserted in one place.
     /// </summary>
     [Fact]
@@ -267,7 +267,7 @@ public class ExplicitTextProjectionTests
                 (Stamped { Label: "x", At: "2026-01-01T00:00:00Z" })
                   == "x2026-01-01T00:00:00.0000000+00:00"
               }
-            { return s.Label + s.At.text; }
+            { return s.Label + s.At.Text; }
             """);
         Assert.DoesNotContain(explicitly, d => d.Code == DiagnosticCodes.ImplicitRendering);
         Assert.DoesNotContain(explicitly, d => d.Severity == DiagnosticSeverity.Error);
@@ -276,7 +276,7 @@ public class ExplicitTextProjectionTests
     /// <summary>
     /// REACHABILITY, pinned rather than argued. A host that defeats the
     /// nullable annotations on a generated constructor can put a null where a
-    /// value belongs, and <c>.text</c> reaches it.
+    /// value belongs, and <c>.Text</c> reaches it.
     /// <para>
     /// The answer is a DEFECT, not empty text. Rendering a value that does not
     /// exist as <c>""</c> is pretending (design-philosophy §6), and it is the
@@ -305,7 +305,7 @@ public class ExplicitTextProjectionTests
     }
 
     /// <summary>
-    /// <c>.text</c> on every scalar composes with concatenation and stays
+    /// <c>.Text</c> on every scalar composes with concatenation and stays
     /// silent — the silence corpus for the projection itself. Carried into a
     /// compiled, executed assembly: a silence assertion over a program that does
     /// not compile proves nothing.
@@ -375,7 +375,7 @@ public class ExplicitTextProjectionTests
 
             pure Joined(r: Row): String
               verify "j" { (Row.Sample) == "abc|-1234567|2026-01-01T00:00:00.0000000+00:00" }
-            { return r.S.text + "|" + r.N.text + "|" + r.At.text; }
+            { return r.S.Text + "|" + r.N.Text + "|" + r.At.Text; }
             """;
 
         var module = TrulicParser.Parse(source);

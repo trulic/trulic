@@ -13,14 +13,15 @@ public sealed class TypedEnumProjectionTests
 {
     // These hand-kept axes bound this cube; they do not enumerate the language.
     // Unlisted receiver forms and deeper aliases are not checked here.
-    public static TheoryData<int, string, string, string> Cells()
+    // `Text` is a value with one spelling (#1249), so the cube has no
+    // spelling axis.
+    public static TheoryData<int, string, string> Cells()
     {
-        var cells = new TheoryData<int, string, string, string>();
+        var cells = new TheoryData<int, string, string>();
         foreach (var depth in new[] { 0, 1, 2 })
         foreach (var route in new[] { "local", "imported" })
         foreach (var root in new[] { "value", "parenthesized", "call", "field" })
-        foreach (var spelling in new[] { "text", "text()" })
-            cells.Add(depth, route, root, spelling);
+            cells.Add(depth, route, root);
         return cells;
     }
 
@@ -28,18 +29,18 @@ public sealed class TypedEnumProjectionTests
     public void Cube_HasEveryCell()
     {
         var cells = Cells();
-        Assert.Equal(48, cells.Count);
-        Assert.Equal(48, cells.Select(cell => string.Join("/", cell)).Distinct().Count());
+        Assert.Equal(24, cells.Count);
+        Assert.Equal(24, cells.Select(cell => string.Join("/", cell)).Distinct().Count());
         foreach (var depth in new[] { 0, 1, 2 })
-            Assert.Equal(16, cells.Count(cell => (int)cell[0] == depth));
+            Assert.Equal(8, cells.Count(cell => (int)cell[0] == depth));
         foreach (var route in new[] { "local", "imported" })
-            Assert.Equal(24, cells.Count(cell => (string)cell[1] == route));
+            Assert.Equal(12, cells.Count(cell => (string)cell[1] == route));
     }
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void KnownEnum_UsesTypedProjection_AndPreservesItsAlias(
-        int depth, string route, string root, string spelling)
+        int depth, string route, string root)
     {
         var declared = depth switch { 0 => "Channel", 1 => "A", _ => "B" };
         const string definitions = "enum Channel { First as \"wire\" }\ntype A: Channel\ntype B: A";
@@ -65,7 +66,7 @@ public sealed class TypedEnumProjectionTests
               verify "alias" { () == "wire" }
             {
               let value: {{declared}} = Make();
-              return {{receiver}}.{{spelling}};
+              return {{receiver}}.Text;
             }
             """);
         IReadOnlyList<ModuleDecl> modules = route == "imported"
@@ -77,14 +78,11 @@ public sealed class TypedEnumProjectionTests
     }
 
     [Theory]
-    [InlineData("String", "\"wire\"", "wire", "text")]
-    [InlineData("String", "\"wire\"", "wire", "text()")]
-    [InlineData("Integer", "42", "42", "text")]
-    [InlineData("Integer", "42", "42", "text()")]
-    [InlineData("Boolean", "true", "true", "text")]
-    [InlineData("Boolean", "true", "true", "text()")]
+    [InlineData("String", "\"wire\"", "wire")]
+    [InlineData("Integer", "42", "42")]
+    [InlineData("Boolean", "true", "true")]
     public void OtherScalar_UsesObjectProjection_AndPreservesText(
-        string type, string literal, string expected, string spelling)
+        string type, string literal, string expected)
     {
         var module = TrulicParser.Parse($$"""
             module Probe.TextRoute
@@ -92,7 +90,7 @@ public sealed class TypedEnumProjectionTests
               verify "text" { () == "{{expected}}" }
             {
               let value: {{type}} = {{literal}};
-              return value.{{spelling}};
+              return value.Text;
             }
             """);
         var fixture = Compile([module]);
@@ -108,7 +106,7 @@ public sealed class TypedEnumProjectionTests
             enum Channel { First as "wire" }
             pure F(): String
               verify "alias" { () == "wire" }
-            { return Channel.First.text; }
+            { return Channel.First.Text; }
             """);
         var fixture = Compile([module]);
         var context = new AssemblyLoadContext("EnumTextAllocation", isCollectible: true);

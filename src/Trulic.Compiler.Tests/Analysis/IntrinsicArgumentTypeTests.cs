@@ -361,7 +361,7 @@ public sealed class IntrinsicArgumentTypeTests
         var diagnostic = Assert.Single(Errors(Program("Map<String, Integer>", "contains(\"a\")")));
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, diagnostic.Code);
         Assert.Equal(
-            "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, every "
+            "'contains' is not a member of 'Map'. 'Map' carries Keys, Length, Values, all, any, containsKey "
             + "and 18 more (the reference lists them). A map's element is an entry, which no expression builds, so a map takes no "
             + "'contains'; test a key with 'containsKey'.",
             diagnostic.Message);

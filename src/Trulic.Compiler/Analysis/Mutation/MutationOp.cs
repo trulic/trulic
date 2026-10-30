@@ -41,14 +41,14 @@ internal enum MutationOp
 
     /// <summary>Flip a decision-table output cell to the adjacent value within
     /// the cell's resolved type, where that type is enumerable: a Boolean
-    /// literal flips, a zero-payload union variant steps to the next declared
-    /// zero-payload variant.</summary>
+    /// literal flips, a union variant steps to the next declared variant whose
+    /// payload has the same shape.</summary>
     TableCellFlip,
 
     /// <summary>Step a <c>match</c> arm's RESULT to the adjacent value within
-    /// the result's resolved type, where that type is enumerable: a
-    /// zero-payload union variant steps to the next declared zero-payload
-    /// variant. The same step <see cref="TableCellFlip"/> makes in a
+    /// the result's resolved type, where that type is enumerable: a union
+    /// variant steps to the next declared variant whose payload has the same
+    /// shape. The same step <see cref="TableCellFlip"/> makes in a
     /// decision-table output cell, at the other construct that writes one
     /// result per branch — named apart because a reader of a report must know
     /// which construct the edit landed in.</summary>
@@ -81,4 +81,31 @@ internal enum MutationOp
     /// are not swapped: the swap leaves one never taken from the shared state,
     /// which the compiler reports (TRULIC2049).</summary>
     ArrowReorder,
+
+    /// <summary>Swap two adjacent arguments of a call whose callee declares the
+    /// two parameters with the same type (#755): <c>Classify(prev, curr)</c>
+    /// becomes <c>Classify(curr, prev)</c>.</summary>
+    ArgumentTransposition,
+
+    /// <summary>Make a function's body read two adjacent parameters of the same
+    /// declared type in each other's place (#755), as if every caller passed
+    /// them the wrong way round. It survives when every row is symmetric in
+    /// the two.</summary>
+    ParameterTransposition,
+
+    /// <summary>Step a rounding's precision (#755): <c>to N</c> becomes
+    /// <c>to N-1</c> and <c>to N+1</c>, never below 0, and <c>by inc</c>
+    /// becomes <c>by inc/10</c> and <c>by inc*10</c>. A step that changes the
+    /// result's type is judged by analysis.</summary>
+    RoundingDigitStep,
+
+    /// <summary>Step a union variant written as a value outside a table cell,
+    /// a match arm result and a rejection (#755): the next declared variant
+    /// whose payload has the same shape, cyclically.</summary>
+    VariantValueStep,
+
+    /// <summary>Delete a guard (#755): an <c>if</c> statement without
+    /// <c>else</c> is removed with its body, and a match arm's <c>when</c>
+    /// guard is dropped so the arm takes every input of its pattern.</summary>
+    GuardDeletion,
 }

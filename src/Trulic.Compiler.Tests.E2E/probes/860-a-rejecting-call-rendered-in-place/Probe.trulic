@@ -5,13 +5,13 @@ rationale {
   value.
 
   The propagation the emitter does for a rejecting call was a STATEMENT rule,
-  so `(local.at(zone)).text` lowered to `.text` over the `Result` wrapper: it
+  so `(local.at(zone)).Text` lowered to `.Text` over the `Result` wrapper: it
   compiled, it rendered `Ok(...)` instead of the instant, and the rejection
   never reached the caller. The status was `clean` and the ANSWER was wrong —
   six of the twelve rows failed under `trulic compile`, measured.
 
   The call-site lowering (#694) hoists the conversion ahead of its statement,
-  so `.text` reads the instant and the caller returns the fault. The rows above
+  so `.Text` reads the instant and the caller returns the fault. The rows above
   each rule re-take the answer. The ordinary rejecting function sits beside the
   conversion so the pair is a difference rather than a claim about one tier,
   and the bound spelling stays so the two spellings are seen to agree.
@@ -33,7 +33,7 @@ pure Predecessor(n: Integer): Integer
   return n - 1;
 }
 
-/// The rejecting call rendered in place. `.text` reads the wrapper.
+/// The rejecting call rendered in place. `.Text` reads the wrapper.
 pure PredecessorText(n: Integer): String
   rejects MathError
   verify "the value, not the wrapper" {
@@ -41,7 +41,7 @@ pure PredecessorText(n: Integer): String
     (0) rejects MathError.DivideByZero
   }
 {
-  return Predecessor(n).text;
+  return Predecessor(n).Text;
 }
 
 /// The same shape one tier on: the civil conversion rendered in place.
@@ -56,7 +56,7 @@ pure MomentText(local: LocalDateTime, zone: Zone): String
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
-  return local.at(zone).text;
+  return local.at(zone).Text;
 }
 
 /// Binding first is the spelling that works, so the pair is a difference.
@@ -72,5 +72,5 @@ pure MomentTextBound(local: LocalDateTime, zone: Zone): String
   }
 {
   let up = local.at(zone);
-  return up.text;
+  return up.Text;
 }

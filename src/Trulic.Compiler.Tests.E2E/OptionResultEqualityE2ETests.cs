@@ -145,7 +145,7 @@ public sealed class OptionResultEqualityE2ETests
     public void TheCells_AreEachOptionMemberOnEachKindThatCarriesIt()
     {
         Assert.Equal(
-            ["Bytes.get", "List.firstOrNone", "List.get", "List.head", "List.last", "List.max", "List.min", "Map.get"],
+            ["Bytes.get", "List.FirstOrNone", "List.Head", "List.Last", "List.get", "List.max", "List.min", "Map.get"],
             Cells().Select(cell => $"{cell.Kind}.{cell.Member}").Order(StringComparer.Ordinal));
     }
 
@@ -198,7 +198,7 @@ public sealed class OptionResultEqualityE2ETests
             pure Last(xs: List<{{element}}>): Option<{{element}}>
               verify "empty" { ([]) == None }
             {
-              return xs.last;
+              return xs.Last;
             }
 
             pure Same(xs: List<{{element}}>): Boolean
@@ -254,7 +254,7 @@ public sealed class OptionResultEqualityE2ETests
             pure Wrap(xs: List<{{element}}>): Maybe
               verify "empty" { ([]) == None }
             {
-              return xs.last;
+              return xs.Last;
             }
 
             pure Same(xs: List<{{element}}>): Boolean
@@ -284,7 +284,7 @@ public sealed class OptionResultEqualityE2ETests
               verify "present" { ([1, 4]) == true }
               verify "absent" { ([]) == false }
             {
-              let o: Option<Option<Integer>> = Some(xs.last);
+              let o: Option<Option<Integer>> = Some(xs.Last);
               return o == Some(Some(4)) && Some(Some(4)) == o;
             }
 
@@ -292,7 +292,7 @@ public sealed class OptionResultEqualityE2ETests
               verify "present" { ([4]) == false }
               verify "absent" { ([]) == true }
             {
-              let o: Option<Option<Integer>> = Some(xs.last);
+              let o: Option<Option<Integer>> = Some(xs.Last);
               return o == Some(None) && Some(None) == o;
             }
             """);
@@ -335,7 +335,7 @@ public sealed class OptionResultEqualityE2ETests
               verify "present" { ([{{value}}]) == true }
               verify "absent" { ([]) == false }
             {
-              let o = Some(xs.last);
+              let o = Some(xs.Last);
               return o == Some(Some({{payload}})) && Some(Some({{payload}})) == o;
             }
 
@@ -343,14 +343,14 @@ public sealed class OptionResultEqualityE2ETests
               verify "present" { ([{{value}}]) == false }
               verify "absent" { ([]) == true }
             {
-              let o = Some(xs.last);
+              let o = Some(xs.Last);
               return o != Some(Some({{payload}})) || Some(Some({{payload}})) != o;
             }
 
             pure NestedNone(xs: List<{{element}}>): Boolean
               verify "absent" { ([]) == true }
             {
-              let o = Some(xs.last);
+              let o = Some(xs.Last);
               return o == Some(None) && None != o;
             }
             """);
@@ -400,7 +400,7 @@ public sealed class OptionResultEqualityE2ETests
               verify "present" { (Map<String, Integer> { "a": 1 }) == false }
               verify "absent" { (Map<String, Integer> { }) == true }
             {
-              return m.max(e => e.Value) == None && None == m.min(e => e.Key.length);
+              return m.max(e => e.Value) == None && None == m.min(e => e.Key.Length);
             }
             """);
 }

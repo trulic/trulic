@@ -88,7 +88,7 @@ internal static class RestatedGuards
             case QualifiedIdentifierExpr dotted when dotted.Parts.Count > 1
                 && !shadowed.Contains(dotted.Parts[0]) && bindings.TryGetValue(dotted.Parts[0], out var head)
                 && !shadowed.Any(name => Mentions(head, name)):
-                // `Items.length` with `Items` bound to `o.Items` reads `o.Items.length`.
+                // `Items.Length` with `Items` bound to `o.Items` reads `o.Items.Length`.
                 return head switch
                 {
                     IdentifierExpr name => dotted with { Parts = [name.Name, .. dotted.Parts.Skip(1)] },

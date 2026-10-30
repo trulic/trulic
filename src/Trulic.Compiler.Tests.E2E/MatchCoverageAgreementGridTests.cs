@@ -120,13 +120,6 @@ public class MatchCoverageAgreementGridTests
     private static readonly Dictionary<string, (Verdict Verdict, int Issue)> KnownDisagreements =
         new(StringComparer.Ordinal)
         {
-            // A property pattern with no constraining sub-pattern matches every
-            // value of a NON-NULLABLE VALUE TYPE, so the fallback the emitter
-            // synthesises is unreachable and Roslyn refuses it. `Date` is the
-            // representative of that class whose field the language declares;
-            // #688's own table measures the other names.
-            ["scalar/Date/total-member"] = (Verdict.EmitRefused, 688),
-
             // A nested union's variant set is declined: the QUALIFIED spelling
             // now lowers to the variant's type pattern, so the closed set is
             // total at run time while TRULIC2077 still asks for a fallback.
@@ -204,7 +197,7 @@ public class MatchCoverageAgreementGridTests
 
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
-        Assert.Equal(2, ScalarSources.Count);
+        Assert.Equal(4, ScalarSources.Count);
 
         // The type-case family is hand-listed for the same reason.
         Assert.Equal(3, TypeCaseSources.Count);
@@ -358,10 +351,13 @@ public class MatchCoverageAgreementGridTests
     private static readonly Dictionary<string, (string Source, object[] Values)> ScalarSources =
         new(StringComparer.Ordinal)
         {
-            // A destructure reads a field the subject declares (§3.15.2):
-            // `Date.Year` is a time component the language declares (#1106).
-            // A host-only member (`Uuid { Variant: v }`, `String { Length: n }`)
-            // is refused at analysis (TRULIC2123, #1241), so it has no cell here.
+            // A field pattern over a built-in scalar reads a member the
+            // language declares on it (§4.7.6, #1249): `Date.Year` is a time
+            // component (#1106) and `String.Length` a value member. A pattern
+            // whose every field binds matches every value, so the arm is total
+            // and no fallback is synthesised (#688). A host-only member
+            // (`Uuid { Variant: v }`) is refused at analysis, so it has no
+            // cell here.
             ["Date/total-member"] = ("""
                 module Test.ScalarCoverage
 
@@ -381,6 +377,26 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, [new DateOnly(2026, 1, 20), new DateOnly(1, 1, 1)]),
+
+            ["String/total-member"] = ("""
+                module Test.ScalarCoverage
+
+                pure Kind(s: String): Integer {
+                  return match s {
+                    String { Length: n } => 1
+                  };
+                }
+                """, ["", "ab"]),
+
+            ["String/constrained-member"] = ("""
+                module Test.ScalarCoverage
+
+                pure Kind(s: String): Integer {
+                  return match s {
+                    String { Length: 0 } => 1
+                  };
+                }
+                """, ["", "ab"]),
         };
 
     [Theory]
@@ -453,7 +469,7 @@ public class MatchCoverageAgreementGridTests
                 pure Kind(a: Amount): Integer {
                   return match a {
                     Integer n => 1
-                    List<Integer> xs when xs.length > 1 => 2
+                    List<Integer> xs when xs.Length > 1 => 2
                   };
                 }
                 """,
@@ -509,7 +525,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(11, KnownDisagreements.Count);
+        Assert.Equal(10, KnownDisagreements.Count);
     }
 
     /// <summary>

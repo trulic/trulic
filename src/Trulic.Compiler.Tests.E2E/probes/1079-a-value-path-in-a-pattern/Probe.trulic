@@ -21,7 +21,7 @@ pure Classify(n: Integer): Integer
   }
 {
   return match n {
-    Holder.Sample.Label.length => 1
+    Holder.Sample.Label.Length => 1
     _ => 0
   };
 }

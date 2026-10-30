@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 28,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 29,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -111,7 +111,7 @@ internal static class __TrulicVerificationManifest
             Line: 30,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -141,7 +141,7 @@ internal static class __TrulicVerificationManifest
             Line: 31,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -171,7 +171,7 @@ internal static class __TrulicVerificationManifest
             Line: 32,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -201,7 +201,7 @@ internal static class __TrulicVerificationManifest
             Line: 33,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -231,7 +231,7 @@ internal static class __TrulicVerificationManifest
             Line: 34,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -261,7 +261,7 @@ internal static class __TrulicVerificationManifest
             Line: 35,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -291,7 +291,7 @@ internal static class __TrulicVerificationManifest
             Line: 36,
             Column: 5,
             Block: "a spelling resolves to the declared name",
-            LogicHash: 17462099787638024217UL,
+            LogicHash: 16678209153532974501UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -321,7 +321,7 @@ internal static class __TrulicVerificationManifest
             Line: 52,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 12338321778346502187UL,
+            LogicHash: 793528250463487809UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -351,7 +351,7 @@ internal static class __TrulicVerificationManifest
             Line: 53,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 12338321778346502187UL,
+            LogicHash: 793528250463487809UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -381,7 +381,7 @@ internal static class __TrulicVerificationManifest
             Line: 54,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 12338321778346502187UL,
+            LogicHash: 793528250463487809UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -411,7 +411,7 @@ internal static class __TrulicVerificationManifest
             Line: 55,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 12338321778346502187UL,
+            LogicHash: 793528250463487809UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -441,7 +441,7 @@ internal static class __TrulicVerificationManifest
             Line: 56,
             Column: 5,
             Block: "a capability's slot type",
-            LogicHash: 12338321778346502187UL,
+            LogicHash: 793528250463487809UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

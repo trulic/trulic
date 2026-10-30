@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="BuiltInConstructorAnalyzer"/> refuses every member absent from
 /// it, with one exception it does not own:
 /// <see cref="IntrinsicMemberCalls.UniversalProjectionNames"/> keeps
-/// <c>Zone.Utc.text</c> legal, because that projection lowers without reading
+/// <c>Zone.Utc.Text</c> legal, because that projection lowers without reading
 /// the receiver's type.
 /// </para>
 /// <para>
@@ -85,7 +85,7 @@ public static class BuiltInConstructors
         new(
             "Zone",
             "A zone chosen at run time arrives as a `Zone` parameter.",
-            "`.text` renders one. A zone chosen at run time arrives as a `Zone` parameter. "
+            "`.Text` renders one. A zone chosen at run time arrives as a `Zone` parameter. "
                 + "To read a civil component, project an `Instant` with `.in(zone)`.",
             [
                 new("Utc", 0, IsValue: true),
@@ -97,7 +97,7 @@ public static class BuiltInConstructors
             "A span is added to a calendar day with `date.plus(span)`, which rejects the day "
                 + "the shifted month does not have, or with `date.plusClamping(span)`, which "
                 + "takes it back to the last day the month does have.",
-            "`.text` renders one. A span is added to a calendar day with `date.plus(span)` or "
+            "`.Text` renders one. A span is added to a calendar day with `date.plus(span)` or "
                 + "`date.plusClamping(span)`, and `a.calendarDurationUntil(b)` measures one.",
             [
                 new("Of", 3, IsValue: false),

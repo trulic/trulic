@@ -1,7 +1,7 @@
 module Probe.TimeTypeLiteralSpellings
 
 // ADR-0029. Every time type carries a literal spelling, and each spelling
-// matches what `.text` prints. This probe pins that each one is clean rather
+// matches what `.Text` prints. This probe pins that each one is clean rather
 // than lowering verbatim to a call nothing declares.
 //
 // The `LocalDateTime` text carries no zone. A zone there is TRULIC2109, which

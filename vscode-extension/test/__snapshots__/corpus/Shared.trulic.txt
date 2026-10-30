@@ -26,8 +26,8 @@
    | "}"→punctuation.section.block.end.trulic
 18 | type Sku: String
    | "type"→storage.type.definition.trulic  "Sku"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-19 |   check value.length > 0 rejects InvalidSku("SKU cannot be empty")
-   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "SKU cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+19 |   check value.Length > 0 rejects InvalidSku("SKU cannot be empty")
+   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "SKU cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 20 |   verify "not empty" {
    | "verify"→keyword.declaration.verify.trulic  "\"not empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 21 |     ("") rejects InvalidSku
@@ -42,8 +42,8 @@
    | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "@"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.type.trulic  "rejects"→keyword.control.trulic  "InvalidEmail"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Invalid email format"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 28 | type ZipCode: String
    | "type"→storage.type.definition.trulic  "ZipCode"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-29 |   check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
-   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidZipCode"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "ZipCode must be 5 characters"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+29 |   check value.Length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
+   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidZipCode"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "ZipCode must be 5 characters"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 31 | type Rate: Decimal
    | "type"→storage.type.definition.trulic  "Rate"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
 32 |   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")

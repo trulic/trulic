@@ -130,7 +130,7 @@ public class RecordEntryCheckE2ETests
             ([Account { Balance: 3, Limit: 0 }]) == 1
           }
         {
-          return xs.length;
+          return xs.Length;
         }
 
         pure InSlot(s: Slot): Integer
@@ -149,7 +149,7 @@ public class RecordEntryCheckE2ETests
             (Box { Items: [Account { Balance: 3, Limit: 0 }] }) == 1
           }
         {
-          return b.Items.length;
+          return b.Items.Length;
         }
 
         pure Rank(xs: List<Account>, a: Account): Integer
@@ -158,7 +158,7 @@ public class RecordEntryCheckE2ETests
             ([], Account { Balance: 3, Limit: 0 }) == 0
           }
         {
-          if (xs.length == 0) {
+          if (xs.Length == 0) {
             return 0;
           }
           return a.Balance - 2;
@@ -169,7 +169,7 @@ public class RecordEntryCheckE2ETests
             ([Account { Balance: 3, Limit: 0 }]) == 1
           }
         {
-          return xs.map(a => Rank(xs, a)).length;
+          return xs.map(a => Rank(xs, a)).Length;
         }
 
         type Pile: Map<Account, Pile>
@@ -179,7 +179,7 @@ public class RecordEntryCheckE2ETests
             (Map { }) == 0
           }
         {
-          return p.length;
+          return p.Length;
         }
 
         contextual Peek(a: Account): Integer

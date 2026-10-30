@@ -113,7 +113,7 @@ public sealed class BuiltInHeadE2ETests
                 ("ab") == 2
               }
             {
-              return s.length;
+              return s.Length;
             }
             """,
             """
@@ -170,7 +170,7 @@ public sealed class BuiltInHeadE2ETests
               if (s == "abc") {
                 reject HexError.Odd("odd");
               }
-              return s.length;
+              return s.Length;
             }
             """);
     }
@@ -190,7 +190,7 @@ public sealed class BuiltInHeadE2ETests
                 (Zone.Of("Europe/Stockholm")) == "UTC"
               }
             {
-              return Zone.Utc.text;
+              return Zone.Utc.Text;
             }
 
             pure Named(zone: Zone): Zone

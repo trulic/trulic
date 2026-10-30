@@ -389,7 +389,7 @@ type Price: Decimal
     [Theory]
     [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Value < 3000000000)")]
     [InlineData("Xs: List<Decimal>\n  check Xs.all(c => c > 9223372036854775807)")]
-    [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Key.length < 3000000000)")]
+    [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Key.Length < 3000000000)")]
     public void DoesNotFlag_AnInRangeLiteral_InsideACallback(string body)
     {
         var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");

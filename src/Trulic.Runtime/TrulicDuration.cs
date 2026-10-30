@@ -59,7 +59,7 @@ public static class TrulicDuration
     /// The .NET <c>TimeSpan</c> format. <c>c</c> is the invariant round-trip
     /// spelling <c>[-][d'.']hh':'mm':'ss['.'fffffff]</c>.
     /// <see cref="TrulicText"/> renders a <c>Duration</c> in it, so
-    /// <c>.text</c> output parses back to the same value.
+    /// <c>.Text</c> output parses back to the same value.
     /// </summary>
     private static readonly string[] DotNetFormats = { "c" };
 

@@ -107,6 +107,9 @@ internal static class IntrinsicOperations
         if (named.Count == 0 && collection is null) return null;
         var receiver = ExpressionTypes.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        // A member the receiver's type declares wins over a built-in one of
+        // the same name (#1249): `b.Last` on a shape with a field `Last`.
+        if (receiver is not null && analysis.DeclaresMember(receiver, member.MemberName)) return null;
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
         var resolvedReceiver = receiver is null || signature is null
             ? null

@@ -93,7 +93,7 @@ public class AggregateArithmeticGridTests
             }
 
             pure F(m: Map<String, Integer>, s: String, xs: List<Integer>, o: Option<Integer>, r: Result<Integer, Fault>, d: Duration): Boolean {
-              return m.any(kv => s.any(c => ({{expression}}).text == ""));
+              return m.any(kv => s.any(c => ({{expression}}).Text == ""));
             }
             """;
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics

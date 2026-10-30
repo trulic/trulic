@@ -18,7 +18,7 @@
           "checks": [
             {
               "anchor": "#/types/UserId/check/0",
-              "condition": "value.length > 0",
+              "condition": "value.Length > 0",
               "rejects": "InvalidUserId(\"User ID cannot be empty\")",
               "rejection": "UserId.InvalidUserId",
               "message": "User ID cannot be empty"
@@ -2117,7 +2117,7 @@
       "functions": [
         {
           "name": "ChannelLabel",
-          "docs": "A label per channel. `.text` renders the alias where one is declared.",
+          "docs": "A label per channel. `.Text` renders the alias where one is declared.",
           "kind": "pure",
           "returns": "String",
           "obligations": {
@@ -2211,8 +2211,8 @@
           "checks": [
             {
               "anchor": "#/functions/AddItem/check/0",
-              "condition": "order.Items.length < 10",
-              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }"
+              "condition": "order.Items.Length < 10",
+              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }"
             }
           ],
           "verifications": [
@@ -2233,7 +2233,7 @@
                     "kind": "pattern",
                     "fields": [
                       {
-                        "path": "Items.length",
+                        "path": "Items.Length",
                         "value": "2"
                       },
                       {
@@ -3704,6 +3704,29 @@
                     "kind": "rejects",
                     "value": "ClampError.BoundsCrossed",
                     "valueType": "ClampError"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "qualified call above range",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "200",
+                    "0",
+                    "100"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "100",
+                    "valueType": "Integer"
                   }
                 }
               ]
@@ -5799,7 +5822,7 @@
           "checks": [
             {
               "anchor": "#/types/Sku/check/0",
-              "condition": "value.length > 0",
+              "condition": "value.Length > 0",
               "rejects": "InvalidSku(\"SKU cannot be empty\")",
               "rejection": "Sku.InvalidSku",
               "message": "SKU cannot be empty"
@@ -5860,7 +5883,7 @@
           "checks": [
             {
               "anchor": "#/types/ZipCode/check/0",
-              "condition": "value.length == 5",
+              "condition": "value.Length == 5",
               "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")",
               "rejection": "ZipCode.InvalidZipCode",
               "message": "ZipCode must be 5 characters"
@@ -7142,7 +7165,14 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "Add",
+          "subject": "ParameterTransposition (a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue) #1",
+          "reason": "Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money."
+        }
+      ]
     },
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -8857,14 +8887,20 @@
         {
           "kind": "acceptedSurvivor",
           "declaration": "NumericJoin",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericJoin",
           "subject": "RelationalSwap < -> <= #1",
-          "reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+          "reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
         },
         {
           "kind": "acceptedSurvivor",
           "declaration": "ScalarStep",
           "subject": "RelationalSwap > -> >= #1",
-          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
         }
       ]
     },
@@ -9726,7 +9762,7 @@
                 },
                 {
                   "inputs": [
-                    "\"last\""
+                    "\"Last\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9739,46 +9775,46 @@
                 },
                 {
                   "inputs": [
-                    "\"head\""
+                    "\"Head\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"Last\") })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"firstOrNone\""
+                    "\"FirstOrNone\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"Last\") })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"distinct\""
+                    "\"Distinct\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"flatten\""
+                    "\"Flatten\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9921,7 +9957,7 @@
                 },
                 {
                   "inputs": [
-                    "\"reverse\""
+                    "\"Reverse\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9934,14 +9970,14 @@
                 },
                 {
                   "inputs": [
-                    "\"distinct\""
+                    "\"Distinct\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })",
                     "valueType": "CollectionOperationLookup"
                   }
                 },
@@ -9973,7 +10009,7 @@
                 },
                 {
                   "inputs": [
-                    "\"keys\""
+                    "\"Keys\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9986,7 +10022,7 @@
                 },
                 {
                   "inputs": [
-                    "\"values\""
+                    "\"Values\""
                   ],
                   "inputTypes": [
                     "String"
@@ -10155,7 +10191,7 @@
                 },
                 {
                   "inputs": [
-                    "\"last\""
+                    "\"Last\""
                   ],
                   "inputTypes": [
                     "String"
@@ -12613,7 +12649,7 @@
           "kind": "acceptedSurvivor",
           "declaration": "RequiredTraces",
           "subject": "RelationalSwap > -> >= #1",
-          "reason": "Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain."
+          "reason": "When scaled equals tableComplexity both branches return the same number, so > and >= agree."
         }
       ]
     },
@@ -14017,7 +14053,50 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "SumResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "TemporalResult",
+          "subject": "ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1",
+          "reason": "TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "TimelineOrderResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
@@ -18676,6 +18755,60 @@
                     "value": "2",
                     "valueType": "Integer"
                   }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "1",
+                    "0",
+                    "0",
+                    "true",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "1",
+                    "0",
+                    "0",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
                 }
               ]
             }
@@ -18877,6 +19010,60 @@
                     "true",
                     "false",
                     "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "0",
+                    "true",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "0",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20798,7 +20985,7 @@
             },
             {
               "name": "StringRefinementBeyondEquality",
-              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.Length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
             },
             {
               "name": "NonExactDecimalDivision",
@@ -20866,7 +21053,7 @@
             {
               "name": "StringRefinementBeyondEquality",
               "kind": "inline",
-              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.Length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
             },
             {
               "name": "NonExactDecimalDivision",
@@ -22114,7 +22301,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha256Digest/check/0",
-              "condition": "value.length == 32",
+              "condition": "value.Length == 32",
               "rejects": "InvalidSha256Digest(\"A SHA-256 digest is 32 bytes\")",
               "rejection": "Sha256Digest.InvalidSha256Digest",
               "message": "A SHA-256 digest is 32 bytes"
@@ -22129,7 +22316,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha512Digest/check/0",
-              "condition": "value.length == 64",
+              "condition": "value.Length == 64",
               "rejects": "InvalidSha512Digest(\"A SHA-512 digest is 64 bytes\")",
               "rejection": "Sha512Digest.InvalidSha512Digest",
               "message": "A SHA-512 digest is 64 bytes"
@@ -22144,7 +22331,7 @@
           "checks": [
             {
               "anchor": "#/types/HmacSha256Tag/check/0",
-              "condition": "value.length == 32",
+              "condition": "value.Length == 32",
               "rejects": "InvalidHmacSha256Tag(\"An HMAC-SHA256 tag is 32 bytes\")",
               "rejection": "HmacSha256Tag.InvalidHmacSha256Tag",
               "message": "An HMAC-SHA256 tag is 32 bytes"
@@ -22159,7 +22346,7 @@
           "checks": [
             {
               "anchor": "#/types/HmacSha512Tag/check/0",
-              "condition": "value.length == 64",
+              "condition": "value.Length == 64",
               "rejects": "InvalidHmacSha512Tag(\"An HMAC-SHA512 tag is 64 bytes\")",
               "rejection": "HmacSha512Tag.InvalidHmacSha512Tag",
               "message": "An HMAC-SHA512 tag is 64 bytes"
@@ -22174,7 +22361,7 @@
           "checks": [
             {
               "anchor": "#/types/Md5Digest/check/0",
-              "condition": "value.length == 16",
+              "condition": "value.Length == 16",
               "rejects": "InvalidMd5Digest(\"An MD5 digest is 16 bytes\")",
               "rejection": "Md5Digest.InvalidMd5Digest",
               "message": "An MD5 digest is 16 bytes"
@@ -22189,7 +22376,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha1Digest/check/0",
-              "condition": "value.length == 20",
+              "condition": "value.Length == 20",
               "rejects": "InvalidSha1Digest(\"A SHA-1 digest is 20 bytes\")",
               "rejection": "Sha1Digest.InvalidSha1Digest",
               "message": "A SHA-1 digest is 20 bytes"
@@ -23009,8 +23196,8 @@
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2/check/0",
-              "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
+              "condition": "salt.Length >= 8",
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }"
             },
             {
               "anchor": "#/functions/Pbkdf2/check/1",
@@ -23141,8 +23328,8 @@
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2Bytes/check/0",
-              "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
+              "condition": "salt.Length >= 8",
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }"
             },
             {
               "anchor": "#/functions/Pbkdf2Bytes/check/1",

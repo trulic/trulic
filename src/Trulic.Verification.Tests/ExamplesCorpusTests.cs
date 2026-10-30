@@ -51,7 +51,7 @@ public class ExamplesCorpusTests
         // future example adding another table doesn't break this, and pin exact
         // counts (AGENTS.md: full mapping WITH counts). Its COVERAGE verifies —
         // the catch-all makes it trivially total. Its per-row REACHABILITY now
-        // verifies too: the `ZipCode` alias carries a `value.length == 5`
+        // verifies too: the `ZipCode` alias carries a `value.Length == 5`
         // refinement, and the string-id hybrid states a literal's length, so the
         // four row literals (all five characters) are each reachable under it.
         // These four rows Refused until the length projection was added (#897),
@@ -104,12 +104,14 @@ public class ExamplesCorpusTests
         // chain claims, and Order's Confirm row one. 166 -> 168: DeletionStatus
         // carries two claims about a transition (#744, §6.9.6). 168 -> 175
         // with the landing gate (#751): seven landings in the examples owe a
-        // proof, and each is a verified `AliasLanding` VC.
-        Assert.Equal(175, baselineVerdicts.Length);
+        // proof, and each is a verified `AliasLanding` VC. 175 -> 176 with
+        // #755: BoundedValueQualified gains the row that kills its argument
+        // transposition.
+        Assert.Equal(176, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 174,
+            [VerificationState.Verified] = 175,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -158,6 +160,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(175, sequential.Results.Count);
+        Assert.Equal(176, sequential.Results.Count);
     }
 }

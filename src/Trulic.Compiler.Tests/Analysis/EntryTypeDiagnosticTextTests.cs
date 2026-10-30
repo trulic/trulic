@@ -48,7 +48,7 @@ public sealed class EntryTypeDiagnosticTextTests
             + "is a case, so the arm can never match; check the spelling, or write a lowercase name such as "
             + "`foo` to bind the value." },
         // TRULIC2125: an entry as a sort key and as a max key.
-        { "return m.sort(kv => kv).length;",
+        { "return m.sort(kv => kv).Length;",
             $"TRULIC2125 The sort key is an entry of a {Map}, and an entry is not orderable." },
         { "return match m.filter(kv => true).max(kv => kv) {\n    Some(e) => 1\n    None => 0\n  };",
             $"TRULIC2125 The `max` key is an entry of a {Map}, and an entry is not orderable." },
@@ -63,20 +63,20 @@ public sealed class EntryTypeDiagnosticTextTests
         { "return m.count(kv => xs.contains(kv));",
             "TRULIC2132 `contains` on a value of type `List` takes an element of type `Integer`, and `kv` "
             + $"is an entry of a {Map}." },
-        { "return m.set(m.max(kv => kv.Value), 1).length;",
+        { "return m.set(m.max(kv => kv.Value), 1).Length;",
             "TRULIC2132 `set` on a value of type `Map` takes a key of type `String` at position 1, and "
             + $"`m.max(kv => kv.Value)` is an `Option` of an entry of a {Map}." },
         // TRULIC2120: a callback that returns an entry.
-        { "return m.filter(kv => kv).length;",
+        { "return m.filter(kv => kv).Length;",
             "TRULIC2120 `filter` requires a predicate that returns `Boolean`, and `kv => kv` returns an "
             + $"entry of a {Map}." },
         { "return m.filter(kv => true).sum(kv => kv);",
             "TRULIC2120 `sum` requires a selector that returns a number, and `kv => kv` returns an entry "
             + $"of a {Map}." },
         // TRULIC2122: a member an entry does not carry.
-        { "return m.count(kv => kv.keys.length > 0);",
-            "TRULIC2122 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
-            + "no intrinsic member; every value carries 'text'." },
+        { "return m.count(kv => kv.Keys.Length > 0);",
+            "TRULIC2122 'Keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
+            + "no intrinsic member; every value carries 'Text'." },
         // TRULIC2115: an entry, an Option of one and a List of them at a scalar
         // slot: a return, a `let` with a type, an argument and a field (#1143).
         { "return m.filter(kv => true);",
@@ -119,7 +119,7 @@ public sealed class EntryTypeDiagnosticTextTests
         // TRULIC2122: a member that is no field of a whole entry.
         { "return m.count(kv => kv.Year == 1);",
             "TRULIC2122 'Year' is not a member of an entry of a 'Map<String, Integer>'. An entry carries only "
-            + "'Key' and 'Value', and every value carries 'text'." },
+            + "'Key' and 'Value', and every value carries 'Text'." },
         // TRULIC2101: a literal arm over a whole entry.
         { "return m.count(kv => match kv {\n    1 => true\n    _ => false\n  });",
             "TRULIC2101 Pattern '1' is an Integer literal, and the match subject 'kv' is an entry of a "
@@ -221,7 +221,7 @@ public sealed class EntryTypeDiagnosticTextTests
     public static TheoryData<string, string> AggregateCells() => new()
     {
         // A List and an Option beside an `Integer` at `==`, and the common
-        // `xs.head == 1`.
+        // `xs.Head == 1`.
         { "return if (xs == 1) { 1 } else { 0 };", 
             "TRULIC2116 `List<Integer> == Integer` is not an equality this language defines. A value of type "
             + "`List<Integer>` is not an `Integer`, and this language defines no conversion between them." },
@@ -229,7 +229,7 @@ public sealed class EntryTypeDiagnosticTextTests
             "TRULIC2116 `Option<Integer> != Integer` is not an equality this language defines. A value of "
             + "type `Option<Integer>` is not an `Integer`, and this language defines no conversion between "
             + "them." },
-        { "return if (xs.head == 1) { 1 } else { 0 };", 
+        { "return if (xs.Head == 1) { 1 } else { 0 };", 
             "TRULIC2116 `Option<Integer> == Integer` is not an equality this language defines. A value of "
             + "type `Option<Integer>` is not an `Integer`, and this language defines no conversion between "
             + "them." },

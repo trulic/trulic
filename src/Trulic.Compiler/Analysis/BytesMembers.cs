@@ -39,7 +39,7 @@ public static class BytesMembers
     /// many alias hops the site's declared type stands on.
     /// <para>
     /// <see cref="Static"/> says how many alias hops the GENERAL lowering
-    /// survives. <c>length</c> lowers to <c>TrulicString.Length</c>, a static
+    /// survives. <c>Length</c> lowers to <c>TrulicString.Length</c>, a static
     /// call, and C# applies ONE user-defined conversion to an argument — so it
     /// needs no shape over a raw byte string or a one-hop alias, and does need
     /// one over a chain, which no single conversion reaches. Every other member
@@ -65,7 +65,7 @@ public static class BytesMembers
 
     private static readonly Member[] Table =
     [
-        new("length", "Integer", 0, ".Length", Static: true),
+        new("Length", "Integer", 0, ".Length", Static: true),
         new("get", "Option<Integer>", 1, ".Get({1})"),
         new("contains", "Boolean", 1, ".Contains({1})"),
         // The bounded truncations. Each gives a `Bytes` back, so none may take
@@ -74,7 +74,7 @@ public static class BytesMembers
         // passed).
         new("take", "Bytes", 1, ".Take({1})"),
         new("drop", "Bytes", 1, ".Drop({1})"),
-        new("reverse", "Bytes", 0, ".Reverse()"),
+        new("Reverse", "Bytes", 0, ".Reverse()"),
     ];
 
     /// <summary>

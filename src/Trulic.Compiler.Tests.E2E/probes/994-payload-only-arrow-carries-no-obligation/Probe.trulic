@@ -21,7 +21,7 @@ shape Order {
 
   transitions on Status {
     Cancel(reason: String) {
-      Draft => Cancelled(if (Note.length() > 3) { reason } else { Note })
+      Draft => Cancelled(if (Note.Length > 3) { reason } else { Note })
     }
   }
 }

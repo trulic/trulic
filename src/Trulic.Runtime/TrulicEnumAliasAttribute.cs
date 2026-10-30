@@ -8,7 +8,7 @@ namespace Trulic.Runtime;
 /// <summary>
 /// The wire string an <c>enum</c> member is declared with (<c>PastDue as
 /// "past_due"</c>, #353). The generated enum carries one per aliased member,
-/// so the member's text projection (<c>.text</c>, <see cref="TrulicText.Of"/>)
+/// so the member's text projection (<c>.Text</c>, <see cref="TrulicText.Of"/>)
 /// renders the alias while the C# member keeps its declared name. A member
 /// without the attribute renders as its name.
 /// </summary>

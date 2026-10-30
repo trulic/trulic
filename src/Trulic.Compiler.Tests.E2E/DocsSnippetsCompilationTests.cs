@@ -135,6 +135,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
+        "docs/language-reference.md#Docs.ScalarFieldPattern",
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
@@ -372,6 +373,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.ReadModel", 2),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
+        // §4.7.6's field pattern over a built-in scalar (#1249): a string's
+        // `Length` counts code points.
+        ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
@@ -596,8 +600,11 @@ public class DocsSnippetsCompilationTests
         // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
         // (§8) is checked. 55 -> 57 across the two: #744's checked machine and
         // #1241's demonstrated `Docs.Tally` each add one unexecuted block.
-        Assert.Equal(19, checkedOnly);
-        Assert.Equal(57, unexecuted.Count);
+        // 19 -> 18 and 57 -> 56 with #1249: §3.15.2's `Docs.SubjectInAGuard`,
+        // the guard written for a member a pattern could not read, is gone
+        // now that the pattern reads it.
+        Assert.Equal(18, checkedOnly);
+        Assert.Equal(56, unexecuted.Count);
     }
 
     /// <summary>

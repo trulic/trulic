@@ -5,7 +5,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The issue reported its measurement as a markdown table. That is coverage
 /// written down rather than committed: the four passing rows are the silence
-/// corpus for the fix — they are what a repair to <c>length</c> could break —
+/// corpus for the fix — they are what a repair to <c>Length</c> could break —
 /// and nothing was watching them. The axes are crossed here instead, so a new
 /// §3.12 member or a new list-producing intrinsic crosses every existing
 /// receiver automatically.
@@ -22,7 +22,7 @@ public class CollectionIntrinsicReceiverGridTests
     /// Cells that are NOT clean, each with the issue that accounts for it.
     /// <para>
     /// EMPTY, and that is the claim #728 asks for. The twelve
-    /// <c>length</c>/<c>get</c>/<c>set</c> cells over a
+    /// <c>Length</c>/<c>get</c>/<c>set</c> cells over a
     /// <c>filter</c>/<c>map</c>/<c>sort</c>/<c>chain</c> receiver would sit
     /// here if the list-producing intrinsics emitted <c>ImmutableList</c>:
     /// <c>TrulicString.Length</c> would lose its <c>TrulicList</c> overload to
@@ -67,7 +67,7 @@ public class CollectionIntrinsicReceiverGridTests
     public void Grid_CoversEveryListIntrinsic()
     {
         // `split` / `toLower` / `toUpper` take a String receiver, and
-        // `containsKey` / `keys` / `values` take a Map. Every call-spelled time
+        // `containsKey` / `Keys` / `Values` take a Map. Every call-spelled time
         // member takes a time receiver. So none of them is applicable to this
         // grid's List receiver. Everything else is. CollectionMapIntrinsicsE2ETests
         // crosses the Map read-back members against a Map receiver (#729).
@@ -79,7 +79,7 @@ public class CollectionIntrinsicReceiverGridTests
             new[]
             {
                 "split", "slice", "startsWith", "endsWith", "toLower", "toUpper",
-                "containsKey", "keys", "values", "remove",
+                "containsKey", "Keys", "Values", "remove",
             }
                 .Concat(Trulic.Compiler.Analysis.TemporalMembers.CallNames),
             StringComparer.Ordinal);
@@ -88,7 +88,7 @@ public class CollectionIntrinsicReceiverGridTests
         // whole coverage that branch has.
         var aliases = new HashSet<string>(StringComparer.Ordinal)
         {
-            "exists", "some", "all", "forall", "every", "reduce", "firstOrNone",
+            "exists", "some", "all", "forall", "every", "reduce",
         };
 
         var required = Trulic.Compiler.Analysis.IntrinsicMemberCalls.All

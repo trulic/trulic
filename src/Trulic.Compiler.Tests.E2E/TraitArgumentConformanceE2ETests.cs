@@ -434,7 +434,7 @@ public class TraitArgumentConformanceE2ETests
             pure Take(xs: List<Totalled>): Integer
               verify "a row" { ([Bill.Ex]) == 1 }
             {
-              return xs.length;
+              return xs.Length;
             }
             """), ("Consumer.trulic", """
             module Test.Consumer

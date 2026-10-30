@@ -230,7 +230,7 @@ public class ValueNameCaseTests
                 Ready(n) when n > Count => Status.Ready(n + Count)
                 _ => Status
               };
-              if ([Count].map(Item => Item + 1).length > 0) {
+              if ([Count].map(Item => Item + 1).Length > 0) {
                 return next;
               }
               return Status;
@@ -253,7 +253,7 @@ public class ValueNameCaseTests
                 Ready(n) when n > count => Status.Ready(n + count)
                 _ => status
               };
-              if ([count].map(item => item + 1).length > 0) {
+              if ([count].map(item => item + 1).Length > 0) {
                 return next;
               }
               return status;
@@ -292,11 +292,11 @@ public class ValueNameCaseTests
     /// </summary>
     [Theory]
     [InlineData(
-        "pure Utc(Zone: Zone): String {\n  return Zone.Utc.text;\n}",
-        "pure Utc(zone: Zone): String {\n  return Zone.Utc.text;\n}")]
+        "pure Utc(Zone: Zone): String {\n  return Zone.Utc.Text;\n}",
+        "pure Utc(zone: Zone): String {\n  return Zone.Utc.Text;\n}")]
     [InlineData(
-        "pure Size(Bytes: Bytes): Integer {\n  return Bytes.Empty.length;\n}",
-        "pure Size(bytes: Bytes): Integer {\n  return Bytes.Empty.length;\n}")]
+        "pure Size(Bytes: Bytes): Integer {\n  return Bytes.Empty.Length;\n}",
+        "pure Size(bytes: Bytes): Integer {\n  return Bytes.Empty.Length;\n}")]
     [InlineData(
         "pure Make(Status: Status): Status {\n  return Status.Ready(1);\n}",
         "pure Make(status: Status): Status {\n  return Status.Ready(1);\n}")]

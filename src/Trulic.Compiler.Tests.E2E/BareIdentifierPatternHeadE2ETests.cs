@@ -380,7 +380,7 @@ public class BareIdentifierPatternHeadE2ETests
     /// each. Over a member call that rejects, the match is the handling form
     /// (#860): a case that names no kind tests the success value, so it is
     /// refused against the success type like any other subject's (D16). The
-    /// call form <c>[s.Width].length()</c> is typed as its parenless form
+    /// call form <c>[s.Width].Length</c> is typed as its parenless form
     /// (#1105, <c>probes/1105-a-bare-name-over-a-zero-argument-call-form</c>).
     /// </summary>
     [Theory]
@@ -420,7 +420,7 @@ public class BareIdentifierPatternHeadE2ETests
             SubjectRoute.TotalCall => (Over("Twice(s.Width)"), "Twice(s.Width)", "match subject", PatternSite.Match),
             SubjectRoute.UfcsCall => (Over("s.Width.Twice()"), "Twice(s.Width)", "match subject", PatternSite.Match),
             SubjectRoute.IntrinsicMemberCall => (Over("[s.Width].count(x => x > 0)"), "[s.Width].count(x => x > 0)", "match subject", PatternSite.Match),
-            SubjectRoute.ZeroArgumentCallForm => (Over("[s.Width].length()"), "[s.Width].length()", "match subject", PatternSite.Match),
+            SubjectRoute.ZeroArgumentCallForm => (Over("[s.Width].Length"), "[s.Width].Length", "match subject", PatternSite.Match),
             SubjectRoute.TotalTemporalMemberCall => (Over("day.plusClamping(span)"), "day.plusClamping(span)", "match subject", PatternSite.Match),
             SubjectRoute.RejectingTemporalMemberCall => (Over("day.plus(span)"), "day.plus(span)", "match subject", PatternSite.Match),
             SubjectRoute.LambdaParameter => (

@@ -17,7 +17,12 @@ public static class IntrinsicCallAnalyzer
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
-                if (ParenlessMember(site.Node, qualifiers) is { } parenless)
+                if (CalledValueMember(site, analysis) is var (value, at)
+                    && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+                    diagnostics.Add(MemberSpellings.CallSpelling(
+                        value, at, analysis.NamesAFunction(new QualifiedIdentifierExpr([value], at)),
+                        ((CallExpr)site.Node).Arguments.Count > 0));
+                else if (ParenlessMember(site.Node, qualifiers) is { } parenless)
                     CheckParenless(site, parenless, analysis, diagnostics);
                 else
                     Check(site, analysis, diagnostics);
@@ -59,6 +64,64 @@ public static class IntrinsicCallAnalyzer
             if (qualifiers.Contains(string.Join(".", path.Parts.Take(i)))) first = i;
         }
         return first;
+    }
+
+    /// <summary>
+    /// A built-in member that takes no argument, written as a call:
+    /// <c>xs.Head()</c> (#1249). It is a value, so
+    /// <see cref="DiagnosticCodes.MemberSpelling"/> refuses the parentheses,
+    /// whatever they hold. A member the receiver declares and a case of a
+    /// type (<c>Kind.Text("a")</c>) are not built-in members, and are left
+    /// alone. A time member written as a call names no intrinsic, so the
+    /// undefined-reference rule reports it, and a receiver that does not
+    /// carry the member stays TRULIC2122's. One mistake earns one report.
+    /// </summary>
+    private static (string Member, SourceLocation At)? CalledValueMember(BoundSite site, ModuleAnalysis analysis)
+    {
+        var (receiver, member, at) = site.Node switch
+        {
+            CallExpr { Target: MemberAccessExpr access } => (access.Object, access.MemberName, MemberSpellings.NameLocation(access)),
+            CallExpr { Target: QualifiedIdentifierExpr path } =>
+                (path.Parts.Count == 2
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : (AstNode)new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+                    path.Parts[^1],
+                    MemberSpellings.NameLocation(path, path.Parts.Count - 1)),
+            _ => (null, null, default!),
+        };
+        if (receiver is null || member is null) return null;
+        if (!IntrinsicMemberCalls.ZeroArgument(member)) return null;
+        var type = ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (site.Node is CallExpr { Target: QualifiedIdentifierExpr called }
+            && !QualifiedCallReadsAValue(called, site, analysis))
+        {
+            return null;
+        }
+        // A member a byte string does not carry is TRULIC2118's to refuse.
+        if (type is not null
+            && analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" }
+            && BytesMembers.Of(member) is null && !IntrinsicMemberCalls.UniversalProjection(member))
+        {
+            return null;
+        }
+        return type is not null && analysis.DeclaresMember(type, member) ? null : (member, at);
+    }
+
+    /// <summary>
+    /// Whether the dotted call <paramref name="called"/> reads a member of a
+    /// value. A path that starts at a value reads a member of it. One that
+    /// starts at a type reads a member only past a value it names
+    /// (<c>Holder.Sample.Value.Length()</c>): <c>Kind.Text("a")</c> builds a
+    /// case, and <c>L.Head(xs)</c> calls an imported function.
+    /// </summary>
+    internal static bool QualifiedCallReadsAValue(QualifiedIdentifierExpr called, BoundSite site, ModuleAnalysis analysis)
+    {
+        if (site.Scope.ContainsKey(called.Parts[0]) || site.Binders.Contains(called.Parts[0]))
+            return true;
+        if (called.Parts.Count < 3)
+            return false;
+        var receiver = new QualifiedIdentifierExpr([.. called.Parts.Take(called.Parts.Count - 1)], called.Location);
+        return ExpressionTypes.Read(receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null;
     }
 
     private static bool NeedsParentheses(string name) =>
@@ -115,7 +178,7 @@ public static class IntrinsicCallAnalyzer
     /// <summary>
     /// The spelling the parenless member ends. On a called path it is the path
     /// up to that member, as a value spelling writes it apart from the call:
-    /// <c>r.plus.length()</c> is the site <c>r.plus</c> and the call. So a
+    /// <c>r.plus.Head()</c> is the site <c>r.plus</c> and the call. So a
     /// refusal of a later segment does not stand in for this one.
     /// </summary>
     private static AstNode ParenlessSpelling(AstNode node, string member)
@@ -135,7 +198,7 @@ public static class IntrinsicCallAnalyzer
     /// <c>Zone</c> in <c>Zone.Utc.in</c>, and the member names after it in
     /// source order. <see cref="BuiltInConstructorAnalyzer"/> refuses every
     /// member read off such a path (TRULIC2110), so this rule does not report
-    /// it a second time. A member past the RENDERING (<c>Zone.Utc.text.take</c>)
+    /// it a second time. A member past the RENDERING (<c>Zone.Utc.Text.take</c>)
     /// is a <c>String</c> member. TRULIC2110 does not refuse it, so this rule
     /// does (#1036). The caller tests the rendering with the same
     /// <see cref="IntrinsicMemberCalls.UniversalProjection"/> that

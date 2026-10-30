@@ -32,7 +32,7 @@ public class LiteralLandingTests
           check value.count(x => x > 0) > 0 rejects Idle("a busy list holds a positive item")
 
         type Items: List<Integer>
-          check value.length > 0 rejects NoItems("a list of items is not empty")
+          check value.Length > 0 rejects NoItems("a list of items is not empty")
 
         type Positives: List<Integer>
           check value.all(x => x > 0) rejects NotPositive("every item is positive")
@@ -133,8 +133,8 @@ public class LiteralLandingTests
     [Theory]
     [InlineData("let none: Present = None;", "`None` is not a valid Present: it fails `value != None` (Present.Absent).")]
     [InlineData("let zero: NotZero = Some(0);", "`Some(0)` is not a valid NotZero: it fails `value != Some(0)` (NotZero.Zeroed).")]
-    [InlineData("let empty: Items = [];", "`[]` is not a valid Items: it fails `value.length > 0` (Items.NoItems).")]
-    [InlineData("let boxed = ItemsBox { V: [] };", "`[]` is not a valid Items: it fails `value.length > 0` (Items.NoItems).")]
+    [InlineData("let empty: Items = [];", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
+    [InlineData("let boxed = ItemsBox { V: [] };", "`[]` is not a valid Items: it fails `value.Length > 0` (Items.NoItems).")]
     [InlineData("let constant: Positives = [1, 0];", "`[1, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
     [InlineData("let known: Positives = [n, 0];", "`[n, 0]` is not a valid Positives: it fails `value.all(x => x > 0)` (Positives.NotPositive).")]
     public void ALiteralTheJudgeReads_ThatFailsACheck_IsASureFailure(string line, string message)

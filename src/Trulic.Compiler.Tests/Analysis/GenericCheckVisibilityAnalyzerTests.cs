@@ -25,7 +25,7 @@ public class GenericCheckVisibilityAnalyzerTests
     [Fact]
     public void Page_TypeAgnosticChecks_AreAllowed()
     {
-        // PageNumber >= 1 is over Integer (no T). Items.length <= PageSize reads
+        // PageNumber >= 1 is over Integer (no T). Items.Length <= PageSize reads
         // .length off List<T> (receiver is List<T>, not a bare T) — result T-free.
         var diagnostics = Analyze("""
             module Test.Page
@@ -35,7 +35,7 @@ public class GenericCheckVisibilityAnalyzerTests
               PageNumber: Integer
               PageSize: Integer
               check PageNumber >= 1 rejects BadPage("num")
-              check Items.length <= PageSize rejects BadPage("size")
+              check Items.Length <= PageSize rejects BadPage("size")
             }
             """);
 
@@ -45,7 +45,7 @@ public class GenericCheckVisibilityAnalyzerTests
     [Fact]
     public void LengthOnTypeParameterList_IsAllowed()
     {
-        // `.length` is the canonical allowed type-agnostic operation: the receiver
+        // `.Length` is the canonical allowed type-agnostic operation: the receiver
         // is List<T> (a container), not a bare T, and the result (Integer) is
         // T-free. This pins that the example the TRULIC2089 message cites actually
         // passes the analyzer — it must never be flagged (length is T-agnostic).
@@ -55,7 +55,7 @@ public class GenericCheckVisibilityAnalyzerTests
             shape Bag<T> {
               Items: List<T>
               Capacity: Integer
-              check Items.length <= Capacity rejects BadBag("over")
+              check Items.Length <= Capacity rejects BadBag("over")
             }
             """);
 
@@ -124,7 +124,7 @@ public class GenericCheckVisibilityAnalyzerTests
         // The message names the offending sub-expression for locatability.
         Assert.Contains("`Start <= End`", d.Message);
         // The cited allowed operations must be real surface syntax — never `.isSome()`.
-        Assert.Contains("`.length`", d.Message);
+        Assert.Contains("`.Length`", d.Message);
         Assert.DoesNotContain("isSome", d.Message);
         // Location points at the offending `Start <= End` expression (line 6).
         Assert.Equal(6, d.Location.Line);
@@ -350,7 +350,7 @@ public class GenericCheckVisibilityAnalyzerTests
 
     private const string Opaque =
         "; a type-parameter value is opaque — only type-agnostic operations (equality, and container "
-        + "operations like `.length` whose result is type-parameter-free) are allowed, not ordering, "
+        + "operations like `.Length` whose result is type-parameter-free) are allowed, not ordering, "
         + "arithmetic, member access, or indexing";
 
     /// <summary>

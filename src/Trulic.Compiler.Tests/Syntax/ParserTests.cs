@@ -427,7 +427,7 @@ error HashError {
 }
 
 public extern Derive(password: String, salt: Bytes): Result<String, HashError>
-  check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+  check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
   verify ""floor boundary"" {
     (""pw"", Bytes.FromString(""saltsalt"")) == ""x""
   }
@@ -455,7 +455,7 @@ public extern Derive(password: String, salt: Bytes): Result<String, HashError>
   verify ""floor boundary"" {
     (""pw"", Bytes.FromString(""saltsalt"")) == ""x""
   }
-  check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+  check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Derive");
         Assert.Single(fn.Checks);
@@ -2824,8 +2824,8 @@ pure Greet(user: User): String
 
             pure AddItem(order: String, item: String): String
               rejects OrderError
-              check order.length < 10
-                rejects OrderError.TooManyItems(order.length + 1, 10)
+              check order.Length < 10
+                rejects OrderError.TooManyItems(order.Length + 1, 10)
             {
               return order;
             }
@@ -2849,8 +2849,8 @@ pure Greet(user: User): String
 
             pure AddItem(order: String, item: String): String
               rejects OrderError
-              check order.length < 10
-                rejects OrderError.TooManyItems(order.length + 1, 10)
+              check order.Length < 10
+                rejects OrderError.TooManyItems(order.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
               return order;
@@ -2898,8 +2898,8 @@ pure Greet(user: User): String
 
             pure AddItem(order: String, item: String): String
               rejects OrderError
-              check order.length < 10
-                rejects OrderError.TooManyItems(order.length + 1, 10)
+              check order.Length < 10
+                rejects OrderError.TooManyItems(order.Length + 1, 10)
               verify "Happy path" {
                 ("x", "y") == "x"
               }
@@ -2956,7 +2956,7 @@ pure Greet(user: User): String
 
             shape Order {
               Items: List
-              check "non-empty" Items.length > 0 rejects EmptyOrder
+              check "non-empty" Items.Length > 0 rejects EmptyOrder
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
@@ -2976,8 +2976,8 @@ pure Greet(user: User): String
 
             pure AddItem(order: String, item: String): String
               rejects OrderError
-              check "within-cap" order.length < 10
-                rejects OrderError.TooManyItems(order.length + 1, 10)
+              check "within-cap" order.Length < 10
+                rejects OrderError.TooManyItems(order.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
               return order;
@@ -3068,7 +3068,7 @@ pure Greet(user: User): String
             module Test.Labels
 
             type Code: String
-              check "x".length > 0 rejects InvalidCode
+              check "x".Length > 0 rejects InvalidCode
             """);
         var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
         Assert.Null(check.Label);
@@ -3109,7 +3109,7 @@ pure Greet(user: User): String
     [InlineData("(value >= 18)")]
     [InlineData("(value >= 18) && (value < 130)")]
     [InlineData("(value + 1) > 19")]
-    [InlineData("(value).length > 0")]
+    [InlineData("(value).Length > 0")]
     public void CheckLabel_ParenthesizedCondition_KeepsTheLabelInEveryShape(string condition)
     {
         var module = Parse($"""
@@ -3150,7 +3150,7 @@ pure Greet(user: User): String
 
             pure Trim(order: String): String
               rejects OrderError
-              check "within-cap" (order.length < 10) rejects OrderError.TooLong
+              check "within-cap" (order.Length < 10) rejects OrderError.TooLong
             {
               return order;
             }

@@ -364,13 +364,13 @@ public class RefusalCensusTests
         {
             "ListMember",
             "module CensusFixture.ListMember\n\nshape Basket {\n  Items: List<Integer>\n"
-            + "  Total: Integer\n  check Items.add(1).length <= Total rejects \"too many\"\n}\n",
+            + "  Total: Integer\n  check Items.add(1).Length <= Total rejects \"too many\"\n}\n",
             "UnencodedListMember", "EncoderOwned", "Refused"
         },
         {
             "CollectionMember",
             "module CensusFixture.CollectionMember\n\nshape Cart {\n  Items: List<Integer>\n"
-            + "  Total: Integer\n  check Items.filter(x => x > 0).length <= Total rejects \"too many\"\n}\n",
+            + "  Total: Integer\n  check Items.filter(x => x > 0).Length <= Total rejects \"too many\"\n}\n",
             "UnencodedCollectionMember", "EncoderOwned", "Refused"
         },
         {
@@ -440,7 +440,7 @@ public class RefusalCensusTests
     /// that row in would measure two things at once.</para>
     /// <para>What remains unmodellable is named in the message the arm reads:
     /// format and `matches`, prefix and suffix tests, ordering, cross-column
-    /// comparisons. Equality, membership and `.length` against an integer
+    /// comparisons. Equality, membership and `.Length` against an integer
     /// literal are modelled, which is why `examples/Core.trulic` left this
     /// cause.</para>
     /// </remarks>
@@ -669,7 +669,7 @@ public class RefusalCensusTests
     /// </summary>
     /// <remarks>
     /// The #893 reading rests on WHICH three rows these are: a `contains` on a
-    /// `String` and two `reverse` on `Bytes`, none of them a `List` map or
+    /// `String` and two `Reverse` on `Bytes`, none of them a `List` map or
     /// fold. The count alone holds while one of them is replaced by a genuine
     /// `List.fold` refusal, which would make the #893 decline wrong and leave
     /// every other assertion green.
@@ -1218,6 +1218,16 @@ public class RefusalCensusTests
         if (CalleeNamedIn(message) is { } callee)
         {
             matched.Add(UnresolvedCallee(message) ? RefusalCause.UnencodedCall : CalleeCause(callee));
+        }
+
+        // A member the encoder refuses BY NAME, whichever way it is reached
+        // (#729): `xs.Reverse` is a value since #1249, so it arrives here as
+        // a projection rather than as a member call. The table is the
+        // encoder's own, so a name it gains is classified with no edit here.
+        foreach (var (member, refusal) in global::Trulic.Verification.Smt.SmtExprEncoder.NameKeyedRefusals)
+        {
+            if (message.Contains($"`{member}` is refused: {refusal}", StringComparison.Ordinal))
+                matched.Add(CalleeCause(member));
         }
 
         // Every `match` form the encoder still declines opens with the construct

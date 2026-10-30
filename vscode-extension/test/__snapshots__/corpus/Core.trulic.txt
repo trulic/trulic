@@ -100,8 +100,8 @@
     | "Phone"→variable.other.variant.trulic  "as"→keyword.other.as.trulic  "\""→punctuation.definition.string.begin.trulic  "call_center"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  62 | }
     | "}"→punctuation.section.block.end.trulic
- 64 | /// A label per channel. `.text` renders the alias where one is declared.
-    | "/// A label per channel. `.text` renders the alias where one is declared."→comment.line.documentation.trulic
+ 64 | /// A label per channel. `.Text` renders the alias where one is declared.
+    | "/// A label per channel. `.Text` renders the alias where one is declared."→comment.line.documentation.trulic
  65 | pure ChannelLabel(channel: Channel): String
     | "pure"→storage.type.function.trulic  "ChannelLabel"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "channel"→variable.parameter.trulic  ": "→meta.function.trulic  "Channel"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
  66 |   verify "every channel has a label" {
@@ -122,8 +122,8 @@
     | "Web"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "online"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
  74 |     Store => "in store"
     | "Store"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  "\""→punctuation.definition.string.begin.trulic  "in store"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
- 75 |     Phone => channel.text
-    | "Phone"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  " channel"→-  "."→punctuation.accessor.trulic  "text"→variable.other.member.trulic
+ 75 |     Phone => channel.Text
+    | "Phone"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  " channel"→-  "."→punctuation.accessor.trulic  "Text"→variable.other.member.trulic
  76 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
  77 | }
@@ -450,16 +450,16 @@
     | "pure"→storage.type.function.trulic  "AddItem"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "item"→variable.parameter.trulic  ": "→meta.function.trulic  "LineItem"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Order"→entity.name.type.custom.trulic
 267 |   rejects ItemLimitError
     | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic
-268 |   check order.Items.length < 10
-    | "check"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "<"→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-269 |     rejects ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
-    | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  " { "→-  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ", "→-  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  " }"→-
+268 |   check order.Items.Length < 10
+    | "check"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "<"→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
+269 |     rejects ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }
+    | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  " { "→-  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ", "→-  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  " }"→-
 270 |   verify "Add Item" {
     | "verify"→keyword.declaration.verify.trulic  "\"Add Item\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 271 |     (Order.Draft, LineItem.Standard) is {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-272 |       Items.length: 2,
-    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ","→meta.block.trulic
+272 |       Items.Length: 2,
+    | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ","→meta.block.trulic
 273 |       Total: > 30.00,
     | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  ">"→keyword.operator.comparison.trulic  "30.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
 274 |       Items.contains(LineItem.Standard),

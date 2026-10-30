@@ -442,7 +442,7 @@ public sealed class BareVariantValueTests : IDisposable
                 ([1]) == 1
               }
             {
-              return xs.map(x => {V}).length;
+              return xs.map(x => {V}).Length;
             }
             """),
         ("== an Integer", """

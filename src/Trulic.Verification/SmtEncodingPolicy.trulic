@@ -338,7 +338,7 @@ union RefusalCause {
   UnencodableTableColumn
   /// A `String` column carries a refinement the string-hybrid solver cannot
   /// state. It states equality and membership over string literals, and
-  /// `.length` against an integer literal; what remains is format (`matches`),
+  /// `.Length` against an integer literal; what remains is format (`matches`),
   /// prefix and suffix tests, ordering between strings, a comparison against a
   /// non-literal, and any relation between two string columns. The string
   /// theory closes those.

@@ -36,7 +36,7 @@ pure FinalTag(tags: List<String>): Option<String>
     ([]) == None
   }
 {
-  return tags.last;
+  return tags.Last;
 }
 
 /// The first occurrence of each tag, in the author's order.
@@ -45,7 +45,7 @@ pure UniqueTags(tags: List<String>): List<String>
     (["fragile", "bulk", "fragile"]) == ["fragile", "bulk"]
   }
 {
-  return tags.distinct();
+  return tags.Distinct;
 }
 
 /// All tags from ordered batches, with one list level removed.
@@ -54,7 +54,7 @@ pure AllTags(batches: List<List<String>>): List<String>
     ([["bulk"], [], ["fragile", "insured"]]) == ["bulk", "fragile", "insured"]
   }
 {
-  return batches.flatten;
+  return batches.Flatten;
 }
 
 /// Routing overrides without one destination.

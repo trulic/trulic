@@ -121,7 +121,7 @@ public class TypeUnionLspTests
     {
         var (workspace, line, column) = Open("""
                 Card c => ‸c.Number
-                List<Integer> xs => xs.length
+                List<Integer> xs => xs.Length
                 Cash(amount) => amount
             """);
 
@@ -139,9 +139,9 @@ public class TypeUnionLspTests
     /// renames that read too, as it does through an inline case's binder.
     /// </summary>
     [Theory]
-    [InlineData("Card { Owner: o } => o.Name.length", 21, 28)]
-    [InlineData("Card c => c.Owner.Name.length", 21, 23)]
-    [InlineData("Wire { Who: w } => w.Name.length", 21, 26)]
+    [InlineData("Card { Owner: o } => o.Name.Length", 21, 28)]
+    [InlineData("Card c => c.Owner.Name.Length", 21, 23)]
+    [InlineData("Wire { Who: w } => w.Name.Length", 21, 26)]
     public void ARenamedField_IsRenamedWhereANameItsCaseBindsReadsIt(string arm, int line, int column)
     {
         const string uri = "file:///owner.trulic";
@@ -191,10 +191,10 @@ public class TypeUnionLspTests
     [Theory]
     [InlineData("return match t {\n    Card c => c.‸Number\n    _ => 0\n  };", new[] { "Number", "Owner" })]
     [InlineData("return match t {\n    Cash c => c.‸Amount\n    _ => 0\n  };", new[] { "Amount" })]
-    [InlineData("return match t {\n    Card { Owner: o } => o.‸Name.length\n    _ => 0\n  };", new[] { "Email", "Name" })]
+    [InlineData("return match t {\n    Card { Owner: o } => o.‸Name.Length\n    _ => 0\n  };", new[] { "Email", "Name" })]
     [InlineData("return match card {\n    x => x.‸Number\n  };", new[] { "Number", "Owner" })]
-    [InlineData("return card.Owner.‸Name.length;", new[] { "Email", "Name" })]
-    [InlineData("return account.‸Handle.length;", new[] { "Id", "Handle" })]
+    [InlineData("return card.Owner.‸Name.Length;", new[] { "Email", "Name" })]
+    [InlineData("return account.‸Handle.Length;", new[] { "Id", "Handle" })]
     public void AfterADot_TheReceiversMembersAreOffered(string body, string[] expected)
     {
         var lines = ("""

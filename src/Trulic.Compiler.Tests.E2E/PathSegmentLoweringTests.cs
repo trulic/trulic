@@ -46,7 +46,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
     /// <summary>
     /// A byte string's member on a path from an example lowers through the
-    /// byte-string table, as on a value. The collection <c>reverse</c> over a
+    /// byte-string table, as on a value. The collection <c>Reverse</c> over a
     /// <c>TrulicBytes</c> was CS0411, and the result row tells the two
     /// lowerings apart.
     /// </summary>
@@ -69,7 +69,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 () == Bytes.FromHex("0201")
               }
             {
-              return Box.Full.Blob.reverse;
+              return Box.Full.Blob.Reverse;
             }
 
             pure Lengths(): Integer
@@ -77,14 +77,14 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 () == 3
               }
             {
-              return Box.Full.Blob.reverse.length + Box.Full.Blob.take(1).length;
+              return Box.Full.Blob.Reverse.Length + Box.Full.Blob.take(1).Length;
             }
             """));
     }
 
     /// <summary>A time component before another member on a value-headed
     /// path: each segment lowers in turn, the component by its table and
-    /// <c>text</c> by its own. <c>text</c> was written verbatim (CS1061). A
+    /// <c>Text</c> by its own. <c>Text</c> was written verbatim (CS1061). A
     /// lowercase head parses as a member access, so the head is
     /// capitalised.</summary>
     [Fact]
@@ -98,7 +98,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 (Date("2024-01-02")) == 4
               }
             {
-              return day.Year.text.length;
+              return day.Year.Text.Length;
             }
             """));
     }
@@ -123,7 +123,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
     }
 
     /// <summary>The call form of a zero-argument member at the end of a path
-    /// reads as <c>s.reverse()</c> does on a value.</summary>
+    /// reads as <c>s.Reverse</c> does on a value.</summary>
     [Fact]
     public void TheCallFormOfAZeroArgumentMember_OnAPath_Runs()
     {
@@ -145,7 +145,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 ("ab", [3, 1]) == true
               }
             {
-              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Items.head().Value == xs.head().Value && Subject.Sample.Items.firstOrNone().Value == xs.firstOrNone().Value;
+              return Subject.Sample.Label.Reverse.Length == s.Reverse.Length && Subject.Sample.Items.Head.Value == xs.Head.Value && Subject.Sample.Items.FirstOrNone.Value == xs.FirstOrNone.Value;
             }
             """));
     }
@@ -174,7 +174,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                   }
                 {
                   let draft = Status.Draft;
-                  return Status.Draft.text == draft.text;
+                  return Status.Draft.Text == draft.Text;
                 }
                 """),
         };
@@ -218,7 +218,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
               }
             {
               let bare = {{head}}.{{value}};
-              return {{head}}.{{value}}.text == bare.text;
+              return {{head}}.{{value}}.Text == bare.Text;
             }
             """));
     }
@@ -271,26 +271,26 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Size(bytes: Bytes): Integer
               verify "the empty byte string" { (Bytes.FromHex("00ff")) == 0 }
             {
-              return Bytes.Empty.length;
+              return Bytes.Empty.Length;
             }
 
             pure Text(uuid: Uuid): Integer
               verify "the empty identifier" { (Uuid.Empty) == 36 }
             {
-              return Uuid.Empty.text.length;
+              return Uuid.Empty.Text.Length;
             }
 
             pure Field(bytes: Blob): Integer
               verify "the field of the value" { (Blob { Empty: "abc" }) == 3 }
             {
-              return bytes.Empty.length;
+              return bytes.Empty.Length;
             }
             """));
     }
 
     /// <summary>
     /// A declared member after a zero-argument intrinsic on a path reads like
-    /// the same member on a value (#1085): <c>head</c> gives an
+    /// the same member on a value (#1085): <c>Head</c> gives an
     /// <c>Option</c>, and <c>.Value</c> reads it.
     /// </summary>
     [Fact]
@@ -312,7 +312,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 () == 3
               }
             {
-              return Box.Full.Items.head.Value;
+              return Box.Full.Items.Head.Value;
             }
             """));
     }
@@ -338,7 +338,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 () == 3
               }
             {
-              return Box.Full.Items.length.Missing;
+              return Box.Full.Items.Length.Missing;
             }
             """.ReplaceLineEndings("\n"));
 
@@ -350,15 +350,15 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
     /// <summary>
     /// A member after an intrinsic whose result the binder cannot type is not
-    /// judged, but a later prefix the binder types again (<c>.text</c> gives a
+    /// judged, but a later prefix the binder types again (<c>.Text</c> gives a
     /// <c>String</c>) is: the member after it is refused on a path as on a
     /// value.
     /// </summary>
     [Theory]
-    [InlineData("xs: List<Integer>", "xs.head.Value.text.Missing", 30)]
-    [InlineData("xs: List<Integer>", "Box.Full.Items.head.Value.text.Missing", 42)]
-    [InlineData("s: String", "s.reverse.text.Missing", 26)]
-    [InlineData("s: String", "Box.Full.Label.reverse.text.Missing", 39)]
+    [InlineData("xs: List<Integer>", "xs.Head.Value.Text.Missing", 30)]
+    [InlineData("xs: List<Integer>", "Box.Full.Items.Head.Value.Text.Missing", 42)]
+    [InlineData("s: String", "s.Reverse.Text.Missing", 26)]
+    [InlineData("s: String", "Box.Full.Label.Reverse.Text.Missing", 39)]
     public void AMemberAfterARetypedPrefix_IsRefused(string parameter, string expression, int column)
     {
         File.WriteAllText(Path.Combine(_root, "M.trulic"), $$"""
@@ -388,7 +388,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
     }
 
     /// <summary>
-    /// <c>head</c> and <c>firstOrNone</c> over a <c>List</c> give an
+    /// <c>Head</c> and <c>FirstOrNone</c> over a <c>List</c> give an
     /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
     /// <c>.Value</c> after one still lower and run, on a value and on a path.
     /// </summary>
@@ -409,13 +409,13 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Rendered(xs: List<Integer>): Boolean
               verify "the rendering of the first item" { ([3, 1]) == true }
             {
-              return xs.head.text == Box.Full.Items.firstOrNone.text;
+              return xs.Head.Text == Box.Full.Items.FirstOrNone.Text;
             }
 
             pure Matched(xs: List<Integer>): Integer
               verify "a match over the first item" { ([3, 1]) == 3 }
             {
-              return match xs.head {
+              return match xs.Head {
                 Some(n) => n
                 None => 0
               };
@@ -424,7 +424,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure MatchedOnAPath(): Integer
               verify "a match over the first item on a path" { () == 3 }
             {
-              return match Box.Full.Items.firstOrNone {
+              return match Box.Full.Items.FirstOrNone {
                 Some(n) => n
                 None => 0
               };
@@ -433,15 +433,15 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Unwrapped(xs: List<Integer>): Integer
               verify "the first item" { ([3, 1]) == 4 }
             {
-              return xs.head.Value + Box.Full.Items.last.Value;
+              return xs.Head.Value + Box.Full.Items.Last.Value;
             }
             """));
     }
 
     /// <summary>
     /// A user function named like a LINQ member (<c>Last</c>, <c>Any</c>) is
-    /// emitted as an extension method. The lowering of <c>head</c>,
-    /// <c>firstOrNone</c> and <c>last</c> calls LINQ statically, so the user
+    /// emitted as an extension method. The lowering of <c>Head</c>,
+    /// <c>FirstOrNone</c> and <c>Last</c> calls LINQ statically, so the user
     /// function does not capture it (#1102). A user <c>First</c> captured the
     /// call too, and recursed until the process overflowed its stack, so no
     /// in-process row can hold that spelling.
@@ -467,19 +467,19 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure TheLast(xs: List<Integer>): Integer
               verify "the last item" { ([7, 2]) == 2 }
             {
-              return xs.last.Value;
+              return xs.Last.Value;
             }
 
             pure TheFirst(xs: List<Integer>): Integer
               verify "the first item" { ([7, 2]) == 7 }
             {
-              return xs.head.Value + xs.firstOrNone.Value - 7;
+              return xs.Head.Value + xs.FirstOrNone.Value - 7;
             }
             """));
     }
 
     /// <summary>
-    /// <c>head</c> and <c>firstOrNone</c> over a sequence the binder cannot
+    /// <c>Head</c> and <c>FirstOrNone</c> over a sequence the binder cannot
     /// type (the result of <c>map</c> over a <c>Map</c>) keep the lowering
     /// they had before they had a signature (#1102).
     /// </summary>
@@ -492,20 +492,20 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Head(m: Map<String, Integer>): Integer
               verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
             {
-              return m.map(kv => 1).head.Value;
+              return m.map(kv => 1).Head.Value;
             }
 
             pure First(m: Map<String, Integer>): Integer
               verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
             {
-              return m.map(kv => 1).firstOrNone.Value;
+              return m.map(kv => 1).FirstOrNone.Value;
             }
             """));
     }
 
     /// <summary>
     /// The binder gives <c>toLower(l)</c>, <c>toUpper(l)</c> and
-    /// <c>text()</c> a <c>String</c> result (#1102), so each member that a
+    /// <c>Text</c> a <c>String</c> result (#1102), so each member that a
     /// <c>String</c> carries lowers and runs after them. Untyped, <c>slice</c>
     /// and <c>startsWith</c> stayed verbatim (CS1061), and <c>.Value</c> after
     /// a <c>map</c> over them was not declared (TRULIC2123).
@@ -519,7 +519,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Length(s: String): Integer
               verify "the length" { ("AB") == 2 }
             {
-              return s.toLower(Locale.Invariant).length;
+              return s.toLower(Locale.Invariant).Length;
             }
 
             pure Take(s: String): String
@@ -543,13 +543,13 @@ public sealed class PathSegmentLoweringTests : IDisposable
             pure Digits(n: Integer): Integer
               verify "the digits" { (12) == 2 }
             {
-              return n.text().length;
+              return n.Text.Length;
             }
 
             pure FirstLength(xs: List<String>): Integer
               verify "the first mapped length" { (["AB"]) == 2 }
             {
-              return xs.map(x => x.toLower(Locale.Invariant)).head().Value.length;
+              return xs.map(x => x.toLower(Locale.Invariant)).Head.Value.Length;
             }
             """));
     }
@@ -570,7 +570,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
               }
             {
               let m = Moment;
-              return Moment.text == m.text;
+              return Moment.Text == m.Text;
             }
             """));
     }
@@ -584,7 +584,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// verify row names the capability's input.
     /// </summary>
     [Theory]
-    [InlineData("return moment.text == other.text;")]
+    [InlineData("return moment.Text == other.Text;")]
     [InlineData("return moment == other;")]
     public void AParameterSpelledLikeACapability_IsTheParameter(string body)
     {
@@ -604,20 +604,19 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// <summary>
     /// A member a <c>String</c> shares with a collection and whose result is
     /// its receiver gives a <c>String</c>, counted in code points as
-    /// <c>length</c> is (#1084): on a value, on a path from an example, after
+    /// <c>Length</c> is (#1084): on a value, on a path from an example, after
     /// the rendering of a constructor, and as an intermediate segment. The
     /// collection lowering gave a sequence of characters (CS0029).
     /// </summary>
     [Theory]
     [InlineData("s.take(2)", "ab")]
     [InlineData("s.drop(2)", "c👍")]
-    [InlineData("s.reverse", "👍cba")]
-    [InlineData("s.reverse()", "👍cba")]
+    [InlineData("s.Reverse", "👍cba")]
     [InlineData("s.take(0) + s.drop(9)", "")]
     [InlineData("Subject.Sample.Label.take(1)", "a")]
-    [InlineData("Subject.Sample.Label.reverse", "👍cba")]
-    [InlineData("Subject.Sample.Label.reverse.take(1)", "👍")]
-    [InlineData("Zone.Utc.text.take(1)", "U")]
+    [InlineData("Subject.Sample.Label.Reverse", "👍cba")]
+    [InlineData("Subject.Sample.Label.Reverse.take(1)", "👍")]
+    [InlineData("Zone.Utc.Text.take(1)", "U")]
     public void AStringMemberWhoseResultIsItsReceiver_GivesAString(string expression, string expected)
     {
         AssertRuns(1, ("M.trulic", $$"""

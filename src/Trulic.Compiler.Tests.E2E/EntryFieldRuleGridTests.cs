@@ -118,12 +118,12 @@ public sealed class EntryFieldRuleGridTests
             "X.in(Zone.Utc).Date == Date(\"2026-01-01\")", null),
         // The lowering of a time member.
         ["members-plusClamping-text"] = new("TemporalMembers", "Date",
-            "X.plusClamping(CalendarDuration.Months(1)).text.length == 10", null),
+            "X.plusClamping(CalendarDuration.Months(1)).Text.Length == 10", null),
         ["members-daysUntil"] = new("TemporalMembers", "Date",
             "X.daysUntil(Date(\"2026-02-01\")) == 1", null),
         // A parenless time member, which the receiver spells as a dotted path.
         ["members-startOfMonth"] = new("TemporalMembers", "Date",
-            "X.startOfMonth == Date(\"2026-01-01\")", null),
+            "X.StartOfMonth == Date(\"2026-01-01\")", null),
         ["members-Year"] = new("TemporalMembers", "Date", "X.Year == 2026", null),
         // The time member rule, on the receiver and on the argument.
         ["member-rule-receiver"] = new("TemporalMemberAnalyzer", "Date",
@@ -174,11 +174,11 @@ public sealed class EntryFieldRuleGridTests
             DiagnosticCodes.ScalarSlotTypeMismatch),
         ["foreign-variant"] = new("ForeignVariantPatternAnalyzer", "Status",
             "match X {\n      Color.Red => true\n      _ => false\n    }", DiagnosticCodes.ForeignUnionVariantPattern),
-        ["bytes-member"] = new("BytesMembers", "Bytes", "X.take(1).length == 1", null),
+        ["bytes-member"] = new("BytesMembers", "Bytes", "X.take(1).Length == 1", null),
         ["with-variant"] = new("TypeChecker.ForeignVariantValues", "Pt",
             "(X with { St: Color.Red }).St == Status.Online",
             DiagnosticCodes.ForeignUnionVariantValue),
-        ["receiver-rule"] = new("IntrinsicReceivers", "Integer", "X.keys.length > 0",
+        ["receiver-rule"] = new("IntrinsicReceivers", "Integer", "X.Keys.Length > 0",
             DiagnosticCodes.IntrinsicMemberReceiver),
     };
 
@@ -386,8 +386,8 @@ public sealed class EntryFieldRuleGridTests
         "narrowing TRULIC2115: a `Decimal` cannot fill the `Integer` slot required here by parameter 'n' "
             + "of function 'Narrow': a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit "
             + "here — declare the value as an `Integer` (a `let` takes an annotation), or widen the slot.",
-        "receiver-rule TRULIC2122: 'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic "
-            + "member; every value carries 'text'.",
+        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries no intrinsic "
+            + "member; every value carries 'Text'.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
             + "rejects 'CalendarShiftFault', but 'F' does not declare a rejects clause. "
             + "`.plusClamping(CalendarDuration)` is total",
@@ -467,7 +467,7 @@ public sealed class EntryFieldRuleGridTests
             + "`Map<String, Date>`. | TRULIC2123: Member 'Month' is not declared for this value",
         ["bytes-member"] =
             "TRULIC2122: 'take' is not a member of an entry of a 'Map<String, Bytes>'. An entry carries no "
-            + "intrinsic member; every value carries 'text'.",
+            + "intrinsic member; every value carries 'Text'.",
         ["equality"] =
             "TRULIC2116: `==` over an entry of a `Map<String, String>` and an `Integer` is not an equality "
             + "this language defines. An entry of a `Map<String, String>` is not an `Integer`, and this "
@@ -490,7 +490,7 @@ public sealed class EntryFieldRuleGridTests
             + "`Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no projection.",
         ["members-Year"] =
             "TRULIC2122: 'Year' is not a member of an entry of a 'Map<String, Date>'. An entry carries only "
-            + "'Key' and 'Value', and every value carries 'text'.",
+            + "'Key' and 'Value', and every value carries 'Text'.",
         ["members-daysUntil"] =
             "TRULIC2111: `.daysUntil` is defined on a `Date`, and `kv` is an entry of a `Map<String, "
             + "Date>`. Two calendar days count the days between them. Subtract two `Instant` values for the "
@@ -499,15 +499,15 @@ public sealed class EntryFieldRuleGridTests
             "TRULIC2111: `.plusClamping` is defined on a `Date` and a `LocalDateTime`, and `kv` is an entry of a "
             + "`Map<String, Date>`.",
         ["members-startOfMonth"] =
-            "TRULIC2122: 'startOfMonth' is not a member of an entry of a 'Map<String, Date>'. An entry "
-            + "carries only 'Key' and 'Value', and every value carries 'text'.",
+            "TRULIC2122: 'StartOfMonth' is not a member of an entry of a 'Map<String, Date>'. An entry "
+            + "carries only 'Key' and 'Value', and every value carries 'Text'.",
         ["narrowing"] =
             "TRULIC2115: an entry of a `Map<String, Decimal>` cannot fill the `Integer` slot required here by "
             + "parameter 'n' of function 'Narrow': an entry of a `Map<String, Decimal>` is not an `Integer`, "
             + "and this language defines no conversion between them.",
         ["receiver-rule"] =
-            "TRULIC2122: 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
-            + "no intrinsic member; every value carries 'text'.",
+            "TRULIC2122: 'Keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
+            + "no intrinsic member; every value carries 'Text'.",
         ["rejection-plus"] =
             "TRULIC2111: `.plus` is defined on a `Date` and a `LocalDateTime`, and `kv` is an entry of a "
             + "`Map<String, Date>`.",
@@ -557,7 +557,7 @@ public sealed class EntryFieldRuleGridTests
             + "not one.",
         ["with-variant"] =
             "TRULIC2122: 'St' is not a member of an entry of a 'Map<String, Pt>'. An entry carries only 'Key' "
-            + "and 'Value', and every value carries 'text'.",
+            + "and 'Value', and every value carries 'Text'.",
     };
 
     /// <summary>

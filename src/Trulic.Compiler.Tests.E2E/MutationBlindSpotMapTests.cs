@@ -682,7 +682,7 @@ public class MutationBlindSpotMapTests
                 "The aggregate mentions the fault set at '" + line
                 + "' in a form this gate does not recognise. The permitted forms are its one "
                 + "creation, a whole-statement `faults[\"<mode>\"] = ` raise under a top-level `if`, "
-                + "and the reads `faults.values()`, `faults.items()`, `faults.keys()`, `faults.get()` anywhere on "
+                + "and the reads `faults.Values`, `faults.items()`, `faults.Keys`, `faults.get()` anywhere on "
                 + "a line, or a top-level `if`/`elif` condition that starts with a truth test of `faults`. "
                 + "Anything else could raise a mode the map would not state, so it is refused rather "
                 + "than read: add the raise in the canonical form, or teach this gate the new form "

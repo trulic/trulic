@@ -47,7 +47,7 @@ public sealed class FoldAccumulatorTests : IDisposable
     [InlineData("xs: List<Decimal>", "Decimal", "([1.5, 2.5]) == 4.0", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
     [InlineData("xs: List<Decimal>", "Decimal", "([1.5, 2.5]) == 4.0", "return xs.fold(0, acc => x => acc + x);")]
     // Element and accumulator types that differ.
-    [InlineData("xs: List<String>", "Integer", "([\"ab\", \"c\"]) == 3", "return xs.fold(0, acc => s => acc + s.length);")]
+    [InlineData("xs: List<String>", "Integer", "([\"ab\", \"c\"]) == 3", "return xs.fold(0, acc => s => acc + s.Length);")]
     public void AFold_AccumulatesAtTheBindersTypeAndRuns(
         string parameter, string returns, string row, string body)
     {

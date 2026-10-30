@@ -116,7 +116,7 @@ public sealed class MemberCallResolutionTests
     [InlineData("v: Blob", "Twice(v, 1, 2)")]
     [InlineData("v: Blob", "Test.App.Twice(v, 1, 2)")]
     [InlineData("v: Blob", "Foo.Other(\"a\")")]
-    [InlineData("Items: Blob", "[1, 2].map(x => x).length")]
+    [InlineData("Items: Blob", "[1, 2].map(x => x).Length")]
     public void AnAnsweredCall_IsSilent(string parameters, string expression)
     {
         Assert.Empty(Errors(Use(parameters, expression)));
@@ -207,7 +207,7 @@ public sealed class MemberCallResolutionTests
     /// </summary>
     [Theory]
     [InlineData("pure G(Status: Blob): Status\n  verify \"g\" {\n    (Blob { A: 1 }) == Status.Draft\n  }\n{\n  return Status.Ready(1);\n}",
-        "Member call 'Ready' is not a Trulic intrinsic or a known function; did you mean 'head'?", 21)]
+        "Member call 'Ready' is not a Trulic intrinsic or a known function; did you mean 'Head'?", 21)]
     [InlineData("pure F(E: Blob): Integer\n  rejects E\n  verify \"f\" {\n    (Blob { A: 1 }) rejects E.Bad\n  }\n{\n  reject E.Bad(\"x\");\n}",
         "Member call 'Bad' is not a Trulic intrinsic or a known function", 22)]
     public void AValueThatShadowsAUnion_IsRefused(string function, string message, int line)

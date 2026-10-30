@@ -30,7 +30,7 @@ public class TimeTypeSetTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Each literal spelling round-trips through <c>.text</c>. The text a value
+    /// Each literal spelling round-trips through <c>.Text</c>. The text a value
     /// renders to is the text that spells it back. The <c>verify</c> row is
     /// emitted, compiled AND RUN. So the claim is about the value rather than
     /// about the source text. A row that only compiles asserts nothing about
@@ -52,14 +52,14 @@ public class TimeTypeSetTests
                 () == "{{rendered}}"
               }
             {
-              return {{type}}("{{text}}").text;
+              return {{type}}("{{text}}").Text;
             }
             """));
 
         var ctx = new RecordingRunContext();
         entry.Run(ctx);
         Assert.True(ctx.Outcome == VerifyOutcome.Pass,
-            $"`{type}(\"{text}\").text` reported {ctx.Outcome}: "
+            $"`{type}(\"{text}\").Text` reported {ctx.Outcome}: "
             + $"actual={ctx.Actual}, expected={ctx.Expected}, message={ctx.Message}");
     }
 
@@ -84,7 +84,7 @@ public class TimeTypeSetTests
                 () == true
               }
             {
-              return {{type}}("{{rendered}}").text == "{{rendered}}";
+              return {{type}}("{{rendered}}").Text == "{{rendered}}";
             }
             """));
 
@@ -636,7 +636,7 @@ public class TimeTypeSetTests
                 error TextError { Bad(Text: String) }
                 pure {T}(t: String): String
                   rejects TextError
-                  check t.length > 0 rejects TextError.Bad(t)
+                  check t.Length > 0 rejects TextError.Bad(t)
                   verify "an empty text is refused" {
                     ("") rejects TextError.Bad
                   }
@@ -681,7 +681,7 @@ public class TimeTypeSetTests
                 error {T} { Bad(Text: String) }
                 pure F(t: String): String
                   rejects {T}
-                  check t.length > 0 rejects {T}.Bad(t)
+                  check t.Length > 0 rejects {T}.Bad(t)
                 { return t; }
                 """,
             ["TraitDecl"] = """
@@ -823,7 +823,7 @@ public class TimeTypeSetTests
 
             pure {{type}}(t: String): String
               rejects TextError
-              check t.length > 0 rejects TextError.Bad(t)
+              check t.Length > 0 rejects TextError.Bad(t)
               verify "the declaration answers for its own name" {
                 ("{{text}}") == "{{text}}"
               }

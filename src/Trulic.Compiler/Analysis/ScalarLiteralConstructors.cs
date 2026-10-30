@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis;
 /// <c>Time("09:30:00")</c>, <c>LocalDateTime("2026-01-01T09:30")</c>,
 /// <c>Duration("P180D")</c> and <c>Uuid("…")</c> (ADR-0029).
 /// <para>
-/// Each spelling matches what <c>.text</c> prints. So the text a value renders
+/// Each spelling matches what <c>.Text</c> prints. So the text a value renders
 /// to is the text that spells it back.
 /// </para>
 /// <para>

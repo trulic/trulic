@@ -217,12 +217,12 @@ public class CivilTemporalArithmeticTests
         data.Add("component-add", "a: Date, b: Date", "(a.Year + 1) > b.Year");
         data.Add("component-sub", "a: Time, b: Time", "(a.Hour - b.Hour) < 24");
         data.Add("component-mul", "a: Time", "(a.Minute * 60) >= 0");
-        data.Add("component-daysInMonth", "a: Date", "(a.daysInMonth - 1) > 0");
+        data.Add("component-daysInMonth", "a: Date", "(a.DaysInMonth - 1) > 0");
 
         // A member that RETURNS a civil name, then ordered. The result of
-        // `startOfMonth` is a `Date`, so this crosses the new operand type with
+        // `StartOfMonth` is a `Date`, so this crosses the new operand type with
         // a feed that is not a parameter.
-        data.Add("member-result-order", "a: Date, b: Date", "a.startOfMonth <= b.endOfMonth");
+        data.Add("member-result-order", "a: Date, b: Date", "a.StartOfMonth <= b.EndOfMonth");
         data.Add("datetime-part-order", "a: LocalDateTime, b: LocalDateTime", "a.Date < b.Date");
         data.Add("datetime-time-order", "a: LocalDateTime, b: LocalDateTime", "a.Time >= b.Time");
 

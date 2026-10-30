@@ -23,7 +23,7 @@ A SHA-256 hash: 32 bytes.
 
 **Constraints:**
 
-- `value.length == 32` rejects `InvalidSha256Digest("A SHA-256 digest is 32 bytes")`
+- `value.Length == 32` rejects `InvalidSha256Digest("A SHA-256 digest is 32 bytes")`
 
 ### `Sha512Digest`
 
@@ -33,7 +33,7 @@ A SHA-512 hash: 64 bytes.
 
 **Constraints:**
 
-- `value.length == 64` rejects `InvalidSha512Digest("A SHA-512 digest is 64 bytes")`
+- `value.Length == 64` rejects `InvalidSha512Digest("A SHA-512 digest is 64 bytes")`
 
 ### `HmacSha256Tag`
 
@@ -43,7 +43,7 @@ An HMAC-SHA256 authentication tag: 32 bytes.
 
 **Constraints:**
 
-- `value.length == 32` rejects `InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")`
+- `value.Length == 32` rejects `InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")`
 
 ### `HmacSha512Tag`
 
@@ -53,7 +53,7 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 
 **Constraints:**
 
-- `value.length == 64` rejects `InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")`
+- `value.Length == 64` rejects `InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")`
 
 ### `Md5Digest`
 
@@ -64,7 +64,7 @@ interoperability, exactly as Standard.Security.Md5 does.
 
 **Constraints:**
 
-- `value.length == 16` rejects `InvalidMd5Digest("An MD5 digest is 16 bytes")`
+- `value.Length == 16` rejects `InvalidMd5Digest("An MD5 digest is 16 bytes")`
 
 ### `Sha1Digest`
 
@@ -75,7 +75,7 @@ interoperability, exactly as Standard.Security.Sha1 does.
 
 **Constraints:**
 
-- `value.length == 20` rejects `InvalidSha1Digest("A SHA-1 digest is 20 bytes")`
+- `value.Length == 20` rejects `InvalidSha1Digest("A SHA-1 digest is 20 bytes")`
 
 ## Trust
 

@@ -168,9 +168,17 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // pass resolves to it, so a same-spelled type or case is left alone.
         var valueNames = ValueNameCaseRewriter.Rewrite(
             spellings.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        // Phase 2c, over the system: a built-in member takes its value
+        // spelling (#1249, TRULIC2175): `s.length` becomes `s.Length`, and
+        // `xs.Head()` becomes `xs.Head`. Its sites
+        // are the ones analysis reports, so a declared field, a case and a
+        // function keep their spelling.
+        var members = MemberSpellingRewriter.Rewrite(
+            valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
         var spellingByPath = new Dictionary<string, (string Output, int Applied)>(StringComparer.Ordinal);
         for (var i = 0; i < systemPaths.Count; i++)
-            spellingByPath[systemPaths[i]] = (valueNames[i].Output, spellings[i].Applied + valueNames[i].Applied);
+            spellingByPath[systemPaths[i]] =
+                (members[i].Output, spellings[i].Applied + valueNames[i].Applied + members[i].Applied);
 
         // Phase 3, per file: the canonical format, then the write.
         foreach (var (filePath, fileName, original, _, fixesSoFar) in pending)

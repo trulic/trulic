@@ -56,7 +56,7 @@ public sealed class BoundaryParserCoercionTests
           check value > 0 rejects InvalidAmount("amount must be positive")
 
         type NonEmptyAmounts: List<Amount>
-          check value.length > 0 rejects EmptyList("at least one amount required")
+          check value.Length > 0 rejects EmptyList("at least one amount required")
 
         union Note {
           Plain

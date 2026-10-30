@@ -310,7 +310,7 @@ flowchart LR
 
 ### `pure ChannelLabel(channel: Channel): String`
 
-A label per channel. `.text` renders the alias where one is declared.
+A label per channel. `.Text` renders the alias where one is declared.
 
 **Obligations:** Happy paths 1/1
 
@@ -329,12 +329,12 @@ A label per channel. `.text` renders the alias where one is declared.
 
 **Preconditions:**
 
-- `order.Items.length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }`
+- `order.Items.Length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }`
 
 **Verified behaviors:**
 
 - **Add Item** _[verified]_
-  - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
+  - `(Order.Draft, LineItem.Standard)` is { Items.Length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
 - **Item limit rejects** _[verified]_
   - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
 

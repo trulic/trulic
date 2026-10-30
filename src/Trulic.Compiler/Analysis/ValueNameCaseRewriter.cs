@@ -89,7 +89,7 @@ public static class ValueNameCaseRewriter
     {
         var edits = new List<(SourceLocation, string, string)>();
         // The emitter's own answer to which dotted names a value heads: a
-        // Color Color head that keeps the static reading (`Zone.Utc.text`
+        // Color Color head that keeps the static reading (`Zone.Utc.Text`
         // over `Zone: Zone`) names the type, and stays as it is.
         var valueHeads = new HashSet<SourceLocation>(
             ValueHeadedQualifiedNames.Collect(rewritten, analysis).Select(site => site.Location));
