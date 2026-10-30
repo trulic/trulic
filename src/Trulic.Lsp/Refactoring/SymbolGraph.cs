@@ -20,7 +20,7 @@ public sealed class SymbolGraph
     {
         // Keys are name-based, so two declarations can collide on one key:
         // duplicate declarations (TRULIC2003 mid-edit code) or same-named
-        // bindings in sibling scopes (match arms, projection handlers). The map
+        // bindings in sibling scopes (match arms, facts). The map
         // keeps the last definition; the colliding keys are remembered so rename
         // can refuse instead of silently skipping all but one declaration.
         _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
@@ -95,7 +95,8 @@ public sealed class SymbolGraph
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
                 bareVariantValues,
-                handlingForms);
+                handlingForms,
+                workspace.ReadTyped(document.Uri, (_, analysed) => analysed.Typed));
             walker.Walk(definitions, references);
         }
 
@@ -170,6 +171,11 @@ internal sealed class DocumentSymbolWalker
     // Context flags for usage-kind classification
     private bool _inVerify;
     private bool _inWith;
+
+    /// <summary>The shape or entity whose transitions block is being walked
+    /// (#744): a bare name the typed table resolves to a field there reads
+    /// that record's field. Null outside a block's entries and facts.</summary>
+    private string? _transitionHost;
     private bool _inPattern;
 
     // Local scope of the function / check being walked: name -> type (or null
@@ -188,6 +194,18 @@ internal sealed class DocumentSymbolWalker
     // The handling forms of the module, by the location of their match.
     private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
+    /// <summary>The typed table of the document's module as the workspace's
+    /// last full analysis left it: a decorating block's clauses (#744, Q5)
+    /// are typed there, on the arrows they stand on, and read back by place.
+    /// The per-graph analysis types the module as written.</summary>
+    private readonly TypedModule? _analysedTable;
+
+    private Symbol? TransitionSymbolOf(IdentifierExpr id) =>
+        _analysedTable?.SymbolOf(id) ?? _analysis.Typed.SymbolOf(id);
+
+    private Symbol? TransitionPathHeadOf(QualifiedIdentifierExpr path) =>
+        _analysedTable?.PathHeadSymbolOf(path) ?? _analysis.Typed.PathHeadSymbolOf(path);
+
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -197,9 +215,11 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null,
+        TypedModule? analysedTable = null)
     {
         _handlingForms = handlingForms;
+        _analysedTable = analysedTable;
         _uri = uri;
         _module = module;
         _table = table;
@@ -273,6 +293,9 @@ internal sealed class DocumentSymbolWalker
                 break;
             case UnionDecl union:
                 WalkUnion(union, union.Name, union.Variants);
+                // A type case (#1241, D8) names the type it holds in the head.
+                foreach (var typeCase in union.TypeCases)
+                    WalkTypeRef(typeCase);
                 if (union.Transitions is not null)
                     WalkTransitions(union.Transitions, union.Name, []);
                 break;
@@ -281,7 +304,6 @@ internal sealed class DocumentSymbolWalker
             case TraitDecl trait: WalkTrait(trait); break;
             case FunctionDecl function: WalkFunction(function); break;
             case TagDecl tag: WalkTagDecl(tag); break;
-            case ProjectionDecl projection: WalkProjection(projection); break;
         }
     }
 
@@ -289,14 +311,28 @@ internal sealed class DocumentSymbolWalker
     {
         AddDefinition(SymbolKind.Type, "", alias.Name, alias, alias.Location);
         WalkTypeRef(alias.BaseType);
-        if (alias.RejectsType is not null)
-            WalkTypeRef(alias.RejectsType);
 
         // `value` is the implicit subject of type alias checks
         WithLocals(alias.Name, new Dictionary<string, BoundType?> { ["value"] = _analysis.BindType(alias.BaseType) }, () =>
         {
+            var declared = new HashSet<string>(StringComparer.Ordinal);
             foreach (var check in alias.Checks)
+            {
+                // An inline rejection name declares a member of the alias's
+                // own rejection set (#751): the first check that writes it is
+                // its definition, and a later one refers to it.
+                if (InlineRejectionName(check) is { } name)
+                {
+                    WalkExpr(check.Condition);
+                    if (declared.Add(name))
+                        AddDefinition(SymbolKind.Variant, alias.Name, name, check, check.RejectsExpr.Location);
+                    else
+                        AddRefAt(new SymbolKey(SymbolKind.Variant, _module.Name, alias.Name, name),
+                            check.RejectsExpr.Location, name, Effective(UsageKind.ValuePosition));
+                    continue;
+                }
                 WalkCheck(check);
+            }
         });
         foreach (var verify in alias.VerifyBlocks)
             WalkVerify(verify, alias.BaseType.Name);
@@ -425,8 +461,8 @@ internal sealed class DocumentSymbolWalker
         // Return-type tag annotations (#117): rename/references must include
         // them, or renaming a tag would skip the declassification contracts.
         WalkTags(function.ReturnTags);
-        if (function.Rejects is not null)
-            WalkTypeRef(function.Rejects);
+        foreach (var channel in function.RejectsChannels)
+            WalkRejectsChannel(channel);
 
         WalkFulfills(function.Fulfills, function.Location);
 
@@ -444,41 +480,6 @@ internal sealed class DocumentSymbolWalker
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
-        });
-    }
-
-    private void WalkProjection(ProjectionDecl projection)
-    {
-        AddDefinition(SymbolKind.Function, "", projection.Name, projection, projection.Location);
-        WalkTypeRef(projection.EventUnion);
-        // #370: the declared error union is a renameable type reference too.
-        if (projection.Rejects is not null)
-            WalkTypeRef(projection.Rejects);
-
-        // `init` binds no accumulator; `probes/619-state-in-init` and
-        // `docs/language-reference.md` §3.14 state why.
-        WithLocals(projection.Name, [], () => WalkBlock(projection.InitBlock));
-
-        // `state` inside handlers is the projection's shape (same name by convention)
-        WithLocals(projection.Name, new Dictionary<string, BoundType?> { ["state"] = TypeNamed(projection.Name, projection.Location) }, () =>
-        {
-            foreach (var handler in projection.Handlers)
-            {
-                // when EventVariant(binding) { ... }
-                var variantKey = VariantKeyOf(projection.EventUnion.Name, handler.EventVariantName);
-                var variantSpan = FindNameSpan(handler.Location, handler.EventVariantName);
-                if (variantKey is not null && variantSpan is not null)
-                    _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
-
-                // The handler's event binding is a renameable local
-                AddDefinition(SymbolKind.Local, projection.Name, handler.BindingName, handler, handler.Location);
-
-                WithLocals(_containerFunction, new Dictionary<string, BoundType?> { [handler.BindingName] = null }, () =>
-                    WalkBlock(handler.Body));
-            }
-
-            foreach (var verify in projection.VerifyBlocks)
-                WalkVerify(verify, projection.Name);
         });
     }
 
@@ -504,7 +505,16 @@ internal sealed class DocumentSymbolWalker
         if (transitions.InitState is { } init && transitions.InitLocation is { } initLocation)
             WalkVariantNames([init], unionTypeName, initLocation);
 
+        // A record seed (`init { ... }`, #744) builds the declaring record:
+        // each path names one of its fields, and each value is read with no
+        // locals, before any transition or fact runs.
+        if (transitions.InitRecord is { } seed)
+            WithLocals(entityName, [], () =>
+                WalkFieldAssignments(seed, entityName, transitions.InitLocation ?? transitions.Location, UsageKind.ValuePosition));
+
         var entityLocals = FieldsAsLocals(fields);
+        var outerHost = _transitionHost;
+        _transitionHost = fields.Count > 0 ? entityName : null;
 
         foreach (var entry in transitions.Entries)
         {
@@ -539,31 +549,71 @@ internal sealed class DocumentSymbolWalker
                 }
 
                 foreach (var arrow in entry.Arrows)
-                {
-                    WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-                    if (arrow.TargetVariant is { } target)
-                        WalkPattern(
-                            target,
-                            name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
-
-                    if (arrow.Guard is { } guard)
-                        WalkExpr(guard);
-
-                    foreach (var check in arrow.Checks)
-                        WalkCheck(check);
-
-                    var wasInWith = _inWith;
-                    _inWith = true;
-                    WalkFieldAssignments(arrow.WithUpdates, entityName, arrow.Location, UsageKind.InWith);
-                    _inWith = wasInWith;
-
-                    WalkFulfills(arrow.Fulfills, arrow.Location);
-                }
+                    WalkArrowWithSources(arrow, entityName, unionTypeName);
 
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkExpr(otherwise);
             });
         }
+
+        // A fact group (#744): the union that heads it is a type reference,
+        // each fact names one of its variants, and a fact's binding is a
+        // renameable local over the record's fields. The group's error union
+        // is the one its facts' checks name, so it is walked there, once.
+        foreach (var group in transitions.Handles)
+        {
+            WalkTypeRef(group.Union);
+            foreach (var fact in group.Facts)
+            {
+                // A type case (#1241, D8) is named by its type, and its
+                // binding is the value it holds.
+                var typeCase = TypeCaseOf(group.Union.Name, fact.Name);
+                var variantKey = VariantKeyOf(group.Union.Name, fact.Name)
+                    ?? (typeCase is null ? null : ResolveTypeKey(typeCase.Name));
+                var variantSpan = FindNameSpan(fact.Location, fact.Name);
+                if (variantKey is not null && variantSpan is not null)
+                    _references.Add(new SymbolReference(variantKey, variantSpan,
+                        typeCase is null ? UsageKind.InPattern : UsageKind.TypePosition));
+
+                var locals = new Dictionary<string, BoundType?>(entityLocals);
+                if (fact.Binding is { } binding)
+                {
+                    // The binding holds the value its case narrows to, as a
+                    // source's whole binding does: a type case's value, an
+                    // inline case's payload (`Captured c` reads `c.Amount`;
+                    // Codex 4403268730); else the group's union.
+                    AddDefinition(SymbolKind.Local, entityName, binding, fact, fact.Location);
+                    var union = _analysis.BindType(group.Union);
+                    locals[binding] = union is null
+                        ? null
+                        : _analysis.CaseTypeOf(union, fact.Name, _injectionScope ??= _analysis.VariantInjectionScope()) ?? union;
+                }
+                else if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
+                {
+                    // A head that binds by position or by field (#1241 D16)
+                    // defines its names as a match arm's pattern does, over
+                    // the group's union.
+                    var union = _analysis.BindType(group.Union);
+                    WithLocals(entityName, [], () =>
+                    {
+                        foreach (var (name, type) in CollectPatternLocals(head, union))
+                            locals[name] = type;
+                    });
+                }
+
+                // The head's fields and a generic type case's arguments are
+                // references as a match arm's are (Codex 4399744373).
+                if (fact.HeadPattern is { } written)
+                    WalkTransitionPattern(written, group.Union.Name);
+
+                WithLocals(entityName, locals, () =>
+                {
+                    foreach (var arrow in fact.Arrows)
+                        WalkArrowWithSources(arrow, entityName, unionTypeName);
+                });
+            }
+        }
+        _transitionHost = outerHost;
 
         foreach (var claim in transitions.Never)
         {
@@ -591,6 +641,114 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
+    /// <summary>One arrow of a transition or a fact, with the names its
+    /// source patterns bind (#1241 D16) in scope: each pattern of a source
+    /// list defines them, over the block's state union.</summary>
+    private void WalkArrowWithSources(TransitionArrow arrow, string entityName, string? unionTypeName)
+    {
+        if (arrow.Inherited || arrow.SourcePatterns is not { } sources || !sources.Any(TransitionPatterns.Binds))
+        {
+            WalkArrow(arrow, entityName, unionTypeName);
+            return;
+        }
+        var state = unionTypeName is null ? null : _analysis.BindType(TypeRef.Simple(unionTypeName, arrow.Location));
+        var locals = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+        WithLocals(entityName, [], () =>
+        {
+            foreach (var source in sources.Where(TransitionPatterns.Binds))
+                foreach (var (name, type) in CollectPatternLocals(source, state))
+                    locals.TryAdd(name, type);
+        });
+        WithLocals(entityName, locals, () => WalkArrow(arrow, entityName, unionTypeName));
+    }
+
+    /// <summary>One arrow of a transition or a fact: its source and target
+    /// variants, its guard, checks, <c>with</c> updates and fulfils.</summary>
+    private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
+    {
+        WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
+        // A source's fields and a generic type case's arguments (Codex
+        // 4399744373); an inherited arrow's patterns are its union's.
+        if (!arrow.Inherited && arrow.SourcePatterns is { } sources)
+            foreach (var source in sources)
+                WalkTransitionPattern(source, unionTypeName);
+        // A bare value name as the target (`Stay: Card held => held`,
+        // `Park(h: Hold): Submitted => h`) is a value that enters a type case
+        // (#744 with #1241, D8): a read of the name the source, the head or a
+        // parameter binds, not a case and not a binder.
+        if (arrow.TargetVariant is IdentifierExpr read && ValueNameCase.IsValueName(read.Name))
+        {
+            WalkExpr(read);
+        }
+        // A target that computes its value, a call of a function or an `if`
+        // or a `match` (Codex 4401337120), names no state: it is an
+        // expression, which calls the function and reads names.
+        else if (arrow.TargetVariant is { } computed && ComputesItsValue(computed, unionTypeName))
+        {
+            WalkExpr(computed);
+        }
+        else if (arrow.TargetVariant is { } target)
+        {
+            // A target is a value: its head names a state, and its payload
+            // is evaluated, each argument of a call and each field value of
+            // a record literal an expression that reads names (a parameter,
+            // a field, a name the head or the source binds; #744 with #1241,
+            // D16; Codex 4402609713). The pattern walk takes the head and a
+            // record literal's field names only, so it reads no payload as
+            // a pattern (a bare name there would be a binder).
+            Func<string, SymbolKey?> variantOf = name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name);
+            switch (target)
+            {
+                case CallExpr call:
+                    WalkPattern(call with { Arguments = [] }, variantOf);
+                    foreach (var argument in call.Arguments)
+                        WalkExpr(argument);
+                    break;
+                case ConstructExpr construct:
+                    WalkPattern(construct with
+                    {
+                        Assignments = [.. construct.Assignments.Select(assignment =>
+                            assignment with { Value = new IdentifierExpr("_", assignment.Value.Location) })],
+                    }, variantOf);
+                    foreach (var assignment in construct.Assignments)
+                        WalkExpr(assignment.Value);
+                    break;
+                default:
+                    WalkPattern(target, variantOf);
+                    break;
+            }
+        }
+
+        if (arrow.Guard is { } guard)
+            WalkExpr(guard);
+
+        foreach (var check in arrow.Checks)
+            WalkCheck(check);
+
+        var wasInWith = _inWith;
+        _inWith = true;
+        WalkFieldAssignments(arrow.WithUpdates, entityName, arrow.Location, UsageKind.InWith);
+        _inWith = wasInWith;
+
+        WalkFulfills(arrow.Fulfills, arrow.Location);
+    }
+
+    /// <summary>Whether a transition's target is an expression that computes
+    /// the value it enters rather than a state: a call whose head is no state
+    /// of the block's union (#744 with #1241, D8; Codex 4401337120), and any
+    /// form that is no state's spelling at all, a call through a receiver,
+    /// an <c>if</c>, a <c>match</c>, an arithmetic, an index or a member read
+    /// (Codex 4406570139 sweep).</summary>
+    private bool ComputesItsValue(AstNode target, string? unionTypeName) => target switch
+    {
+        CallExpr { Target: IdentifierExpr head } =>
+            unionTypeName is not null && VariantKeyOf(unionTypeName, head.Name) is null,
+        CallExpr { Target: QualifiedIdentifierExpr qualified } =>
+            unionTypeName is not null && VariantKeyOf(unionTypeName, qualified.Parts[^1]) is null,
+        IdentifierExpr or QualifiedIdentifierExpr or ConstructExpr => false,
+        _ => true,
+    };
+
     private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)
     {
         if (unionTypeName is null)
@@ -606,7 +764,46 @@ internal sealed class DocumentSymbolWalker
             searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
             if (key is not null)
                 _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+            // A type-case state (#1241, D8) is named by its type.
+            else if (TypeCaseOf(unionTypeName, name) is { } typeCase && ResolveTypeKey(typeCase.Name) is { } typeKey)
+                _references.Add(new SymbolReference(typeKey, span, UsageKind.TypePosition));
         }
+    }
+
+    /// <summary>
+    /// A fact's head or an arrow's source (#744 with #1241, D8 and D16), past
+    /// the case name it writes, which <see cref="WalkVariantNames"/> and the
+    /// fact walk reference: each field a record pattern writes references the
+    /// payload field of the case of <paramref name="unionTypeName"/> it names,
+    /// or the field of the type a type case holds, and a generic type case
+    /// references its type and arguments, as the same pattern in a
+    /// <c>match</c> arm does (Codex 4399744373 on 0718aca0).
+    /// </summary>
+    private void WalkTransitionPattern(AstNode pattern, string? unionTypeName)
+    {
+        var wasInPattern = _inPattern;
+        _inPattern = true;
+        switch (pattern)
+        {
+            case BindingPattern binding:
+                WalkTransitionPattern(binding.Case, unionTypeName);
+                break;
+            case TypeCasePattern typeCase:
+                WalkTypeRef(typeCase.Type);
+                break;
+            case CallExpr { Target: TypeCasePattern target }:
+                WalkTransitionPattern(target, unionTypeName);
+                break;
+            case ConstructExpr { Bare: false, Type.Name.Length: > 0 } record when !record.Type.Name.Contains('.'):
+                var name = record.Type.Name;
+                if (unionTypeName is not null && VariantKeyOf(unionTypeName, name) is { } variantKey)
+                    WalkRecordPatternFields(record, variantKey, name,
+                        _analysis.BindType(TypeRef.Simple(unionTypeName, record.Location)));
+                else
+                    WalkRecordPatternFields(record, null, name, _analysis.BindType(record.Type));
+                break;
+        }
+        _inPattern = wasInPattern;
     }
 
     // -------------------------------------------------------------------------
@@ -751,6 +948,70 @@ internal sealed class DocumentSymbolWalker
     // -------------------------------------------------------------------------
     // Types
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// One channel of a <c>rejects</c> clause (#751): a whole error is a type
+    /// reference; <c>Owner.Member</c> refers to the owner and to its member,
+    /// an alias's own rejection included; a bare name refers to the one alias
+    /// rejection it names.
+    /// </summary>
+    private void WalkRejectsChannel(TypeRef channel)
+    {
+        var dot = channel.Name.LastIndexOf('.');
+        if (dot > 0)
+        {
+            var owner = channel.Name[..dot];
+            var member = channel.Name[(dot + 1)..];
+            if (VariantKeyOf(owner, member) is { } memberKey
+                && _table.ResolveType(owner, includeErrorTypes: true) is { } ownerEntry)
+            {
+                var ownerSpan = FindNameSpan(channel.Location, owner);
+                if (ownerSpan is not null)
+                    _references.Add(new SymbolReference(TypeKeyOf(ownerEntry), ownerSpan, Effective(UsageKind.TypePosition)));
+                var after = ownerSpan is not null
+                    ? new SourceLocation(ownerSpan.Line, ownerSpan.Column + ownerSpan.Length)
+                    : channel.Location;
+                if (FindNameSpan(after, member) is { } memberSpan)
+                    _references.Add(new SymbolReference(memberKey, memberSpan, Effective(UsageKind.TypePosition)));
+                return;
+            }
+        }
+        else if (ResolveTypeKey(channel.Name) is null && AliasRejectionKey(channel.Name) is { } bare)
+        {
+            if (FindNameSpan(channel.Location, channel.Name) is { } span)
+                _references.Add(new SymbolReference(bare, span, Effective(UsageKind.TypePosition)));
+            return;
+        }
+        WalkTypeRef(channel);
+    }
+
+    /// <summary>The name an alias check declares inline, or null when the
+    /// check names a member of a declared error.</summary>
+    private static string? InlineRejectionName(CheckClause check) =>
+        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form ? form.Variant : null;
+
+    /// <summary>The inline rejection names an alias declares, in check order.</summary>
+    private static IEnumerable<string> InlineRejectionNames(TypeAliasDecl alias) =>
+        alias.Checks.Select(InlineRejectionName).OfType<string>().Distinct(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The alias rejection a bare name denotes: the one visible alias that
+    /// declares it inline, or null when none or several do (#751, TRULIC2170).
+    /// </summary>
+    private SymbolKey? AliasRejectionKey(string name)
+    {
+        SymbolKey? found = null;
+        foreach (var module in _moduleLookup.Values)
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                if (InlineRejectionNames(alias).Contains(name, StringComparer.Ordinal)
+                    && _table.ResolveType(alias.Name) is { ModuleName: var declaring } && declaring == module.Name)
+                {
+                    if (found is not null)
+                        return null;
+                    found = new SymbolKey(SymbolKind.Variant, module.Name, alias.Name, name);
+                }
+        return found;
+    }
 
     private void WalkTypeRef(TypeRef typeRef)
     {
@@ -926,6 +1187,17 @@ internal sealed class DocumentSymbolWalker
             }
         }
 
+        // A bare read of a field of the record a transition runs on (#744):
+        // the typed table resolves it to the field where no parameter,
+        // binding or binder of the arrow takes the name, so it is that
+        // field, not the local the record's fields stand in as.
+        if (_transitionHost is not null && TransitionSymbolOf(id) is Symbol.Field
+            && FieldKeyOf(_transitionHost, id.Name) is { } hostField)
+        {
+            AddRefAt(hostField, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
         // Lexical locals shadow the remaining name classes.
         if (_locals.ContainsKey(id.Name))
         {
@@ -957,6 +1229,11 @@ internal sealed class DocumentSymbolWalker
             AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
         }
+
+        // A bare alias rejection (#751): `reject OutOfRange;`, a `rejects
+        // OutOfRange` row. It names the one visible alias that declares it.
+        if (AliasRejectionKey(id.Name) is { } rejectionKey)
+            AddRefAt(rejectionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
     }
 
     /// <summary>
@@ -1100,6 +1377,24 @@ internal sealed class DocumentSymbolWalker
             var lastSpan = FindNameSpan(qualified.Location, parts[^1]);
             if (lastSpan is not null)
                 _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
+            return;
+        }
+
+        // A field of the record a transition runs on, read bare at the head
+        // of a path (`Marks.all(…)`, #744): the typed table resolves the head
+        // to the field, so it is that field, and the rest is a path over it.
+        if (_transitionHost is not null && TransitionPathHeadOf(qualified) is Symbol.Field
+            && FieldKeyOf(_transitionHost, first) is { } hostField)
+        {
+            if (firstSpan is not null)
+                _references.Add(new SymbolReference(hostField, firstSpan, Effective(UsageKind.ValuePosition)));
+            if (_locals.TryGetValue(first, out var fieldType) && fieldType is not null)
+            {
+                var after = firstSpan is not null
+                    ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+                    : qualified.Location;
+                WalkFieldPath(parts.Skip(1).ToList(), fieldType, after, UsageKind.ValuePosition);
+            }
             return;
         }
 
@@ -1276,6 +1571,7 @@ internal sealed class DocumentSymbolWalker
             UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
             EnumDecl en when en.Name == union => en.Members.Any(m => m.Name == variant),
             ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
+            TypeAliasDecl a when a.Name == union => InlineRejectionNames(a).Contains(variant, StringComparer.Ordinal),
             _ => false,
         });
 
@@ -1294,6 +1590,11 @@ internal sealed class DocumentSymbolWalker
 
             case IdentifierExpr id when id.Name != "_" && ExpressionTypes.IsValueName(id.Name):
                 // A lowercase name binds (D16); it references no variant.
+                break;
+
+            case TypeCasePattern typeCase:
+                // `List<Money> xs` (#1241, D8b): the type and its arguments.
+                WalkTypeRef(typeCase.Type);
                 break;
 
             case IdentifierExpr id when id.Name != "_":
@@ -1358,8 +1659,24 @@ internal sealed class DocumentSymbolWalker
             : variantOf(variantName);
         if (variantKey is not null && FindNameSpan(record.Type.Location, variantName) is { } headSpan)
             _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
+        // A bare head that names no case of the subject names a type: a type
+        // case's (#1241, D8), or a nested record's.
+        else if (variantKey is null && !headName.Contains('.')
+                 && ResolveTypeKey(headName) is { } typeKey
+                 && FindNameSpan(record.Type.Location, headName) is { } typeSpan)
+            _references.Add(new SymbolReference(typeKey, typeSpan, UsageKind.TypePosition));
 
-        var searchFrom = record.Type.Location;
+        WalkRecordPatternFields(record, variantKey, variantName, read);
+    }
+
+    /// <summary>The fields a named-record pattern writes: of the inline case
+    /// <paramref name="variantKey"/> of the union <paramref name="read"/>, or,
+    /// with no case, of the shape or entity <paramref name="read"/> is. Each
+    /// sub-pattern is walked over its field's own type.</summary>
+    private void WalkRecordPatternFields(
+        ConstructExpr record, SymbolKey? variantKey, string variantName, BoundType? read)
+    {
+        var searchFrom = record.Type!.Location;
         foreach (var assignment in record.Assignments)
         {
             if (assignment.Path.Count != 1)
@@ -1862,17 +2179,26 @@ internal sealed class DocumentSymbolWalker
             ? new SymbolKey(SymbolKind.Variant, module, bare.Union.Name, name)
             : null;
 
+    /// <summary>The type case of union <paramref name="unionName"/> named
+    /// <paramref name="name"/> (#1241, D8), or null. A type case is named by
+    /// its type; a generic one is not taken here.</summary>
+    private TypeRef? TypeCaseOf(string unionName, string name) =>
+        _table.ResolveType(unionName)?.Declaration is UnionDecl union
+            ? union.TypeCases.FirstOrDefault(t => t.TypeArgs.Count == 0 && UnionCases.NameOf(t) == name)
+            : null;
+
     private SymbolKey? VariantKeyOf(string typeName, string variantName)
     {
         var entry = _table.ResolveType(typeName, includeErrorTypes: true);
         var variants = entry?.Declaration switch
         {
-            UnionDecl union => union.Variants,
-            EnumDecl en => en.Variants,
-            ErrorDecl error => error.Variants,
+            UnionDecl union => union.Variants.Select(v => v.Name),
+            EnumDecl en => en.Variants.Select(v => v.Name),
+            ErrorDecl error => error.Variants.Select(v => v.Name),
+            TypeAliasDecl alias => InlineRejectionNames(alias),
             _ => null,
         };
-        if (variants is null || variants.All(v => v.Name != variantName))
+        if (variants is null || !variants.Contains(variantName, StringComparer.Ordinal))
             return null;
 
         return new SymbolKey(SymbolKind.Variant, entry!.ModuleName, entry.Name, variantName);
@@ -1897,6 +2223,12 @@ internal sealed class DocumentSymbolWalker
     /// declares it; an alias reaches the shape it names.</summary>
     private SymbolKey? FieldKeyOf(BoundType type, string fieldName)
     {
+        // A case a pattern narrowed the value to (`Held h`, #1241 D16): its
+        // payload field, keyed as a record pattern of the case keys it.
+        if (type.Identity is BoundTypeIdentity.Case @case)
+            return _analysis.MemberTypeOf(type, fieldName) is null
+                ? null
+                : new SymbolKey(SymbolKind.Field, @case.ModuleName, @case.CaseName, fieldName);
         if (_analysis.ResolvedDeclarationOf(type) is not { } declared)
             return null;
         var (name, fields) = declared.Declaration switch
@@ -1919,12 +2251,13 @@ internal sealed class DocumentSymbolWalker
             return null;
         var (name, variants) = declared.Declaration switch
         {
-            UnionDecl union => (union.Name, union.Variants),
-            EnumDecl en => (en.Name, en.Variants),
-            ErrorDecl error => (error.Name, error.Variants),
-            _ => (null, null),
+            UnionDecl union => (union.Name, union.Variants.Select(v => v.Name)),
+            EnumDecl en => (en.Name, en.Variants.Select(v => v.Name)),
+            ErrorDecl error => (error.Name, error.Variants.Select(v => v.Name)),
+            TypeAliasDecl alias => (alias.Name, InlineRejectionNames(alias)),
+            _ => ((string?)null, (IEnumerable<string>?)null),
         };
-        return name is null || variants!.All(v => v.Name != variantName)
+        return name is null || !variants!.Contains(variantName, StringComparer.Ordinal)
             ? null
             : new SymbolKey(SymbolKind.Variant, declared.Module.Name, name, variantName);
     }

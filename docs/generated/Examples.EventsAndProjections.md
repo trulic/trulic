@@ -74,12 +74,44 @@ Total: 120.00
 | `TotalPaid` | `Money` | — | — |
 | `LastActivityAt` | `Option<Instant>` | — | — |
 
+**Built from:** `OrderEvent`
+
+**Initial record:** `CustomerId: Uuid.Empty`, `OrdersSubmitted: 0`, `TotalPaid: 0.00`, `LastActivityAt: None`
+
+| Fact | Arrow |
+|------|-------|
+| `OrderSubmitted evt` | `_ => with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }` |
+| `PaymentCaptured evt` | `_ => with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }` |
+| `InventoryReserved` | `_ => unchanged` |
+
+**Verified transitions:**
+
+- **counts submissions and accumulates payments** _[verified]_
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+
 ### `PaymentLedger`
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
 | `Submitted` | `Boolean` | — | — |
 | `Received` | `Money` | — | — |
+
+**Built from:** `OrderEvent` (rejects `LedgerError`)
+
+**Initial record:** `Submitted: false`, `Received: 0.00`
+
+| Fact | Arrow |
+|------|-------|
+| `OrderSubmitted` | `_ => with { Submitted: true }` |
+| `PaymentCaptured evt` | `_ => with { Received: Received + evt.Amount }` `check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }` |
+| `InventoryReserved` | `_ => unchanged` |
+
+**Verified transitions:**
+
+- **accumulates captures made after submission** _[verified]_
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
+- **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_
+  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
 
 ## Functions
 
@@ -109,58 +141,6 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
   - `(Order.Draft, moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
 - **Submitting an order that is not a draft is refused** _[verified]_
   - `(Order.Submitted, moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
-
-## Projections
-
-### `CustomerDashboard`
-
-Handles: `OrderEvent`
-
-**Initial state:**
-
-```trulic
-CustomerId: Uuid.Empty
-OrdersSubmitted: 0
-TotalPaid: 0.00
-LastActivityAt: None
-```
-
-| Event | Binding | Body size |
-|-------|---------|:---------:|
-| `OrderSubmitted` | `evt` | 1 |
-| `PaymentCaptured` | `evt` | 1 |
-| `InventoryReserved` | `evt` | 1 |
-
-**Verified behaviors:**
-
-- **counts submissions and accumulates payments** _[verified]_
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
-
-### `PaymentLedger`
-
-Handles: `OrderEvent`
-
-Rejects: `LedgerError` — the fold yields `Result<PaymentLedger, LedgerError>` and replay stops at the first rejection.
-
-**Initial state:**
-
-```trulic
-Submitted: false
-Received: 0.00
-```
-
-| Event | Binding | Body size |
-|-------|---------|:---------:|
-| `OrderSubmitted` | `evt` | 1 |
-| `PaymentCaptured` | `evt` | 2 |
-| `InventoryReserved` | `evt` | 1 |
-
-**Verified behaviors:**
-
-- **accumulates captures made after submission** _[verified]_
-  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
-- **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_
-  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
 
 ## Trust
 

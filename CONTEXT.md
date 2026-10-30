@@ -55,7 +55,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. The expression `Name(value)` invokes its validating construction boundary. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. Each check names the rejection it raises: an inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`, and the text is its message, not a payload; a declared error member is raised as it is. The expression `Name(value)` is a **landing**; as a `match` subject it is the handling form. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
@@ -76,6 +76,14 @@ _Avoid_: exception, fault.
 The single, unified term for any domain-level "no" — type construction refusing an invalid value, a function returning an error, or a verify assertion expecting one. The verbs are `rejects` (declaring) and `reject` (statement).
 _Avoid_: failure, throw, exception, error (when describing the act).
 
+**Landing**:
+A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0041). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`, so it must pass the **landing gate**.
+_Avoid_: coercion, cast, implicit conversion (for the act of entering an alias).
+
+**Landing gate**:
+The proof that a landing the clause does not carry cannot fail (ADR-0042). `trulic compile` and the editor ask Z3 to prove the alias's checks from the facts in scope; an unproven landing is `TRULIC3020`, a locked error with a counterexample or the fact Z3 does not read. A numeric constant that fails its alias is a **sure failure**, `TRULIC2173`, even under a clause that carries it, and so is a carried landing that no value it can take passes. A proven landing keeps its run-time check, and a throw there is the **soundness alarm**, `TRULIC3021`.
+_Avoid_: landing check, landing validation (the run-time check is the alias's `check`).
+
 **`check`**:
 A predicate that declares an invariant on a type, shape field set, or transition. Failure produces a rejection. Validation is **fail-fast** in the domain core — only the first failing check is reported.
 _Avoid_: validate, assert, guard, predicate.
@@ -93,7 +101,7 @@ A free-text block at the module level that captures high-level business context.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:
-The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error.
+The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:
@@ -114,7 +122,7 @@ _Avoid_: blocked transition, denied transition, banned path.
 ### Verification
 
 **Verify block**:
-The `verify "Name" { ... }` construct attached to a function, alias, transition, or projection that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
+The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
@@ -144,7 +152,7 @@ A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project v
 _Avoid_: stdlib module, library, snippet.
 
 **Subject** (of a verification block):
-The declaration a verification block is attached to. Functions, transitions, and projections expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+The declaration a verification block is attached to. Functions and transitions expose the **`it`** application described in [§6.1.2](docs/language-reference.md#612-the-it-subject-adr-0012). An alias verification exercises construction under [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: target, receiver, function under test.
 
 **Witness**:
@@ -179,7 +187,7 @@ A variant proved — over the declared input domain, including defect-freedom si
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
-The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
+The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):
@@ -191,17 +199,17 @@ A clause linking a supported verification block, function, or transition to exte
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or projection the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
-### Events, projections, and governance
+### Events, read models, and governance
 
-**Projection**:
-A pure `(State, Event) -> State` left-fold over an event stream. Declared with `projection <State> handles <EventUnion> { init { ... } when Variant(evt) { ... } }`. Must handle every event variant (exhaustiveness enforced by `TRULIC2029`).
-_Avoid_: reducer, read model, view.
+**Read model**:
+A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
+_Avoid_: reducer, projection, view.
 
 **Typed tag**:
-A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across projections, events, and emitted artifacts.
+A governance marker attached to fields or values (e.g., `@PII`, `@Secret`) that propagates through code via taint accumulation, preventing accidental disclosure across read models, events, and emitted artifacts.
 _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary
@@ -357,4 +365,4 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
 >
-> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` projection.
+> **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.

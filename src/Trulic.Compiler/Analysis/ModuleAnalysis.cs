@@ -241,6 +241,14 @@ internal sealed class ModuleAnalysis
     /// <summary>The modules this module's names can reach, itself included.</summary>
     internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
 
+    private VariantDomainIndex? _rejectionDomains;
+
+    /// <summary>The error and union domains this module's names reach, an
+    /// alias's inline rejections included: the scope a <c>rejects</c> clause
+    /// resolves in (#751).</summary>
+    internal VariantDomainIndex RejectionDomains =>
+        _rejectionDomains ??= VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+
     internal ModuleDecl? ModuleNamed(string name) =>
         _moduleLookup.TryGetValue(name, out var module) ? module : null;
 
@@ -599,6 +607,26 @@ internal sealed class ModuleAnalysis
         }
     }
 
+    /// <summary>The trait declarations <paramref name="module"/> can name: its
+    /// own and those it directly imports, honoring selective imports (the
+    /// <see cref="VisibleAggregates"/> rule).</summary>
+    private static IEnumerable<TraitDecl> VisibleTraits(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var t in module.Declarations.OfType<TraitDecl>())
+            yield return t;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var t in source.Declarations.OfType<TraitDecl>())
+                if (selected is null || selected.Contains(t.Name))
+                    yield return t;
+        }
+    }
+
     /// <summary>
     /// Build per-module analysis. <paramref name="allModules"/> is the full set
     /// in scope: function and alias resolution stays scoped to
@@ -732,6 +760,33 @@ internal sealed class ModuleAnalysis
         foreach (var poisoned in ambiguousFields)
             fieldTypes.Remove(poisoned);
 
+        // Pass 1b — a visible trait's fields (#751). A value typed by a trait
+        // is one of its implementers, and conformance makes each of them
+        // declare the trait's fields with the trait's types (#698), so
+        // `item.Total` over `item: Billable` ranges over `Money` and carries
+        // its checks. A trait never displaces an aggregate's key, and a key
+        // two visible traits declare differently is poisoned, as above.
+        var ambiguousTraitFields = new HashSet<(string, string)>();
+        var traitFields = new Dictionary<(string, string), TypeRef>();
+        foreach (var trait in VisibleTraits(module, byName))
+        {
+            foreach (var f in trait.Fields)
+            {
+                var key = (trait.Name, f.Name);
+                if (fieldTypes.ContainsKey(key))
+                    continue;
+                if (traitFields.TryGetValue(key, out var prior))
+                {
+                    if (!SameDeclaredType(prior, f.Type)) ambiguousTraitFields.Add(key);
+                    continue;
+                }
+                traitFields[key] = f.Type;
+            }
+        }
+        foreach (var entry in traitFields)
+            if (!ambiguousTraitFields.Contains(entry.Key))
+                fieldTypes[entry.Key] = entry.Value;
+
         // #367 — the declared-equality model per visible aggregate: which
         // fields decide a value's equality (all of them for a shape, the
         // identity fields for an entity). Same visibility rule as the
@@ -786,7 +841,7 @@ internal sealed class ModuleAnalysis
             equalityModels.Remove(poisoned);
         // Pass 2 — union AND error variant payload fields (both destructure the
         // same way, so an error arm binder types like a union arm's — #394 :134),
-        // so a projection column bound from an event field (`evt.Amount`) or a
+        // so a column bound from a fact's event field (`evt.Amount`) or a
         // table over an error-arm binding types. Add-if-absent so a
         // variant never clobbers a shape/entity field. Variant-vs-variant
         // collisions across unions are POISONED: two same-named variants with
@@ -1111,11 +1166,6 @@ internal sealed class ModuleAnalysis
         var parameter = BindType(found.Alias.BaseType, found.Owner);
         if (aliasType is null || parameter is null) return null;
         BoundType result = aliasType;
-        if (found.Alias.RejectsType is { } rejects
-            && BindType(rejects, found.Owner) is { } error)
-        {
-            result = BuiltInType("Result", [aliasType, error], target.Location);
-        }
         return new BoundAliasCall(
             Relocate(aliasType, target.Location),
             Relocate(parameter, target.Location),
@@ -2196,6 +2246,13 @@ internal sealed class ModuleAnalysis
                    && string.Equals(
                        Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
         }
+        // An alias names its own rejections (#751): `WireId.OutOfRange` is
+        // qualified by the alias itself, not by the type it wraps.
+        if (qualifier.Identity is BoundTypeIdentity.Declared own
+            && string.Equals(own.Name, unionName, StringComparison.Ordinal)
+            && (declaringModule is null || string.Equals(own.ModuleName, declaringModule, StringComparison.Ordinal))
+            && DeclarationOf(qualifier) is { Declaration: TypeAliasDecl })
+            return true;
         if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
             return false;
         var (module, name) = identity switch

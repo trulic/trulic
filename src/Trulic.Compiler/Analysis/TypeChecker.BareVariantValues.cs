@@ -190,7 +190,6 @@ public sealed partial class TypeChecker
             {
                 FunctionDecl fn => fn.VerifyBlocks,
                 TypeAliasDecl alias => alias.VerifyBlocks,
-                ProjectionDecl projection => projection.VerifyBlocks,
                 ShapeDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 EntityDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 UnionDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
@@ -428,7 +427,8 @@ public sealed partial class TypeChecker
         bool equalityValueChecked,
         string? rejectsChannel = null,
         IReadOnlyDictionary<string, string>? rowScope = null,
-        string rowKind = "verify")
+        string rowKind = "verify",
+        bool patternItemsChecked = false)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -466,7 +466,7 @@ public sealed partial class TypeChecker
             {
                 if (item.Field is not { } field)
                     continue;
-                if (resultType is not null
+                if (!patternItemsChecked && resultType is not null
                     && ResolveAssignmentPathType(resultType.Name, field.Path, analysis, out var fieldOrigin) is { } fieldType)
                 {
                     CheckValueFlow(
@@ -567,7 +567,7 @@ public sealed partial class TypeChecker
     /// Records the subject members of every predicate item, as the binder's
     /// shared decision (<see cref="SubjectMemberBindings"/>) selects them for
     /// the manifest. The subject is the row's result: a function's success
-    /// type, a transition row's declaration, a projection's state.
+    /// type or a transition row's declaration.
     /// </summary>
     private void CollectSubjectMembers(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -620,9 +620,6 @@ public sealed partial class TypeChecker
                     break;
                 case EntityDecl { Transitions: { } transitions } entity:
                     Collect(transitions.VerifyBlocks, entity.Name);
-                    break;
-                case ProjectionDecl projection:
-                    Collect(projection.VerifyBlocks, projection.Name);
                     break;
             }
         }

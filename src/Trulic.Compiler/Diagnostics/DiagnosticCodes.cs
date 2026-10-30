@@ -297,6 +297,24 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ExternMissingJustification = "TRULIC3019";
 
+    /// <summary>
+    /// A landing can fail its alias's check, and the function neither declares
+    /// that rejection nor handles it (#751). The proof gate in
+    /// <c>trulic compile</c> and the editor asks Z3 to prove the check from the
+    /// facts a landing may assume; the message gives Z3's counterexample, or
+    /// says which construct Z3 does not read. Locked: a project config cannot
+    /// lower it, because a landing it lets through throws at run time.
+    /// </summary>
+    public const string UnprovenLanding = "TRULIC3020";
+
+    /// <summary>
+    /// A landing the proof gate proved threw its alias's validation exception
+    /// in a verify row or in the sampler (#751). The run-time check stays at
+    /// every proven landing, so a throw means the proof was wrong: a soundness
+    /// alarm in the toolchain, not a finding about the program. Locked.
+    /// </summary>
+    public const string LandingSoundnessAlarm = "TRULIC3021";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
@@ -347,7 +365,8 @@ public static class DiagnosticCodes
     public const string UnhandledRejection = "TRULIC2027";
     public const string IncompatibleRejection = "TRULIC2028";
 
-    // v0.5 — Projection exhaustiveness
+    // v0.5 — Projection exhaustiveness; since #744 a `handles` group that
+    // leaves a variant of its union, or a state, without a fact.
     public const string NonExhaustiveProjection = "TRULIC2029";
 
     // v0.5 — Match expression exhaustiveness.
@@ -404,7 +423,7 @@ public static class DiagnosticCodes
     /// <summary>
     /// Two (or more) modules share a resolved emit namespace (#306, ADR-0006)
     /// and emit identically-named C# types into it — shapes, entities,
-    /// unions, errors, traits, projections, tags, or the synthesized
+    /// unions, errors, traits, tags, or the synthesized
     /// <c>&lt;ShortName&gt;Functions</c> class. Co-locating modules in one
     /// namespace is allowed; colliding type names are not, because the
     /// failure would otherwise surface as CS0101 in generated code with no
@@ -647,8 +666,8 @@ public static class DiagnosticCodes
     /// <summary>
     /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify subject
     /// row — in a function body, a <c>check</c>, a field
-    /// default, a transition arrow, a projection handler, or a transition /
-    /// projection verify row (whose subject is named explicitly, not <c>it</c>).
+    /// default, a transition arrow or fact, or a transitions verify row (whose
+    /// subject is named explicitly, not <c>it</c>).
     /// <c>it</c> only denotes the attached function's subject inside its own
     /// verify rows; anywhere else it is an unresolved
     /// reference (and would otherwise reach codegen as an internal error).
@@ -955,18 +974,14 @@ public static class DiagnosticCodes
     public const string AliasBaseComparison = "TRULIC2094";
 
     /// <summary>
-    /// A projection <c>init</c> block or <c>when</c> handler performs a
-    /// reject-capable operation — a <c>reject</c> statement, or a call to a
-    /// function that declares <c>rejects</c> — while the projection declares no
-    /// rejection contract (#370). A projection is a left fold with no error
-    /// channel unless it opts in, so such a handler has no defined result: the
-    /// emitted reducer would have to trap. The fix is to declare the union on
-    /// the header (<c>projection P handles E rejects U</c>), which makes the
-    /// fold's result <c>Result&lt;State, U&gt;</c> and short-circuits replay on
-    /// the first rejection; or to keep the projection total by moving the
-    /// fallible step into the domain function that runs before the event is
-    /// committed. The message names the offending operation. Hard error, band-2
-    /// non-overridable: totality is what makes a replay answerable.
+    /// A fact's <c>check</c> rejects a bare member, naming no error union
+    /// (#744; #370 for the retired <c>projection</c>). A fact is refused only
+    /// through its own <c>check … rejects U.Member</c>, which names the union
+    /// its group rejects into: <c>Replay</c>'s result is then
+    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal.
+    /// With no union named, the fold has no defined result for a refused
+    /// fact. The fix is to name the union, or to drop the check. Hard error,
+    /// band-2 non-overridable: totality is what makes a replay answerable.
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 
@@ -1078,8 +1093,7 @@ public static class DiagnosticCodes
     /// field, a call argument against a union-typed parameter, a variant
     /// payload field, a transition arrow's own <c>with { … }</c> update, a
     /// verification input (function verify arguments, transition verify entry
-    /// arguments, projection verify events), an <c>example</c> field, or a
-    /// projection <c>init</c> field — including a value that flows there
+    /// arguments), or an <c>example</c> field — including a value that flows there
     /// through match / if / table results, and an ELEMENT of a typed
     /// container in any of those positions (a <c>List&lt;T&gt;</c> literal
     /// element, an <c>Option&lt;T&gt;</c> <c>Some</c> value), which the
@@ -1858,14 +1872,9 @@ public static class DiagnosticCodes
     /// </summary>
     public const string EffectfulCallInConditionalPosition = "TRULIC2139";
 
-    /// <summary>
-    /// A projection handler calls a function that directly or transitively
-    /// emits an intent (#694). A handler carries no intents bag, so the
-    /// call-site lowering has nowhere to merge the callee's intents and would
-    /// leave the call verbatim for the host compiler to refuse; the position
-    /// is refused here instead.
-    /// </summary>
-    public const string EmittingCallInProjectionHandler = "TRULIC2140";
+    // TRULIC2140 (an emitting call in a projection handler, #694) was retired
+    // by #744 with `projection`: an effectful call in a fact is TRULIC2141.
+    // The number is burned, never reused.
 
     /// <summary>
     /// A <c>check</c> clause calls a function that rejects or emits (#694):
@@ -2018,7 +2027,7 @@ public static class DiagnosticCodes
     /// Two or more <c>verify</c> labels name the same verification entry
     /// (#922). Either one declaration carries one label twice — a function
     /// (with or without <c>forall</c>), a type alias, a shape's or entity's
-    /// transitions, or a projection — or different labels collapse to one
+    /// transitions — or different labels collapse to one
     /// entry name under <c>VerifyEntryNaming</c> (<c>a-b</c> and <c>a b</c>
     /// on two forall claims), possibly on two declarations of one module.
     /// Two blocks with one entry name would make a report, the proof cache,
@@ -2063,8 +2072,10 @@ public static class DiagnosticCodes
     /// <summary>
     /// A retired <c>transitions</c> spelling (#744): the keyword <c>never</c>
     /// replaces, empty parentheses on a parameterless transition
-    /// (<c>Ship()</c>), or an empty <c>with { }</c>. <c>compile fix</c>
-    /// rewrites each one.
+    /// (<c>Ship()</c>), an empty <c>with { }</c>, or a fact's head
+    /// <c>Captured(c)</c> that bound the whole value before a head was a
+    /// pattern (#1241, D16) and that the pattern reading fails or reads
+    /// otherwise. <c>compile fix</c> rewrites each one.
     /// </summary>
     public const string RetiredTransitionSpelling = "TRULIC2160";
 
@@ -2179,6 +2190,52 @@ public static class DiagnosticCodes
     /// declaration, the field or the case.
     /// </summary>
     public const string HostMemberName = "TRULIC2169";
+
+    /// <summary>
+    /// A bare rejection name that more than one visible constrained alias
+    /// declares inline (#751), in a <c>rejects</c> clause, a verify row, a
+    /// <c>reject</c> statement or a match arm. Each alias's name is its own
+    /// error, so the author writes the owner: <c>WireId.OutOfRange</c>.
+    /// The same code reports a bare name two channels of one clause declare,
+    /// and a bare arm of <c>match Band(i)</c> whose name two owners of the
+    /// alias's checks declare.
+    /// </summary>
+    public const string AmbiguousRejection = "TRULIC2170";
+
+    /// <summary>
+    /// A channel of a function's <c>rejects</c> clause that names no rejection
+    /// (#751): a constrained alias as a whole (<c>rejects WireId</c>), where the
+    /// clause names one of its rejections (<c>rejects WireId.OutOfRange</c>), or
+    /// <c>Owner.Name</c> where the owner declares no rejection of that name.
+    /// </summary>
+    public const string UnknownRejectionChannel = "TRULIC2171";
+
+    /// <summary>
+    /// A constrained alias's own rejection written with a value where it is
+    /// named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
+    /// verify row, or a match arm <c>WireId.OutOfRange("negative") =&gt; …</c>.
+    /// The text after a name in a check is the check's message, not a payload,
+    /// so a use names the rejection alone.
+    /// </summary>
+    public const string RejectionMessageAsPayload = "TRULIC2172";
+
+    /// <summary>
+    /// A landing fails its alias's check on every path that reaches it (#751):
+    /// a numeric constant the check refuses, such as <c>let w: WireId = -1;</c>.
+    /// A declared rejection does not make it valid, because the value never
+    /// enters the alias; the author writes <c>reject WireId.OutOfRange</c>.
+    /// The build and the editor judge it without Z3.
+    /// </summary>
+    public const string SureLandingFailure = "TRULIC2173";
+
+    /// <summary>
+    /// The patterns of an arrow's source list bind different names, or one
+    /// name at two types (#744 with #1241, D16):
+    /// <c>[Booked(g), Staying(s)] =&gt; …</c>. The guard, the target and the
+    /// checks read the names whichever source the arrow left, so each
+    /// pattern binds the same names with the same types.
+    /// </summary>
+    public const string SourcePatternBindingsDiffer = "TRULIC2174";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

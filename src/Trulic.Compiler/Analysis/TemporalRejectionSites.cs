@@ -56,7 +56,7 @@ internal static class TemporalRejectionSites
         var byLocation = new Dictionary<TemporalMembers.Site, string>();
         if (module is null) return new Sites(byNode, byLocation);
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
             {

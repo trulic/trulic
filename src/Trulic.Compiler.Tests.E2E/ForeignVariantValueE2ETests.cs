@@ -296,10 +296,11 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
-    public void OffendingProjectionInit_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
+    public void OffendingInitRecord_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
-        // Round-2 adversarial sweep: the init block's synthetic construction
-        // initializes the state shape via its constructor.
+        // Round-2 adversarial sweep: the init record seeds `Initial` through
+        // the record's constructor. Re-expressed from a projection's `init`
+        // (#744, D5).
         var module = TrulicParser.Parse("""
             module Test.ForeignValueInit
 
@@ -314,19 +315,16 @@ public class ForeignVariantValueE2ETests
 
             shape Counter {
               Latest: Ev
-            }
 
-            projection Counter handles Ev {
-              init {
-                Latest: Other.Nix,
-              }
+              transitions {
+                init {
+                  Latest: Other.Nix,
+                }
 
-              when Bump(e) {
-                return state;
-              }
-
-              when Reset(e) {
-                return state;
+                Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
               }
             }
             """);
@@ -335,7 +333,7 @@ public class ForeignVariantValueE2ETests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
-        Assert.Equal(18, diag.Location.Line);
+        Assert.Equal(17, diag.Location.Line);
 
         AssertEmittedCSharpFails(module, "CS1503");
     }
@@ -462,12 +460,14 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
-    public void OffendingProjectionVerifyEvent_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
+    public void OffendingFactRowEvent_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS0029()
     {
-        // Each event in the row's list feeds the
-        // generated Apply of the declared event union.
+        // The events of a row of facts are one list of the declared event
+        // union, which `Replay` folds, so a foreign event is a raw CS0029 in
+        // that list's initializer. Re-expressed from a projection's verify
+        // row (#744, D5), whose events were each an `Apply` argument (CS1503).
         var module = TrulicParser.Parse("""
-            module Test.ForeignValueProjectionVerify
+            module Test.ForeignValueFactRow
 
             union Other {
               Nix
@@ -480,23 +480,20 @@ public class ForeignVariantValueE2ETests
 
             shape Counter {
               Latest: Ev
-            }
 
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
+              transitions {
+                init {
+                  Latest: Ev.Reset,
+                }
 
-              when Bump(e) {
-                return state;
-              }
+                Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
 
-              when Reset(e) {
-                return state;
-              }
-
-              verify "folds" {
-                [ Other.Nix ] is { Latest: Ev.Reset }
+                verify "folds" {
+                  [ Other.Nix ] is { Latest: Ev.Reset }
+                }
               }
             }
             """);
@@ -505,9 +502,9 @@ public class ForeignVariantValueE2ETests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
-        Assert.Equal(30, diag.Location.Line);
+        Assert.Equal(26, diag.Location.Line);
 
-        AssertEmittedCSharpFails(module, "CS1503");
+        AssertEmittedCSharpFails(module, "CS0029");
     }
 
     [Fact]

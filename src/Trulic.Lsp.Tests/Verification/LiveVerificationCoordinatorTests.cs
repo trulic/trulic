@@ -867,6 +867,51 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal(2, invNames.Distinct(StringComparer.Ordinal).Count());
     }
 
+    /// <summary>
+    /// The editor runs rows, so it raises the landing soundness alarm
+    /// (TRULIC3021, #751) as `trulic compile` does: a row threw at a landing
+    /// the gate proved. Before the gate answers for that landing, the same
+    /// throw raises nothing, because the landing may yet be unproven.
+    /// </summary>
+    [Fact]
+    public void ExtraDiagnosticsForFile_RaisesTheLandingAlarm_WhenAProvenLandingThrew()
+    {
+        const string file = "alarm.trulic";
+        var module = Parse("""
+            module Alarm.Live
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Make(i: Integer): Integer
+              verify "rows" { (1) == 1 }
+            {
+              if (i >= 0) {
+                let w: WireId = i;
+                return w.Value;
+              }
+              return 0;
+            }
+            """);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        coordinator.Initialize([(file, module)]);
+        coordinator.States.Update(new VerificationResult(
+            EntryName: "Make_rows", SourceFile: file, Line: 7, Column: 19,
+            State: VerificationState.Unverified,
+            Message: "Value '-1' is not a valid WireId: a wire id is not negative (Parameter 'value')",
+            TargetFunction: "Alarm.Live.Make"));
+
+        Assert.DoesNotContain(coordinator.ExtraDiagnosticsForFile(file), d => d.Code == "TRULIC3021");
+
+        coordinator.States.Update(new VerificationResult(
+            EntryName: "vc.landing.Make.WireId.10.21", SourceFile: file, Line: 10, Column: 21,
+            State: VerificationState.Verified, TargetFunction: "Alarm.Live.Make",
+            Claim: ModuleVcClaim.AliasLanding));
+
+        var alarm = Assert.Single(coordinator.ExtraDiagnosticsForFile(file), d => d.Code == "TRULIC3021");
+        Assert.Equal((7, 19), (alarm.Location.Line, alarm.Location.Column));
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

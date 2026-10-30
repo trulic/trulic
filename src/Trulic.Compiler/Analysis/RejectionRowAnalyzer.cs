@@ -46,7 +46,8 @@ public static class RejectionRowAnalyzer
         string? Channel,
         string Subject,
         HashSet<string>? AliasRejections = null,
-        bool TransitionRow = false);
+        bool TransitionRow = false,
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -81,7 +82,7 @@ public static class RejectionRowAnalyzer
 
             if (row.AliasRejections is { } aliasRejections)
             {
-                var identity = RejectionForms.IdentityOf(row.Value, names)
+                var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
                     ?? CommonEmitter.ResolveVariantName(row.Value);
                 if (!aliasRejections.Contains(identity))
                 {
@@ -362,7 +363,7 @@ public static class RejectionRowAnalyzer
     /// Every rejection expectation a module writes, paired with the channel its
     /// subject returns: a function's <c>rejects</c> clause (its EFFECTIVE one,
     /// so an extern's <c>ExternFault</c> resolves), a transitions block's error
-    /// type, and a projection's contract. A function that declares none yields
+    /// type, and a <c>handles</c> group's <c>rejects</c>. A function that declares none yields
     /// its rows with a null channel, because a row there is refused rather than
     /// skipped.
     /// <para>
@@ -395,37 +396,29 @@ public static class RejectionRowAnalyzer
                 case TypeAliasDecl alias:
                 {
                     var kinds = AliasKinds(alias, module, scopeModules, names);
+                    var chain = AliasRejectionKinds.ChainOf(alias, module, ModuleAnalysis.Build(module, scopeModules));
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                             if (assertion.Expected.RejectsValue is { } value)
-                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds);
+                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds, AliasChain: chain);
                     break;
                 }
 
                 case ShapeDecl { Transitions: { } shapeTransitions } shape:
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name))
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
                 case EntityDecl { Transitions: { } entityTransitions } entity:
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name))
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
                 case UnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name))
+                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
-                case ProjectionDecl projection:
-                    foreach (var row in RowsIn(
-                        projection.VerifyBlocks,
-                        projection.Rejects?.Name,
-                        $"projection '{projection.Name}'"))
-                    {
-                        yield return row;
-                    }
-                    break;
             }
         }
     }
@@ -449,7 +442,8 @@ public static class RejectionRowAnalyzer
                 ? names
                 : RejectionScope.For(declaration.Module, scopeModules);
             foreach (var check in current.Checks)
-                kinds.Add(RejectionForms.IdentityOf(check.RejectsExpr, ownerScope)
+                kinds.Add(AliasRejectionKinds.CheckIdentity(
+                        check.RejectsExpr, declaration.Module.Name, current.Name, ownerScope)
                     ?? CommonEmitter.ResolveVariantName(check.RejectsExpr));
         }
         return kinds;
@@ -460,11 +454,25 @@ public static class RejectionRowAnalyzer
     /// <c>NotAllowed</c> names the block's own refusal and needs no check, so
     /// it is not a row of the author's error union.
     /// </summary>
-    private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName) =>
-        RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions")
-            .Select(row => row with { TransitionRow = true })
-            .Where(row => !TransitionRejections.NamesNotAllowed(row.Value)
-                && !TransitionRejections.NamesRetiredInvalidState(row.Value));
+    private static IEnumerable<Row> TransitionRows(
+        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed)
+    {
+        foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
+        {
+            if (assertion.Expected.RejectsValue is not { } value)
+                continue;
+            // A row of facts (#744) rejects into its group's channel.
+            if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+            {
+                if (TransitionFacts.GroupOf(block, sequence, unionNamed) is { } group)
+                    yield return new Row(value, group.Rejects?.Name, $"the `{group.Union.Name}` facts in '{ownerName}'");
+                continue;
+            }
+            if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))
+                continue;
+            yield return new Row(value, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions") { TransitionRow = true };
+        }
+    }
 
     private static IEnumerable<Row> RowsIn(
         IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)

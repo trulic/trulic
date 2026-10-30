@@ -14,13 +14,77 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.27 — 2026-10 (current)
+## 0.28 — 2026-10 (current)
+
+Alias rejections and the landing gate (#751, ADR-0041, ADR-0042).
+
+- A type alias's `rejects` is removed: no source could write a Result-bearing
+  alias, and the syntax tree no longer has one.
+- A type alias's check gains `rejection`, the rejection the check raises
+  (`WireId.OutOfRange`, or the declared member it names), and `message`, the
+  check's message. The message is not a payload.
+- A function's `rejects` is the clause as written, with several channels
+  joined by ` | `. The new `rejectsChannels` lists each channel in order, and
+  is present exactly when `rejects` is.
+- `moduleVcClaim` gains `aliasLanding`, mirroring the new runtime claim
+  family: one row per value that lands at a constrained alias and that the
+  build does not judge as a constant. A landing whose checks the function
+  does not all declare as rejections owes a proof that it passes them; one
+  whose rejections the clause carries is read only for a sure failure.
+
+## 0.27 — 2026-10
 
 A union gains a required `cases` array (#1241, D8): every case in the order
 the declaration lists them, each a `unionCase` with its `name` and a `kind`,
 `type` for a case named by an existing type (with the `type` it holds) or
 `inline` for a variant the union declares (with its `fields`). `variants`
 keeps the inline cases alone, so a consumer of 0.25 reads what it read.
+
+`projection` is retired (#744). A read model is a shape's `transitions`
+block that takes its event union's facts, and its facts and rows already appear
+in that shape's `transitionGraph`. A module object no longer carries a
+`projections` array, the `projection` definition is gone, and a
+`requirementAnchor` no longer carries `projection`: a `verification` anchor
+names its owner by `function` or `shape`. A `transitionGraph` gains
+`init`, the record a block's `init { … }` seeds, which a projection's `init`
+carried until then. A `handles` group gains `members`, which a projection's
+handlers carried: each fact as written, with its `binding`, and its `arrows`
+as the Markdown page's fact rows show them, each with `from` (the states it
+is taken from, or `_` on a whole record), `any` for an arrow written from
+`_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
+then a whole-record read model's artifact named its facts and nothing they
+do.
+A whole record's `transitionGraph` gains `commands`: each command with its
+`params` and its `arrows` (`from`, `any`, `unchanged` or `with`, `when`,
+`checks`, `fulfills`) and its `otherwise`. Its arrows start from `_` and
+enter no state, so no `transitions` edge names them, and until then the
+artifact left a whole record's commands out.
+A fact member's arrow gains `uncertified` when the solver could not state
+the guards of its chain, as a coverage cell's `uncertified` says of a
+command's.
+A `verifyAssertion` gains `from`, the state a row of facts names to
+fold from (`[Ev.Refund] from Paid is Refunded`); its `inputs` then hold the
+sequence alone.
+A transition's rationale (§3.6.3) reaches the artifact:
+- A `transitions` edge gains `because`, the rationale its arrow states with
+  `because "…"` right after it (a fact's arrow included).
+- An edge also gains `transitionBecause`, the rationale its transition's
+  header states (`Name because "…" { … }`).
+- A whole record's command gains `because` from its header, and each of
+  its arrows gains `because` from the arrow.
+- A fact member's arrow gains `because`.
+A union's type cases (#744, #1241 D8) appear in a `transitionGraph` by
+the name of their type, with no new field: as states in
+`transitionCoverage`, `startStates`, `finalStates`, an edge's `from` and
+`to` and a fact arrow's `from`, and as members of a `handles` group in its
+`facts` and `members`. An edge into a type case names the type case, not
+the value the arrow writes.
+A source written as a pattern that binds (#744, #1241 D16: `Hold h`,
+`Booked(g)`, `Hold { Until: u }`) reaches the artifact as written, since
+the guard and the checks read its names: a fact member's arrow gains
+`patterns`, keyed by state; a `transitions` edge, of a command or of a
+fact, gains `pattern` for the source its `from` names; and a
+`transitionCoverage` arrow gains `pattern` for its cell's state.
 
 ## 0.26 — 2026-10
 
@@ -45,6 +109,14 @@ the chain falls through to, and `uncertified` when the solver could not
 state the chain's guards. The Markdown page prints the same cells as a
 "Commands by state" table. The addition is optional and lands before 0.26
 ships, so the version stays 0.26.
+
+Facts and read models (#744). A `transitionGraph` gains an optional
+`handles` array, one object per `handles` group with its `union`, its
+`rejects` union when it has one, and the `facts` its members name, and an
+optional `wholeRecord`, true for a shape's or an entity's block with no
+field. A fact arrow with a target is an edge whose `name` is its variant.
+The additions are optional and land before 0.26 ships, so the version stays
+0.26.
 
 ## 0.25 — 2026-10
 

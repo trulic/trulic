@@ -349,10 +349,12 @@ public class TransitionFieldPathTests
                 .Select(p => $"{record.Name}.{p.Name}");
 
         // `Checks` holds the clauses whose own slots are listed; it is not a
-        // slot an expression is written in.
+        // slot an expression is written in. `SourcePatterns` holds the
+        // arrow's source patterns (#744 with #1241, D16), which bind names
+        // only (TRULIC1014 refuses a value there), so no field is read in them.
         var derived = ExpressionSlots(typeof(TransitionArrow))
             .Concat(ExpressionSlots(typeof(CheckClause)))
-            .Where(slot => slot != "TransitionArrow.Checks")
+            .Where(slot => slot is not ("TransitionArrow.Checks" or "TransitionArrow.SourcePatterns"))
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToList();
         var covered = Positions.Values.Select(p => p.Slot).Distinct()

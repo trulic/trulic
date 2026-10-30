@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// "Expression position" is everything that lowers through
 /// <see cref="ExpressionEmitter.Emit"/>: verify predicates, invariants, guard
-/// conditions, reject expressions, projection and transition values, and any
+/// conditions, reject expressions, transition and fact values, and any
 /// sub-expression of those. The walker tracks position explicitly: a
 /// <see cref="Block"/>'s statements and trailing expression are statement
 /// position; a bare match statement and an <see cref="ExprStatement"/> inherit

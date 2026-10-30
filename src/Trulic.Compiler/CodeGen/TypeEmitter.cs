@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -14,14 +15,15 @@ public static class TypeEmitter
     /// beside the type's own name (CS0542): <c>Value</c>, <c>Create</c>,
     /// <c>CompareTo</c>, <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>,
     /// <c>PrintMembers</c>, <c>Deconstruct</c>, the boundary parsers
-    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, and
-    /// <c>Validate</c>, held for an alias without a <c>check</c> too.
+    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, the throwing
+    /// factory <c>Checked</c> (#751), and <c>Validate</c>, each held for an
+    /// alias without a <c>check</c> too.
     /// <c>HostMemberNameTests</c> compiles each against the emitted struct.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Validate",
+        "Parse", "ParseDraft", "ParseAt", "Checked", "Validate",
     };
 
     /// <param name="docCrefs">
@@ -55,8 +57,12 @@ public static class TypeEmitter
         sb.AppendLine("{");
         EmitValueMember(sb, decl, name, baseType);
 
-        // Create factory method
-        EmitCreateMethod(sb, decl, name, baseType, rejectionIdentity);
+        // The alias's own rejections (#751), the type its Create rejects
+        // with, and the two factories: Create returns the failure, and the
+        // conversions and the constructor throw it.
+        var createError = EmitRejectionTypes(sb, decl);
+        EmitCreateMethod(sb, decl, name, baseType, createError);
+        EmitCheckedMethod(sb, decl, name, baseType, rejectionIdentity);
 
         // Validate method
         EmitValidateMethod(sb, decl, name, baseType);
@@ -70,14 +76,7 @@ public static class TypeEmitter
         // path, or "valid by construction" is defeated at the host seam where
         // untrusted input enters (#371).
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
-        if (decl.RejectsType is null)
-        {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => Create(value);");
-        }
-        else
-        {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
-        }
+        sb.AppendLine($"    public static implicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
 
         // One conversion pair per DEEPER chain type (#641, #750): C# applies
         // at most one user-defined conversion, so an alias-of-alias is neither
@@ -142,57 +141,195 @@ public static class TypeEmitter
         return sb.ToString();
     }
 
+    /// <summary>The factory the conversions and the constructor call: the
+    /// throwing one when the alias checks anything.</summary>
+    private static string FactoryOf(TypeAliasDecl decl) =>
+        decl.Checks.Count == 0 ? "Create" : "Checked";
+
+    /// <summary>The rejection a check names, as a C# value: the alias's own
+    /// member for an inline name, the declared member otherwise.</summary>
+    private static string RejectionValueOf(CheckClause check, string name) =>
+        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+            ? $"{name}.{CommonEmitter.EscapeCSharpIdentifier(form.Variant)}"
+            : ExpressionEmitter.Emit(check.RejectsExpr);
+
+    /// <summary>
+    /// Emits the alias's own rejections, when a check names one inline (#751):
+    /// <c>Rejection</c>, the type of their values, a <c>Variants</c> record
+    /// for each with the message the check states, and a static member for
+    /// each, so <c>WireId.OutOfRange</c> is the same value in C# as in Trulic.
+    /// Also emits the union Create rejects with when the checks name more than
+    /// one owner. Returns the C# type Create rejects with, or null for an
+    /// alias without checks.
+    /// </summary>
+    private static string? EmitRejectionTypes(StringBuilder sb, TypeAliasDecl decl)
+    {
+        if (decl.Checks.Count == 0)
+            return null;
+
+        var inline = AliasRejectionKinds.DomainOf(string.Empty, decl);
+        if (inline is not null)
+        {
+            var messages = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var check in decl.Checks)
+                if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form
+                    && !messages.ContainsKey(form.Variant))
+                    messages[form.Variant] = AliasRejectionKinds.MessageOf(check);
+
+            sb.AppendLine($"    /// <summary>The rejections {decl.Name}'s checks name.</summary>");
+            sb.AppendLine($"    public abstract record Rejection : {EmittedFrameworkTypeNames.IComparable}<Rejection>");
+            sb.AppendLine("    {");
+            sb.AppendLine("        private protected Rejection() { }");
+            sb.AppendLine();
+            sb.AppendLine("        /// <summary>The message the check states, or null.</summary>");
+            sb.AppendLine("        public abstract string? Message { get; }");
+            sb.AppendLine();
+            sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<Rejection>.CompareTo(Rejection? other) =>");
+            sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
+            sb.AppendLine();
+            sb.AppendLine("        private static long RankOf(Rejection rejection) => rejection switch");
+            sb.AppendLine("        {");
+            for (var i = 0; i < inline.EffectiveVariants.Count; i++)
+                sb.AppendLine($"            Variants.{inline.EffectiveVariants[i].Name} => {i},");
+            sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
+            sb.AppendLine("        };");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            sb.AppendLine("    /// <summary>One record per rejection the checks name.</summary>");
+            sb.AppendLine("    public static class Variants");
+            sb.AppendLine("    {");
+            foreach (var variant in inline.EffectiveVariants)
+            {
+                var message = messages[variant.Name] is { } text
+                    ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
+                    : "null";
+                sb.AppendLine($"        public sealed record {variant.Name}() : Rejection");
+                sb.AppendLine("        {");
+                sb.AppendLine($"            public override string? Message => {message};");
+                sb.AppendLine($"            public override string ToString() => \"{variant.Name}\";");
+                sb.AppendLine("        }");
+            }
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            foreach (var variant in inline.EffectiveVariants)
+                sb.AppendLine($"    public static readonly Rejection {variant.Name} = new Variants.{variant.Name}();");
+            sb.AppendLine();
+        }
+
+        // The owners the checks name, in order: the alias itself for an
+        // inline name, the declared error for a member.
+        var owners = new List<RejectionUnionEmitter.Group>();
+        var unnamed = false;
+        foreach (var check in decl.Checks)
+        {
+            // A bare text rejection names no kind: Create returns its text.
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+            {
+                unnamed = true;
+                continue;
+            }
+            var group = form.Owner is null
+                ? new RejectionUnionEmitter.Group(decl.Name, "Rejection")
+                : new RejectionUnionEmitter.Group(
+                    form.OwnerType!, ExpressionEmitter.OwnerTypeName(form.OwnerType!));
+            if (!owners.Any(o => string.Equals(o.Type, group.Type, StringComparison.Ordinal)))
+                owners.Add(group);
+        }
+        if (unnamed)
+            return owners.Count == 0 ? "string" : "object";
+        if (owners.Count == 1)
+            return owners[0].Type;
+
+        sb.Append(RejectionUnionEmitter.Emit(
+            "CreateRejection", owners,
+            $"The rejections {decl.Name}'s checks name, of more than one owner.", "    "));
+        sb.AppendLine();
+        return "CreateRejection";
+    }
+
+    /// <summary>
+    /// <c>Create</c>: the checked value, or the rejection the first failed
+    /// check names (#751). An alias without checks has nothing to reject, so
+    /// its Create returns the value.
+    /// </summary>
     private static void EmitCreateMethod(
+        StringBuilder sb,
+        TypeAliasDecl decl,
+        string name,
+        string baseType,
+        string? createError)
+    {
+        // The checks see the value the struct stores, as in Validate.
+        var normalization = CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
+        if (createError is null)
+        {
+            sb.AppendLine($"    public static {name} Create({baseType} value)");
+            sb.AppendLine("    {");
+            sb.Append(normalization);
+            sb.AppendLine($"        return new {name}(value, __checked: true);");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            return;
+        }
+
+        var result = $"{EmittedTypeNames.Result}<{name}, {createError}>";
+        sb.AppendLine($"    /// <summary>The value as a {name}, or the rejection of the first check it fails.</summary>");
+        sb.AppendLine($"    public static {result} Create({baseType} value)");
+        sb.AppendLine("    {");
+        sb.Append(normalization);
+        foreach (var check in decl.Checks)
+        {
+            sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
+            sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({RejectionValueOf(check, name)});");
+        }
+        sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// The throwing factory the conversions, the constructor and a host
+    /// <c>with</c> run (#974). The first failed check throws
+    /// <c>AliasValidationException</c>, carrying the typed rejection and the
+    /// message the check states (#751).
+    /// </summary>
+    private static void EmitCheckedMethod(
         StringBuilder sb,
         TypeAliasDecl decl,
         string name,
         string baseType,
         Func<AstNode, string?>? rejectionIdentity)
     {
-        // The checks see the value the struct stores, as in Validate.
-        var normalization = CommonEmitter.EmitInstantParameterNormalization(
-            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
-        if (decl.RejectsType is not null)
+        if (decl.Checks.Count == 0)
+            return;
+        sb.AppendLine($"    private static {name} Checked({baseType} value)");
+        sb.AppendLine("    {");
+        sb.Append(CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
+        foreach (var check in decl.Checks)
         {
-            var rejectsType = CommonEmitter.ResolveType(decl.RejectsType);
-            sb.AppendLine($"    public static {EmittedTypeNames.Result}<{name}, {rejectsType}> Create({baseType} value)");
-            sb.AppendLine("    {");
-            sb.Append(normalization);
-            foreach (var check in decl.Checks)
-            {
-                var condition = ExpressionEmitter.Emit(check.Condition);
-                var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
-                sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {rejectsType}>({rejection});");
-            }
-            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {rejectsType}>(new {name}(value, __checked: true));");
-            sb.AppendLine("    }");
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var failure = CheckFailureDescriptor.Of(
+                check, name, decl.BaseType, allowInference: true, rejectionIdentity);
+            var message = failure.Message is null
+                ? "null"
+                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
+            var label = failure.Label is null
+                ? "null"
+                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
+            var said = failure.Message is null
+                ? string.Empty
+                : ": " + CommonEmitter.EscapeStringLiteral(failure.Message).Replace("{", "{{").Replace("}", "}}");
+            sb.AppendLine($"        if (!({condition}))");
+            sb.AppendLine($"            throw new {EmittedTypeNames.AliasValidationException}(");
+            sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
+            sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
+            sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}{said}\",");
+            sb.AppendLine($"                rejection: {(RejectionForms.Resolve(check.RejectsExpr) is null ? "null" : RejectionValueOf(check, name))});");
         }
-        else
-        {
-            sb.AppendLine($"    public static {name} Create({baseType} value)");
-            sb.AppendLine("    {");
-            sb.Append(normalization);
-            foreach (var check in decl.Checks)
-            {
-                var condition = ExpressionEmitter.Emit(check.Condition);
-                var failure = CheckFailureDescriptor.Of(
-                    check, name, decl.BaseType, allowInference: true, rejectionIdentity);
-                var message = failure.Message is null
-                    ? "null"
-                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
-                var label = failure.Label is null
-                    ? "null"
-                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
-                sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            throw new {EmittedTypeNames.AliasValidationException}(");
-                sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
-                sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
-                sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\");");
-            }
-            sb.AppendLine($"        return new {name}(value, __checked: true);");
-            sb.AppendLine("    }");
-        }
+        sb.AppendLine($"        return new {name}(value, __checked: true);");
+        sb.AppendLine("    }");
         sb.AppendLine();
     }
 
@@ -207,10 +344,7 @@ public static class TypeEmitter
         var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
         var checkedValue = decl.Checks.Count == 0
             ? normalized
-            : decl.RejectsType is null
-                ? "Create(value).__value"
-                : $"Validate(value) ? {normalized} : throw new {EmittedFrameworkTypeNames.ArgumentException}("
-                  + $"$\"Value '{{value}}' is not a valid {name}\", nameof(value))";
+            : "Checked(value).__value";
 
         sb.AppendLine($"    private readonly {baseType} __value;");
         sb.AppendLine();

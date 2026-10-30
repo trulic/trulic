@@ -75,24 +75,43 @@ public static class TransitionAnalyzer
         }
     }
 
+    /// <remarks><paramref name="entered"/> reads the type case a target that
+    /// is a value enters (<see cref="TransitionTargets.EnteredBy"/>), so such
+    /// a target is not read as the name of a state.</remarks>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        ShapeDecl shape, SymbolTable symbols) =>
-        CheckExhaustivenessCore(
-            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
-            shape.Location);
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(shape, symbols, entered, calls: null);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        EntityDecl entity, SymbolTable symbols) =>
-        CheckExhaustivenessCore(
-            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
-            entity.Location);
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(entity, symbols, entered, calls: null);
 
     /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
-        UnionDecl union, SymbolTable symbols) =>
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        CheckExhaustiveness(union, symbols, entered, calls: null);
+
+    /// <remarks>As the public overload; <paramref name="calls"/> reads
+    /// whether a target calls a function (<see cref="TransitionTargets.CallsBy"/>),
+    /// so a call through a module's qualifier is not read as the state its
+    /// last segment names (Codex 4408041126).</remarks>
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
+        CheckExhaustivenessCore(
+            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
+            shape.Location, entered: entered, calls: calls);
+
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
+        CheckExhaustivenessCore(
+            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
+            entity.Location, entered: entered, calls: calls);
+
+    internal static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        UnionDecl union, SymbolTable symbols, Func<AstNode, string?>? entered, Func<AstNode, bool>? calls) =>
         CheckExhaustivenessCore(
             "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
-            union.Location, hostUnion: union);
+            union.Location, hostUnion: union, entered: entered, calls: calls);
 
     /// <summary>
     /// The retired spellings (#744) a block still carries: the keyword
@@ -306,7 +325,9 @@ public static class TransitionAnalyzer
         TransitionsBlock? transitions,
         SymbolTable symbols,
         SourceLocation declLocation,
-        UnionDecl? hostUnion = null)
+        UnionDecl? hostUnion = null,
+        Func<AstNode, string?>? entered = null,
+        Func<AstNode, bool>? calls = null)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -314,7 +335,7 @@ public static class TransitionAnalyzer
             return diagnostics;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
-        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, transitions));
+        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
         diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
         diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
@@ -394,6 +415,21 @@ public static class TransitionAnalyzer
             }
         }
 
+        if (transitions.WholeRecord)
+        {
+            // The whole record is the state (#744): one node, no graph.
+            foreach (var claim in transitions.Never)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`never` in the `transitions` block of {declKind} '{declName}': the whole record is the state, " +
+                        "so there is no other state to rule out",
+                    DiagnosticSeverity.Error,
+                    claim.Location));
+            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
+            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions, null, symbols));
+            return diagnostics;
+        }
+
         UnionDecl unionDecl;
         string stateSource;
         if (hostUnion is not null)
@@ -408,7 +444,7 @@ public static class TransitionAnalyzer
             // TRULIC2145, at the row.
             // A union's own block moves the union value; there is no host
             // record whose fields a `with` could set (#744).
-            foreach (var entry in transitions.Entries)
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
                 foreach (var arrow in entry.Arrows)
                     foreach (var update in arrow.WithUpdates)
                         diagnostics.Add(new Diagnostic(
@@ -432,9 +468,9 @@ public static class TransitionAnalyzer
             return diagnostics;
         }
 
-        // Collect all declared variants
-        var allVariants = new HashSet<string>(
-            unionDecl.Variants.Select(v => v.Name));
+        // Collect all declared states: the union's cases, a type case named
+        // by its type (#1241, D8).
+        var allVariants = new HashSet<string>(TransitionFacts.StatesOf(unionDecl));
 
         // Every variant an arrow names — source and target — must be
         // declared on the union. A typo would otherwise fail only as a
@@ -504,7 +540,7 @@ public static class TransitionAnalyzer
                 target.Location));
         }
 
-        foreach (var transitionEntry in transitions.Entries)
+        foreach (var transitionEntry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
             foreach (var arrow in transitionEntry.Arrows)
             {
@@ -514,7 +550,34 @@ public static class TransitionAnalyzer
                 // An inherited arrow's target is the union's, checked there.
                 if (arrow.Inherited || arrow.TargetVariant is not { } target)
                     continue;
+                // A target that is a value of a type case's type (a function's
+                // result, a parameter, an `if` or `match`; #744 with #1241, D8)
+                // names no state: the typed table reads the case it enters
+                // (Codex 4401337120).
+                if (entered?.Invoke(target) is not null)
+                    continue;
                 var targetName = ExtractPatternVariantName(target);
+                // A call through a module's qualifier (`Lib.Held(1)`) is the
+                // module's function, whose value builds no state, whatever
+                // state its last segment names: the emitter built that state
+                // under the module's namespace, which the host refused
+                // (#744; Codex 4408041126). A bare head of a state's name
+                // builds the state, and is no call here.
+                if (targetName is not null && allVariants.Contains(targetName)
+                    && target is CallExpr { Target: QualifiedIdentifierExpr head } && calls?.Invoke(target) == true)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidTransitionState,
+                        $"Transition in {declKind} '{declName}' targets `{CodeGen.TrulicExpressionFormatter.Format(target)}`, " +
+                        $"a call of function '{string.Join(".", head.Parts)}', which builds no state of union " +
+                        $"'{unionDecl.Name}' and enters none of its type cases",
+                        DiagnosticSeverity.Error,
+                        target.Location)
+                    {
+                        Help = $"build the state through its union, `{unionDecl.Name}.{targetName}(…)`, or bare, `{targetName}(…)`",
+                    });
+                    continue;
+                }
                 if (targetName is not null)
                 {
                     CheckVariantDeclared(targetName, target.Location);
@@ -532,9 +595,94 @@ public static class TransitionAnalyzer
             CheckVariantDeclared(claim.TargetVariant, claim.Location);
         }
         if (transitions.InitState is { } init)
+        {
             CheckVariantDeclared(init, transitions.InitLocation ?? transitions.Location);
+            // A type case holds a value, which `init State` cannot name.
+            if (unionDecl.TypeCases.Count > 0 && !unionDecl.Variants.Any(v => v.Name == init) && allVariants.Contains(init))
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`init {init}` in {declKind} '{declName}' names the type case '{init}' of union '{unionDecl.Name}', " +
+                        "which holds a value of its type that `init` cannot name",
+                    DiagnosticSeverity.Error,
+                    transitions.InitLocation ?? transitions.Location)
+                {
+                    Help = $"start in an inline case, or enter '{init}' with a creation arrow that gives its value: `Start(v: {init}): init => v`",
+                });
+        }
+        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl, entered));
+        diagnostics.AddRange(TransitionFacts.Diagnose(
+            declKind, declName, typeParams, transitions, TransitionFacts.StatesOf(unionDecl), symbols));
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// An <c>init { … }</c> record (#744) sets every field of the record once,
+    /// and on a field machine the governed field starts in a state of its
+    /// union, which is the block's start node.
+    /// </summary>
+    private static IEnumerable<Diagnostic> InitRecordFields(
+        string declKind, string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        UnionDecl? stateUnion, Func<AstNode, string?>? entered)
+    {
+        if (transitions.InitRecord is not { } record)
+            yield break;
+        var location = transitions.InitLocation ?? transitions.Location;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in record)
+        {
+            var name = assignment.Path[0];
+            if (assignment.Path.Count != 1 || !fields.Any(f => f.Name == name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidFieldAccess,
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{string.Join(".", assignment.Path)}', " +
+                        $"which is not a field of '{declName}'",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+            else if (!set.Add(name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.DuplicateFieldName,
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{name}' twice",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+        }
+        var missing = fields.Where(f => !set.Contains(f.Name)).Select(f => $"'{f.Name}'").ToList();
+        if (missing.Count > 0)
+            yield return new Diagnostic(
+                DiagnosticCodes.ConstructionMissingField,
+                $"`init` of the `transitions` block of {declKind} '{declName}' leaves {string.Join(", ", missing)} unset; " +
+                    "the record it seeds is the first state, so it sets every field",
+                DiagnosticSeverity.Error,
+                location);
+        if (stateUnion is null || transitions.TargetField is not { } governed
+            || record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed) is not { } start)
+            yield break;
+        // The seed starts the block in the case its value enters, read as a
+        // target's is (Codex 4404134725): a name, a case's payload
+        // (`Held(1)`, `Held { Amount: 1 }`), or a type case's value, whose
+        // case the typed table reads. A name is checked against the union's
+        // inline cases, as `init State` is; a value that spells no case of
+        // the union (a function's result) names no state.
+        var state = transitions.StartStateOf(entered);
+        var named = start.Value is IdentifierExpr or QualifiedIdentifierExpr;
+        var cases = named ? stateUnion.Variants.Select(v => v.Name) : TransitionFacts.StatesOf(stateUnion);
+        if (state is null || (!named && !cases.Contains(state, StringComparer.Ordinal)))
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"`init` of the `transitions on {governed}` block of {declKind} '{declName}' sets '{governed}' to a value " +
+                    $"that names no state of union '{stateUnion.Name}'; the governed field starts in a state",
+                DiagnosticSeverity.Error,
+                start.Value.Location)
+            {
+                Help = $"name a state: `{governed}: {(stateUnion.Variants is [var first, ..] ? first.Name : "State")}`",
+            };
+        else if (!cases.Contains(state, StringComparer.Ordinal))
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{state}', " +
+                    $"which is not declared on union '{stateUnion.Name}'",
+                DiagnosticSeverity.Error,
+                start.Value.Location);
     }
 
     /// <summary>
@@ -608,8 +756,11 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Follows a type-alias chain to the union declaration it renames, or null
-    /// when the chain cannot be followed to one from here. Used only to enrich
-    /// TRULIC2065's message: the transitions block is refused either way, and
+    /// when the chain cannot be followed to one from here. Used to enrich
+    /// TRULIC2065's message, and TRULIC2004's on a <c>handles</c> group over an
+    /// alias (#744), where the block is refused either way, and by the
+    /// <c>compile fix</c> merge of a projection over an alias, which passes
+    /// every module's table and writes the union it finds. In a message
     /// the union this finds decides whether the author reads "of type 'SA',
     /// which is an alias of union 'Status'" or the plain "which is not a union".
     /// <para>
@@ -630,14 +781,22 @@ public static class TransitionAnalyzer
     /// exactly what TRULIC2097/2098/2100 and the emitter treat as union-typed.
     /// </para>
     /// </summary>
-    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
+    internal static UnionDecl? ResolveThroughAliases(
+        string typeName, SymbolTable symbols, IReadOnlyDictionary<string, SymbolTable>? tables = null)
     {
         var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl);
         return VariantDomains.ResolveThroughAliases<UnionDecl>(
             typeName,
             consumingModule: symbols.ModuleName,
             stepAtHome: name => step(name, null),
-            stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
+            // With every module's table, a hop that has left the consuming
+            // module is answered by the table of the module that wrote the
+            // alias, which is what the name means there (so no scope check),
+            // and an import that lists only the alias still reaches its union.
+            stepInDeclaringModule: (name, scopeModule) =>
+                tables is not null && tables.TryGetValue(scopeModule, out var declaring)
+                    ? ScopedStep<UnionDecl>(declaring, (entry, _) => entry.Declaration as UnionDecl)(name, null)
+                    : step(name, scopeModule),
             out _);
     }
 
@@ -719,11 +878,13 @@ public static class TransitionAnalyzer
     /// A transition named after a member the block generates beside its
     /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
     /// nested <c>Command</c> union, another transition's <c>Can</c>
-    /// question, or the generated <c>{Name}Transitions</c> class itself. The
-    /// two would share one name in the generated class.
+    /// question, the generated <c>{Name}Transitions</c> class itself, or
+    /// <c>Initial</c> where the block seeds a record
+    /// (<see cref="TransitionOwnership.GeneratesInitial"/>). The two would
+    /// share one name in the generated class.
     /// </summary>
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
-        string declKind, string declName, TransitionsBlock transitions)
+        string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
         var generated = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -735,6 +896,10 @@ public static class TransitionAnalyzer
             // as its class is CS0542.
             [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
         };
+        // `Initial`, the record an `init { … }` seeds, where the block
+        // generates it (Codex 4404134736): an entry of its name is CS0102.
+        if (TransitionOwnership.GeneratesInitial(transitions, typeParams))
+            generated["Initial"] = "`Initial`, the record its `init` seeds";
         foreach (var entry in transitions.Entries)
         {
             var question = TransitionOwnership.CanName(entry.Name);
@@ -855,34 +1020,30 @@ public static class TransitionAnalyzer
         // captured type, and the emitter may re-spell it behind `__`.
         && !typeParams.Contains(p.Name, StringComparer.Ordinal);
 
-    // -----------------------------------------------------------------------
-    // Projection when-handler exhaustiveness
-    // -----------------------------------------------------------------------
-
-    public static IReadOnlyList<Diagnostic> CheckProjectionExhaustiveness(
-        ProjectionDecl projection, SymbolTable symbols)
+    /// <summary>
+    /// <c>projection</c> is retired (#744, D4 A): a read model is a shape's
+    /// whole-record <c>transitions</c> block that <c>handles</c> its union.
+    /// <c>compile fix</c> merges a projection into the shape of its name in
+    /// the same module; with no such shape the fix leaves it as written, so
+    /// the help says what to declare first.
+    /// </summary>
+    public static Diagnostic RetiredProjection(ProjectionDecl projection, ModuleDecl module)
     {
-        var diagnostics = new List<Diagnostic>();
-
-        var entry = symbols.ResolveType(projection.EventUnion.Name);
-        if (entry?.Declaration is not UnionDecl unionDecl)
-            return diagnostics;
-
-        var coveredVariants = new HashSet<string>(projection.Handlers.Select(h => h.EventVariantName), StringComparer.Ordinal);
-
-        foreach (var variant in unionDecl.Variants)
+        var shape = module.Declarations.OfType<ShapeDecl>()
+            .FirstOrDefault(s => string.Equals(s.Name, projection.Name, StringComparison.Ordinal));
+        return new Diagnostic(
+            DiagnosticCodes.RetiredTransitionSpelling,
+            $"`{Syntax.RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block " +
+                $"that takes the facts of `{projection.EventUnion.Format()}`",
+            DiagnosticSeverity.Error,
+            projection.Location)
         {
-            if (!coveredVariants.Contains(variant.Name))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.NonExhaustiveProjection,
-                    $"Projection '{projection.Name}' does not handle variant '{variant.Name}' of '{projection.EventUnion.Name}'",
-                    DiagnosticSeverity.Error,
-                    projection.EventUnion.Location));
-            }
-        }
-
-        return diagnostics;
+            Help = shape is null
+                ? $"declare `shape {projection.Name}` with its fields in this module, then run `trulic compile fix` to merge it"
+                : shape.Transitions is null
+                    ? $"run `trulic compile fix` to merge it into `shape {projection.Name}`"
+                    : $"`shape {projection.Name}` already has a `transitions` block: move its facts into that block's `{projection.EventUnion.Format()}` group by hand",
+        };
     }
 
     // -----------------------------------------------------------------------
@@ -894,21 +1055,6 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
             CheckTablesIn(root, diagnostics);
-        return diagnostics;
-    }
-
-    /// <summary>
-    /// #498: decision-table exhaustiveness/reachability for a projection's
-    /// <c>init</c> block and every <c>when</c> handler body — positions the
-    /// per-function phase never reached, so a shadowed or non-exhaustive table
-    /// there shipped without a diagnostic.
-    /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(ProjectionDecl projection)
-    {
-        var diagnostics = new List<Diagnostic>();
-        CheckTablesIn(projection.InitBlock, diagnostics);
-        foreach (var handler in projection.Handlers)
-            CheckTablesIn(handler.Body, diagnostics);
         return diagnostics;
     }
 
@@ -1119,7 +1265,7 @@ public static class TransitionAnalyzer
         ModuleDecl module, SymbolTable symbols, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
             CollectGovernedWrites(root, diagnostics, analysis);
         return diagnostics;
     }
@@ -1130,15 +1276,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         FunctionDecl function, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, function));
-
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols) =>
-        CheckGovernedFieldWrites(projection, symbols, symbols.BuildModuleAnalysis());
-
-    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, projection));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, function, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         TypeAliasDecl alias, SymbolTable symbols) =>
@@ -1146,7 +1284,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         TypeAliasDecl alias, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, alias));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, alias, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ShapeDecl shape, SymbolTable symbols) =>
@@ -1154,7 +1292,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         ShapeDecl shape, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, shape));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, shape, analysis.BuiltOver));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         EntityDecl entity, SymbolTable symbols) =>
@@ -1162,7 +1300,7 @@ public static class TransitionAnalyzer
 
     internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         EntityDecl entity, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, entity));
+        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, entity, analysis.BuiltOver));
 
     private static List<Diagnostic> CheckGovernedFieldWrites(
         ModuleAnalysis analysis,
@@ -1245,33 +1383,37 @@ public static class TransitionAnalyzer
         };
 
     private static void AddGovernedDiagnostic(
-        (string DeclKind, string DeclName) governed,
+        (string DeclKind, string DeclName, bool WholeRecord) governed,
         string field,
         SourceLocation location,
         List<Diagnostic> diagnostics)
     {
-        var (declKind, declName) = governed;
+        var (declKind, declName, wholeRecord) = governed;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TransitionGovernedFieldWrite,
             $"Field '{field}' of {declKind} '{declName}' is governed by its " +
-            $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+            (wholeRecord ? "'transitions' block, which governs the whole record," : $"'transitions on {field}' block") +
+            " and cannot be assigned in a 'with' update; " +
             "state changes must go through a declared transition — only construction " +
             $"('{declName} {{ … }}') may set the initial state",
             DiagnosticSeverity.Error,
             location));
     }
 
-    private static (string DeclKind, string DeclName)? GovernedBy(
+    /// <summary>The declaration whose block governs <paramref name="fieldName"/>:
+    /// its <c>transitions on</c> field, or any field of a whole-record block
+    /// (#744).</summary>
+    private static (string DeclKind, string DeclName, bool WholeRecord)? GovernedBy(
         BoundType type, string fieldName, ModuleAnalysis analysis)
     {
+        static bool Governs(TransitionsBlock? block, string field) =>
+            block is not null && (block.WholeRecord || block.TargetField == field);
         return analysis.ResolvedDeclarationOf(type)?.Declaration switch
         {
-            ShapeDecl shape when shape.Transitions is not null
-                                 && shape.Transitions.TargetField == fieldName =>
-                ("shape", shape.Name),
-            EntityDecl entity when entity.Transitions is not null
-                                   && entity.Transitions.TargetField == fieldName =>
-                ("entity", entity.Name),
+            ShapeDecl shape when Governs(shape.Transitions, fieldName) =>
+                ("shape", shape.Name, shape.Transitions!.WholeRecord),
+            EntityDecl entity when Governs(entity.Transitions, fieldName) =>
+                ("entity", entity.Name, entity.Transitions!.WholeRecord),
             _ => null,
         };
     }
@@ -1287,7 +1429,7 @@ public static class TransitionAnalyzer
     /// entry point <c>SemanticAnalyzer</c> uses.
     /// <para>
     /// #587: the per-declaration overloads below reach function bodies +
-    /// function/shape/entity <c>check</c> clauses and projection bodies, but not
+    /// function/shape/entity <c>check</c> clauses, but not
     /// refined-alias checks or transition-arrow checks / target payloads /
     /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
     /// of those positions shipped with no diagnostic and threw at runtime exactly
@@ -1332,7 +1474,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module).ToList();
+        var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return diagnostics;
 
         // #603: the binder owns scope and typing, so the subject of a match is
@@ -1346,7 +1488,7 @@ public static class TransitionAnalyzer
         // match is visited twice.
         // The roots the guard-cover proof reads; a verify row or an example
         // value is not one of them, so TRULIC2097 keeps judging it.
-        var proofRoots = Binding.CodeRootEnumerator.Enumerate(module)
+        var proofRoots = Binding.CodeRootEnumerator.Enumerate(module, analysis.BuiltOver)
             .ToDictionary(r => (AstNode)r.Node, RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var root in roots)
         {
@@ -1414,7 +1556,7 @@ public static class TransitionAnalyzer
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
 
-        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
             foreach (var site in Binding.BoundSites.Collect(
                          root, analysis, static n => n is TableExpr))
                 CheckTableCells((TableExpr)site.Node, site, symbols, analysis, diagnostics);
@@ -1488,27 +1630,6 @@ public static class TransitionAnalyzer
         var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
         foreach (var root in FunctionCodeRoots(func))
             CheckMatchesIn(root, paramTypes, symbols, diagnostics);
-        return diagnostics;
-    }
-
-    /// <summary>
-    /// #498: match exhaustiveness/reachability for a projection's <c>init</c>
-    /// block and <c>when</c> handler bodies. Each handler binds its event payload
-    /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
-    /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
-    /// function body. The <c>init</c> block binds neither — see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
-    /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ProjectionDecl projection, SymbolTable symbols)
-    {
-        var diagnostics = new List<Diagnostic>();
-        // No module set: this overload analyses a standalone declaration, and
-        // must answer the same whether or not a module analysis ran before it.
-        using var context = new AliasContext(null, null);
-        CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
-        foreach (var handler in projection.Handlers)
-            CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
         return diagnostics;
     }
 
@@ -1589,23 +1710,6 @@ public static class TransitionAnalyzer
         foreach (var (name, typeName) in bindings)
             if (!scope.ContainsKey(name))
                 scope[name] = typeName;
-        return scope;
-    }
-
-    /// <summary>
-    /// The value scope visible inside a projection handler: the implicit
-    /// <c>state</c> accumulator, typed by the projection's state shape, plus the
-    /// handler's event-payload binding, typed by the event variant name. The
-    /// <c>init</c> block (<paramref name="handler"/> null) binds nothing — see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
-    /// </summary>
-    private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
-    {
-        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (handler is null)
-            return scope;
-        scope["state"] = projection.Name;
-        scope[handler.BindingName] = handler.EventVariantName;
         return scope;
     }
 
@@ -1705,10 +1809,16 @@ public static class TransitionAnalyzer
                     match.Arms[i].Location));
             }
         }
-        CheckDuplicateVariantArms(match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern));
+        CheckDuplicateVariantArms(
+            match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern),
+            pattern => RejectionSites.KindKey(handling, pattern));
         CheckLiteralPatternCollisions(match, diagnostics);
 
-        var union = BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols);
+        // A call of several owners has no declared union: its kinds are every
+        // owner's (#751).
+        var union = handling.Owners is null
+            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols)
+            : analysis?.ErrorDomainOf(handling);
         var kinds = union is null
             ? null
             : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
@@ -1735,10 +1845,20 @@ public static class TransitionAnalyzer
             Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
         };
         var payloadOf = PayloadDomains(() => union);
-        var covered = MatchArmSubsumption.CoveredVariants(kindArms, payloadOf);
+        // Two owners that share a member name make two kinds of it (#751):
+        // an arm covers the one its qualifier names.
+        var kindKeys = RejectionSites.KindKeys(handling);
+        var covered = kindKeys.Count == handling.Kinds.Count
+            ? MatchArmSubsumption.CoveredVariants(kindArms, payloadOf)
+            : new HashSet<string>(
+                kindArms.Arms
+                    .Where(arm => MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
+                    .Select(arm => RejectionSites.KindKey(handling, arm.Pattern))
+                    .OfType<string>(),
+                StringComparer.Ordinal);
         var unguardedValue = valueIndex >= 0;
-        var everyKind = handling.Kinds.All(covered.Contains);
-        foreach (var kind in handling.Kinds.Where(kind => !covered.Contains(kind)))
+        var everyKind = kindKeys.All(covered.Contains);
+        foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveVariantMatch,
@@ -3530,7 +3650,8 @@ public static class TransitionAnalyzer
     /// (TRULIC2087, fail-closed); this is variant-only.
     /// </summary>
     private static void CheckDuplicateVariantArms(
-        MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null)
+        MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null,
+        Func<AstNode, string?>? kindOf = null)
     {
         // Variant name → index of the earliest *unguarded* total arm covering it.
         // Subsumer side: only an unguarded total variant pattern (bare variant, or
@@ -3553,7 +3674,7 @@ public static class TransitionAnalyzer
         {
             if (IsWildcard(arm.Pattern) || namesAVariant?.Invoke(arm.Pattern) == false)
                 continue;
-            var name = MatchArmSubsumption.VariantName(arm.Pattern);
+            var name = kindOf is null ? MatchArmSubsumption.VariantName(arm.Pattern) : kindOf(arm.Pattern);
             if (name is null)
                 continue;
 

@@ -121,9 +121,6 @@ public static class ExternModuleAnalyzer
                     case TagDecl tag:
                         diagnostics.Add(NonExternMember(tag.Name, "tag", "declaration", tag.Location));
                         break;
-                    case ProjectionDecl projection:
-                        diagnostics.Add(NonExternMember(projection.Name, "projection", "declaration", projection.Location));
-                        break;
                 }
             }
         }

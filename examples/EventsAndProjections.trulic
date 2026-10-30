@@ -100,131 +100,111 @@ contextual SubmitOrder(order: Order): Order
 }
 
 // -----------------------------------------------------------------------------
-// Read Side: Projections
+// Read Side: read models
 // -----------------------------------------------------------------------------
 
+// A read model is a shape whose transitions block handles the event union:
+// each event is a fact, and every arrow starts from `_`, the whole record.
 shape CustomerDashboard {
   CustomerId: Uuid
   OrdersSubmitted: Integer
   TotalPaid: Money
   LastActivityAt: Option<Instant>
-}
 
-projection CustomerDashboard handles OrderEvent {
-  init {
-    CustomerId: Uuid.Empty,
-    OrdersSubmitted: 0,
-    TotalPaid: 0.00,
-    LastActivityAt: None,
-  }
+  transitions {
+    init { CustomerId: Uuid.Empty, OrdersSubmitted: 0, TotalPaid: 0.00, LastActivityAt: None }
 
-  when OrderSubmitted(evt) {
-    return state with {
-      CustomerId: evt.CustomerId,
-      OrdersSubmitted: state.OrdersSubmitted + 1,
-      LastActivityAt: Some(evt.At),
-    };
-  }
+    OrderEvent {
+      OrderSubmitted evt: _ => with {
+        CustomerId: evt.CustomerId,
+        OrdersSubmitted: OrdersSubmitted + 1,
+        LastActivityAt: Some(evt.At),
+      }
+      PaymentCaptured evt: _ => with {
+        TotalPaid: TotalPaid + evt.Amount,
+        LastActivityAt: Some(evt.At),
+      }
+      InventoryReserved: _ => unchanged
+    }
 
-  when PaymentCaptured(evt) {
-    return state with {
-      TotalPaid: state.TotalPaid + evt.Amount,
-      LastActivityAt: Some(evt.At),
-    };
-  }
-
-  when InventoryReserved(evt) {
-    return state;
-  }
-
-  verify "counts submissions and accumulates payments" {
-    [
-      OrderEvent.OrderSubmitted {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        CustomerId: "22222222-2222-2222-2222-222222222222",
-        At: "2026-01-01T00:00:00Z",
-      },
-      OrderEvent.PaymentCaptured {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        Amount: 20.00,
-        At: "2026-01-02T00:00:00Z",
-      },
-      OrderEvent.PaymentCaptured {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        Amount: 5.50,
-        At: "2026-01-03T00:00:00Z",
-      },
-    ] is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+    verify "counts submissions and accumulates payments" {
+      [
+        OrderEvent.OrderSubmitted {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          CustomerId: "22222222-2222-2222-2222-222222222222",
+          At: "2026-01-01T00:00:00Z",
+        },
+        OrderEvent.PaymentCaptured {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          Amount: 20.00,
+          At: "2026-01-02T00:00:00Z",
+        },
+        OrderEvent.PaymentCaptured {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          Amount: 5.50,
+          At: "2026-01-03T00:00:00Z",
+        },
+      ] is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+    }
   }
 }
 
 // -----------------------------------------------------------------------------
-// Read Side: a projection with a declared error channel
+// Read Side: a read model whose facts can reject
 // -----------------------------------------------------------------------------
 
 error LedgerError {
   PaymentBeforeSubmission(OrderId: Uuid)
 }
 
-shape PaymentLedger {
-  Submitted: Boolean
-  Received: Money
-}
-
-// A projection is a total fold unless it declares `rejects`. With the
-// contract the fold's result is `Result<PaymentLedger, LedgerError>` and
-// replay stops at the first rejection: the events after it are never applied.
+// Facts are total unless their group declares `rejects`. With it, `Apply`
+// and `Replay` return `Result<PaymentLedger, LedgerError>` and replay stops at
+// the first rejection: the events after it are never applied.
 // The second verify row proves that: it ends with a submission that would make
 // the ledger valid, so a fold that kept going past the rejection would finish
 // in Ok — the row only rejects because the trailing event is never applied.
-projection PaymentLedger handles OrderEvent rejects LedgerError {
-  init {
-    Submitted: false,
-    Received: 0.00,
-  }
+shape PaymentLedger {
+  Submitted: Boolean
+  Received: Money
 
-  when OrderSubmitted(evt) {
-    return state with { Submitted: true };
-  }
+  transitions {
+    init { Submitted: false, Received: 0.00 }
 
-  when PaymentCaptured(evt) {
-    if (state.Submitted == false) {
-      reject LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId };
+    OrderEvent {
+      OrderSubmitted: _ => with { Submitted: true }
+      PaymentCaptured evt: _ => with { Received: Received + evt.Amount }
+        check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }
+      InventoryReserved: _ => unchanged
     }
-    return state with { Received: state.Received + evt.Amount };
-  }
 
-  when InventoryReserved(evt) {
-    return state;
-  }
+    verify "accumulates captures made after submission" {
+      [
+        OrderEvent.OrderSubmitted {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          CustomerId: "22222222-2222-2222-2222-222222222222",
+          At: "2026-01-01T00:00:00Z",
+        },
+        OrderEvent.PaymentCaptured {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          Amount: 12.50,
+          At: "2026-01-02T00:00:00Z",
+        },
+      ] is { Received: 12.50 }
+    }
 
-  verify "accumulates captures made after submission" {
-    [
-      OrderEvent.OrderSubmitted {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        CustomerId: "22222222-2222-2222-2222-222222222222",
-        At: "2026-01-01T00:00:00Z",
-      },
-      OrderEvent.PaymentCaptured {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        Amount: 12.50,
-        At: "2026-01-02T00:00:00Z",
-      },
-    ] is { Received: 12.50 }
-  }
-
-  verify "a capture before submission aborts the replay; the later submission never rescues it" {
-    [
-      OrderEvent.PaymentCaptured {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        Amount: 12.50,
-        At: "2026-01-02T00:00:00Z",
-      },
-      OrderEvent.OrderSubmitted {
-        OrderId: "11111111-1111-1111-1111-111111111111",
-        CustomerId: "22222222-2222-2222-2222-222222222222",
-        At: "2026-01-03T00:00:00Z",
-      },
-    ] rejects LedgerError.PaymentBeforeSubmission
+    verify "a capture before submission aborts the replay; the later submission never rescues it" {
+      [
+        OrderEvent.PaymentCaptured {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          Amount: 12.50,
+          At: "2026-01-02T00:00:00Z",
+        },
+        OrderEvent.OrderSubmitted {
+          OrderId: "11111111-1111-1111-1111-111111111111",
+          CustomerId: "22222222-2222-2222-2222-222222222222",
+          At: "2026-01-03T00:00:00Z",
+        },
+      ] rejects LedgerError.PaymentBeforeSubmission
+    }
   }
 }

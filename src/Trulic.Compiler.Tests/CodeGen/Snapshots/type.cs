@@ -87,17 +87,56 @@ public readonly record struct Money : global::System.IComparable<Money>
 
     private Money(decimal value, bool __checked) => __value = value;
 
-    public decimal Value { get => __value; init => __value = Create(value).__value; }
+    public decimal Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out decimal Value) => Value = __value;
 
-    public static Money Create(decimal value)
+    /// <summary>The rejections Money's checks name.</summary>
+    public abstract record Rejection : global::System.IComparable<Rejection>
+    {
+        private protected Rejection() { }
+
+        /// <summary>The message the check states, or null.</summary>
+        public abstract string? Message { get; }
+
+        int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
+            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
+
+        private static long RankOf(Rejection rejection) => rejection switch
+        {
+            Variants.InvalidMoney => 0,
+            _ => throw new global::System.InvalidOperationException(),
+        };
+    }
+
+    /// <summary>One record per rejection the checks name.</summary>
+    public static class Variants
+    {
+        public sealed record InvalidMoney() : Rejection
+        {
+            public override string? Message => "must be non-negative";
+            public override string ToString() => "InvalidMoney";
+        }
+    }
+
+    public static readonly Rejection InvalidMoney = new Variants.InvalidMoney();
+
+    /// <summary>The value as a Money, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<Money, Rejection> Create(decimal value)
+    {
+        if (!((value >= 0.0m)))
+            return global::Trulic.Runtime.Result.Error<Money, Rejection>(Money.InvalidMoney);
+        return global::Trulic.Runtime.Result.Ok<Money, Rejection>(new Money(value, __checked: true));
+    }
+
+    private static Money Checked(decimal value)
     {
         if (!((value >= 0.0m)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
-                "InvalidMoney", null, nameof(value),
-                $"Value '{value}' is not a valid Money");
+                "Snapshot.Types.Money.InvalidMoney", null, nameof(value),
+                $"Value '{value}' is not a valid Money: must be non-negative",
+                rejection: Money.InvalidMoney);
         return new Money(value, __checked: true);
     }
 
@@ -108,7 +147,7 @@ public readonly record struct Money : global::System.IComparable<Money>
     }
 
     public static implicit operator decimal(Money self) => self.Value;
-    public static implicit operator Money(decimal value) => Create(value);
+    public static implicit operator Money(decimal value) => Checked(value);
 
     public bool Equals(Money other) => global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>(this.Value, other.Value);
 

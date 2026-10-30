@@ -43,7 +43,7 @@ public record QualifiedIdentifierExpr(
 
 /// <summary>
 /// The verify subject keyword <c>it</c> (ADR-0012): denotes
-/// the block's attached declaration (function, transition, projection). It may
+/// the block's attached declaration (function, transition). It may
 /// appear anywhere in a row, any number of times, so real algebraic properties
 /// become writable — <c>it(a, b) == it(b, a)</c> (commutativity),
 /// <c>it(it(x, 0, 10), 0, 10) == it(x, 0, 10)</c> (idempotence). Applied to
@@ -220,6 +220,15 @@ public sealed record RejectionHandling(
     /// </summary>
     public int SuccessAliasHops { get; init; }
 
+    /// <summary>
+    /// For a call that rejects on more than one owner (#751): one form per
+    /// owner, each with that owner's error and kinds, in the order the
+    /// owners are named. <see cref="Kinds"/> is then every owner's kinds, and
+    /// the error the call returns is the union that wraps each owner's value
+    /// in its <c>Kind</c>. Null for a call of one owner.
+    /// </summary>
+    public IReadOnlyList<RejectionHandling>? Owners { get; init; }
+
     /// <summary>Value equality over the kinds, so two rewrites of one
     /// program compare equal.</summary>
     public bool Equals(RejectionHandling? other) =>
@@ -228,7 +237,10 @@ public sealed record RejectionHandling(
         && Errors == other.Errors
         && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
         && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
-        && SuccessAliasHops == other.SuccessAliasHops;
+        && SuccessAliasHops == other.SuccessAliasHops
+        && (Owners is null
+            ? other.Owners is null
+            : other.Owners is not null && System.Linq.Enumerable.SequenceEqual(Owners, other.Owners));
 
     public override int GetHashCode() =>
         unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count);

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -11,12 +12,17 @@ namespace Trulic.Compiler.Analysis;
 /// holds is taken. The arrows that list a source form that source's chain. A
 /// chain closes on an unguarded arrow; a chain with no unguarded arrow closes
 /// only on the transition's <c>otherwise rejects</c>, and without one it is
-/// TRULIC2097. A creation transition has one chain, keyed <see cref="Init"/>.
+/// TRULIC2097. A creation transition has one chain, keyed <see cref="Init"/>;
+/// a whole-record block's command has one too, keyed <see cref="Any"/>.
 /// </summary>
 internal static class TransitionChains
 {
     /// <summary>The chain key of a creation transition's arrows.</summary>
     internal const string Init = "init";
+
+    /// <summary>The chain key of a whole-record command's arrows (#744),
+    /// which all start from <c>_</c>, the record's one state.</summary>
+    internal const string Any = "_";
 
     /// <summary>The sources a transition lists, in order of first appearance.</summary>
     internal static IReadOnlyList<string> Sources(TransitionEntry entry)
@@ -31,7 +37,7 @@ internal static class TransitionChains
 
     /// <summary>The chain keys one arrow belongs to.</summary>
     internal static IEnumerable<string> SourcesOf(TransitionArrow arrow) =>
-        arrow.FromInit ? [Init] : arrow.SourceVariants;
+        arrow.FromInit ? [Init] : arrow.FromAny ? [Any] : arrow.SourceVariants;
 
     /// <summary>The arrows of one source's chain, top down.</summary>
     internal static IReadOnlyList<TransitionArrow> Chain(TransitionEntry entry, string source) =>
@@ -62,6 +68,35 @@ internal static class TransitionChains
     internal static string ChainOwner(string owner, TransitionsBlock block, TransitionEntry entry) =>
         owner + "." + OverloadName(block, entry);
 
+    /// <summary>
+    /// The name a fact's chain rows are filed under (#744): the declaration
+    /// that holds the block, then the group's union and the variant, since
+    /// two groups may name a variant alike. A fact is never named like a
+    /// command (TRULIC2003), and has no overloads. The chain generator files
+    /// each row under it and the docs read it back, as for
+    /// <see cref="ChainOwner"/>.
+    /// </summary>
+    internal static string FactChainOwner(string owner, HandlesGroup group, string variant) =>
+        $"{owner}.{group.Union.Name}.{variant}";
+
+    /// <summary>
+    /// Whether an arrow is plain (#744): no <c>when</c> guard, no
+    /// <c>with</c>, no payload on its target and no <c>check</c>, as
+    /// <c>Off =&gt; On</c> or <c>_ =&gt; unchanged</c>. Such an arrow says
+    /// all there is to say about itself: outside a guarded chain it owes no
+    /// row and the mutation step does not step its target, and the step
+    /// never reorders it against another plain arrow. A target that is a
+    /// value entering a type case (#744 with #1241, D8; Codex 4401337120),
+    /// a function's result, an <c>if</c>, a <c>match</c> or a name a pattern
+    /// or a parameter binds, carries a payload: <paramref name="entered"/>
+    /// reads the case such a target enters where analysis has not yet
+    /// written <see cref="TransitionArrow.EnteredCase"/>.
+    /// </summary>
+    internal static bool IsPlain(TransitionArrow arrow, Func<AstNode, string?>? entered = null) =>
+        arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
+        && arrow.TargetVariant is not (CallExpr or ConstructExpr or IfExpr or MatchExpr)
+        && (arrow.TargetVariant is not { } target || (arrow.EnteredCase ?? entered?.Invoke(target)) is null);
+
     /// <summary>Whether any arrow of the transition carries a guard.</summary>
     internal static bool IsGuarded(TransitionEntry entry) =>
         entry.Arrows.Any(arrow => arrow.Guard is not null);
@@ -88,7 +123,7 @@ internal static class TransitionChains
             {
                 foreach (var source in open)
                 {
-                    var from = source == Init ? "`init`" : $"'{source}'";
+                    var from = Named(source);
                     yield return new Diagnostic(
                         DiagnosticCodes.GuardedArmCannotCloseMatch,
                         $"Transition '{entry.Name}' in {declKind} '{declName}' does not close its chain from {from}: " +
@@ -123,7 +158,7 @@ internal static class TransitionChains
                     .ToList();
                 if (dead.Count == 0)
                     continue;
-                var from = string.Join(", ", dead.Select(source => source == Init ? "`init`" : $"'{source}'"));
+                var from = string.Join(", ", dead.Select(Named));
                 yield return new Diagnostic(
                     DiagnosticCodes.UnreachableMatchArm,
                     $"An arrow of transition '{entry.Name}' in {declKind} '{declName}' is never taken from {from}: " +
@@ -136,6 +171,13 @@ internal static class TransitionChains
             }
         }
     }
+
+    private static string Named(string source) => source switch
+    {
+        Init => "`init`",
+        Any => "`_`",
+        _ => $"'{source}'",
+    };
 
     /// <summary>Whether an earlier unguarded arrow of the transition already
     /// takes <paramref name="source"/>, so <paramref name="arrow"/>'s arm for it
@@ -156,4 +198,42 @@ internal static class TransitionChains
     /// <summary>Whether every arm of <paramref name="arrow"/> is dead.</summary>
     internal static bool Shadowed(TransitionEntry entry, TransitionArrow arrow) =>
         SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
+
+    /// <summary>
+    /// The fact's form of <see cref="ArmShadowed"/> (#744): whether an earlier
+    /// unguarded arrow of <paramref name="variant"/>, read top down across
+    /// every member of <paramref name="group"/> that names it, leaves
+    /// <paramref name="state"/> first, so <paramref name="arrow"/>'s arm from
+    /// it is dead. <c>_</c> leaves every state; a whole record's one state is
+    /// null, which only <c>_</c> leaves. <c>Apply</c> has no such arm, so the
+    /// graph and the docs leave it out too.
+    /// </summary>
+    internal static bool FactArmShadowed(HandlesGroup group, string variant, TransitionArrow arrow, string? state)
+    {
+        foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, variant))
+        {
+            if (ReferenceEquals(earlier, arrow))
+                return false;
+            if (earlier.Guard is null && TransitionFacts.Leaves(earlier, state))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The states a fact's arrow is taken from (#744): its listed sources, or
+    /// for <c>_</c> every one of <paramref name="states"/>, less each that an
+    /// earlier unguarded arrow takes first. On a whole record
+    /// (<paramref name="states"/> null) a <c>_</c> arrow is taken from the
+    /// record's one state, listed as <see cref="Any"/>, unless an earlier
+    /// <c>_</c> takes it. Empty for an arrow that is never taken.
+    /// </summary>
+    internal static IReadOnlyList<string> FactArmSources(
+        HandlesGroup group, string variant, TransitionArrow arrow, IReadOnlyList<string>? states)
+    {
+        if (arrow.FromAny && states is null)
+            return FactArmShadowed(group, variant, arrow, null) ? [] : [Any];
+        var sources = arrow.FromAny ? states! : arrow.SourceVariants;
+        return [.. sources.Where(source => !FactArmShadowed(group, variant, arrow, source))];
+    }
 }

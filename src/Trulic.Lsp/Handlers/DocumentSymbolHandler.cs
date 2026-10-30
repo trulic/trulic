@@ -11,7 +11,7 @@ namespace Trulic.Lsp.Handlers;
 /// </summary>
 public static class DocumentSymbolExtractor
 {
-    // Internal so LspPolicyAdapterTests can pin the full 11-variant mapping.
+    // Internal so LspPolicyAdapterTests can pin the full 12-construct mapping.
     internal static SymbolKind KindFor(OutlineDecl decl) => decl.SymbolRendering() switch
     {
         LspSymbolKind.Variants.Module => SymbolKind.Module,
@@ -21,7 +21,6 @@ public static class DocumentSymbolExtractor
         LspSymbolKind.Variants.Function => SymbolKind.Function,
         LspSymbolKind.Variants.TypeParameter => SymbolKind.TypeParameter,
         LspSymbolKind.Variants.Key => SymbolKind.Key,
-        LspSymbolKind.Variants.Event => SymbolKind.Event,
         LspSymbolKind.Variants.Field => SymbolKind.Field,
         LspSymbolKind.Variants.EnumMember => SymbolKind.EnumMember,
         _ => throw new ArgumentOutOfRangeException(nameof(decl), decl, "unmapped symbol kind"),
@@ -116,13 +115,6 @@ public static class DocumentSymbolExtractor
             Kind = KindFor(OutlineDecl.Tag),
             Range = ToRange(tag.Location),
             SelectionRange = ToRange(tag.Location),
-        },
-        ProjectionDecl p => new DocumentSymbol
-        {
-            Name = p.Name,
-            Kind = KindFor(OutlineDecl.Projection),
-            Range = ToRange(p.Location),
-            SelectionRange = ToRange(p.Location),
         },
         _ => null,
     };

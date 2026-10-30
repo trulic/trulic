@@ -13,7 +13,7 @@ public static class IntrinsicCallAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
         var qualifiers = UfcsRewriter.ModuleQualifiers(module);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
@@ -335,7 +335,7 @@ public static class IntrinsicCallAnalyzer
     internal static IEnumerable<(LiteralExpr Literal, string TypeName)> TargetTypedArgumentLiterals(
         ModuleDecl module, ModuleAnalysis analysis)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
         foreach (var (argument, slot, _) in ArgumentSlots(site, analysis))
         {

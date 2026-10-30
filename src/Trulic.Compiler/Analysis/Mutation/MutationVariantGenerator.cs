@@ -49,7 +49,7 @@ internal static class MutationVariantGenerator
             allModules,
             ModuleAnalysis.Build(module, allModules),
             VariantDomains.BuildIndex(module, allModules, moduleLookup),
-            BoundNames.OfModule(module),
+            BoundNames.OfModule(module, allModules),
             VisibleFunctionNames(module, allModules));
 
         foreach (var declaration in module.Declarations)
@@ -57,13 +57,17 @@ internal static class MutationVariantGenerator
             ctx.SubjectKind = SubjectKindOf(declaration);
             var inherited = InheritedRoots(declaration);
             ctx.Copies = ClauseCopies(declaration);
-            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration))
+            foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
                 // A rejection payload's TOP node is the rejection-kind position;
                 // its interior (payload arguments) is ordinary executable code and
                 // falls through to the site walk below.
-                if (root.Kind == CodeRootKind.RejectionPayload)
+                // An alias check's bare name DEFINES an inline rejection
+                // (#751): renaming it there is not an edit of the kind a
+                // value rejects with, so only its uses are swapped.
+                if (root.Kind == CodeRootKind.RejectionPayload
+                    && !DefinesAliasRejection(declaration, root.Node))
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
                 var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
@@ -629,6 +633,9 @@ internal static class MutationVariantGenerator
         return new VariantReference(domain, variantName, payload, shape, declared);
     }
 
+    private static bool DefinesAliasRejection(AstNode declaration, AstNode rejectsExpr) =>
+        declaration is TypeAliasDecl && RejectionForms.Resolve(rejectsExpr) is { Owner: null };
+
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
         VariantDomain? found = null;
@@ -638,13 +645,16 @@ internal static class MutationVariantGenerator
             if (found is not null) return null; // ambiguous — decline
             found = domain;
         }
-        return found;
+        // `reject WireId.OutOfRange;` names an alias's own rejections (#751).
+        return found ?? ctx.Domains.AliasRejectionsOf(ownerName);
     }
 
     private static VariantDomain? SingleDomainDeclaring(Context ctx, string variantName)
     {
         VariantDomain? found = null;
-        foreach (var domain in ctx.Domains.Domains)
+        // An alias's own rejections are a domain too (#751): `reject
+        // OutOfRange;` swaps within the alias's rejection set.
+        foreach (var domain in ctx.Domains.Domains.Concat(ctx.Domains.AliasRejections))
         {
             if (!domain.Declares(variantName)) continue;
             if (found is not null) return null; // ambiguous — decline
@@ -685,6 +695,12 @@ internal static class MutationVariantGenerator
                         => e.Variants,
                     _ => null,
                 };
+                if (decl is TypeAliasDecl alias && domain.IsAliasRejection
+                    && string.Equals(alias.Name, domain.Name, StringComparison.Ordinal))
+                    return [.. alias.Checks
+                        .Select(c => RejectionForms.Resolve(c.RejectsExpr))
+                        .Where(f => f is { Owner: null })
+                        .Select(f => f!.Value.Variant)];
                 if (variants is null) continue;
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var v in variants) names.Add(v.Name);
@@ -765,7 +781,9 @@ internal static class MutationVariantGenerator
     /// <summary>
     /// The arrow operators of a transitions block: step each arrow's target to
     /// the next declared zero-payload state, drop and negate each guard, and
-    /// swap each arrow with the next arrow that shares a source with it. These
+    /// swap each arrow with the next arrow that shares a source with it. A
+    /// plain arrow (<see cref="TransitionChains.IsPlain"/>) outside a guarded
+    /// chain keeps its target, and two plain arrows are not swapped. These
     /// edit the arrow structure rather than an expression, so they walk the
     /// block itself, not a code root. The target step resolves the target
     /// against the block's own state union (the union itself, or the type of
@@ -784,14 +802,33 @@ internal static class MutationVariantGenerator
         var targetFqn = $"{ctx.Module.Name}.{name}";
         var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
 
+        // The entries whose arrows form a guarded chain: a transition with a
+        // guard or an `otherwise`, and every member of a fact whose variant
+        // has a guard on any arrow.
+        var chained = new HashSet<TransitionEntry>();
         foreach (var entry in transitions.Entries)
+            if (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null)
+                chained.Add(entry);
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                if (TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null))
+                    chained.Add(fact);
+
+        // A fact's arrows (#744) are edited as a transition's are.
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
             // An inherited arrow (#744, Q5) is edited in its union's block.
             if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
             for (var i = 0; i < entry.Arrows.Count; i++)
             {
                 var arrow = entry.Arrows[i];
-                if (domain is not null && arrow.TargetVariant is { } target)
+                // A plain arrow outside a guarded chain owes no row: its
+                // target is the spec itself, and stepping it writes a
+                // different machine, not a fault in this one. An arm of a
+                // guarded chain owes a row ending in its target, which the
+                // step tests.
+                if (domain is not null && arrow.TargetVariant is { } target
+                    && (chained.Contains(entry) || !TransitionChains.IsPlain(arrow)))
                     AddArrowTargetSwap(ctx, domain, arrow, target, targetFqn);
 
                 if (arrow.Guard is { } guard)
@@ -807,8 +844,13 @@ internal static class MutationVariantGenerator
 
                 for (var j = i + 1; j < entry.Arrows.Count; j++)
                 {
-                    if (!TransitionChains.SourcesOf(entry.Arrows[j]).Intersect(TransitionChains.SourcesOf(arrow)).Any())
+                    if (!ShareASource(entry.Arrows[j], arrow))
                         continue;
+                    // Two plain arrows that share a source: the swap leaves
+                    // the second never taken from that source, which the
+                    // compiler reports (TRULIC2049), so it tests no row.
+                    if (TransitionChains.IsPlain(arrow) && TransitionChains.IsPlain(entry.Arrows[j]))
+                        break;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
                     Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
@@ -820,6 +862,13 @@ internal static class MutationVariantGenerator
             }
         }
     }
+
+    /// <summary>Whether two arrows can both leave one state: a fact's
+    /// <c>_</c> (#744) leaves every state.</summary>
+    private static bool ShareASource(TransitionArrow a, TransitionArrow b) =>
+        a.FromAny || b.FromAny
+            ? !a.FromInit && !b.FromInit
+            : TransitionChains.SourcesOf(a).Intersect(TransitionChains.SourcesOf(b)).Any();
 
     private static string? FieldTypeName(IReadOnlyList<FieldDecl> fields, string? field)
     {
@@ -862,7 +911,14 @@ internal static class MutationVariantGenerator
     private static string ArrowText(TransitionArrow arrow)
     {
         var sources = string.Join(", ", TransitionChains.SourcesOf(arrow));
-        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+        // An arrow that names no state keeps it, setting what its `with`
+        // sets: a whole record's arrows (#744) are all of this form, and
+        // `unchanged` would name two different arrows alike.
+        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t)
+            : arrow.WithUpdates.Count > 0
+                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+                : "unchanged";
         return arrow.Guard is { } guard
             ? $"{sources} => {target} when {TrulicExpressionFormatter.Format(guard)}"
             : $"{sources} => {target}";
@@ -900,7 +956,6 @@ internal static class MutationVariantGenerator
         TypeAliasDecl => MutationSubjectKind.TypeAlias,
         ShapeDecl => MutationSubjectKind.Shape,
         EntityDecl => MutationSubjectKind.Entity,
-        ProjectionDecl => MutationSubjectKind.Projection,
         UnionDecl => MutationSubjectKind.Union,
         _ => MutationSubjectKind.Unknown,
     };

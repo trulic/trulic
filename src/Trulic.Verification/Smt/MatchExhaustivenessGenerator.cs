@@ -72,7 +72,7 @@ internal static class MatchExhaustivenessGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             // A decorating clause's copy on another arrow (#744, Q5) owes
             // what the clause as written owes, under its one name; a copy
@@ -158,20 +158,21 @@ internal static class MatchExhaustivenessGenerator
         // Three sources, and the third is the reason the first two are not a
         // complete list on their own:
         //
-        //   * PATH GUARDS — enclosing if/match/table narrowing plus the entry
-        //     preconditions CodeRootEnumerator attaches to the root (a function
-        //     body runs only under its `check` clauses).
+        //   * PATH GUARDS — enclosing if/match/table narrowing, an early exit,
+        //     plus the entry preconditions CodeRootEnumerator attaches to the
+        //     root (a function body runs only under its `check` clauses) —
+        //     each one that reads the subject or a guard name. One over other
+        //     names only constrains no value this claim reads (#751).
         //   * A LET-BOUND SUBJECT — its defining equality lives in site.Lets;
         //     without it the constant is free.
-        //   * ANY OTHER MENTION OF THE SUBJECT IN THIS ROOT. `site.Guards` is
-        //     LEXICAL: it records the narrowing the binder can attribute to an
-        //     enclosing if/match/table. Narrowing that is FLOW-SENSITIVE is not
-        //     recorded at all — after an early-exit guard clause
-        //     (`if (n <= 5) { return xs; }`) everything below runs under
-        //     `n > 5`, with no guard attached, while the identical program
-        //     written with an explicit `else` has one. Reading "no recorded
-        //     guard" as "no narrowing" made the tier's verdict depend on which
-        //     of those two the author wrote. So the question asked is not "did
+        //   * ANY OTHER MENTION OF THE SUBJECT IN THIS ROOT. `site.Guards`
+        //     records the narrowing the binder can attribute to an enclosing
+        //     if/match/table, and since #751 an early-exit guard clause
+        //     (`if (n <= 5) { return xs; }` narrows what follows to `n > 5`, as
+        //     an explicit `else` does). Other flow-sensitive narrowing is not
+        //     recorded, and reading "no recorded guard" as "no narrowing" made
+        //     the tier's verdict depend on which form the author wrote, which
+        //     is how the guard clause was first missed. So the question asked is not "did
         //     the binder record a narrowing?" but "is there anything here that
         //     COULD have narrowed the subject, recorded or not?" — over-
         //     approximated as any reference to the subject's name elsewhere in

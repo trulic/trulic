@@ -22,9 +22,8 @@ internal readonly record struct UnhandledSites(
 /// rejection call graph (<see cref="TypeChecker"/>, which turns the answer into
 /// <see cref="Diagnostics.DiagnosticCodes.UnhandledRejection"/> /
 /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>)
-/// and the coverage obligations (<see cref="ContractValidator"/>, which uses it
-/// to know where a short-circuiting fold stops) read it from here, so the two
-/// can never disagree about what "reject-capable" means.
+/// and the coverage obligations (<see cref="ContractValidator"/>) read it from
+/// here, so the two can never disagree about what "reject-capable" means.
 /// </summary>
 internal static class RejectionSites
 {
@@ -130,9 +129,35 @@ internal static class RejectionSites
     public static RejectionHandling? HandlingFormOf(FunctionDecl callee, bool emits, VariantDomain? errors) =>
         !emits && errors is not null && ExternContracts.GetEffectiveRejects(callee) is { } rejects
             ? new RejectionHandling(
-                ExternContracts.GetSuccessType(callee), rejects, errors.DeclaringModule,
+                ExternContracts.GetSuccessType(callee),
+                string.Equals(rejects.Name, errors.Name, StringComparison.Ordinal)
+                    ? rejects
+                    : new TypeRef(errors.Name, [], rejects.Location),
+                errors.DeclaringModule,
                 errors.EffectiveVariants.Select(v => v.Name).ToList())
             : null;
+
+    /// <summary>
+    /// The error domain a <c>match</c> over a call to <paramref name="callee"/>
+    /// handles, read in <paramref name="calleeScope"/>, the scope of the module
+    /// that declares the callee: the one owner its <c>rejects</c> clause names,
+    /// narrowed to the kinds the clause carries (#751). A clause of one whole
+    /// error is that error. Null when the clause names no owner, or more than
+    /// one: a match over several owners has no single union to qualify its
+    /// arms against.
+    /// </summary>
+    public static VariantDomain? HandledErrors(FunctionDecl callee, VariantDomainIndex calleeScope)
+    {
+        var channels = RejectionChannels.Of(callee, calleeScope);
+        if (channels.HasProblem || channels.Groups.Count != 1)
+            return channels.Entries.Count == 1 && channels.HasProblem
+                ? calleeScope.DomainOf(ExternContracts.GetEffectiveRejects(callee)!.Name)
+                : null;
+        var group = channels.Groups[0];
+        return channels.Kinds.Count == group.EffectiveVariants.Count
+            ? group
+            : group with { EffectiveVariants = channels.Kinds.Select(k => k.Variant).ToList() };
+    }
 
     /// <summary>The handling form of a rejecting civil conversion
     /// (<see cref="TemporalRejectionSites"/>), whose error union is built in.</summary>
@@ -155,12 +180,150 @@ internal static class RejectionSites
         RejectionHandling handling,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
+        // Several owners (#751): every owner's kinds, under the name of the
+        // type whose call it is.
+        if (handling.Owners is { } owners)
+        {
+            var parts = new List<VariantDomain>();
+            foreach (var form in owners)
+            {
+                if (ErrorDomainOf(form, moduleLookup) is not { } part)
+                    return null;
+                parts.Add(part);
+            }
+            return new VariantDomain(handling.Success.Name, IsError: true, DistinctByName(parts.SelectMany(p => p.EffectiveVariants)))
+            {
+                DeclaringModule = handling.ErrorsModule,
+            };
+        }
         if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
             return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
                 string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
-        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
-            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
-            : null;
+        if (handling.ErrorsModule is not { } owner || !moduleLookup.TryGetValue(owner, out var module))
+            return null;
+        var index = VariantDomains.BuildIndex(module, null, moduleLookup);
+        var domain = index.DomainOf(handling.Errors.Name) ?? index.AliasRejectionsOf(handling.Errors.Name);
+        // The kinds the callee's clause carries (#751): a clause that names
+        // some members of an error handles those alone.
+        return domain is null || domain.EffectiveVariants.Count == handling.Kinds.Count
+            ? domain
+            : domain with
+            {
+                EffectiveVariants = domain.EffectiveVariants
+                    .Where(v => handling.Kinds.Contains(v.Name)).ToList(),
+            };
+    }
+
+    /// <summary>
+    /// The error domain a kind arm of the handling form answers to, where the
+    /// call rejects on several owners: the owner the arm's qualifier names,
+    /// or for a bare arm the one owner that declares the kind (#751). A
+    /// qualifier that names no owner answers to every owner's kinds, under
+    /// the name of the type whose call it is. Null for a bare arm two owners
+    /// declare, which TRULIC2170 reports. Over one error union, that union.
+    /// </summary>
+    public static VariantDomain? ErrorDomainOfArm(
+        RejectionHandling handling,
+        AstNode pattern,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (handling.Owners is null)
+            return ErrorDomainOf(handling, moduleLookup);
+        if (ArmOwner(handling, pattern) is { } owner)
+            return ErrorDomainOf(owner, moduleLookup);
+        return QualifierOf(pattern) is null ? null : ErrorDomainOf(handling, moduleLookup);
+    }
+
+    /// <summary>
+    /// The owner a kind arm of a call of several owners names (#751): the one
+    /// its qualifier names, as written (<c>Low.Bad</c>) or as the rewriter
+    /// re-rooted it (<c>Low.Variants.Bad</c>), else for a bare arm the one
+    /// owner that declares the kind. Null for a qualifier that names no
+    /// owner, a bare name two owners declare, and a call of one owner.
+    /// </summary>
+    public static RejectionHandling? ArmOwner(RejectionHandling handling, AstNode pattern)
+    {
+        if (handling.Owners is not { } owners || MatchArmSubsumption.VariantName(pattern) is not { } variant)
+            return null;
+        if (QualifierOf(pattern) is { } qualifier)
+            return owners.FirstOrDefault(o => string.Equals(o.Errors.Name, qualifier, StringComparison.Ordinal));
+        var declaring = owners.Where(o => o.Kinds.Contains(variant)).ToList();
+        return declaring.Count == 1 ? declaring[0] : null;
+    }
+
+    /// <summary>
+    /// The owners of a call of several owners that declare
+    /// <paramref name="variant"/>, when more than one does (#751); empty
+    /// otherwise.
+    /// </summary>
+    public static IReadOnlyList<RejectionHandling> OwnersSharing(RejectionHandling handling, string variant) =>
+        handling.Owners is { } owners && owners.Count(o => o.Kinds.Contains(variant)) > 1
+            ? owners.Where(o => o.Kinds.Contains(variant)).ToList()
+            : [];
+
+    /// <summary>
+    /// The identity of the kind a handling-form arm names, for coverage and
+    /// redundancy: the member name, or <c>Owner.Name</c> where two owners of
+    /// the call declare that name (#751), so <c>Low.Bad</c> and
+    /// <c>High.Bad</c> are two kinds. A bare arm over a shared name keeps the
+    /// bare name and covers neither.
+    /// </summary>
+    public static string? KindKey(RejectionHandling handling, AstNode pattern)
+    {
+        if (MatchArmSubsumption.VariantName(pattern) is not { } variant)
+            return null;
+        return OwnersSharing(handling, variant).Count > 0 && ArmOwner(handling, pattern) is { } owner
+            ? $"{owner.Errors.Name}.{variant}"
+            : variant;
+    }
+
+    /// <summary>Every kind of a handling form under <see cref="KindKey"/>'s
+    /// identity, in the order the owners name them.</summary>
+    public static IReadOnlyList<string> KindKeys(RejectionHandling handling) =>
+        handling.Owners is not { } owners
+            ? handling.Kinds
+            : owners.SelectMany(owner => owner.Kinds.Select(kind => OwnersSharing(handling, kind).Count > 0
+                    ? $"{owner.Errors.Name}.{kind}"
+                    : kind))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+    /// <summary>The owner segment a kind pattern writes, or null for a bare
+    /// one: <c>Low</c> for <c>Low.Bad</c> and for the re-rooted
+    /// <c>global::Ns.Low.Variants.Bad</c>.</summary>
+    private static string? QualifierOf(AstNode pattern)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                return QualifierOf(call.Target);
+            case ConstructExpr ctor:
+                return OwnerSegment(ctor.Type.Name.Split('.'));
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+                return OwnerSegment(path.Parts);
+            default:
+                return null;
+        }
+
+        static string? OwnerSegment(IReadOnlyList<string> parts)
+        {
+            if (parts.Count < 2)
+                return null;
+            if (!string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+                return parts[^2];
+            if (parts.Count < 3)
+                return null;
+            var emitted = parts[^3];
+            return emitted[(emitted.LastIndexOf('.') + 1)..];
+        }
+    }
+
+    /// <summary>Each variant once, by name, first spelling kept: two owners
+    /// may declare a member of one name (#751).</summary>
+    internal static List<UnionVariant> DistinctByName(IEnumerable<UnionVariant> variants)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return variants.Where(v => seen.Add(v.Name)).ToList();
     }
 
     /// <summary>
@@ -217,45 +380,24 @@ internal static class RejectionSites
              && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
 
+    /// <summary>Whether a case's qualifier names the error union, or over a
+    /// call of several owners any one of them (#751), so
+    /// <c>MathError.DivideByZero</c> over an alias whose checks name
+    /// <c>MathError</c> is a kind the call never rejects with, not a case of
+    /// the success value.</summary>
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
         Binding.ExpressionTypes.PatternUnionOwner(matched) is { } owner
-        && string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);
+        && (NamesOwner(handling, owner)
+            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
+
+    private static bool NamesOwner(RejectionHandling handling, string owner) =>
+        string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);
 
     /// <summary>A set keyed on call-site identity rather than the structural
     /// equality every AST record has — one handled <c>match Parse(x)</c> must
     /// not suppress a different, unhandled <c>Parse(x)</c> (#468(a)).</summary>
     public static HashSet<CallExpr> NewCallSiteSet() =>
         new(ReferenceComparer<CallExpr>.Instance);
-
-    /// <summary>
-    /// Whether a body can reject: it contains a <c>reject</c> statement, or it
-    /// calls a rejecting function, or makes a rejecting civil conversion
-    /// named in <paramref name="conversions"/>, whose result is not the
-    /// subject of a <c>match</c>. This is exactly the determination that drives
-    /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>,
-    /// so a body that type-checks under a contract is reject-capable iff this
-    /// returns <c>true</c>.
-    /// </summary>
-    public static bool IsRejectCapable(
-        AstNode root,
-        Func<string?, string, FunctionDecl?> resolveCallee,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
-    {
-        foreach (var _ in FindRejectStatements(root))
-            return true;
-
-        var unhandled = Unhandled(root, conversions);
-        if (unhandled.Conversions.Count > 0)
-            return true;
-        foreach (var site in unhandled.Calls)
-        {
-            var callee = resolveCallee(site.Qualifier, site.Name);
-            if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)
-                return true;
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// Resolve a written call target to its declaring function. Bare names
@@ -303,6 +445,16 @@ internal static class RejectionSites
                 return null;
             declaringModule = entry.ModuleName;
             return imported;
+        }
+
+        // The module's own name qualifies its own functions
+        // (`Tc.Clash.Held(n)`), which the symbol table registers bare only
+        // (#744; Codex 4408041126 sweep): the call is the local one.
+        if (string.Equals(qualifier, symbols.ModuleName, StringComparison.Ordinal)
+            && moduleFunctions.TryGetValue(name, out var own))
+        {
+            declaringModule = symbols.ModuleName;
+            return own;
         }
 
         var qualified = symbols.ResolveFunction(qualifier + "." + name);

@@ -208,14 +208,6 @@ pure TemporalResult(op: String, left: String, right: String): ArithmeticResult
     ("-", "Time", "Time") == ArithmeticResult.Refused
   }
 {
-  if (IsOrderingOperator(op)) {
-    if (left == right) {
-      if (OrdersOnTimeline(left)) {
-        return ArithmeticResult.Denotes("Boolean");
-      }
-    }
-    return ArithmeticResult.Refused;
-  }
   return table (op, left, right) {
     ("+", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
     ("-", "Instant", "Duration") => ArithmeticResult.Denotes("Instant")
@@ -224,8 +216,31 @@ pure TemporalResult(op: String, left: String, right: String): ArithmeticResult
     ("-", "Instant", "Instant") => ArithmeticResult.Denotes("Duration")
     ("*", "Duration", _) => ScaledDuration(right)
     ("*", _, "Duration") => ScaledDuration(left)
-    (_, _, _) => ArithmeticResult.Refused
+    (_, _, _) => TimelineOrderResult(op, left, right)
   };
+}
+
+/// Boolean for an ordering of two values of one timeline, refused for every
+/// other operator. No row of TemporalResult's table names an ordering
+/// operator, so the table's last row is the only way here. The table does not
+/// sit under `if (IsOrderingOperator(op))`: a table below a guard the
+/// decision-table encoder cannot read refuses its reachability claims (#751).
+pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult
+  verify "timeline order result" {
+    ("<", "Instant", "Instant") == ArithmeticResult.Denotes("Boolean")
+    ("<", "Date", "Time") == ArithmeticResult.Refused
+    ("<", "CalendarDuration", "CalendarDuration") == ArithmeticResult.Refused
+    ("%", "Instant", "Instant") == ArithmeticResult.Refused
+  }
+{
+  if (IsOrderingOperator(op)) {
+    if (left == right) {
+      if (OrdersOnTimeline(left)) {
+        return ArithmeticResult.Denotes("Boolean");
+      }
+    }
+  }
+  return ArithmeticResult.Refused;
 }
 
 /// A Duration scaled by a whole number is a Duration. A Decimal factor would

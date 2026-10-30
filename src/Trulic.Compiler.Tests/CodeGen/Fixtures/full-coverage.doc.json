@@ -1,5 +1,5 @@
 {
-  "version": "0.27",
+  "version": "0.28",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -46,6 +46,8 @@
               "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney(\"must be non-negative\")",
+              "rejection": "Money.InvalidMoney",
+              "message": "orders can't be negative",
               "because": "orders can't be negative"
             }
           ],
@@ -59,7 +61,9 @@
               "label": "positive",
               "anchor": "#/types/Quantity/check/positive",
               "condition": "value > 0",
-              "rejects": "InvalidQuantity(\"must be positive\")"
+              "rejects": "InvalidQuantity(\"must be positive\")",
+              "rejection": "Quantity.InvalidQuantity",
+              "message": "must be positive"
             }
           ],
           "verifications": []
@@ -318,7 +322,71 @@
             }
           ],
           "examples": [],
-          "transitionGraph": null
+          "transitionGraph": {
+            "handles": [
+              {
+                "union": "OrderEvent",
+                "facts": [
+                  "OrderPlaced"
+                ],
+                "members": [
+                  {
+                    "name": "OrderPlaced",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Total",
+                            "value": "Total + 1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "init": [
+              {
+                "path": "Total",
+                "value": "0"
+              }
+            ],
+            "wholeRecord": true,
+            "transitions": [],
+            "never": [],
+            "verifications": [
+              {
+                "name": "counts placements",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "[OrderEvent.OrderPlaced { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" }]"
+                    ],
+                    "inputTypes": [
+                      "List<OrderEvent>"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Total",
+                          "value": "1"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "fulfills": [
+                  "SPEC-COUNT-001"
+                ]
+              }
+            ]
+          }
         }
       ],
       "entities": [
@@ -567,6 +635,9 @@
             }
           ],
           "rejects": "OrderError",
+          "rejectsChannels": [
+            "OrderError"
+          ],
           "capabilities": [
             "Moment"
           ],
@@ -622,52 +693,6 @@
           ]
         }
       ],
-      "projections": [
-        {
-          "name": "OrderCount",
-          "handles": "OrderEvent",
-          "init": [
-            {
-              "path": "Total",
-              "value": "0"
-            }
-          ],
-          "handlers": [
-            {
-              "event": "OrderPlaced",
-              "binding": "evt",
-              "statements": 1
-            }
-          ],
-          "verifications": [
-            {
-              "name": "counts placements",
-              "assertions": [
-                {
-                  "inputs": [
-                    "[OrderEvent.OrderPlaced { OrderId: \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\" }]"
-                  ],
-                  "inputTypes": [
-                    "List<OrderEvent>"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Total",
-                        "value": "1"
-                      }
-                    ]
-                  }
-                }
-              ],
-              "fulfills": [
-                "SPEC-COUNT-001"
-              ]
-            }
-          ]
-        }
-      ],
       "trust": []
     }
   ],
@@ -701,7 +726,7 @@
           "module": "Test.FullCoverage",
           "kind": "verification",
           "verification": "counts placements",
-          "projection": "OrderCount"
+          "shape": "OrderCount"
         }
       ]
     },

@@ -148,6 +148,11 @@ internal static class SweepAxes
         new("return", "FunctionDecl.ReturnType", r => ReturnUse(r)),
         new("function-rejects", "FunctionDecl.Rejects",
             r => $"pure Use(n: Integer): Integer rejects {r.TypeName}\n{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
+        // A channel after the first, `rejects A | B` (#751): the clause holds
+        // each further channel in its own list.
+        new("function-more-rejects", "FunctionDecl.MoreRejects",
+            r => $"error SweepFirst {{\n  A\n}}\n\npure Use(n: Integer): Integer rejects SweepFirst | {r.TypeName}\n"
+                + $"{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
         new("proof-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("proof", r.TypeName)),
         new("conjecture-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("conjecture", r.TypeName)),
         new("alias-base", "TypeAliasDecl.BaseType", r => $"type Holder: {r.TypeName}"),
@@ -172,12 +177,29 @@ internal static class SweepAxes
             r => TransitionClaimUse("entity", "  Id: Integer\n", r.TypeName)),
         new("union-transition-claim-binding", "UnionDecl.Transitions.ForallBlocks.Bindings.Type",
             r => UnionTransitionClaimUse(r.TypeName)),
+        // The retired `projection` (#744, D5) still parses, so the AST keeps
+        // its two type positions; each cell classifies as TRULIC2160, and
+        // `handles-events` / `handles-rejects` below are where the positions
+        // live now.
         new("projection-events", "ProjectionDecl.EventUnion",
             r => $"{ProjectionState}\n\nprojection P handles {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n}}"),
         new("projection-rejects", "ProjectionDecl.Rejects",
             r => $"union Ev {{\n  Tick(Amount: Integer)\n}}\n\n{ProjectionState}\n\n"
                 + $"projection P handles Ev rejects {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n\n"
                 + "  when Tick(e) {\n    return state;\n  }\n}"),
+        // A fact group (#744, PR 4) names the union its facts come from;
+        // the error union they reject with is the one a fact's `check`
+        // names, so that position is written as a check's rejection.
+        new("handles-events", "ShapeDecl.Transitions.Handles.Union", r => HandlesUse("shape", "", r.TypeName)),
+        new("entity-handles-events", "EntityDecl.Transitions.Handles.Union",
+            r => HandlesUse("entity", "  Id: Integer\n", r.TypeName)),
+        new("union-handles-events", "UnionDecl.Transitions.Handles.Union", r => UnionHandlesUse(r.TypeName)),
+        new("handles-rejects", "ShapeDecl.Transitions.Handles.Rejects",
+            r => HandlesUse("shape", "", "Ev", rejects: r.TypeName)),
+        new("entity-handles-rejects", "EntityDecl.Transitions.Handles.Rejects",
+            r => HandlesUse("entity", "  Id: Integer\n", "Ev", rejects: r.TypeName)),
+        new("union-handles-rejects", "UnionDecl.Transitions.Handles.Rejects",
+            r => UnionHandlesUse("Ev", rejects: r.TypeName)),
         new("let-annotation", "LetStatement.TypeAnnotation",
             r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v: {r.TypeName} = {r.Value};\n  return 1;\n}}"),
         new("construction", "ConstructExpr.Type",
@@ -200,8 +222,12 @@ internal static class SweepAxes
         {
             ["MatchExpr.Handling.Success"] = "the rewriter records a callee's success type there",
             ["MatchExpr.Handling.Errors"] = "the rewriter records a callee's error union there",
+            ["RejectionHandling.Owners.Success"] = "the rewriter records each owner's part of a mixed alias call there (#751)",
+            ["RejectionHandling.Owners.Errors"] = "the rewriter records each owner's error type of a mixed alias call there (#751)",
             ["EnumDecl.Variants.Fields.Type"] = "an enum's members project to variants with no fields (TRULIC1011)",
-            ["TypeAliasDecl.RejectsType"] = "the parser never writes it; an alias's checks name their rejections",
+            ["ShapeDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",
+            ["EntityDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",
+            ["UnionDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",
         };
 
     /// <summary>
@@ -248,6 +274,42 @@ internal static class SweepAxes
     }
 
     private const string ProjectionState = "shape P {\n  Amount: Integer\n}";
+
+    /// <summary>
+    /// A fact group over <paramref name="union"/> on a shape's or an
+    /// entity's whole-record block (#744, PR 4). With
+    /// <paramref name="rejects"/> the group takes the fixture's own `Ev` and
+    /// its one fact's `check` rejects with the swept type; the fact keeps the
+    /// record.
+    /// </summary>
+    private static string HandlesUse(string keyword, string identity, string union, string? rejects = null) =>
+        (rejects is null ? "" : "union Ev {\n  Tick(N: Integer)\n}\n\n")
+        + $"{keyword} P {{\n{identity}  Amount: Integer\n\n  transitions {{\n"
+        + $"    init {{ {(identity.Length > 0 ? "Id: 1, " : "")}Amount: 0 }}\n"
+        + Facts(union, rejects, "is { Amount: 0 }")
+        + "  }\n}";
+
+    /// <summary>
+    /// The group itself. A group is told from a transition's block by its
+    /// first member, a fact, so it always holds one: <c>A</c>, the first
+    /// variant of the union referent, so the group over a union still leaves
+    /// <c>B</c> untaken (TRULIC2029). With <paramref name="rejects"/>, the
+    /// fact's check names the swept type as its error union, and the rows it
+    /// owes are written, so an error referent stays clean.
+    /// </summary>
+    private static string Facts(string union, string? rejects, string kept) =>
+        $"    {union} {{\n"
+        + (rejects is null
+            ? "      A: _ => unchanged\n    }\n"
+            : $"      Tick t: _ => unchanged\n        check t.N > 0 rejects {rejects}.A\n    }}\n\n"
+                + $"    verify \"r\" {{\n      [Ev.Tick(1)] {kept}\n      [Ev.Tick(0)] rejects {rejects}.A\n    }}\n");
+
+    /// <summary>The same group on a union's own block, from its `init` state.</summary>
+    private static string UnionHandlesUse(string union, string? rejects = null) =>
+        (rejects is null ? "" : "union Ev {\n  Tick(N: Integer)\n}\n\n")
+        + "union P {\n  Open\n  Shut\n\n  transitions {\n    init Open\n"
+        + Facts(union, rejects, "== Open")
+        + "  }\n}";
 
     private static string SmokeRow(string row) => $"  verify \"smoke\" {{\n    {row}\n  }}";
 

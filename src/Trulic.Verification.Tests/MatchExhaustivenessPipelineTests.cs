@@ -625,6 +625,14 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// An explicit list target selects the elements' conversion: at
+    /// <c>List&lt;Positive&gt;</c> each element lands as a <c>Positive</c>, at
+    /// <c>List&lt;Integer&gt;</c> it stays a base value. The constant <c>0</c>
+    /// fails <c>Positive</c>'s check on every path, so the build reports it
+    /// (TRULIC2173, #751) where the row once threw at run time; the base list
+    /// holds it and the row passes.
+    /// </summary>
     [Fact]
     public void ExplicitListTargets_SelectAliasValidationOrBaseValues()
     {
@@ -657,42 +665,13 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, diagnostic =>
+        var error = Assert.Single(run.Diagnostics, diagnostic =>
             diagnostic.Severity == DiagnosticSeverity.Error);
-        var results = run.Results
-            .OrderBy(result => Path.GetFileName(result.SourceFile), StringComparer.Ordinal)
-            .ThenBy(result => result.EntryName, StringComparer.Ordinal)
-            .ToList();
-        Assert.Collection(
-            results,
-            alias =>
-            {
-                Assert.Equal("Check_invalid_alias_element", alias.EntryName);
-                Assert.Equal(VerificationState.Unverified, alias.State);
-                Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", alias.Message);
-                Assert.Equal((7, 36), (alias.Line, alias.Column));
-                Assert.Equal(ModuleVcClaim.None, alias.Claim);
-            },
-            aliasCheck => AssertAliasCheck(aliasCheck, "Alias.trulic"),
-            @base =>
-            {
-                Assert.Equal("Check_base_elements", @base.EntryName);
-                Assert.Equal(VerificationState.Verified, @base.State);
-                Assert.Null(@base.Message);
-                Assert.Equal((7, 28), (@base.Line, @base.Column));
-                Assert.Equal(ModuleVcClaim.None, @base.Claim);
-            },
-            baseCheck => AssertAliasCheck(baseCheck, "Base.trulic"));
-
-        static void AssertAliasCheck(VerificationResult result, string file)
-        {
-            Assert.Equal(file, Path.GetFileName(result.SourceFile));
-            Assert.Equal("vc.check.Positive", result.EntryName);
-            Assert.Equal(VerificationState.Verified, result.State);
-            Assert.Equal((3, 1), (result.Line, result.Column));
-            Assert.Equal(ModuleVcClaim.CheckSatisfiability, result.Claim);
-            Assert.Null(result.Reason);
-        }
+        Assert.Equal(DiagnosticCodes.SureLandingFailure, error.Code);
+        Assert.Equal((9, 32), (error.Location.Line, error.Location.Column));
+        Assert.Contains("0 is not a valid Positive", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Results, result =>
+            result.EntryName == "Check_base_elements" && result.State != VerificationState.Verified);
     }
 
     private void WriteSource(string fileName, string content) =>

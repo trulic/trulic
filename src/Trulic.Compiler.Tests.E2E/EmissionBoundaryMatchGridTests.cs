@@ -87,7 +87,7 @@ public class EmissionBoundaryMatchGridTests
         FunctionVerifyRow,
         AliasVerifyRow,
         TransitionVerifyRow,
-        ProjectionVerifyRow,
+        FactRowVerifyRow,
         ExampleValue,
     }
 
@@ -226,7 +226,9 @@ public class EmissionBoundaryMatchGridTests
                   }
                 }
                 """,
-            LoweredPosition.ProjectionVerifyRow => $$"""
+            // A row of facts (#744), re-expressed from a projection verify
+            // row (D5).
+            LoweredPosition.FactRowVerifyRow => $$"""
                 /// An event.
                 union Ev {
                   Tick
@@ -235,19 +237,17 @@ public class EmissionBoundaryMatchGridTests
                 /// A tick counter.
                 shape Counter {
                   Count: Integer
-                }
 
-                projection Counter handles Ev {
-                  init {
-                    Count: 0,
-                  }
+                  transitions {
+                    init { Count: 0 }
 
-                  when Tick(e) {
-                    return state with { Count: state.Count + 1 };
-                  }
+                    Ev {
+                      Tick: _ => with { Count: Count + 1 }
+                    }
 
-                  verify "the row carries the match" {
-                    [Ev.Tick] is { Count: {{match}} }
+                    verify "the row carries the match" {
+                      [Ev.Tick] is { Count: {{match}} }
+                    }
                   }
                 }
                 """,
@@ -474,7 +474,7 @@ public class EmissionBoundaryMatchGridTests
                 LoweredPosition.FunctionVerifyRow,
                 LoweredPosition.AliasVerifyRow,
                 LoweredPosition.TransitionVerifyRow,
-                LoweredPosition.ProjectionVerifyRow,
+                LoweredPosition.FactRowVerifyRow,
             ],
             ["ExampleRoots"] = [LoweredPosition.ExampleValue],
         };
@@ -605,8 +605,15 @@ public class EmissionBoundaryMatchGridTests
             // holds no number for the match to compute, so the shape host carries
             // the cell.
             ["UnionDecl"] = LoweredPosition.TransitionVerifyRow,
-            ["ProjectionDecl"] = LoweredPosition.ProjectionVerifyRow,
         };
+
+    /// <summary>
+    /// Row forms a declaration kind above writes beside its own. A shape's,
+    /// an entity's or a union's block also takes a row of facts (#744), a
+    /// sequence its `Replay` folds, lowered by its own row emitter; it was a
+    /// projection's row before the projection was retired (D5).
+    /// </summary>
+    private static readonly LoweredPosition[] SecondRowForms = [LoweredPosition.FactRowVerifyRow];
 
     /// <summary>
     /// `AssertionRoots` produces one position per declaration kind that carries
@@ -646,6 +653,6 @@ public class EmissionBoundaryMatchGridTests
 
         Assert.Equal(
             PositionsOfRootConstructor["AssertionRoots"].Order().ToList(),
-            VerifyRowSurfaceOfDeclarationKind.Values.Distinct().Order().ToList());
+            VerifyRowSurfaceOfDeclarationKind.Values.Concat(SecondRowForms).Distinct().Order().ToList());
     }
 }

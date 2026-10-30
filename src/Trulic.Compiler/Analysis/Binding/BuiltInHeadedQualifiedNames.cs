@@ -21,7 +21,7 @@ internal static class BuiltInHeadedQualifiedNames
         ModuleAnalysis analysis)
     {
         var sites = new HashSet<ValueHeadedQualifiedNames.Site>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             var bound = BoundSites.Collect(root, analysis, static node =>
                 node is QualifiedIdentifierExpr or CallExpr or MatchExpr);

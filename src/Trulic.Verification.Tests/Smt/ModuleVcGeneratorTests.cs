@@ -955,13 +955,12 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
     [Fact]
     public void MatchExhaustiveness_SubjectNarrowedByAnEarlyExitGuardClause_RoutesToRefused()
     {
-        // `site.Guards` is LEXICAL. An early-exit guard clause narrows
-        // everything below it — this match runs only under `n > 5`, and
-        // `n > 5` implies `n > 3` — but the binder attaches no guard to the
-        // statements that follow, while the identical program written with an
-        // explicit `else` gets one. Reading "no recorded guard" as "no
-        // narrowing" would make the verdict depend on which form the author
-        // wrote.
+        // An early-exit guard clause narrows everything below it: this match
+        // runs only under `n > 5`, and `n > 5` implies `n > 3`. The binder
+        // records that narrowing as a path guard on the statements that follow
+        // (#751), as it does for the identical program written with an
+        // explicit `else`, so the two forms get one verdict: the guard is an
+        // antecedent this tier does not encode, as in the test above.
         var output = Run(@"
 module Test.Match
 
@@ -974,7 +973,48 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Contains("referenced elsewhere", matchVc.Message, System.StringComparison.Ordinal);
+        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("if (stop) { return ns; }\n  return ns.filter(x => match n {\n    _ when n > 0 => true,\n    _ when n <= 0 => false,\n  });")]
+    [InlineData("if (stop) { return ns; } else {\n    return ns.filter(x => match n {\n      _ when n > 0 => true,\n      _ when n <= 0 => false,\n    });\n  }")]
+    public void MatchExhaustiveness_UnderAConditionOverAnotherName_IsAnswered_InEitherSpelling(string body)
+    {
+        // The code after `if (stop) { return ns; }` runs under `!stop`, as an
+        // `else` does (#751). `stop` is neither the subject nor a name a guard
+        // reads, so the condition constrains nothing this claim reads and the
+        // claim answers, here Verified, in both spellings.
+        var output = Run($@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {{
+  {body}
+}}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnderAConditionOverAnotherName_StillFindsAGap()
+    {
+        // The same rule does not hide a gap: with `n == 0` covered by no arm,
+        // the claim answers Failed under the unrelated condition.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
+  if (stop) { return ns; }
+  return ns.filter(x => match n {
+    _ when n > 0 => true,
+    _ when n < 0 => false,
+  });
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
     }
 
     [Fact]
@@ -1857,5 +1897,54 @@ shape SearchFlags {
         var vc = Assert.Single(invariantVcs);
         Assert.Equal("vc.invariant.Page.Load.0.0", vc.EntryName);
         Assert.Equal("Test.OnceInvariant.Page.Load", vc.TargetFunction);
+    }
+
+    /// <summary>
+    /// A fact's arrow (#744) updates the record as a command's does, so it
+    /// owes invariant preservation for each of the shape's checks (Codex
+    /// round 3 class audit: the generator read commands only). A fact's
+    /// obligation names its union, since two groups may name a variant alike.
+    /// </summary>
+    [Fact]
+    public void InvariantPreservation_CoversAFactsArrows()
+    {
+        var output = Run(@"
+module Test.FactInvariant
+
+error WalletError {
+  Bad
+}
+
+union Ev {
+  Spent(N: Integer)
+}
+
+shape Wallet {
+  Balance: Integer
+  Label: String
+
+  transitions {
+    init { Balance: 0, Label: """" }
+    Ev {
+      Spent evt: _ => with { Balance: Balance - evt.N }
+    }
+  }
+
+  check Balance >= 0 rejects WalletError.Bad
+  check Label != ""x"" rejects WalletError.Bad
+}
+");
+        var invariantVcs = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation)
+            .OrderBy(r => r.EntryName, StringComparer.Ordinal)
+            .Select(r => (r.EntryName, r.State, r.TargetFunction))
+            .ToList();
+
+        Assert.Equal(
+            [
+                ("vc.invariant.Wallet.Ev.Spent.0.0", VerificationState.Unverified, "Test.FactInvariant.Wallet.Ev.Spent"),
+                ("vc.invariant.Wallet.Ev.Spent.0.1", VerificationState.Verified, "Test.FactInvariant.Wallet.Ev.Spent"),
+            ],
+            invariantVcs);
     }
 }

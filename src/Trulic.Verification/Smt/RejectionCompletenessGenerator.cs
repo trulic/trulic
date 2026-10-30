@@ -10,7 +10,7 @@ namespace Trulic.Verification.Smt;
 /// <summary>
 /// Module-VC claim family: rejection completeness (ADR-0003, ADR-0010).
 /// For each <c>pure</c> / <c>contextual</c> function whose
-/// <see cref="FunctionDecl.Rejects"/> is a union of variants, emits one
+/// <c>rejects</c> clause names a whole error or union (on any channel), emits one
 /// existential VC per variant asserting an input exists that produces it.
 ///
 /// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
@@ -69,16 +69,15 @@ internal static class RejectionCompletenessGenerator
         foreach (var decl in module.Declarations)
         {
             if (decl is not FunctionDecl fn) continue;
-            if (fn.Rejects is null) continue;
-            if (!variantsByErrorOrUnion.TryGetValue(fn.Rejects.Name, out var variants))
+            // Each channel of `rejects A | B` that names a whole error owes
+            // its variants (#751). A channel that names one rejection, or an
+            // external / unresolved union, is skipped silently: the contract
+            // checks and the semantic analyzer handle those.
+            foreach (var channel in fn.RejectsChannels)
             {
-                // Rejects an external / unresolved union — skip silently.
-                // The semantic analyzer's UnresolvedImport / UndefinedType
-                // diagnostics handle the user-visible side of this.
-                continue;
+                if (variantsByErrorOrUnion.TryGetValue(channel.Name, out var variants))
+                    CollectFunction(module, sourceFile, fn, channel.Name, variants, variantsByErrorOrUnion, analysis, subjects);
             }
-
-            CollectFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, analysis, subjects);
         }
 
         return subjects;
@@ -88,6 +87,7 @@ internal static class RejectionCompletenessGenerator
         ModuleDecl module,
         string sourceFile,
         FunctionDecl fn,
+        string rejectsName,
         IReadOnlyList<UnionVariant> variants,
         IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
         ModuleAnalysis analysis,
@@ -127,7 +127,6 @@ internal static class RejectionCompletenessGenerator
         }
 
         var target = $"{module.Name}.{fn.Name}";
-        var rejectsName = fn.Rejects!.Name;
         foreach (var variant in variants)
         {
             // Qualify the lookup so two unions sharing a variant name (e.g.

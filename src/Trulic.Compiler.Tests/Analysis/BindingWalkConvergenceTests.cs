@@ -88,6 +88,7 @@ public class BindingWalkConvergenceTests
             ["TransitionsBlock"] = "transition entries are lifted by CodeRootEnumerator",
             ["TransitionEntry"] = "transition arrows are lifted by CodeRootEnumerator",
             ["TransitionArrow"] = "arrow target/with-updates are lifted by CodeRootEnumerator",
+            ["HandlesGroup"] = "a group's facts are lifted by CodeRootEnumerator",
             ["ExampleBlock"] = "example assignment values are lifted by ExpressionRootEnumerator",
             ["VerifyBlock"] = "verify rows are lifted to a walker root by ExpressionRootEnumerator",
             ["VerifyAssertion"] = "verify inputs/expectation are lifted by ExpressionRootEnumerator",
@@ -97,8 +98,8 @@ public class BindingWalkConvergenceTests
             ["ForallBinding"] = "quantifier binding type only; no expression body",
             ["CheckClause"] = "check condition/rejects-expr are lifted by CodeRootEnumerator",
             ["ImplementBlock"] = "trait field alias mappings carry no expression body",
-            ["ProjectionDecl"] = "projection init/handlers are lifted by CodeRootEnumerator",
-            ["WhenHandler"] = "handler body is lifted by CodeRootEnumerator",
+            ["ProjectionDecl"] = "retired (#744): TRULIC2160, and SemanticAnalyzer drops it before any walker runs",
+            ["WhenHandler"] = "retired with ProjectionDecl (#744): no walker runs over a handler body",
             ["TypeRef"] = "type structure only; can never host walker-rooted code",
             ["TypeCasePattern"] = "a type case in a pattern (`List<Money>`, #1241 D8b); its one child is a TypeRef",
             ["QualifiedIdentifierExpr"] = "a dotted name; its head type arguments (`Box<Integer>.Empty`) are type structure only",
@@ -600,6 +601,56 @@ public class BindingWalkConvergenceTests
         node is BinaryExpr { Operator: "/" };
 
     /// <summary>
+    /// An early exit narrows what follows it as an explicit <c>else</c> does
+    /// (#751): the code after <c>if (c) { return … }</c> runs only under
+    /// <c>¬c</c>, and the code after an <c>if</c> whose <c>else</c> alone
+    /// leaves runs only under <c>c</c>. The binder records each as a path
+    /// guard, so every consumer of <see cref="BoundSites"/> reads the two
+    /// spellings alike. An <c>if</c> neither or both of whose sides leave
+    /// narrows nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "if (n <= 5) { return 0; }\n  return 10 / n;",
+        "if (n <= 5) { return 0; } else { return 10 / n; }",
+        "!(n <= 5)")]
+    [InlineData(
+        "if (n > 5) { let a = 1; } else { reject Bad; }\n  return 10 / n;",
+        "if (n > 5) { return 10 / n; } else { reject Bad; }",
+        "(n > 5)")]
+    [InlineData(
+        "if (n <= 5) { if (n < 0) { return 1; } else { reject Bad; } }\n  return 10 / n;",
+        "if (n <= 5) { if (n < 0) { return 1; } else { reject Bad; } } else { return 10 / n; }",
+        "!(n <= 5)")]
+    [InlineData(
+        "if (n <= 5) { let a = 1; }\n  return 10 / n;",
+        "return 10 / n;",
+        "")]
+    public void AnEarlyExit_NarrowsWhatFollows_AsAnElseDoes(string exiting, string branching, string guards)
+    {
+        Assert.Equal(guards, GuardsAtTheDivision(exiting));
+        Assert.Equal(guards, GuardsAtTheDivision(branching));
+    }
+
+    private static string GuardsAtTheDivision(string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.ExitNarrowing
+
+            pure Ratio(n: Integer): Integer
+              rejects Bad
+            {
+              {{body}}
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var site = Assert.Single(ExpressionRootEnumerator.Enumerate(module)
+            .SelectMany(root => BoundSites.Collect(root, analysis, IsDivision)));
+        return string.Join(" && ", site.Guards.Select(guard =>
+            (guard.Negated ? "!" : "") + "(" + Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(guard.Node) + ")"));
+    }
+
+    /// <summary>
     /// <see cref="Descend"/> minus the pattern edges — the walk that answers
     /// "what code RUNS", which is the question the zero rule asks.
     /// </summary>
@@ -693,6 +744,7 @@ public class BindingWalkConvergenceTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["TransitionsBlock"] = "reached through the ShapeDecl / EntityDecl cases",
+            ["ProjectionDecl"] = "retired (#744): TRULIC2160, and SemanticAnalyzer drops it before any pass reads its rows",
         };
 
     /// <summary>
@@ -720,7 +772,7 @@ public class BindingWalkConvergenceTests
         // Non-vacuity: if IL reflection stops seeing the switch, fail loudly
         // rather than pass an unenumerated holder.
         Assert.Contains(typeof(FunctionDecl), handled);
-        Assert.Contains(typeof(ProjectionDecl), handled);
+        Assert.Contains(typeof(ShapeDecl), handled);
 
         var unaccounted = holders
             .Where(t => !handled.Contains(t) && !SpecificationHoldersReachedByOwner.ContainsKey(t.Name))
@@ -885,7 +937,7 @@ public class BindingWalkConvergenceTests
             {
                 "CSharpEmitter", "CommonEmitter", "EntityEmitter", "EnumEmitter", "ExpressionEmitter",
                 "FacadeEmitter", "FunctionEmitter", "ManifestEmitter", "ParserEmitter",
-                "ProjectionEmitter", "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
+                "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
                 "UnionEmitter",
             },
             LoweringOwnerNames().OrderBy(n => n, StringComparer.Ordinal).ToArray());

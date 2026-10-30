@@ -420,8 +420,16 @@ public class RefusalReasonTests : IDisposable
         Assert.Equal(
             new (string Reason, int Sites)[]
             {
-                ("EqualityInexpressible", 9),
-                ("RefusedOperator", 12),
+                // 9 -> 10: a payload field whose type does not resolve, in a
+                // union's equality (#744).
+                ("EqualityInexpressible", 10),
+                // 12 -> 13: an assumed inexact Decimal product (#910); 13 -> 15:
+                // a payload case's field with no sort, or a value of another
+                // sort (#744); 15 -> 17: a record literal that does not name
+                // each field once, or a field with no sort (#744); 17 -> 18: a
+                // built case's or record's field value of a form this tier does
+                // not encode (#744, recheck R5).
+                ("RefusedOperator", 18),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

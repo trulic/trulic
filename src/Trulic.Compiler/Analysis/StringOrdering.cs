@@ -40,7 +40,7 @@ public static class StringOrdering
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<TemporalMembers.Site, string>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {

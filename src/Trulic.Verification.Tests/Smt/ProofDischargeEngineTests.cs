@@ -77,8 +77,12 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
     }
 
     [Fact]
-    public void Verifies_DecimalAdditionCommutes()
+    public void DecimalAdditionCommutes_Proves_WhereTheSumCanRound()
     {
+        // `a + b` over two inputs can need more digits than a Decimal holds,
+        // and the host rounds it there. The solver states the sum as the
+        // host's rounding of the exact sum (R2.11, #751), and both sides
+        // round one exact value, so the law proves.
         var r = Discharge(@"
 module Test.Discharge
 

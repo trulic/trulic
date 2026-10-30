@@ -67,7 +67,214 @@ internal sealed class SmtExprEncoder
     internal void RecordCalleeFact(BoolExpr fact)
     {
         ArgumentNullException.ThrowIfNull(fact);
-        if (_domainAxiomSeen.Add(("callee", fact.Id))) _domainAxioms.Add(fact);
+        PathFactRecorded?.Invoke(fact);
+        if (_domainAxiomSeen.Add(("callee", fact.Id)))
+        {
+            _domainAxioms.Add(fact);
+            _guardedFacts.Add(fact.Id);
+        }
+    }
+
+    // The domain axioms that hold only where the code that recorded them ran
+    // (a callee's check, a divisor that did not throw), by term id. Every
+    // other axiom is true of the values it names everywhere.
+    private readonly HashSet<uint> _guardedFacts = new();
+
+    /// <summary>Whether a domain axiom holds only on the path that recorded
+    /// it, so a reader that walked that code without its path condition must
+    /// not assume it (the landing proof gate).</summary>
+    internal bool IsGuardedFact(BoolExpr fact) => _guardedFacts.Contains(fact.Id);
+
+    /// <summary>Called with every fact that holds only where the code that
+    /// states it ran, each time it is stated, before the axiom list drops a
+    /// repeat. The landing proof gate (#751) reads which code stated which
+    /// fact, so a fact stated where a landing runs is used only where that
+    /// code is known to have run.</summary>
+    internal Action<BoolExpr>? PathFactRecorded { get; set; }
+
+    // ---------------------------------------------------------------------
+    // Host rounding (R2.11, #751)
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// One value the host rounds: the exact result Z3 reads and the rounded
+    /// one the program holds. <see cref="Places"/> is null for the host's own
+    /// rounding of a <c>Decimal</c> result past 28 places or 96 bits, and the
+    /// decimal places of a <c>rounded … to N</c>.
+    /// </summary>
+    public readonly record struct Rounding(ArithExpr Exact, ArithExpr Rounded, int? Places, string? Mode);
+
+    private readonly List<Rounding> _roundings = new();
+    private readonly Dictionary<uint, Rounding> _roundingByApp = new();
+    private readonly Dictionary<string, FuncDecl> _roundingFunctions = new(StringComparer.Ordinal);
+
+    /// <summary>Every rounded value encoded so far, in encoding order.</summary>
+    public IReadOnlyList<Rounding> Roundings => _roundings;
+
+    /// <summary>
+    /// Encode an inexact <c>Decimal</c> <c>+ - *</c> as the host's rounding
+    /// <c>rnd(t)</c> of its exact result <c>t</c> (R2.11) instead of refusing
+    /// it. <c>rnd</c> is uninterpreted: Z3 knows it keeps a value the host holds
+    /// exactly, keeps the sign, and is monotone against each constant a
+    /// comparison names. A law that survives rounding (<c>a + b == b + a</c>)
+    /// then proves; a model that leans on a value the host would round is
+    /// refused by the caller (<see cref="RoundingRefinement"/>).
+    /// </summary>
+    public bool RoundsInexactArithmetic { get; init; }
+
+    /// <summary>
+    /// Encode <c>/</c> and <c>rounded … to N</c> as rounded values (the
+    /// landing proof gate only). A zero divisor throws before the quotient is
+    /// read, so the quotient's path carries a nonzero divisor. The proof tier
+    /// keeps its #268 refusal, because a claim must answer for the inputs on
+    /// which the division throws.
+    /// </summary>
+    public bool ReadsRoundedDivision { get; init; }
+
+    private ArithExpr Round(ArithExpr exact, int? places = null, string? mode = null)
+    {
+        var name = places is null ? RoundingPrefix : $"{RoundingPrefix}{mode}!{places}";
+        if (!_roundingFunctions.TryGetValue(name, out var function))
+        {
+            function = _ctx.MkFuncDecl(name, _ctx.RealSort, _ctx.RealSort);
+            _roundingFunctions[name] = function;
+        }
+        var real = exact is IntExpr whole ? _ctx.MkInt2Real(whole) : exact;
+        // A constant result the rounding keeps is its own rounding.
+        if (real.Simplify() is ArithExpr { IsNumeral: true } folded
+            && RoundingRefinement.Keeps(folded.ToString(), places))
+            return folded;
+        var app = (ArithExpr)_ctx.MkApp(function, real);
+        if (_roundingByApp.ContainsKey(app.Id))
+            return app;
+        var rounding = new Rounding(real, app, places, mode);
+        _roundings.Add(rounding);
+        _roundingByApp[app.Id] = rounding;
+        SeedBaseType(app, "Decimal");
+        // Every host rounding is monotone and keeps zero, so it keeps the
+        // sign; and it keeps each constant the exact result is built from.
+        RecordMonotone(rounding, _ctx.MkReal(0));
+        // The rounding stays near the exact value: the host keeps a result
+        // that fits the Decimal range to at least whole units, so it moves it
+        // by less than one unit; `rounded … to N` moves it by less than one
+        // step of 10^-N. (An exact value past the range throws, and its
+        // overflow is a defect the caller reads from `t` itself.)
+        var step = places is null ? _ctx.MkReal(1) : _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, places.Value).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(app, real), step));
+        _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(real, app), step));
+        if (places is null)
+        {
+            // The host's own rounding is also relative: |rnd(t) − t| ≤
+            // max(|t|·10^-28, 10^-28). A result rounded at scale 28 moves by
+            // at most half of 10^-28; one rounded to fit the 96-bit mantissa
+            // keeps a mantissa of at least about 7.9·10^27, so it moves by at
+            // most about 6.3·10^-29·|t|. HostRoundingBoundTests checks the
+            // bound against the host.
+            var ulp = _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, 28).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // Three cases, so each is linear: t ≥ 1, t ≤ −1, and between.
+            BoolExpr Within(ArithExpr near) =>
+                _ctx.MkAnd(_ctx.MkLe(_ctx.MkSub(app, real), near), _ctx.MkLe(_ctx.MkSub(real, app), near));
+            var one = _ctx.MkReal(1);
+            var minusOne = _ctx.MkReal(-1);
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(real, one), Within((ArithExpr)_ctx.MkMul(real, ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(real, minusOne), Within((ArithExpr)_ctx.MkMul(_ctx.MkUnaryMinus(real), ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(
+                _ctx.MkAnd(_ctx.MkGt(real, minusOne), _ctx.MkLt(real, one)), Within(ulp)));
+        }
+        foreach (var operand in OperandsUnder(real))
+            if (Kept(operand, places))
+                RecordMonotone(rounding, operand);
+        return app;
+    }
+
+    /// <summary>The constants and values the exact result is built from:
+    /// <c>a + b ≥ a</c> gives <c>rnd(a + b) ≥ a</c> for a value <c>a</c> the
+    /// host holds.</summary>
+    private static IEnumerable<ArithExpr> OperandsUnder(Expr term)
+    {
+        if (term.IsAdd || term.IsSub || term.IsMul || term.IsUMinus || term.IsDiv)
+        {
+            foreach (var arg in term.Args)
+                foreach (var operand in OperandsUnder(arg))
+                    yield return operand;
+            yield break;
+        }
+        if (term is ArithExpr operandTerm)
+            yield return operandTerm;
+    }
+
+    /// <summary>The monotone facts against a value <paramref name="bound"/>
+    /// the rounding keeps: <c>t ≥ s ⇒ r ≥ s</c> and <c>t ≤ s ⇒ r ≤ s</c>.</summary>
+    private void RecordMonotone(Rounding rounding, ArithExpr bound)
+    {
+        var real = bound is IntExpr whole ? _ctx.MkInt2Real(whole) : bound;
+        if (!_domainAxiomSeen.Add(("monotone", _ctx.MkEq(rounding.Rounded, real).Id)))
+            return;
+        _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(rounding.Exact, real), _ctx.MkGe(rounding.Rounded, real)));
+        _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(rounding.Exact, real), _ctx.MkLe(rounding.Rounded, real)));
+    }
+
+    /// <summary>Whether <paramref name="value"/> is one the rounding keeps:
+    /// a constant it holds, or, for the host's own rounding, any value the
+    /// program holds (an input, a field, a call's result, another rounded
+    /// value, a whole number). A model that gives such a value one the host
+    /// cannot hold is excluded by <see cref="RoundingRefinement"/>, so the
+    /// fact never holds of a value no run computes.</summary>
+    private static bool Kept(Expr value, int? places)
+    {
+        if (value is not ArithExpr)
+            return false;
+        if (value.IsNumeral)
+            return RoundingRefinement.Keeps(value.ToString(), places);
+        return places is null
+            && (value.IsIntToReal
+                || value is IntExpr
+                || (value.IsApp && value.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED));
+    }
+
+    /// <summary>
+    /// The facts a comparison of a rounded value with a value the rounding
+    /// keeps gives: the rounding is monotone, and keeps such a value, so
+    /// <c>t ≥ s ⇒ rnd(t) ≥ s</c> and <c>t ≤ s ⇒ rnd(t) ≤ s</c>.
+    /// </summary>
+    internal void RecordMonotoneFacts(Expr left, Expr right)
+    {
+        Record(left, right);
+        Record(right, left);
+
+        void Record(Expr rounded, Expr other)
+        {
+            if (_roundingByApp.TryGetValue(rounded.Id, out var rounding)
+                && other is ArithExpr bound
+                && Kept(other, rounding.Places))
+                RecordMonotone(rounding, bound);
+        }
+    }
+
+    private ArithExpr Divide(Expr left, Expr right)
+    {
+        var numerator = ToArith(left);
+        var divisor = ToArith(right);
+        var realNumerator = numerator is IntExpr wn ? _ctx.MkInt2Real(wn) : numerator;
+        var realDivisor = divisor is IntExpr wd ? _ctx.MkInt2Real(wd) : divisor;
+        var nonzero = _ctx.MkNot(_ctx.MkEq(realDivisor, _ctx.MkReal(0)));
+        var guard = CurrentPathGuard();
+        var fact = guard is null ? nonzero : _ctx.MkImplies(guard, nonzero);
+        PathFactRecorded?.Invoke(fact);
+        if (_domainAxiomSeen.Add(("divisor", fact.Id)))
+        {
+            _domainAxioms.Add(fact);
+            _guardedFacts.Add(fact.Id);
+        }
+        return Round((ArithExpr)_ctx.MkDiv(realNumerator, realDivisor));
+    }
+
+    private ArithExpr EncodeRounded(RoundedExpr rounded, IReadOnlyDictionary<string, Expr> env)
+    {
+        if (rounded.Increment is not null)
+            throw new EncoderUnknownException($"`rounded {rounded.RoundingMode} by …` is not encoded");
+        var operand = ToArith(Encode(rounded.Operand, env));
+        return Round(operand, rounded.DecimalPlaces, rounded.RoundingMode);
     }
 
     // ADR-0009 defect-freedom: every integer `+ - *` (and unary `-`) result is
@@ -115,7 +322,24 @@ internal sealed class SmtExprEncoder
     /// runtime (null = unconditional). SmtEncoder discharges the bound only where
     /// the guard holds, so an overflow in an unreachable <c>if</c> branch can't
     /// refuse a real proof.</summary>
-    public readonly record struct OverflowObligation(ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard);
+    /// <para>A <see cref="Scale"/> obligation is the other half of the
+    /// <c>Decimal</c> contract (#910): the term's exact value has at most 28
+    /// decimal places, so the host holds it without rounding. It rides the same
+    /// list, slices and path guards, and it is never assumed: a position that
+    /// would assume it refuses instead.</para>
+    public readonly record struct OverflowObligation(
+        ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard, bool Scale = false);
+
+    /// <summary>The refusal a <c>Decimal</c> result the solver cannot prove
+    /// exact reports. The census reads its opening words.</summary>
+    public const string InexactArithmeticRefusal =
+        "`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal "
+        + "holds (28 decimal places in a 96-bit mantissa), which the host rounds";
+
+    /// <summary>Which <c>+ - *</c> nodes need a <see cref="OverflowObligation.Scale"/>
+    /// obligation: those whose operands do not bound their digits to what a
+    /// <c>Decimal</c> holds. Null records none.</summary>
+    public Func<BinaryExpr, bool>? NeedsPrecisionProof { get; init; }
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
     /// Empty until a <c>+ - *</c> (or unary <c>-</c>) is encoded: an integer
@@ -315,6 +539,67 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
+    // A `Decimal` result whose operands do not bound its digits carries a
+    // precision obligation beside its range obligation (#910, #751).
+    private Expr TrackPrecision(BinaryExpr node, Expr result)
+    {
+        if (result is ArithExpr { IsReal: true } real && NeedsPrecisionProof?.Invoke(node) == true)
+        {
+            if (RoundsInexactArithmetic)
+                return Round(real);
+            _overflowObligations.Add(new OverflowObligation(real, DecimalRange, CurrentPathGuard(), Scale: true));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The fact that <paramref name="term"/>'s exact value is one a host
+    /// <c>Decimal</c> holds: at some scale <c>k ≤ 28</c>, <c>term × 10ᵏ</c> is
+    /// a whole number of magnitude at most <c>2⁹⁶ − 1</c>. A value with 28
+    /// places and 30 significant digits is not one: the host rounds it.
+    /// </summary>
+    public BoolExpr HeldExactly(ArithExpr term)
+    {
+        var mantissa = _ctx.MkReal(Numeral(SmtTypeMapping.DecimalCoefficientBound));
+        var negated = (ArithExpr)_ctx.MkUnaryMinus(mantissa);
+        var scales = new BoolExpr[29];
+        var power = System.Numerics.BigInteger.One;
+        for (var k = 0; k < scales.Length; k++, power *= 10)
+        {
+            var scaled = (ArithExpr)_ctx.MkMul(term, _ctx.MkReal(power.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            scales[k] = _ctx.MkAnd(
+                _ctx.MkIsInteger((RealExpr)scaled), _ctx.MkLe(scaled, mantissa), _ctx.MkGe(scaled, negated));
+        }
+        return _ctx.MkOr(scales);
+    }
+
+    /// <summary>
+    /// The places every <c>Decimal</c> value under <paramref name="term"/>
+    /// holds: each real leaf — an input, a field, a call result — is a host
+    /// <c>Decimal</c>, so it has at most 28 places. The leaves are read off the
+    /// term rather than tracked at each binding, so no position that mints a
+    /// value can be missed.
+    /// </summary>
+    public IReadOnlyList<BoolExpr> LeafScaleFacts(Expr term)
+    {
+        var facts = new List<BoolExpr>();
+        var seen = new HashSet<uint>();
+        void Walk(Expr e)
+        {
+            if (!seen.Add(e.Id) || e.IsNumeral) return;
+            if (e.IsAdd || e.IsSub || e.IsMul || e.IsUMinus || e.IsITE)
+            {
+                foreach (var arg in e.Args)
+                    if (arg is ArithExpr { IsReal: true }) Walk(arg);
+                return;
+            }
+            if (e is ArithExpr { IsReal: true } leaf && !e.IsIntToReal)
+                facts.Add(HeldExactly(leaf));
+        }
+        Walk(term);
+        return facts;
+    }
+
     /// <summary>The range a <c>Real</c> arithmetic result is checked against
     /// (#910). One range serves <c>Decimal</c> and every alias collapsed to it,
     /// whose magnitude
@@ -352,6 +637,14 @@ internal sealed class SmtExprEncoder
     /// for the reason <see cref="Numeral"/> gives.</para></summary>
     public BoolExpr InRange(OverflowObligation obligation)
     {
+        // An exact product is never ASSUMED. Where a position would assume it —
+        // a claim's antecedent, a field's alias check — the host may have
+        // evaluated the rounded product, so the fact would exclude inputs the
+        // claim covers.
+        if (obligation.Scale)
+            throw new EncoderRefusalException(
+                InexactArithmeticRefusal + "; a `where` clause or a `check` the proof assumes cannot state it",
+                VerificationFailureReason.RefusedOperator);
         var (min, max) = obligation.Term.IsReal
             ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
@@ -410,11 +703,30 @@ internal sealed class SmtExprEncoder
     /// decimal slot is a real there, as the host's cast makes it.</summary>
     public Func<AstNode, bool>? TableWidens { get; init; }
 
+    /// <summary>Whether the typed table reads <c>Value</c> off an alias at a
+    /// member read: the <see cref="MemberAccessExpr"/> itself, or a dotted
+    /// path with the count of parts its receiver spans. The encoder states an
+    /// alias as its base value, so the read is that value, and the facts the
+    /// alias's checks state about it hold for the read too.</summary>
+    public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
+
     /// <summary>The case of a union the typed table records a node fills at
     /// its slot (#1241, D8), by the union's base name and the case's name;
     /// null where it records none. The encoder states the conversion as the
     /// case's constructor of the union's sort.</summary>
     public Func<AstNode, (string Union, string Case)?>? TableCase { get; init; }
+
+    /// <summary>The union a bare case spelling (<c>Hold(n)</c>,
+    /// <c>Checking { … }</c>) builds, by the typed table (#744); null where
+    /// it records none, and the spelling is then no case this encoder builds.</summary>
+    public Func<AstNode, string?>? BareUnion { get; init; }
+
+    /// <summary>Whether the typed table resolved a call to a function
+    /// (<see cref="PayloadCaseConstruction.CallsOf"/>, #744; Codex
+    /// 4408706838): such a call is the function's, inlined or refused, and
+    /// never the case its name spells. Null reads every call by its
+    /// spelling.</summary>
+    public Func<AstNode, bool>? CallsFunction { get; init; }
 
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
@@ -520,8 +832,29 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(env);
 
         var term = EncodeTerm(node, env, expectedBaseType);
-        term = term is IntExpr whole && TableWidens?.Invoke(node) == true ? _ctx.MkInt2Real(whole) : term;
+        if (term is IntExpr whole && TableWidens?.Invoke(node) == true)
+            term = _ctx.MkInt2Real(whole);
+        // A landing reads the value itself, before a conversion to a union
+        // case wraps it (#1241, D8).
+        Encoded?.Invoke(node, term);
         return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
+    }
+
+    /// <summary>Called with every node this encoder encodes and its term,
+    /// innermost first, under the path guard that reaches it. The proof tier
+    /// reads the landings a body makes off it (#751), at every position an
+    /// expression can land a value: an argument, a field, a `let`, a return.</summary>
+    internal Action<AstNode, Expr>? Encoded { get; set; }
+
+    /// <summary>How many path guards are pushed now. A caller that catches an
+    /// encoder exception trims back to the depth it saw before the call.</summary>
+    internal int PathDepth => _pathStack.Count;
+
+    /// <summary>Pop the path guards pushed past <paramref name="depth"/>.</summary>
+    internal void TrimPath(int depth)
+    {
+        if (depth >= 0 && depth < _pathStack.Count)
+            _pathStack.RemoveRange(depth, _pathStack.Count - depth);
     }
 
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
@@ -557,6 +890,8 @@ internal sealed class SmtExprEncoder
                 return EncodeUnary(u, env);
             case IfExpr ife:
                 return EncodeIfExpr(ife, env);
+            case MemberAccessExpr m when ReadsAliasValue?.Invoke(m, 0) == true:
+                return Encode(m.Object, env);
             case MemberAccessExpr m:
                 return EncodeProjection(Encode(m.Object, env), m.MemberName);
             case QualifiedIdentifierExpr q:
@@ -565,6 +900,15 @@ internal sealed class SmtExprEncoder
                 return EncodeMatch(m, env);
             case WithExpr w:
                 return EncodeWith(w, env);
+            case CallExpr or ConstructExpr when _variants is not null
+                && PayloadCaseConstruction.Of(
+                    node, _variants.VariantsOf, BareUnion ?? (_ => null), CallsFunction ?? (_ => false), env.ContainsKey) is { } built:
+                return EncodePayloadCase(built, env);
+            case ConstructExpr { Type.TypeArgs.Count: 0 } record
+                when _equality?.DeclaredFieldsOf(record.Type.Name) is { Count: > 0 } declared:
+                return EncodeRecordLiteral(record, declared, env);
+            case RoundedExpr rounded when ReadsRoundedDivision:
+                return EncodeRounded(rounded, env);
             default:
                 if (_fallback is not null)
                 {
@@ -675,6 +1019,11 @@ internal sealed class SmtExprEncoder
     /// </summary>
     public const string TimeLiteralPrefix = "lit!";
 
+    /// <summary>The prefix of the host rounding functions (R2.11): no Trulic
+    /// name holds a <c>!</c>, so a model never confuses one with an
+    /// input.</summary>
+    public const string RoundingPrefix = "rnd!";
+
     // One name per (type, count) makes the term stable across every position
     // that spells the same value.
     private ArithExpr TimeLiteralTerm(string baseTypeName, long count)
@@ -773,14 +1122,15 @@ internal sealed class SmtExprEncoder
 
         return b.Operator switch
         {
-            "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal),
-            "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
-            "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
+            "+" => TrackPrecision(b, TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal)),
+            "-" => TrackPrecision(b, TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal)),
+            "*" => TrackPrecision(b, TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal)),
             // The #268 decline, not a missing case. The message says so, and it
             // says it in the words `ProofRefusalPredicate` uses for the same
             // operator, so the two tiers report one boundary rather than two:
             // read as "no case", this arm made a language decision look like an
             // encoder gap (#897).
+            "/" when ReadsRoundedDivision => Divide(left, right),
             "/" => throw new EncoderUnknownException(
                 "`/` is refused unless the operands are statically exact: under the "
                 + "Decimal-as-Real encoding the solver would accept a model the runtime "
@@ -830,6 +1180,7 @@ internal sealed class SmtExprEncoder
     {
         SharedBaseType(op, BaseTypeOf(left), BaseTypeOf(right));
         var (orderableLeft, orderableRight) = OrderableOperands(op, left, right);
+        RecordMonotoneFacts(orderableLeft, orderableRight);
         return build(orderableLeft, orderableRight);
     }
 
@@ -1303,6 +1654,8 @@ internal sealed class SmtExprEncoder
         }
         for (int i = 1; i < qualified.Parts.Count; i++)
         {
+            if (ReadsAliasValue?.Invoke(qualified, i) == true)
+                continue;
             current = EncodeProjection(current, qualified.Parts[i]);
         }
         return current;
@@ -1491,6 +1844,13 @@ internal sealed class SmtExprEncoder
             var arms = obj.Args;
             return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
         }
+
+        // A field of a union value's inline case is that case's payload,
+        // read through the one accessor a `match` arm, a fact's head, a
+        // source pattern, a built case and an equality read
+        // (CasePayloadRead; #744, Codex 4421475692).
+        if (CasePayloadRead(obj, receiverBase, memberName) is { } payloadRead)
+            return payloadRead;
 
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
@@ -1782,11 +2142,10 @@ internal sealed class SmtExprEncoder
     /// earlier arm matched, exactly as the emitted <c>switch</c> runs.</para>
     /// <para>A union subject stays on the UNINTERPRETED family: this widens
     /// what the encoder can READ off a union, not how it compares two of them
-    /// (ADR-0028's warning applied to datatypes). Equality is expressible only
-    /// over a union whose variants all carry no payload, where two values are
-    /// equal exactly when the same recogniser holds of both
-    /// (<see cref="VariantEquality"/>, #744); a payload-bearing union's stays
-    /// refused. Each variant gets an uninterpreted recogniser
+    /// (ADR-0028's warning applied to datatypes). Equality reads the same
+    /// functions: two values are equal exactly when the same recogniser holds
+    /// of both and each payload field is equal by its declared equality
+    /// (<see cref="VariantEquality"/>, #744). Each variant gets an uninterpreted recogniser
     /// <c>is_U_V(subject)</c>, and each payload field an uninterpreted accessor
     /// <c>U_V_Field(subject)</c>. Two axioms are recorded for the subject:
     /// EXCLUSIVITY (no two recognisers hold) and EXHAUSTIVENESS (some recogniser
@@ -1858,18 +2217,28 @@ internal sealed class SmtExprEncoder
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
 
             // The arm is reached only where no earlier arm matched. Its guard
-            // and body run only where the pattern also holds, so both are
-            // encoded under that conjunction — an overflow in an arm the
-            // subject never reaches cannot refuse a real proof (ADR-0009).
+            // runs only where the pattern also holds, and its body only where
+            // the guard holds too, so each is encoded under its own condition:
+            // an overflow in an arm the subject never reaches cannot refuse a
+            // real proof (ADR-0009), and a callee's check or a landing in the
+            // body is a fact only where the body runs.
             var reached = Conjoin(unmatchedSoFar, pattern);
             PushPathGuard(reached);
-            BoolExpr condition;
+            BoolExpr? guard = null;
+            try
+            {
+                if (arm.Guard is not null)
+                    guard = EncodeBool(arm.Guard, armEnv);
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+            var condition = guard is null ? pattern : (BoolExpr)_ctx.MkAnd(pattern, guard);
+            PushPathGuard(guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard));
             Expr body;
             try
             {
-                condition = arm.Guard is null
-                    ? pattern
-                    : (BoolExpr)_ctx.MkAnd(pattern, EncodeBool(arm.Guard, armEnv));
                 body = Encode(ArmValue(arm), armEnv);
             }
             finally
@@ -2168,6 +2537,15 @@ internal sealed class SmtExprEncoder
         return true;
     }
 
+    /// <summary>Whether <paramref name="subject"/> matches
+    /// <paramref name="pattern"/>, as a <c>match</c> arm reads it; the names the
+    /// pattern binds are not returned. Throws
+    /// <see cref="EncoderUnknownException"/> for a pattern this tier does not
+    /// state. The landing proof gate (#751) reads an arm's recorded pattern
+    /// through it, so the gate and the arm agree on what the arm covers.</summary>
+    internal BoolExpr SubjectMatches(AstNode pattern, Expr subject) =>
+        PatternPredicate(pattern, subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
+
     /// <summary>
     /// The condition under which an arm's pattern matches, binding any payload
     /// names the pattern introduces.
@@ -2190,11 +2568,9 @@ internal sealed class SmtExprEncoder
         if (pattern is BindingPattern binding)
         {
             var matched = PatternPredicate(binding.Case, subject, bindings);
-            // A type case binds the value it holds, not the union (#1241, D8).
             bindings[binding.Name.Name] =
                 TryReadVariantPattern(binding.Case, out var caseOwner, out var caseName, out _)
-                && _variants?.TypeCaseBaseType(caseOwner, caseName) is { } caseBase
-                    ? CaseValue(subject, caseOwner, caseName, caseBase)
+                    ? WholeCaseBinding(subject, caseOwner, caseName)
                     : subject;
             return matched;
         }
@@ -2214,6 +2590,63 @@ internal sealed class SmtExprEncoder
         throw new EncoderUnknownException(
             $"match arm pattern `{pattern.GetType().Name}` is not encoded by the SMT expression encoder");
     }
+
+    /// <summary>
+    /// What a transition's fact head or source binds over
+    /// <paramref name="subject"/>, a value known to be the case
+    /// <paramref name="caseName"/> of <paramref name="union"/> (#744; Codex
+    /// 4398829154). <paramref name="whole"/>, the name of the whole value,
+    /// reads what a <c>match</c> arm's does (<see cref="PatternPredicate"/>):
+    /// the value a type case holds, or the union value of an inline case.
+    /// A type case's payload is its held value's fields, as an arm's is
+    /// (<see cref="BindPayload"/>). An inline case's payload binder reads
+    /// the case's payload accessor, the term a whole binding's
+    /// <c>.Field</c> and a <c>match</c> over it read too
+    /// (<see cref="CasePayloadRead"/>), so two members of one fact that bind
+    /// it whole, by position or through a match read one amount (Codex
+    /// 4396674802, 4421475692). The patterns are written unqualified, so the
+    /// caller names the case and asserts it. A null
+    /// <paramref name="caseName"/> is the wildcard case: the name is the
+    /// subject.
+    /// </summary>
+    internal void BindCase(
+        Expr subject, string union, string? caseName, string? whole,
+        IReadOnlyList<AstNode> payload, Dictionary<string, Expr> bindings)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(bindings);
+        if (whole is not null)
+            bindings[whole] = caseName is null ? subject : WholeCaseBinding(subject, union, caseName);
+        if (caseName is null || payload.Count == 0)
+            return;
+        if (_variants?.TypeCaseBaseType(union, caseName) is not null)
+        {
+            BindPayload(subject, union, caseName, payload, bindings);
+            return;
+        }
+        var fields = _variants?.VariantsOf(union)
+            ?.FirstOrDefault(v => string.Equals(v.Name, caseName, StringComparison.Ordinal))
+            ?.PayloadFields;
+        for (var i = 0; i < payload.Count; i++)
+        {
+            var (field, slot) = payload[i] switch
+            {
+                FieldAssignment { Path.Count: 1 } named => (named.Path[0], named.Value),
+                _ when fields is not null && i < fields.Count => (fields[i], payload[i]),
+                _ => (null, payload[i]),
+            };
+            if (field is not null && slot is IdentifierExpr binder && !ExpressionTypes.IsWildcard(binder))
+                bindings[binder.Name] = BindPayloadField(subject, union, caseName, field);
+        }
+    }
+
+    /// <summary>The value a name bound to a whole case reads: a type case
+    /// binds the value it holds, not the union (#1241, D8); an inline case,
+    /// the union value.</summary>
+    private Expr WholeCaseBinding(Expr subject, string union, string caseName) =>
+        _variants?.TypeCaseBaseType(union, caseName) is { } caseBase
+            ? CaseValue(subject, union, caseName, caseBase)
+            : subject;
 
     private void BindPayload(
         Expr subject,
@@ -2284,6 +2717,45 @@ internal sealed class SmtExprEncoder
 
             bindings[binder.Name] = BindPayloadField(subject, union, variant, fieldName);
         }
+    }
+
+    /// <summary>
+    /// <paramref name="memberName"/> read off a value of the union
+    /// <paramref name="receiverBase"/> names, where an inline case declares
+    /// it as a payload field: the case's payload accessor
+    /// (<see cref="BindPayloadField"/>), the one term every reading of that
+    /// payload reaches (#744; Codex 4421475692). A field projection of its
+    /// own (<c>Field_Amount</c>) beside the accessor a <c>match</c> reads
+    /// (<c>Ev_Captured_Amount</c>) left the solver free to answer the two
+    /// differently, so a guard read both ways could hold one way and fail
+    /// the other. Where several cases declare the field, the read is the
+    /// accessor of the case the value is in. Cases that give it different
+    /// sorts are refused rather than read through one of them. Null where
+    /// the receiver is no union or no inline case declares the member.
+    /// </summary>
+    private Expr? CasePayloadRead(Expr obj, string receiverBase, string memberName)
+    {
+        if (_variants?.VariantsOf(receiverBase) is not { Count: > 0 } variants)
+            return null;
+        var owners = variants
+            .Where(v => v.Holds is null && v.PayloadFields.Contains(memberName, StringComparer.Ordinal))
+            .ToList();
+        // A payload whose declared type has no sort here (a union's own
+        // type parameter) is read as before; its accessor refuses, so a
+        // match or a head over it refuses rather than meeting this read.
+        if (owners.Count == 0 || owners.Any(v => _variants.PayloadBaseType(receiverBase, v.Name, memberName) is null))
+            return null;
+        var reads = owners.Select(v => (Case: v.Name, Read: BindPayloadField(obj, receiverBase, v.Name, memberName))).ToList();
+        if (reads.Any(r => !Equals(r.Read.Sort, reads[0].Read.Sort)))
+        {
+            throw new EncoderUnknownException(
+                $"`{memberName}` is a payload field of several cases of `{receiverBase}` with different types, "
+                + "so a read of it off the union value is not encoded by the SMT expression encoder");
+        }
+        var read = reads[^1].Read;
+        for (var i = reads.Count - 2; i >= 0; i--)
+            read = Ite((BoolExpr)_ctx.MkApp(RecogniserFor(obj, receiverBase, reads[i].Case), obj), reads[i].Read, read);
+        return read;
     }
 
     /// <summary>
@@ -2415,6 +2887,69 @@ internal sealed class SmtExprEncoder
 
     private readonly Dictionary<(uint, string, string), FuncDecl> _caseConstructors = new();
 
+    /// <summary>
+    /// A value of an inline case with a payload (#744), in either spelling
+    /// (<see cref="PayloadCaseConstruction"/>): the case's constructor of the
+    /// union's sort over the field values in field order. As a type case's
+    /// (<see cref="ConstructCase"/>), the term is that case, and is no other
+    /// case: its recogniser holds, each payload accessor gives its value back,
+    /// and the union's exhaustiveness and exclusivity axioms cover it. Each
+    /// value is encoded at its field's declared type, and an arithmetic one
+    /// must fit that type, as a <c>with</c> update must. A field this tier
+    /// cannot give a sort refuses, so the sampler answers the claim.
+    /// </summary>
+    private Expr EncodePayloadCase(PayloadCaseConstruction.Built built, IReadOnlyDictionary<string, Expr> env)
+    {
+        var (union, variant, arguments) = (built.Union, built.Case.Name, built.Values);
+        var fields = built.Case.PayloadFields;
+        var values = new Expr[fields.Count];
+        var sorts = new Sort[fields.Count];
+        var bases = new string[fields.Count];
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (_variants!.PayloadBaseType(union, variant, fields[i]) is not { } baseType
+                || HasNoScalarSort(baseType)
+                || _variants.PayloadFieldIsTypeParameter(union, variant, fields[i]))
+            {
+                throw new EncoderRefusalException(
+                    $"the case `{union}.{variant}` is built with a field `{fields[i]}` whose declared type has no "
+                    + "sort here, so the case is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            var sort = SmtTypeMapping.SortFor(_ctx, baseType);
+            var value = EncodeBuiltValue(arguments[i], env, baseType, $"the field `{fields[i]}` of the case `{union}.{variant}`");
+            if (sort is RealSort && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (!value.Sort.Equals(sort))
+            {
+                throw new EncoderRefusalException(
+                    $"the field `{fields[i]}` of the case `{union}.{variant}` takes a value of sort `{value.Sort}` "
+                    + $"where its type has the sort `{sort}`, so the case is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            (values[i], sorts[i], bases[i]) = (value, sort, baseType);
+        }
+
+        var unionSort = SmtTypeMapping.SortFor(_ctx, union);
+        var key = (unionSort.Id, union, variant);
+        if (!_caseConstructors.TryGetValue(key, out var constructor))
+        {
+            constructor = _ctx.MkFuncDecl($"mk_{union}_{variant}", sorts, unionSort);
+            _caseConstructors[key] = constructor;
+        }
+        var term = _ctx.MkApp(constructor, values);
+        SeedBaseType(term, union);
+        _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term));
+        for (var i = 0; i < fields.Count; i++)
+        {
+            _domainAxioms.Add(_ctx.MkEq(
+                _ctx.MkApp(PayloadAccessorFor(term, union, variant, fields[i], bases[i]), term), values[i]));
+            if (values[i] is ArithExpr computed && FieldRange(computed, bases[i]) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+        }
+        RecordVariantAxioms(term, union, _variants!.VariantsOf(union)!);
+        return term;
+    }
+
     internal FuncDecl RecogniserFor(Expr subject, string union, string variant)
     {
         var key = (subject.Sort.Id, union, variant);
@@ -2462,7 +2997,93 @@ internal sealed class SmtExprEncoder
         return null;
     }
 
+    /// <summary>
+    /// A field type a built case or record does not encode (#744; recheck R5
+    /// of d6450973): a container, whose value this tier has no scalar sort
+    /// for. Before cases and records were built here the whole construction
+    /// refused; it still does, so the sampler answers the claim.
+    /// </summary>
+    private static bool HasNoScalarSort(string baseType) =>
+        baseType is "Option" or "List" or "Map" or "Set";
+
+    /// <summary>
+    /// A field value of a built case or record. A form this encoder does not
+    /// know refuses the construction, naming the field, rather than leaving
+    /// the claim undischarged: the construction refused as a whole before it
+    /// was encoded, and the sampler answered (#744; recheck R5 of d6450973).
+    /// </summary>
+    private Expr EncodeBuiltValue(
+        AstNode value, IReadOnlyDictionary<string, Expr> env, string baseType, string field)
+    {
+        try
+        {
+            return Encode(value, env, baseType);
+        }
+        catch (EncoderUnknownException unknown) when (unknown is not EncoderRefusalException)
+        {
+            throw new EncoderRefusalException(
+                $"{field} is built from a value this tier does not encode ({unknown.Message}), so the "
+                + "construction is not encoded by the SMT expression encoder",
+                VerificationFailureReason.RefusedOperator);
+        }
+    }
+
     private const string WithPrefix = "__with_";
+
+    private const string RecordPrefix = "__record_";
+
+    // Serial for the record a literal builds, as for a `with`'s.
+    private int _recordSerial;
+
+    /// <summary>
+    /// A shape's or an entity's record literal (<c>Room { Count: 0, State:
+    /// Free }</c>, #744): a fresh value of the record's sort whose every
+    /// declared field reads the literal's value, each encoded at the field's
+    /// declared type, the projections a member access reads. A literal that
+    /// leaves a field to its default, a nested path, or a field whose type
+    /// does not resolve refuses with the reason, so the sampler answers.
+    /// </summary>
+    private Expr EncodeRecordLiteral(
+        ConstructExpr record, IReadOnlyList<string> fields, IReadOnlyDictionary<string, Expr> env)
+    {
+        var typeName = record.Type.Name;
+        if (record.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry)
+            || record.Assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != record.Assignments.Count
+            || !fields.All(f => record.Assignments.Any(a => a.Path[0] == f)))
+        {
+            throw new EncoderRefusalException(
+                $"a record literal of `{typeName}` that does not name each declared field once is not encoded "
+                + "by the SMT expression encoder",
+                VerificationFailureReason.RefusedOperator);
+        }
+
+        var result = _ctx.MkConst($"{RecordPrefix}{_recordSerial++}", SmtTypeMapping.SortFor(_ctx, typeName));
+        SeedBaseType(result, typeName);
+        _computed.Add(result.Id);
+        foreach (var assignment in record.Assignments)
+        {
+            var name = assignment.Path[0];
+            if (_equality!.FieldBaseType(typeName, name) is not { } fieldType || HasNoScalarSort(fieldType))
+            {
+                throw new EncoderRefusalException(
+                    $"the field `{typeName}.{name}` of a record literal has a declared type with no sort here, so "
+                    + "the literal is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            var read = EncodeProjection(result, name);
+            var value = EncodeBuiltValue(assignment.Value, env, fieldType, $"the field `{typeName}.{name}` of a record literal");
+            if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (read.Sort != value.Sort)
+            {
+                throw MismatchedSorts("a record literal sets", read, value,
+                    VerificationFailureReason.RefusedOperator);
+            }
+            _domainAxioms.Add(_ctx.MkEq(read, value));
+            if (value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+        }
+        return result;
+    }
 
     // Serial for the record a `with` builds. Named per occurrence, so two
     // updates never share one value.
@@ -2636,6 +3257,7 @@ internal sealed class SmtExprEncoder
         name.StartsWith(VariantValuePrefix, StringComparison.Ordinal)
         || name.StartsWith(UnmatchedPrefix, StringComparison.Ordinal)
         || name.StartsWith(WithPrefix, StringComparison.Ordinal)
+        || name.StartsWith(RecordPrefix, StringComparison.Ordinal)
         || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
@@ -2669,24 +3291,37 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Equality over a union whose effective variants carry no payload
-    /// fields: the two values are the same variant (§3.7.5), one recogniser
-    /// holding over both, and where that variant is a type case (#1241, D8)
-    /// the values it holds are equal under their own type's declared
-    /// equality. A type case is not payload-free, so reading only the
+    /// Equality over a union (§3.7.5): the two values are the same variant,
+    /// one recogniser holding over both, each payload field of that variant
+    /// equal under its declared equality (#744), and where that variant is a
+    /// type case (#1241, D8) the values it holds are equal under their own
+    /// type's declared equality. A type case is not payload-free, so reading only the
     /// recognisers would make any two values of <c>union U(Integer)</c>
     /// equal. A held type whose equality this tier cannot state refuses
-    /// through <see cref="Equate"/>. A union with a payload-bearing variant
-    /// answers null, and its equality stays refused, since its payloads
-    /// would need a sort each.
+    /// through <see cref="Equate"/>. Over a union with a payload-bearing
+    /// variant, a comparison with a payload-free variant named as a value
+    /// (<c>== Paid</c>) is that variant's recogniser over the other side,
+    /// since every value of the variant is that value (#744). A field whose
+    /// type this tier cannot pin, a union that holds itself, and a field
+    /// whose equality it cannot state refuse with the reason.
     /// </summary>
     private BoolExpr? VariantEquality(
         Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
     {
-        if (_variants?.VariantsOf(union) is not { Count: > 0 } variants
-            || variants.Any(v => v.PayloadFields.Count > 0))
+        if (_variants?.VariantsOf(union) is not { Count: > 0 } variants)
         {
             return null;
+        }
+        // Over a union with a payload state, a side that names a payload-free
+        // variant reads as that variant's recogniser over the other side.
+        // Any other pair compares case by case, each payload field by its
+        // declared equality, as a held value is (#744).
+        (Expr Other, string Variant)? named = null;
+        if (variants.Any(v => v.PayloadFields.Count > 0))
+        {
+            named = PayloadFreeVariantValue(right, union, variants) is { } onRight ? (left, onRight)
+                : PayloadFreeVariantValue(left, union, variants) is { } onLeft ? (right, onLeft)
+                : null;
         }
         if (--budget < 0)
         {
@@ -2695,10 +3330,15 @@ internal sealed class SmtExprEncoder
                 + $"the {MaxEqualityConjuncts}-comparison budget",
                 VerificationFailureReason.EqualityInexpressible);
         }
+        if (named is { } hit)
+        {
+            RecordVariantAxioms(hit.Other, union, variants);
+            return (BoolExpr)_ctx.MkApp(RecogniserFor(hit.Other, union, hit.Variant), hit.Other);
+        }
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);
         visiting ??= new HashSet<string>(StringComparer.Ordinal);
-        var holds = variants.Any(v => v.Holds is not null);
+        var holds = variants.Any(v => v.Holds is not null || v.PayloadFields.Count > 0);
         if (holds && !visiting.Add(union))
         {
             throw new EncoderRefusalException(
@@ -2732,6 +3372,24 @@ internal sealed class SmtExprEncoder
                         ref budget,
                         caseBase));
                 }
+                foreach (var field in v.PayloadFields)
+                {
+                    if (_variants.PayloadBaseType(union, v.Name, field) is not { } fieldBase)
+                    {
+                        throw new EncoderRefusalException(
+                            $"equality at `{path}` is refused: the declared type of the payload field "
+                            + $"`{union}.{v.Name}.{field}` does not resolve to a single visible declaration, "
+                            + "so its equality is unpinned",
+                            VerificationFailureReason.EqualityInexpressible);
+                    }
+                    both = _ctx.MkAnd(both, Equate(
+                        BindPayloadField(left, union, v.Name, field),
+                        BindPayloadField(right, union, v.Name, field),
+                        $"{path}.{v.Name}.{field}",
+                        visiting,
+                        ref budget,
+                        fieldBase));
+                }
                 same[i] = both;
             }
             return same.Length == 1 ? same[0] : _ctx.MkOr(same);
@@ -2740,6 +3398,17 @@ internal sealed class SmtExprEncoder
         {
             if (holds) visiting.Remove(union);
         }
+    }
+
+    /// <summary>The payload-free variant <paramref name="term"/> is the
+    /// value of (<see cref="TryEncodeVariantValue"/>), or null.</summary>
+    private static string? PayloadFreeVariantValue(
+        Expr term, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        if (!term.IsConst) return null;
+        var name = term.FuncDecl.Name.ToString();
+        return variants.FirstOrDefault(v => v.IsPayloadFree
+            && string.Equals(name, $"{VariantValuePrefix}{union}_{v.Name}", StringComparison.Ordinal))?.Name;
     }
 
     /// <summary>Constrain a union-typed input to be exactly one of its

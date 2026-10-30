@@ -1,6 +1,6 @@
 #nullable enable
 Trulic.Runtime.AliasValidationException
-Trulic.Runtime.AliasValidationException.AliasValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null) -> void
+Trulic.Runtime.AliasValidationException.AliasValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
 Trulic.Runtime.AliasValidationException.CheckLabel.get -> string?
 Trulic.Runtime.AliasValidationException.Error.get -> Trulic.Runtime.ValidationError!
 Trulic.Runtime.AliasValidationException.RejectionKind.get -> string!
@@ -352,3 +352,11 @@ Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Error.get -> TError
 Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Error.init -> void
 override Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.ToString() -> string!
 override Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.ToString() -> string!
+Trulic.Runtime.AliasValidationException.Rejection.get -> object?
+Trulic.Runtime.Landing
+static Trulic.Runtime.Landing.Land<TValue, TAlias>(TValue value, System.Func<TValue, TAlias>! land, System.Func<object!, bool>! accepts) -> TAlias
+Trulic.Runtime.LandingRejectionException
+Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.AliasValidationException! failure) -> void
+Trulic.Runtime.LandingRejectionException.Kind.get -> object!
+Trulic.Runtime.IRejectionUnion
+Trulic.Runtime.IRejectionUnion.Kind.get -> object!

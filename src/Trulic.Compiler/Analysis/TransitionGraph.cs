@@ -39,7 +39,7 @@ public sealed class TransitionGraph
     /// <summary>The union's states, in declaration order.</summary>
     public IReadOnlyList<string> States { get; }
 
-    /// <summary>The state an <c>init State</c> member declares, or null.</summary>
+    /// <summary>The state the block starts in (<see cref="TransitionsBlock.StartState"/>), or null.</summary>
     public string? InitState { get; }
 
     /// <summary>The targets of the creation arrows (<c>init =&gt; …</c>), in order.</summary>
@@ -147,18 +147,39 @@ public sealed class TransitionGraph
     /// <paramref name="stateUnion"/>. A decorating block's graph is its
     /// union's (#744, Q5), so the union's creation transitions, which the
     /// shape does not take over, still make its entry.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) =>
-        Of(block, stateUnion.Variants.Select(v => v.Name).ToList(),
+    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) => Of(block, stateUnion, null);
+
+    /// <remarks>A union's states are its cases, type cases first
+    /// (<see cref="TransitionFacts.StatesOf"/>). A target that enters a type
+    /// case is a value of its type, which <paramref name="entered"/> reads
+    /// off the typed table (<see cref="TransitionTargets.EnteredBy"/>);
+    /// without it such an arrow is unplaced.</remarks>
+    internal static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered) =>
+        Of(block, TransitionFacts.StatesOf(stateUnion),
             TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
                 ? own.Entries.Where(entry => entry.IsCreation)
-                : []);
+                : [],
+            entered);
 
     /// <summary>Builds the graph of <paramref name="block"/> over <paramref name="states"/>.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, []);
+    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null);
 
     private static TransitionGraph Of(
-        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation)
+        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
+        Func<AstNode, string?>? entered)
     {
+        // A target names its state (`Paid`, `Cancelled(reason)`), or is a
+        // value of a type case's type, whose case the typed table reads.
+        string? Entered(TransitionArrow arrow, AstNode target)
+        {
+            if (arrow.EnteredCase is { } annotated)
+                return annotated;
+            var named = TargetName(target);
+            if (named is not null && states.Contains(named, StringComparer.Ordinal))
+                return named;
+            return entered?.Invoke(target) ?? named;
+        }
+
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         void Add(string from, string to)
         {
@@ -168,8 +189,12 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        if (block.InitState is { } init)
-            Add(Entry, init);
+        // The start: `init State`, or the case a field machine's seed enters,
+        // read off the typed table where its spelling does not name it
+        // (Codex 4404134725).
+        var start = block.StartStateOf(entered);
+        if (start is not null)
+            Add(Entry, start);
 
         var creationTargets = new List<string>();
         var unplaced = new List<TransitionArrow>();
@@ -184,7 +209,7 @@ public sealed class TransitionGraph
                         kept.Add(only);
                     continue;
                 }
-                if (TargetName(target) is not { } targetName)
+                if (Entered(arrow, target) is not { } targetName)
                 {
                     unplaced.Add(arrow);
                     continue;
@@ -199,14 +224,40 @@ public sealed class TransitionGraph
             }
         }
 
-        return new TransitionGraph(states, edges, block.InitState, creationTargets, unplaced, kept);
+        // A fact's arrow is an edge as a command's is (#744); `_` leaves
+        // every state. An arm an earlier unguarded arrow takes first is no
+        // arm of `Apply` (TRULIC2049), so it is no edge.
+        foreach (var group in block.Handles)
+        foreach (var fact in group.Facts)
+        foreach (var arrow in fact.Arrows)
+        {
+            var sources = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
+            if (arrow.TargetVariant is not { } target)
+            {
+                if (!arrow.FromAny && arrow.SourceVariants is [_] && sources is [var only])
+                    kept.Add(only);
+                continue;
+            }
+            if (Entered(arrow, target) is not { } targetName)
+            {
+                unplaced.Add(arrow);
+                continue;
+            }
+            foreach (var source in sources)
+                Add(source, targetName);
+        }
+
+        return new TransitionGraph(states, edges, start, creationTargets, unplaced, kept);
     }
 
     /// <summary>
     /// The variant an arrow's target enters, or null when the target is not a
     /// variant reference. A bare name (<c>Confirmed</c>), a qualified name
     /// (<c>Status.Confirmed</c>) and a payload-carrying variant call
-    /// (<c>Cancelled(reason)</c>) all name a variant (#494).
+    /// (<c>Cancelled(reason)</c>) all name a variant (#494), and so does a
+    /// record literal of a case (<c>Checking { Rid: rid, Nights: n }</c>,
+    /// bare or qualified): the form ADR-0013 asks for two fields, which
+    /// <c>compile fix</c> writes for a positional one (#744, local review N5).
     /// </summary>
     public static string? TargetName(AstNode target) => target switch
     {
@@ -214,6 +265,7 @@ public sealed class TransitionGraph
         QualifiedIdentifierExpr qid => qid.Parts[^1],
         CallExpr { Target: IdentifierExpr id } => id.Name,
         CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts[^1],
+        ConstructExpr { Type: { TypeArgs.Count: 0, Name: var name } } => name[(name.LastIndexOf('.') + 1)..],
         _ => null,
     };
 }

@@ -512,6 +512,10 @@ public sealed class MutationBatchTests : IDisposable
 
         public ManualResetEventSlim Release { get; } = new(false);
 
+        /// <summary>Set when a held run's token is cancelled: the moment the
+        /// runner's <c>Dispose</c> has asked the run to stop.</summary>
+        public ManualResetEventSlim Cancelled { get; } = new(false);
+
         public IReadOnlyList<string> Events => _events.ToList();
 
         public ExecutionStage.RunFragment Run(
@@ -537,6 +541,7 @@ public sealed class MutationBatchTests : IDisposable
 
             public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
             {
+                using var cancelled = cancellationToken.Register(owner.Cancelled.Set);
                 owner.Entered.Set();
                 owner.Release.Wait(CancellationToken.None);
                 owner._events.Enqueue("returned");
@@ -586,6 +591,11 @@ public sealed class MutationBatchTests : IDisposable
         var run = Task.Run(() => runner.Run(baseline, Options()));
         Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
         var dispose = Task.Run(runner.Dispose);
+        // Task.Run only queues Dispose: on a busy pool it can start after the
+        // run is released, and a run that finishes before Dispose cancels it
+        // returns its report, as it should. So wait until Dispose has asked the
+        // held run to stop; only then is the run in flight under a Dispose.
+        Assert.True(stage.Cancelled.Wait(WaitBudget), "Dispose never cancelled the batch run");
         // Dispose must not return while a batch run is in flight.
         await Assert.ThrowsAsync<TimeoutException>(() => dispose.WaitAsync(TimeSpan.FromMilliseconds(200)));
         Assert.DoesNotContain("disposed", stage.Events);

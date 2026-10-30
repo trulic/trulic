@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Validate(value)</c>), and a bare name resolves only inside the module's
 /// own <c>…Functions</c> class — so a lowering that happens inside a refined
 /// alias struct, a shape record's <c>Validate</c>, a <c>…Transitions</c> class
-/// or a projection class must carry that class or the emitted C# names nothing.
+/// or a read model's fold must carry that class or the emitted C# names nothing.
 /// <para>
 /// Two of the four sites fail LOUDLY (CS0103 / CS0119) and are caught by
 /// compiling the fixture at all. The alias site fails SILENTLY: an alias emits
@@ -60,8 +60,8 @@ public class UfcsEmitTargetE2ETests
     [InlineData("PositivePoint.g.cs", "UfcsEmitTargetFunctions.Validate(value)")]
     [InlineData("Amount.g.cs", "UfcsEmitTargetFunctions.Positive(V)")]
     [InlineData("Crate.g.cs", "UfcsEmitTargetFunctions.BigEnough(self.V)")]
-    [InlineData("CounterProjection.g.cs", "UfcsEmitTargetFunctions.Bump(state)")]
-    [InlineData("CounterProjection.g.cs", "UfcsEmitTargetFunctions.Double(evt.G)")]
+    [InlineData("Counter.g.cs", "UfcsEmitTargetFunctions.Double(self.Total)")]
+    [InlineData("Counter.g.cs", "UfcsEmitTargetFunctions.Double(evt.G)")]
     public void LoweredCall_IsQualifiedWithTheOwningFunctionsClass(string file, string expected)
         => Assert.Contains(expected, EmittedFile(file), StringComparison.Ordinal);
 
@@ -134,12 +134,22 @@ public class UfcsEmitTargetE2ETests
     [Fact]
     public void RefinedAlias_CreateRejectsTheExcludedValue()
     {
-        var create = Type("PositivePoint").GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
-        Assert.NotNull(create.Invoke(null, [Example("Point", "Up")]));
+        // `Create` answers with a Result (#751, ADR-0041); the constructor is
+        // the construction that throws.
+        var alias = Type("PositivePoint");
+        var create = alias.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True(IsOk(create.Invoke(null, [Example("Point", "Up")])));
+        Assert.False(IsOk(create.Invoke(null, [Example("Point", "Origin")])));
 
         var thrown = Assert.Throws<TargetInvocationException>(
-            () => create.Invoke(null, [Example("Point", "Origin")]));
+            () => Activator.CreateInstance(alias, Example("Point", "Origin")));
         Assert.IsType<AliasValidationException>(thrown.InnerException);
+    }
+
+    private static bool IsOk(object? result)
+    {
+        Assert.NotNull(result);
+        return (bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!;
     }
 
     [Theory]
@@ -172,18 +182,23 @@ public class UfcsEmitTargetE2ETests
     }
 
     [Theory]
-    [InlineData(3L, 7L)]    // Bump(state) -> 1, plus Double(3) -> 6
-    [InlineData(0L, 1L)]
-    public void ProjectionHandler_LowersCallsOnStateAndOnTheEventPayload(long tick, long expectedTotal)
+    [InlineData(5L, 3L, 16L)]   // Double(5) -> 10, plus Double(3) -> 6
+    [InlineData(0L, 3L, 6L)]
+    [InlineData(2L, 0L, 4L)]
+    public void ReadModelFact_LowersCallsOnAFieldAndOnTheEventPayload(
+        long startTotal, long tick, long expectedTotal)
     {
-        var projection = Type("CounterProjection");
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-            .GetValue(null)!;
+        // Re-expressed from a projection handler's call on its `state`
+        // accumulator (#744, D5): a fact reads the record's field instead, and
+        // both operands are non-zero in the first row, so a call that reached
+        // the wrong function or the wrong operand changes the answer.
+        var transitions = Type("CounterTransitions");
+        var self = Activator.CreateInstance(Type("Counter"), startTotal)!;
         var @event = Type("Ev").GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [tick])!;
 
-        var next = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, [initial, @event])!;
+        var next = transitions.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [self, @event])!;
         var total = next.GetType().GetProperty("Total", BindingFlags.Public | BindingFlags.Instance)!
             .GetValue(next)!;
         Assert.Equal(expectedTotal, (long)total);

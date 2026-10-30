@@ -622,14 +622,17 @@ public class ExpressionKindTypingConvergenceTests
             ["TypeAliasDecl.BaseType"] = "declined: covered by a DIFFERENT mechanism — `ResolveChain` "
                 + "walks an alias's chain in its declaring module's scope, which is what the "
                 + "occurrence index exists to reproduce for types that have no chain of their own",
-            ["TypeAliasDecl.RejectsType"] = "declined: an alias check's rejection type names an error "
-                + "domain, never a value whose declared type a match subject could carry",
             ["FunctionDecl.Rejects"] = "declined: the rejection type is the E of Result<T, E>; a "
                 + "subject typed by it reaches the variant-domain index, not the alias index",
+            ["FunctionDecl.MoreRejects"] = "declined: as FunctionDecl.Rejects — each further `|` "
+                + "channel (#751) is an error domain or an alias's rejection set, reached through the "
+                + "variant-domain index, never through the alias occurrence map",
             ["ProjectionDecl.Rejects"] = "declined: as FunctionDecl.Rejects — an error domain reached through the variant-domain index, never through the alias occurrence map",
             ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
                 + "and the payload field occurrences behind it are seeded through that owner — "
                 + "measured clean on a handler whose payload is typed by a hidden alias",
+            ["HandlesGroup.Rejects"] = "declined: as ProjectionDecl.Rejects — a handles group's error domain (#744, PR 4), reached through the variant-domain index, never through the alias occurrence map",
+            ["HandlesGroup.Union"] = "declined: as ProjectionDecl.EventUnion — the union NAME a handles group takes its facts from (#744, PR 4) keys the variant-domain lookup, and a fact's binding is typed owner-qualified (`Union.Variants.Variant`), as a projection handler's is",
             ["UnionDecl.TypeCases"] = "declined: covered by a DIFFERENT mechanism — "
                 + "`ModuleAnalysis.CaseTypeOf` binds a type case in the union's declaring module's scope, "
                 + "and every reader takes a case binder's type from the typed table (#1241, D8, D15)",

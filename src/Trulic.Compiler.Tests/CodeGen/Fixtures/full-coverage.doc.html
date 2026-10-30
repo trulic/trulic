@@ -178,6 +178,24 @@ ReservationToken: [redacted]
 <tr><td><code>Total</code></td><td><code>Integer</code></td><td>—</td><td>—</td></tr>
 </tbody>
 </table>
+<p><strong>Built from:</strong> <code>OrderEvent</code></p>
+<p><strong>Initial record:</strong> <code>Total: 0</code></p>
+<table>
+<thead>
+<tr><th>Fact</th><th>Arrow</th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderPlaced</code></td><td><code>_ =&gt; with { Total: Total + 1 }</code></td></tr>
+</tbody>
+</table>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>counts placements</strong> — fulfills <code>SPEC-COUNT-001</code>
+<ul>
+<li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 }</li>
+</ul>
+</li>
+</ul>
 </div>
 <h2>Entities</h2>
 <div class="decl" id="d-Test.FullCoverage.Order" data-name="order" data-reqs="spec-life-001">
@@ -276,31 +294,6 @@ governed by the transitions block.</p>
 <li><strong>declassified output</strong>
 <ul>
 <li><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
-</ul>
-</li>
-</ul>
-</div>
-<h2>Projections</h2>
-<div class="decl" id="d-Test.FullCoverage.OrderCount-2" data-name="ordercount" data-reqs="spec-count-001">
-<h3><code>OrderCount</code></h3>
-<p>Handles: <code>OrderEvent</code></p>
-<p><strong>Initial state:</strong></p>
-<pre class="code" data-lang="trulic">
-Total: 0
-</pre>
-<table>
-<thead>
-<tr><th>Event</th><th>Binding</th><th style="text-align:center">Body size</th></tr>
-</thead>
-<tbody>
-<tr><td><code>OrderPlaced</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>counts placements</strong> — fulfills <code>SPEC-COUNT-001</code>
-<ul>
-<li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 }</li>
 </ul>
 </li>
 </ul>

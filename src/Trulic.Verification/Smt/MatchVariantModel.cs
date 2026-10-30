@@ -51,6 +51,14 @@ internal sealed class MatchVariantModel
             : null;
 
     /// <summary>
+    /// Whether a payload field is declared at a type parameter of its union
+    /// (<c>Fill(Value: T)</c>), which has no sort of its own here (#744).
+    /// </summary>
+    public bool PayloadFieldIsTypeParameter(string unionName, string variantName, string fieldName) =>
+        _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared
+        && _analysis.IsTypeParameter(declared);
+
+    /// <summary>
     /// The alias-collapsed base type a type case holds (#1241, D8): <c>Card</c>
     /// for the case <c>Card</c> of <c>union Payment(Card, Invoice)</c>. Null
     /// for an inline case, a case the union does not declare, or a union the

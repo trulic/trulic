@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { lexerKeywords, topLevelDeclarationKeywords } from "./compilerFacts";
+import { lexerKeywords, liveTopLevelDeclarationKeywords } from "./compilerFacts";
 import {
   Token,
   endsOnItsOwnLine,
@@ -375,6 +375,50 @@ describe("P4 — operators inside every body that holds an expression", () => {
     ]);
   });
 
+  // #744 PR 4: a whole-record block with a record seed and a group of
+  // facts headed by its union's name; a fact head is a pattern (#1241 D16)
+  // that names a variant and the names it binds: the whole value after the
+  // case, payload fields by position in parentheses, and a closed generic
+  // type case with its arguments. One line cannot tell a group's head from a
+  // transition's block head, so the head takes the transition scope.
+  it("scopes a fact group and its facts", () => {
+    const all = tokens(
+      [
+        "shape Dashboard {",
+        "  Visits: Integer",
+        "",
+        "  transitions {",
+        "    init { Visits: 0 }",
+        "    VisitEvent {",
+        "      Visited evt: _ => with { Visits: Visits + evt.Count }",
+        "        check evt.Count > 0 rejects VisitError.Empty",
+        "      Ignored: _ => unchanged",
+        "      Counted(n, _): _ => with { Visits: Visits + n }",
+        "      List<Integer> xs: _ => with { Visits: Visits + xs.length() }",
+        "      Paused {",
+        "        _ => unchanged",
+        "      }",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "VisitEvent")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "VisitError")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "Visited")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "evt")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "Ignored")).toBe("entity.name.function.fact.trulic");
+    expect(scopeOf(all, "Counted")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "n")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "List<Integer>")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "xs")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "Paused")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "unchanged")).toEqual([
+      "constant.language.unchanged.trulic",
+      "constant.language.unchanged.trulic",
+    ]);
+  });
+
   // #744: a guarded chain reads `when` on an arrow and closes with the
   // contextual `otherwise rejects`.
   it("scopes a guarded chain and its otherwise", () => {
@@ -446,13 +490,6 @@ describe("P4 — operators inside every body that holds an expression", () => {
     expect(scopeOf(all, "Dump")).toBe("entity.name.function.transition.trulic");
     expect(scopeOf(all, "Mark")).toBe("entity.name.function.transition.trulic");
     expect(scopeOf(all, "check")).toBe("keyword.control.trulic");
-  });
-
-  it("scopes `:` at a projection body level", () => {
-    const all = tokens(
-      ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),
-    );
-    expect(scopeOf(all, ":")).toBe("punctuation.separator.keyvalue.trulic");
   });
 });
 
@@ -613,6 +650,25 @@ describe("P11 — built-in error names", () => {
   it("leaves a user error name a custom type", () => {
     const all = tokens("pure F(): Result<Integer, OrderError>");
     expect(scopeOf(all, "OrderError")).toBe("entity.name.type.custom.trulic");
+  });
+});
+
+describe("P11b — the channels of a rejects clause (#751)", () => {
+  const SOURCE = [
+    "pure Both(i: Integer, d: Integer): WireId",
+    "  rejects MathError.DivideByZero | WireId.OutOfRange",
+    '  verify "both" {',
+    "    (4, 0) rejects MathError.DivideByZero",
+    "  }",
+    "{",
+    "  return i || d;",
+    "}",
+  ].join("\n");
+
+  it("scopes a lone bar as the channel separator and keeps `||` logical", () => {
+    const all = tokens(SOURCE);
+    expect(scopeOf(all, "|")).toBe("punctuation.separator.channel.trulic");
+    expect(scopeOf(all, "||")).toBe("keyword.operator.logical.trulic");
   });
 });
 
@@ -1322,10 +1378,6 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     ["an example", ["shape Order {", "  example Draft {", "    Total: 20.00"]],
     ["an implement block", ["entity Order {", "  implement Billable {", "    Total = Total"]],
     [
-      "a projection",
-      ["projection Dash handles OrderEvent {", "  when Sent(evt) {", "    return state;"],
-    ],
-    [
       "a transitions body",
       ["entity Order {", "  transitions on Status {", "    Pay(a: Money) {", "      Draft => Paid"],
     ],
@@ -1401,27 +1453,6 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     expect(allScopesOn(all, "Payload")).toContain("meta.example.trulic");
   });
 
-  it("keeps a projection body open over its member blocks", () => {
-    const all = tokens(
-      [
-        "projection Dash handles OrderEvent {",
-        "  init {",
-        "    Count: 0,",
-        "  }",
-        "  when Sent(evt) {",
-        "    return state;",
-        "  }",
-        '  verify "counts" {',
-        "    [Sent] is { Count: 1 }",
-        "  }",
-        "}",
-      ].join("\n"),
-    );
-    for (const word of ["init", "when", "verify"]) {
-      expect(allScopesOn(all, word), word).toContain("meta.projection.trulic");
-    }
-  });
-
   it("carries one boundary, spelled the same on every rule that recovers", () => {
     // The population is every begin/end rule in the grammar, nested ones
     // included, so a rule that recovers from under a `patterns` list cannot
@@ -1437,7 +1468,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "examples",
       "externFns",
       "implementBlock",
-      "projectionDefs",
+      "memberBlock",
       "pureFns",
       "shapeDefs",
       "traitDefs",
@@ -1452,7 +1483,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     ]);
     const lists = ends.map(([, end]) => /\(\?:@\|\/\/\/\|\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
     expect(new Set(lists).size).toBe(1);
-    expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
+    expect(lists[0].split("|").sort()).toEqual([...liveTopLevelDeclarationKeywords()].sort());
   });
 
   it.each([

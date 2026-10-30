@@ -25,6 +25,9 @@ public static class EmittedTypeNames
     public const string ExternFault = RuntimeNamespace + "ExternFault";
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
     public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
+    public const string IRejectionUnion = RuntimeNamespace + "IRejectionUnion";
+    public const string Landing = RuntimeNamespace + "Landing";
+    public const string LandingRejectionException = RuntimeNamespace + "LandingRejectionException";
     public const string Locale = RuntimeNamespace + "Locale";
     public const string NoRejection = RuntimeNamespace + "NoRejection";
     public const string Option = RuntimeNamespace + "Option";
@@ -58,12 +61,6 @@ public static class EmittedTypeNames
 
     /// <summary>A trait emits as an interface: <c>Billable</c> → <c>IBillable</c>.</summary>
     public static string ForTrait(string traitName) => "I" + traitName;
-
-    /// <summary>
-    /// A projection emits as <c>{Name}Projection</c> — suffixed so it can
-    /// share a name with its state shape by convention.
-    /// </summary>
-    public static string ForProjection(string projectionName) => projectionName + "Projection";
 
     /// <summary>A tag emits as an attribute class: <c>PII</c> → <c>PIIAttribute</c>.</summary>
     public static string ForTag(string tagName) => tagName + "Attribute";
@@ -143,15 +140,13 @@ public static class EmittedTypeNames
         Ast.TypeAliasDecl a => a.Name,
         Ast.TraitDecl t => ForTrait(t.Name),
         Ast.TagDecl g => ForTag(g.Name),
-        Ast.ProjectionDecl p => ForProjection(p.Name),
         _ => null,
     };
 
     /// <summary>
     /// Every declaration of <paramref name="module"/> that lands in C# under a
     /// name another module can write in a type position — the union / error /
-    /// shape / entity / alias / trait declarations, plus a projection, whose
-    /// state record carries the projection's own name.
+    /// shape / entity / alias / trait declarations.
     /// <para>
     /// Functions are excluded: a qualified call resolves upstream, through
     /// <c>UfcsRewriter</c>, against the imported module's functions class.
@@ -175,7 +170,6 @@ public static class EmittedTypeNames
                 case Ast.ErrorDecl e: yield return e.Name; break;
                 case Ast.ShapeDecl s: yield return s.Name; break;
                 case Ast.EntityDecl en: yield return en.Name; break;
-                case Ast.ProjectionDecl p: yield return p.Name; break;
             }
         }
     }

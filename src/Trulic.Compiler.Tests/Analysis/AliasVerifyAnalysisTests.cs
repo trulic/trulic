@@ -117,60 +117,6 @@ public class AliasVerifyAnalysisTests
     }
 
     [Fact]
-    public void ResultBearingAstAlias_CannotAttachConstructionRows()
-    {
-        var parsed = TrulicParser.Parse("""
-            module Test.ResultAliasVerify
-
-            error BoundaryError { NotPositive }
-            type Positive: Integer
-              check value > 0 rejects BoundaryError.NotPositive
-              verify "boundary" { (1) == 1 }
-            """);
-        var alias = parsed.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().Single()
-            with { RejectsType = Trulic.Compiler.Ast.TypeRef.Simple("BoundaryError") };
-        var module = parsed with
-        {
-            Declarations = parsed.Declarations
-                .Select(declaration => declaration is Trulic.Compiler.Ast.TypeAliasDecl ? alias : declaration)
-                .ToList(),
-        };
-
-        Assert.Contains(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Code == DiagnosticCodes.TypeMismatch
-                && d.Message.Contains("cannot declare construction verify blocks", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ResultBearingAstAlias_CallKeepsTheFactoryResultType()
-    {
-        var parsed = TrulicParser.Parse("""
-            module Test.ResultAliasCall
-            error BoundaryError { NotPositive }
-            type Positive: Integer
-              check value > 0 rejects BoundaryError.NotPositive
-            """);
-        var alias = parsed.Declarations.OfType<Trulic.Compiler.Ast.TypeAliasDecl>().Single()
-            with { RejectsType = Trulic.Compiler.Ast.TypeRef.Simple("BoundaryError") };
-        var module = parsed with
-        {
-            Declarations = parsed.Declarations
-                .Select(declaration => declaration is Trulic.Compiler.Ast.TypeAliasDecl ? alias : declaration)
-                .ToList(),
-        };
-
-        var plan = ModuleAnalysis.Build(module).AliasCall(
-            new Trulic.Compiler.Ast.IdentifierExpr("Positive", alias.Location));
-
-        Assert.NotNull(plan);
-        Assert.Equal("Integer", plan.Value.ParameterType.Type.Name);
-        Assert.Equal("Result", plan.Value.ResultType.Type.Name);
-        Assert.Equal(["Positive", "BoundaryError"],
-            plan.Value.ResultType.TypeArguments.Select(argument => argument.Type.Name));
-    }
-
-    [Fact]
     public void LexicalBinding_ShieldsAnAliasCallHead()
     {
         var module = TrulicParser.Parse("""

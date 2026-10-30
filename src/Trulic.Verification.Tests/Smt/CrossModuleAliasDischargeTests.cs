@@ -30,26 +30,27 @@ public class CrossModuleAliasDischargeTests
         type Rate: Decimal
         """;
 
-    // AddSelf(r) inlines to r + r, and the claim asserts AddSelf(r) == r + r —
-    // trivially true once `r` encodes as a Real. With `Rate` left unresolved the
-    // parameter becomes an uninterpreted sort and `r + r` cannot encode. The
-    // `where` bound answers ADR-0009 rather than the claim: `r + r` is a checked
-    // decimal add that throws near the top of the `Decimal` range (#910).
+    // AddZero(r) inlines to r + 0.0, and the claim asserts AddZero(r) == r —
+    // true once `r` encodes as a Real. With `Rate` left unresolved the
+    // parameter becomes an uninterpreted sort and `r + 0.0` cannot encode. A
+    // sum with zero is the operand, which a Decimal holds; a sum of two inputs
+    // can need more digits than a Decimal holds, and that claim is refused
+    // (#751).
     private const string AddSelfApp = """
         module App.Rates
 
         import Lib.Types
 
-        pure AddSelf(r: Rate): Rate
-          verify "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
-            (r) == r + r
+        pure AddZero(r: Rate): Rate
+          verify "plus zero is itself" forall (r) {
+            (r) == r
           }
         {
-          return r + r;
+          return r + 0.0;
         }
         """;
 
-    private const string Entry = "forall_AddSelf_double_is_plus_self";
+    private const string Entry = "forall_AddZero_plus_zero_is_itself";
 
     [Fact]
     public void Z3_OverImportedAliasParam_ResolvesToBaseSort_AndProves()
@@ -57,7 +58,7 @@ public class CrossModuleAliasDischargeTests
         var output = Run(RateLib, AddSelfApp);
 
         var proof = output.Results.Single(r => r.EntryName == Entry);
-        Assert.Equal("App.Rates.AddSelf", proof.TargetFunction);
+        Assert.Equal("App.Rates.AddZero", proof.TargetFunction);
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.SampledCases);
     }
@@ -68,7 +69,7 @@ public class CrossModuleAliasDischargeTests
         var modules = new[] { RateLib, AddSelfApp }.Select(TrulicParser.Parse).ToList();
 
         var sampled = SamplerTier.Answer(modules, ["m0.trulic", "m1.trulic"], Entry);
-        Assert.Equal("App.Rates.AddSelf", sampled.TargetFunction);
+        Assert.Equal("App.Rates.AddZero", sampled.TargetFunction);
         // Was spuriously Refused ("no generator exists yet") before the imported
         // alias resolved to Decimal.
         Assert.Equal(VerificationState.Verified, sampled.State);

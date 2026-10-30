@@ -1,0 +1,68 @@
+using System.Text;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits the union a host meets where one call can reject on several channels
+/// (#751): a function whose <c>rejects</c> clause names more than one owner
+/// (<c>rejects MathError | WireId.OutOfRange</c>), or an alias whose checks
+/// name rejections of more than one owner. Each variant wraps one owner's
+/// value, and <c>Kind</c> is that value, so a host matches the kind it wants
+/// through one property: <c>error.Kind is MathError.Variants.DivideByZero</c>.
+/// </summary>
+internal static class RejectionUnionEmitter
+{
+    /// <summary>One owner the union carries: the variant's name and the C#
+    /// type of the owner's values.</summary>
+    internal readonly record struct Group(string Variant, string Type);
+
+    /// <summary>
+    /// The union <paramref name="name"/>, nested at <paramref name="indent"/>.
+    /// It converts implicitly from each owner's type, and <c>From</c> takes any
+    /// rejection a callee hands on, a union of another call included.
+    /// </summary>
+    public static string Emit(string name, IReadOnlyList<Group> groups, string summary, string indent)
+    {
+        var sb = new StringBuilder();
+        var i1 = indent + "    ";
+        var i2 = i1 + "    ";
+        var i3 = i2 + "    ";
+        sb.AppendLine($"{indent}/// <summary>{CommonEmitter.EscapeXmlText(summary)}</summary>");
+        sb.AppendLine($"{indent}public abstract record {name} : {EmittedTypeNames.IRejectionUnion}");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{i1}private {name}() {{ }}");
+        sb.AppendLine();
+        sb.AppendLine($"{i1}/// <summary>The rejection this value wraps.</summary>");
+        sb.AppendLine($"{i1}public abstract object Kind {{ get; }}");
+        sb.AppendLine();
+        sb.AppendLine($"{i1}/// <summary>One record per owner the union carries.</summary>");
+        sb.AppendLine($"{i1}public static class Variants");
+        sb.AppendLine($"{i1}{{");
+        foreach (var group in groups)
+        {
+            sb.AppendLine($"{i2}public sealed record {group.Variant}({group.Type} Value) : {name}");
+            sb.AppendLine($"{i2}{{");
+            sb.AppendLine($"{i3}public override object Kind => Value;");
+            sb.AppendLine($"{i2}}}");
+        }
+        sb.AppendLine($"{i1}}}");
+        sb.AppendLine();
+        foreach (var group in groups)
+            sb.AppendLine($"{i1}public static implicit operator {name}({group.Type} value) => new Variants.{group.Variant}(value);");
+        sb.AppendLine();
+        sb.AppendLine($"{i1}/// <summary>The union value for <paramref name=\"kind\"/>, a rejection of one");
+        sb.AppendLine($"{i1}/// of the owners, or a union that wraps one.</summary>");
+        sb.AppendLine($"{i1}public static {name} From(object kind) => kind switch");
+        sb.AppendLine($"{i1}{{");
+        sb.AppendLine($"{i2}{name} self => self,");
+        sb.AppendLine($"{i2}{EmittedTypeNames.IRejectionUnion} union => From(union.Kind),");
+        foreach (var group in groups)
+            sb.AppendLine($"{i2}{group.Type} value => new Variants.{group.Variant}(value),");
+        sb.AppendLine($"{i2}_ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"The rejection is not one {name} carries.\", nameof(kind)),");
+        sb.AppendLine($"{i1}}};");
+        sb.AppendLine();
+        sb.AppendLine($"{i1}public override string ToString() => Kind.ToString() ?? \"\";");
+        sb.AppendLine($"{indent}}}");
+        return sb.ToString();
+    }
+}

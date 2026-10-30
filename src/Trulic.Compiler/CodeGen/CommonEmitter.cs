@@ -1021,7 +1021,8 @@ public static class CommonEmitter
     /// Handles bare identifiers (<c>Active</c>), qualified identifiers
     /// (<c>OrderStatus.Active</c>), and constructor calls
     /// (<c>Cancelled(reason)</c> or <c>OrderStatus.Cancelled(reason)</c>)
-    /// by unwrapping the <see cref="CallExpr"/> and recursing on its target.
+    /// by unwrapping the <see cref="CallExpr"/> and recursing on its target,
+    /// and a case's record literal (<c>Checking { Rid: rid, Nights: n }</c>).
     /// Returns <c>"Unknown"</c> for shapes the emitters cannot render.
     /// Used by both <see cref="MermaidEmitter"/> and
     /// <see cref="DocumentationJsonEmitter"/> so their target resolution stays
@@ -1032,6 +1033,7 @@ public static class CommonEmitter
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr qid when qid.Parts.Count > 0 => qid.Parts[qid.Parts.Count - 1],
         CallExpr call => ResolveVariantName(call.Target),
+        ConstructExpr construct => Analysis.TransitionGraph.TargetName(construct) ?? "Unknown",
         _ => "Unknown",
     };
 

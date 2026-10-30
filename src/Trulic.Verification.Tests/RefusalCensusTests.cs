@@ -326,6 +326,7 @@ public class RefusalCensusTests
         {
             "CivilConversion",
             "DefectFreedomUnproven",
+            "InexactDecimalArithmetic",
             "NonExactDecimalDivision",
         };
 
@@ -390,6 +391,16 @@ public class RefusalCensusTests
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
             "NonExactDecimalDivision", "LanguageIntended", "Refused"
+        },
+        {
+            "Product",
+            // 1.5 × 0.666…7 needs a 29th place, which the host rounds away; a
+            // model that leans on that rounding is refused (R2.11, #751).
+            "module CensusFixture.Product\n\npure Scale(x: Decimal): Boolean\n"
+            + "  verify \"concrete\" { (1.5) == false }\n"
+            + "  verify \"scaled\" forall (x) where x == 1.5 {\n"
+            + "    (x) == true\n  }\n{\n  return x * 0.6666666666666666666666666667 > 1.0;\n}\n",
+            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
         },
         {
             "OpaqueEquality",
@@ -598,6 +609,9 @@ public class RefusalCensusTests
             ("DefectFreedomUnproven", 1, 0, 1),
             ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
+            // ApplyDiscount's product and Sum's sum left it: the solver reads
+            // each as the host's rounding (R2.11, #751), and both prove.
+            ("InexactDecimalArithmetic", 0, 0, 0),
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
             ("UnencodedExpressionForm", 0, 0, 0),
@@ -829,11 +843,16 @@ public class RefusalCensusTests
         // +4 verified with #744's guarded arrows: DeletionStatus in
         // examples/Core.trulic adds three arrow claims and one fallthrough.
         // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
-        // adds two arrow-reachability VCs.
+        // adds two arrow-reachability VCs. +8 verified with the landing gate
+        // (#751): the measured corpus holds eight landings that owe a proof,
+        // and each is a verified `AliasLanding` VC. -2 in #744 PR4: probe
+        // 619-state-outside-init is retired with the projection handler's
+        // implicit `state` (D5), and its two verified table-reach VCs on
+        // `Box` go with it.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 194),
+                ("Verified", 200),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -872,9 +891,11 @@ public class RefusalCensusTests
     {
         var census = Taken.Value;
 
-        // The corpus holds no sampled Verified row today.
-        // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives that
-        // arm from a fixture, so its absence here is a measurement.
+        // The corpus held two sampled Verified rows, ApplyDiscount's product
+        // (#910) and Sum's commuted sum (#751); both prove now that the
+        // solver reads the host's rounding (R2.11).
+        // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives the
+        // sampled Verified arm from a fixture.
         Assert.Equal(
             new[]
             {
@@ -892,27 +913,26 @@ public class RefusalCensusTests
 
     /// <summary>
     /// The finding about the example corpus, not about the engine (#897): the
-    /// shipped examples do reach refusals, and every one of them is a
-    /// whole-module VC. No <c>verify</c> claim, with or without <c>forall</c>,
-    /// in <c>examples/</c> refuses, which is why
-    /// <c>docs/generated/docs.json</c> documents no refused claim and
-    /// the documentation surface exercises no refusal at all.
-    /// <para>One row is left, and it is the reason the render did not move when
-    /// the examples' decision tables started discharging: the file records
-    /// documented claims, and a module VC is not one.</para>
+    /// shipped examples reach one refusal, a whole-module VC, and it is the
+    /// reason the render did not move when the examples' decision tables
+    /// started discharging: the file records documented claims, and a module
+    /// VC is not one.
+    /// <para>Two <c>forall</c> claims were refused and sampled here:
+    /// ApplyDiscount's <c>amount * (1.0 - rate)</c>, which can need more
+    /// places than the host holds (#910), and Sum's <c>a + b</c>, more digits
+    /// (#751). The solver reads each as the host's rounding of the exact value
+    /// (R2.11), and both prove.</para>
     /// </summary>
     [Fact]
-    public void TheExampleCorpus_RefusesOnlyModuleVcs_SoItsDocumentedClaimsShowNone()
+    public void TheExampleCorpus_RefusesOneModuleVc()
     {
         var census = Taken.Value;
         var fromExamples = census.AllRows
             .Where(r => r.Module.StartsWith("examples/", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Single(fromExamples);
-        Assert.DoesNotContain(fromExamples, r =>
-            r.Entry.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.All(fromExamples, r => Assert.StartsWith("vc.", r.Entry, StringComparison.Ordinal));
+        var refused = Assert.Single(fromExamples);
+        Assert.StartsWith("vc.", refused.Entry, StringComparison.Ordinal);
     }
 
     // ---- the instrument ----------------------------------------------------
@@ -1174,6 +1194,9 @@ public class RefusalCensusTests
 
         if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
             matched.Add(RefusalCause.NonExactDecimalDivision);
+
+        if (message.Contains("`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than", StringComparison.Ordinal))
+            matched.Add(RefusalCause.InexactDecimalArithmetic);
 
         if (message.Contains("civil conversion is not linear integer arithmetic", StringComparison.Ordinal))
             matched.Add(RefusalCause.CivilConversion);

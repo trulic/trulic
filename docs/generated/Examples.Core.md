@@ -356,22 +356,19 @@ A label per channel. `.text` renders the alias where one is declared.
 - **10% off an Order** _[verified]_
   - `(Order.Draft, 0.10)` == 18.00
 
-### `pure SplitEvenly(total: Money, parts: Integer): Money`
+### `pure SplitEvenly(total: Money, parts: Quantity): Money`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+`parts` is a `Quantity`, so it is positive: the quotient of a `Money`
+and a positive count is never negative, and Z3 proves that it lands as
+`Money`. With an `Integer`, `parts = -1` makes it negative.
 
-**Rejects:** `MathError`
-
-**Preconditions:**
-
-- `parts != 0` rejects `MathError.DivideByZero`
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
 - **Exact division** _[verified]_
   - `(20.00, 2)` == 10.00
-- **Rejects division by zero** _[verified]_
-  - `(20.00, 0)` rejects MathError.DivideByZero
+  - `(20.00, 4)` == 5.00
 
 ### `pure CompletionRatio(done: Quantity, planned: Integer): Decimal`
 
@@ -411,22 +408,15 @@ carries the author's chosen error.
   - `(100, 10)` == 10
   - `(100, 0)` rejects MathError.DivideByZero
 
-### `pure SplitBill(totalBill: Money, guestCount: Integer): Money`
+### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
-
-**Rejects:** `MathError`
-
-**Preconditions:**
-
-- `guestCount != 0` rejects `MathError.DivideByZero`
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_
   - `(10.00, 3)` == 3.33
   - `(0.05, 2)` == 0.03
-  - `(10.00, 0)` rejects MathError.DivideByZero
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 

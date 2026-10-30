@@ -247,17 +247,16 @@ internal static class RejectionForms
     /// <para>
     /// The narrower question exists because a bare head is only decidable where
     /// a SLOT decides it (ADR-0030), and a consumer that has no slot must not
-    /// guess. <c>ContractValidator</c>'s projection event tally is such a
-    /// consumer: a bare head there could equally name a module function, and
-    /// crediting the handler that shares its spelling silences the handler's
-    /// own coverage obligation over a row that never ran it.
+    /// guess. <c>ContractValidator</c>'s tally of the facts a row takes is such
+    /// a consumer: a bare head there could equally name a module function, and
+    /// crediting the fact that shares its spelling silences the fact's own
+    /// obligation over a row that never took it.
     /// </para>
     /// <para>
     /// The line is the OWNER's, not each consumer's: a spelling that names its
-    /// type is one no scope can re-root, which is the property both the tally
-    /// and the emitter need. A bare spelling the event list's slot resolves
-    /// reaches the tally already qualified: the analysis rewrite writes in the
-    /// union <see cref="BareVariants"/> gives it.
+    /// type is one no scope can re-root. A bare spelling the row's slot
+    /// resolves reaches the tally already qualified: the analysis rewrite
+    /// writes in the union <see cref="BareVariants"/> gives it.
     /// </para>
     /// </summary>
     public static string? QualifiedVariantOf(AstNode node) =>
@@ -373,7 +372,7 @@ internal static class RejectionForms
     /// selective-import face.
     /// </para>
     /// </summary>
-    private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
+    internal static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
     {
         if (form.OwnerPrefix is not { } prefix)
             return ErrorDomainFor(form.OwnerType!, scope.Domains);
@@ -381,7 +380,7 @@ internal static class RejectionForms
         if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
             return null;
 
-        foreach (var domain in scope.Domains.Domains)
+        foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))
         {
             if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
                 && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))
@@ -394,12 +393,20 @@ internal static class RejectionForms
     }
 
     /// <summary>
-    /// The domain a rejection channel's NAME denotes: a declared error the
-    /// module can see, or a built-in error union. The last carries no AST
+    /// The domain a rejection owner's NAME denotes: a declared error the
+    /// module can see, a built-in error union, or the inline rejections of a
+    /// visible constrained alias (#751). A built-in carries no AST
     /// declaration, so the name-keyed index cannot hold it and asking it alone
     /// would call every built-in channel unknown.
     /// </summary>
-    private static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index)
+    internal static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index) =>
+        DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
+
+    /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR
+    /// TYPE: a declared error or a built-in error union, never an alias. A
+    /// <c>rejects</c> clause may name a whole error type, and an alias only
+    /// one rejection at a time (#751).</summary>
+    internal static VariantDomain? DeclaredErrorDomainFor(string name, VariantDomainIndex index)
     {
         if (index.DomainOf(name) is { } declared)
             return declared;

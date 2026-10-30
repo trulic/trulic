@@ -240,7 +240,7 @@ internal static class OrderabilityAnalyzer
         foreach (var nested in SelfAndArguments(type))
             Check(nested);
 
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is ConstructExpr))
         foreach (var nested in SelfAndArguments(((ConstructExpr)site.Node).Type))
             Check(nested);
@@ -262,7 +262,7 @@ internal static class OrderabilityAnalyzer
     private static void CheckSorts(
         ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
@@ -290,7 +290,7 @@ internal static class OrderabilityAnalyzer
     private static void CheckRelations(
         ModuleDecl module, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         foreach (var site in BoundSites.Collect(root, analysis,
                      node => node is BinaryExpr binary && ExpressionTypes.IsOrderingOperator(binary.Operator)))
         {
@@ -336,7 +336,6 @@ internal static class OrderabilityAnalyzer
             {
                 case TypeAliasDecl alias:
                     yield return alias.BaseType;
-                    if (alias.RejectsType is not null) yield return alias.RejectsType;
                     break;
                 case ShapeDecl shape:
                     foreach (var type in ShapeTypes(shape.Fields, shape.TraitImpls, shape.Transitions)) yield return type;
@@ -367,10 +366,6 @@ internal static class OrderabilityAnalyzer
                     if (function.Rejects is not null) yield return function.Rejects;
                     foreach (var binding in function.ForallBlocks.SelectMany(block => block.Bindings))
                         if (binding.Type is not null) yield return binding.Type;
-                    break;
-                case ProjectionDecl projection:
-                    yield return projection.EventUnion;
-                    if (projection.Rejects is not null) yield return projection.Rejects;
                     break;
             }
         }

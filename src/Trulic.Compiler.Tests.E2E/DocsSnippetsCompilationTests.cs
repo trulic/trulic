@@ -113,6 +113,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",
         "docs/language-reference.md#Docs.BookingNow",
+        "docs/language-reference.md#Docs.AliasLanding",
         "docs/language-reference.md#Docs.AliasVerification",
         "docs/language-reference.md#Docs.BareConstruction",
         "docs/language-reference.md#Docs.BareVariant",
@@ -120,6 +121,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
+        "docs/language-reference.md#Docs.Facts",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.GuardedArrows",
         "docs/language-reference.md#Docs.HandlingForm",
@@ -130,11 +132,13 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.MapLiteral",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
+        "docs/language-reference.md#Docs.ReadModel",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
+        "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
     ];
 
@@ -335,13 +339,14 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
-        ("README.md#Commerce.Orders", 13),
+        ("README.md#Commerce.Orders", 15),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/getting-started.md#Commerce.Orders", 2),
         ("docs/language-reference.md#Billing.Anniversary", 4),
         ("docs/language-reference.md#Billing.Windows", 3),
         ("docs/language-reference.md#Docs.Booking", 3),
         ("docs/language-reference.md#Docs.BookingNow", 3),
+        ("docs/language-reference.md#Docs.AliasLanding", 4),
         ("docs/language-reference.md#Docs.AliasVerification", 2),
         ("docs/language-reference.md#Docs.BareConstruction", 2),
         ("docs/language-reference.md#Docs.BareVariant", 4),
@@ -351,6 +356,7 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.DecoratedMachine", 5),
+        ("docs/language-reference.md#Docs.Facts", 4),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         // §3.6.1's guarded arrows (#744): two chains, a row per target and
         // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
@@ -363,11 +369,15 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.MapLiteral", 1),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
+        ("docs/language-reference.md#Docs.ReadModel", 2),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
+        // §3.6.1's type cases (#744 with #1241, D8): three command rows and
+        // three rows of facts.
+        ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
     ];
@@ -545,9 +555,16 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
         // 6 -> 10 with §3.6.1's guarded arrows (#744): three arrow claims and
-        // one fallthrough claim.
-        Assert.Equal(10, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(11, claims.Count);
+        // one fallthrough claim. 10 -> 11 with §3.3's landing example (#751):
+        // its alias adds one check-satisfiability claim. 11 -> 13 with the
+        // landing gate (#751): the README's `Rate` adds `vc.check.Rate`, and
+        // `AmountDue`'s return is the proven landing `vc.landing.AmountDue`.
+        // 13 -> 14 with the sure-failure check of a carried landing (#751):
+        // §3.3's example carries its landing's rejection, and the gate now
+        // asks whether that landing fails on every path. It does not.
+        // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8).
+        Assert.Equal(16, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(17, claims.Count);
     }
 
     [Fact]

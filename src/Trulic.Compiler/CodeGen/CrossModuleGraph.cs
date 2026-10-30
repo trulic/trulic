@@ -54,6 +54,12 @@ internal static class CrossModuleGraph
             foreach (var name in CollectDeclaredTypeNames(module))
                 symbolToModule[name] = module.Name;
 
+        // A transitions block's heads and sources name a type case by its
+        // type (#1241, D8), which only the union that lists it tells from a
+        // variant: that union is the one the name reaches from the module, by
+        // the variant-domain owner's visibility walk (#613).
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+
         // Aggregate: (defining-module, symbol-name) -> set of referencing
         // modules. HashSet to dedupe within a module and to let us sort
         // the final list deterministically.
@@ -65,7 +71,8 @@ internal static class CrossModuleGraph
 
         foreach (var module in modules)
         {
-            foreach (var name in CollectReferencedTypeNames(module, scope).Distinct(StringComparer.Ordinal))
+            UnionDecl? UnionNamed(string name) => TransitionOwnership.UnionNamed(module, name, moduleLookup)?.Union;
+            foreach (var name in CollectReferencedTypeNames(module, scope, UnionNamed).Distinct(StringComparer.Ordinal))
             {
                 if (!symbolToModule.TryGetValue(name, out var definingModule))
                     continue; // built-in type, unknown, or generic parameter
@@ -95,9 +102,7 @@ internal static class CrossModuleGraph
     /// <summary>Enumerate every type-name *defined* (not referenced) by
     /// a module. Covers every kind that another module can reference
     /// through a <see cref="TypeRef"/> or an implement-block trait name.
-    /// <see cref="ProjectionDecl"/> is omitted because a projection's
-    /// name is not a referenceable type — it's a pipeline from an event
-    /// union to a read model. <see cref="FunctionDecl"/> is omitted for
+    /// <see cref="FunctionDecl"/> is omitted for
     /// the same reason the reference side is: function-call references
     /// need name resolution we don't do here.</summary>
     private static IEnumerable<string> CollectDeclaredTypeNames(ModuleDecl module)
@@ -123,16 +128,25 @@ internal static class CrossModuleGraph
     /// so downstream resolution can drop built-ins and generic containers
     /// without extra logic here.</summary>
     private static IEnumerable<string> CollectReferencedTypeNames(
-        ModuleDecl module, VariantDomains.InjectionScope scope)
+        ModuleDecl module, VariantDomains.InjectionScope scope, Func<string, UnionDecl?> unionNamed)
     {
         foreach (var decl in module.Declarations)
         {
+            // A union's type cases (#1241, D8) and its own transitions block
+            // (#744) reference the types they name.
+            if (decl is UnionDecl union)
+            {
+                foreach (var typeCase in union.TypeCases)
+                    foreach (var n in FlattenTypeRef(typeCase)) yield return n;
+                if (union.Transitions is { } graph)
+                    foreach (var n in CollectFromTransitions(graph.Entries, graph.Handles, union, unionNamed)) yield return n;
+            }
             switch (decl)
             {
                 case TypeAliasDecl t:
                     foreach (var n in FlattenTypeRef(t.BaseType)) yield return n;
-                    if (t.RejectsType is not null)
-                        foreach (var n in FlattenTypeRef(t.RejectsType)) yield return n;
+                    foreach (var check in t.Checks)
+                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return owner;
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)
@@ -148,26 +162,21 @@ internal static class CrossModuleGraph
                             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;
                 case ShapeDecl s:
-                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks,
+                                 s.Transitions?.Entries ?? [], s.Transitions?.Handles ?? [], s.Transitions?.TargetField, unionNamed))
+                        yield return n;
                     break;
                 case EntityDecl en:
-                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks,
+                                 en.Transitions?.Entries ?? [], en.Transitions?.Handles ?? [], en.Transitions?.TargetField, unionNamed))
+                        yield return n;
                     break;
                 case FunctionDecl f:
                     foreach (var p in f.Params)
                         foreach (var n in FlattenTypeRef(p.Type)) yield return n;
                     foreach (var n in FlattenTypeRef(f.ReturnType)) yield return n;
-                    if (f.Rejects is not null)
-                        foreach (var n in FlattenTypeRef(f.Rejects)) yield return n;
-                    break;
-                case ProjectionDecl p:
-                    // The event union the projection consumes is a
-                    // TypeRef — it's the canonical cross-module reference
-                    // for event-sourced projections. The projection's own
-                    // state shape is declared in the same module by
-                    // convention, so we don't treat the projection name
-                    // itself as a reference.
-                    foreach (var n in FlattenTypeRef(p.EventUnion)) yield return n;
+                    foreach (var channel in f.RejectsChannels)
+                        foreach (var n in FlattenTypeRef(channel)) yield return n;
                     break;
             }
         }
@@ -181,11 +190,22 @@ internal static class CrossModuleGraph
     /// block (<paramref name="implementBlocks"/>). The long-form block
     /// carries the trait name as a bare identifier already — the parser
     /// forbids qualified paths there — so it resolves through the same
-    /// unqualified-name lookup used for every other reference.</summary>
+    /// unqualified-name lookup used for every other reference. A
+    /// <c>transitions</c> block's transitions (<paramref name="entries"/>)
+    /// and <c>handles</c> groups (<paramref name="handles"/>) reference what
+    /// <see cref="CollectFromTransitions"/> reads, over the union of the field
+    /// the block is <c>on</c> (<paramref name="targetField"/>). Like the
+    /// other inputs it takes the block's lists, not the block: this helper
+    /// lowers a shape and an entity alike, and a node parameter would make it
+    /// a co-lowered witness of the two (CoLoweredKindConvergenceTests).</summary>
     private static IEnumerable<string> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
-        IReadOnlyList<ImplementBlock> implementBlocks)
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        IReadOnlyList<TransitionEntry> entries,
+        IReadOnlyList<HandlesGroup> handles,
+        string? targetField,
+        Func<string, UnionDecl?> unionNamed)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
@@ -193,7 +213,76 @@ internal static class CrossModuleGraph
             foreach (var n in FlattenTypeRef(t)) yield return n;
         foreach (var b in implementBlocks)
             yield return b.TraitName;
+        var states = fields.FirstOrDefault(f => f.Name == targetField) is { } target
+            ? unionNamed(target.Type.Name)
+            : null;
+        foreach (var n in CollectFromTransitions(entries, handles, states, unionNamed))
+            yield return n;
     }
+
+    /// <summary>
+    /// What a transitions block writes (#744 with #1241, D8 and D16): each
+    /// transition's parameter types; each fact group's union, which names the
+    /// events a read model folds (the reference a retired <c>projection</c>
+    /// carried), and its error union; a type case a fact's head names, of the
+    /// group's union; and a type case an arrow's source names, of the block's
+    /// state union (<paramref name="states"/>), with its type arguments. A
+    /// decorating block's transitions and arrows taken from its union
+    /// (<see cref="TransitionEntry.LentFrom"/>,
+    /// <see cref="TransitionArrow.Inherited"/>) are the union's module's
+    /// references, not the block's.
+    /// </summary>
+    private static IEnumerable<string> CollectFromTransitions(
+        IReadOnlyList<TransitionEntry> entries,
+        IReadOnlyList<HandlesGroup> handles,
+        UnionDecl? states,
+        Func<string, UnionDecl?> unionNamed)
+    {
+        foreach (var entry in entries.Where(e => e.LentFrom is null))
+        {
+            foreach (var p in entry.Params)
+                foreach (var n in FlattenTypeRef(p.Type)) yield return n;
+            foreach (var n in SourceTypeCases(entry.Arrows, states)) yield return n;
+        }
+        foreach (var group in handles)
+        {
+            foreach (var n in FlattenTypeRef(group.Union)) yield return n;
+            if (group.Rejects is { } rejects)
+                foreach (var n in FlattenTypeRef(rejects)) yield return n;
+            var events = unionNamed(group.Union.Name);
+            foreach (var fact in group.Facts)
+            {
+                if (TypeCaseNamed(events, fact.Name) is { } typeCase)
+                    foreach (var n in FlattenTypeRef(typeCase)) yield return n;
+                foreach (var n in SourceTypeCases(fact.Arrows, states)) yield return n;
+            }
+        }
+    }
+
+    /// <summary>The type cases of <paramref name="states"/> the sources of
+    /// <paramref name="arrows"/> name, the block's own arrows only.</summary>
+    private static IEnumerable<string> SourceTypeCases(IReadOnlyList<TransitionArrow> arrows, UnionDecl? states) =>
+        arrows.Where(arrow => !arrow.Inherited)
+            .SelectMany(arrow => arrow.SourceVariants)
+            .Select(name => TypeCaseNamed(states, name))
+            .OfType<TypeRef>()
+            .SelectMany(FlattenTypeRef);
+
+    /// <summary>The type case of <paramref name="union"/> a head or a source
+    /// names by its type (<see cref="UnionCases.NameOf"/>), or null.</summary>
+    private static TypeRef? TypeCaseNamed(UnionDecl? union, string name) =>
+        union?.TypeCases.FirstOrDefault(t => string.Equals(UnionCases.NameOf(t), name, StringComparison.Ordinal));
+
+    /// <summary>The error a check rejects with when it names a declared
+    /// member (<c>MathError.Negative</c>, also with a payload); null for an
+    /// inline name, which the alias itself declares.</summary>
+    private static string? RejectedErrorOwner(AstNode rejects) => rejects switch
+    {
+        CallExpr call => RejectedErrorOwner(call.Target),
+        ConstructExpr ctor => RejectedErrorOwner(new QualifiedIdentifierExpr(ctor.Type.Name.Split('.'), ctor.Location)),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
+        _ => null,
+    };
 
     private static IEnumerable<string> FlattenTypeRef(TypeRef type)
     {

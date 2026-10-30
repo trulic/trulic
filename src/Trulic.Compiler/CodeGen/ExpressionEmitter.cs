@@ -697,6 +697,11 @@ public static partial class ExpressionEmitter
         _calleeParams = null;
         _visibleRejects = null;
         _emittingDomains = null;
+        _emittingModuleName = null;
+        _callerChannels = null;
+        _callerIsUnion = false;
+        _landingEmitted = false;
+        _lambdaDepth = 0;
         _visibleEmits = null;
         _hoisted = null;
         _ownEmits = null;
@@ -734,6 +739,9 @@ public static partial class ExpressionEmitter
         && _calleeParams is null
         && _visibleRejects is null
         && _emittingDomains is null
+        && _emittingModuleName is null
+        && _callerChannels is null
+        && !_callerIsUnion
         && _visibleEmits is null
         && _hoisted is null
         && _ownEmits is null
@@ -1033,7 +1041,7 @@ public static partial class ExpressionEmitter
         var arms = LiveArms(match).Select(live =>
             $"{EmitArmPattern(match, live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
-        return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
+        return $"({EmitMatchSubject(match)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
 
     /// <summary>The declared payload of a union / error variant: its owning
@@ -1106,7 +1114,8 @@ public static partial class ExpressionEmitter
     /// identity the variant owner uses).
     /// </para>
     /// </summary>
-    private readonly record struct ErrorChannel(string TypeName, string? DeclaringModule);
+    private readonly record struct ErrorChannel(
+        string TypeName, string? DeclaringModule, Analysis.ChannelSet? Channels = null);
 
     /// <summary>
     /// What each callable in <see cref="_calleeParams"/>' scope REJECTS with,
@@ -1249,7 +1258,8 @@ public static partial class ExpressionEmitter
             {
                 var typeName = declared.Name;
                 rejects[fn.Name] = new ErrorChannel(
-                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule);
+                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule,
+                    Analysis.RejectionChannels.Of(fn, DomainsOf(owner)));
             }
             if (EmitsOf(owner).ContainsKey(fn.Name))
                 emits.Add(fn.Name);
@@ -1257,6 +1267,7 @@ public static partial class ExpressionEmitter
 
         _visibleRejects = rejects;
         _emittingDomains = DomainsOf(emittingModule);
+        _emittingModuleName = emittingModule.Name;
         _visibleEmits = emits;
         _calleeParamsFromBuild = map;
         return map;
@@ -1481,7 +1492,7 @@ public static partial class ExpressionEmitter
     {
         var map = new Dictionary<(string, string), string>();
         if (moduleLookup is null) return map;
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
         // As the binder has it (ImportBindings.For): a type an import lists
         // wins its spelling, and two imports under one qualifier that both
         // leave a type out make that spelling name nothing.
@@ -1544,7 +1555,7 @@ public static partial class ExpressionEmitter
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
         if (moduleLookup is null) return map;
 
-        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module, moduleLookup.Values);
 
         foreach (var import in module.Imports)
         {
@@ -1706,6 +1717,21 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
+    /// <paramref name="value"/> at the slot the typing pass checked it at,
+    /// where that slot is a union with type cases (#744 with #1241, D8): an
+    /// arrow's target and a row's expected state are such slots, which no
+    /// written type spells. Elsewhere, <see cref="EmitCoerced"/> at
+    /// <paramref name="targetType"/>.
+    /// </summary>
+    internal static string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
+    {
+        if (_typeAnalysis?.Typed.SlotAt(value) is { } slot
+            && EmitAtTypeUnion(value, slot, typeUntypedNone: false) is { } atUnion)
+            return atUnion;
+        return EmitCoerced(value, targetType);
+    }
+
+    /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
     /// a string literal into a <c>Uuid</c>/<c>Instant</c>/<c>LocalDateTime</c>/
@@ -1768,7 +1794,7 @@ public static partial class ExpressionEmitter
 
             var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             return converted;
         }
 
@@ -1891,7 +1917,7 @@ public static partial class ExpressionEmitter
                 return Emit(value);
             var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             return converted;
         }
 
@@ -2337,7 +2363,7 @@ public static partial class ExpressionEmitter
         ListExpr list => EmitList(list),
         RoundedExpr rounded => EmitRounded(rounded),
         FieldAssignment fa => EmitFieldAssignment(fa),
-        LambdaExpr lambda => $"({LambdaParameter(lambda)}) => {Emit(lambda.Body)}",
+        LambdaExpr lambda => EmitLambdaExpr(lambda),
         // The match-arm parser fallbacks (StatementParser.Statement.Try())
         // wrap any expression body in an ExprStatement before falling
         // through to the bare Expr branch — so `Draft => 0` arms arrive
@@ -2652,11 +2678,11 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). Post-#370 no
-                // analysed program reaches this: a `reject` in a projection
-                // handler requires the projection's `rejects` contract
-                // (TRULIC2095), which supplies the Result context. It stays as
-                // the fail-loud path for codegen invoked without analysis.
+                // (which emitted the invalid `return throw …`). No analysed
+                // program reaches this: a body that holds a `reject` declares
+                // the `rejects` contract that supplies the Result context. It
+                // stays as the fail-loud path for codegen invoked without
+                // analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 else
@@ -2815,6 +2841,10 @@ public static partial class ExpressionEmitter
 
         if (!_visibleRejects.TryGetValue(calleeName, out var callee))
             return false;
+        // Set inclusion (#751): every rejection the callee can raise travels
+        // one of the caller's channels, whatever the clauses spell.
+        if (CalleeChannelsIncluded(calleeName) is { } included)
+            return included;
         if (callee.TypeName != currentErrorType)
             return false;
 
@@ -2844,7 +2874,7 @@ public static partial class ExpressionEmitter
     /// A qualified target is the common case, not the exception:
     /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
     /// functions class, and a same-module callee too when the host is not a
-    /// function body (a projection handler, a transition, a check).
+    /// function body (a transition, a fact, a check).
     /// </para>
     /// <para>
     /// The name alone cannot settle it, because the propagation map is keyed by
@@ -2906,7 +2936,7 @@ public static partial class ExpressionEmitter
 
     internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
-        var error = Emit(errorExpr);
+        var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
         // Reject/check statements should only appear in functions with a rejects clause,
@@ -3623,7 +3653,7 @@ public static partial class ExpressionEmitter
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             // A shape lands at a trait it declares as the trait's interface,
             // so a converted list or option holds the interface (#1220).
             if (depth > 0 && Analysis.TraitConformance.Declares(source, target, analysis))
@@ -4393,10 +4423,9 @@ public static partial class ExpressionEmitter
                 new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
                 out var aliasCall))
         {
-            target = CommonEmitter.SpellBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
             var aliasArgs = string.Join(", ", call.Arguments.Select(
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
-            return $"{target}({aliasArgs})";
+            return EmitAliasCall(call, aliasCall.AliasType, aliasArgs);
         }
         if (call.Target is IdentifierExpr or QualifiedIdentifierExpr
             && GenericUnionSpelling(call.Target, call) is { } instance)
@@ -4801,7 +4830,7 @@ public static partial class ExpressionEmitter
             argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
-            value = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({value})";
+            value = LandAt(landing, value);
         return value;
     }
 
@@ -5466,7 +5495,7 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var sb = new StringBuilder();
-        sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
+        sb.AppendLine($"{indent}switch ({EmitMatchSubject(match)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
         foreach (var (arm, armIndex) in liveArms)
@@ -5744,7 +5773,7 @@ public static partial class ExpressionEmitter
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
-        var subject = Emit(match.Subject);
+        var subject = EmitMatchSubject(match);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
@@ -5787,8 +5816,12 @@ public static partial class ExpressionEmitter
             return EmitPatternOver(pattern, match.Subject);
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
             return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
+        // A call of several owners returns a union that wraps each owner's
+        // value in its Kind (#751).
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
-            return $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
+            return handling.Owners is null
+                ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
+                : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
         // An alias over a primitive emits as a record, and a constant or
         // relational pattern applies only to the primitive it wraps.
         var value = EmitPatternOver(pattern, match.Subject);
@@ -5796,6 +5829,14 @@ public static partial class ExpressionEmitter
             value = $"{{ Value: {value} }}";
         return $"{{ IsError: false, Value: {value} }}";
     }
+
+    /// <summary>
+    /// A fact's head or an arrow's source that binds (#744 with #1241, D16),
+    /// emitted as a <c>match</c> arm's pattern is, over the type the typing
+    /// pass matched it against.
+    /// </summary>
+    internal static string EmitTransitionPattern(AstNode pattern) =>
+        EmitPattern(pattern, _typeAnalysis?.Typed.PatternSlotOf(pattern));
 
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
@@ -5969,6 +6010,30 @@ public static partial class ExpressionEmitter
         && !(_host is { } host && UnionEmitter.EmitsAsUnionDeclaration(union, host))
             ? $"{{ Value: {casePattern} }}"
             : casePattern;
+
+    /// <summary>
+    /// The C# type of the value the type case <paramref name="caseName"/> of
+    /// <paramref name="union"/> holds (#1241, D8), spelled as a match arm
+    /// spells it; null where the name is an inline case, or no case. A
+    /// transition's state and a fact member read a type case through it
+    /// (#744).
+    /// </summary>
+    internal static string? TypeCaseValueType(TypeRef union, string caseName)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.BindType(union) is not { } bound
+            || analysis.CaseTypeOf(bound, caseName, analysis.VariantInjectionScope()) is not { } caseType
+            || caseType.Identity is Analysis.BoundTypeIdentity.Case)
+            return null;
+        return CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace);
+    }
+
+    /// <summary>The union <paramref name="union"/> names, as this module's
+    /// analysis resolves it; null for any other type.</summary>
+    internal static UnionDecl? UnionDeclarationOf(TypeRef union) =>
+        _typeAnalysis is { } analysis && analysis.BindType(union) is { } bound
+            ? analysis.ResolvedDeclarationOf(bound)?.Declaration as UnionDecl
+            : null;
 
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {

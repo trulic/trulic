@@ -65,7 +65,7 @@ internal static class IntrinsicOperations
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var found = new Dictionary<Site, Found>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {

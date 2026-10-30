@@ -88,7 +88,7 @@
 593-example-block-instance-member
 593-verify-block-arm-binder
 594-expression-shaped-arm-body
-595-bare-variant-projection-handler
+595-bare-variant-read-model-fact
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
 596-check-binder-names-a-type-parameter
@@ -144,8 +144,6 @@
 611-bare-identifier-arm-name-read-in-the-arm
 612-foreign-variant-value-position
 613-error-typed-match-subject
-619-state-in-init
-619-state-outside-init
 620-alias-index-scope
 620-alias-of-error-table-column
 620-alias-of-union-match-subject
@@ -199,7 +197,7 @@
 680-unpinned-subject-same-named-qualified-head
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
-694-a-projection-handler-calls-an-emitting-function
+694-a-fact-calls-an-emitting-function
 694-an-effectful-call-in-a-check-clause
 694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
@@ -229,15 +227,16 @@
 739-untyped-member-access-reads-machine
 739-zone-value-receiver-reads-the-host
 743-transition-verify-rejects-unresolved
+744-an-alias-field-read-in-a-with
 744-the-lifecycle-on-its-union
 753-alias-rejection-inherited-path
 753-alias-rejection-named-payload
 753-alias-rejection-owner-identity
 753-alias-rejection-positional-payload
+763-a-fact-with-update
 763-a-function-and-a-variant-share-a-spelling
 763-a-generic-parameter-does-not-poison-a-spelling
 763-a-named-variant-construction-is-unchecked
-763-a-projection-handler-with-update
 763-a-record-spelling-a-variant-also-claims
 763-a-subject-typed-by-an-imported-field
 763-a-transition-entry-does-not-poison-a-spelling
@@ -384,7 +383,7 @@
 971-generic-runtime-name-parameter
 971-runtime-rejection-channel
 979-a-capitalised-receiver-parses-as-a-qualified-name
-979-a-contextual-call-in-a-projection-handler
+979-a-contextual-call-in-a-read-model-fact
 979-a-contextual-call-in-a-shape-check
 979-a-contextual-call-in-a-transition-arrow
 979-a-contextual-call-in-a-transition-arrow-with-a-clause

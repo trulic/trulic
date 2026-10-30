@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -46,26 +47,20 @@ public class DecimalContractPinTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, name), content);
 
     /// <summary>
-    /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing, and
-    /// the PROOF tier does not model that: it encodes `Decimal` as an exact
-    /// real, where halving a positive is positive. The runtime rounds
-    /// <c>Halve(1e-28)</c> to <c>0</c>, so the claim is false for the smallest
-    /// positive `Decimal` and the proof reports `Verified` anyway.
+    /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing.
+    /// The runtime rounds <c>Halve(1e-28)</c> to <c>0</c>, so "a positive
+    /// input stays positive" is false for the smallest positive `Decimal`.
     ///
-    /// <para>The other two surfaces see it. The sampler evaluates in the host
-    /// decimal AND now draws the scale extreme, so it reports `Failed` with
-    /// that value as the counter-example; a `verify` row states the rounding
-    /// directly and passes. So the three surfaces answer three ways on one
-    /// body, and the PROOF is the one that is wrong.</para>
-    ///
-    /// <para>THAT is the #910 rounding gap, and this asserts all three as
-    /// measured. Retire by stating the rounding rule as Trulic's own (§3.1.4's
-    /// open row) and making the proof tier answer for it: it either models the
-    /// scale limit or refuses a `*` that adds scale. This is #910's, not
-    /// #979's — the pin cites the issue whose fix retires it.</para>
+    /// <para>RETIRED (#910). The proof tier encoded `Decimal` as an exact real,
+    /// where halving a positive is positive, and reported `Verified`. It now
+    /// refuses a `*` whose exact product can need more than 28 places, so the
+    /// claim goes to the sampler. The sampler evaluates in the host decimal and
+    /// draws the scale extreme, so the claim reports `Failed` with that value
+    /// as the counter-example. A `verify` row states the rounding directly and
+    /// passes. All three surfaces now agree.</para>
     /// </summary>
     [Fact]
-    public void HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers()
+    public void HalvingAtTheScaleLimit_IsRefusedByTheProof_AndFalsifiedByTheSampler()
     {
         WriteSource("halve.trulic", """
             module Audit.DecimalPrecision
@@ -91,18 +86,20 @@ public class DecimalContractPinTests : IDisposable
             run.Results, r => r.EntryName.Contains("halves_to_zero", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, row.State);
 
-        // The proof says every positive input stays positive, over the reals,
-        // where it is true.
+        // The proof refuses the product, and the sampler it hands the claim to
+        // falsifies it with the value the row states.
         var proof = Assert.Single(run.Results, r => r.EntryName == "forall_Halve_a_positive_input_stays_positive");
-        Assert.Equal(VerificationState.Verified, proof.State);
-        Assert.Null(proof.SampledCases);
-
-        // And the sampler falsifies the proof with the value the row states,
-        // because it evaluates where the host rounds.
-        var conjecture = SamplerTier.Answer(run, "forall_Halve_a_positive_input_stays_positive");
-        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.NotNull(proof.SampledCases);
         Assert.Contains(
-            "0.0000000000000000000000000001", conjecture.Message, StringComparison.Ordinal);
+            "0.0000000000000000000000000001", proof.Message, StringComparison.Ordinal);
+
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            File.ReadAllText(Path.Combine(_tempDir, "halve.trulic")));
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
+        Assert.Contains("more digits than a Decimal holds", z3.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -158,29 +155,17 @@ public class DecimalContractPinTests : IDisposable
 
     /// <summary>
     /// A function whose declared RETURN is a refined alias can produce a value
-    /// the alias rejects, and no tier raises an obligation for it. Three
-    /// answers on one body, all asserted here as measured: the quantified proof
-    /// says <c>Verified</c>, the runtime rejects the return, and the same
-    /// bound written as a claim of its own is disproven.
+    /// the alias rejects.
     ///
-    /// <para>The engine assumes a refined alias's `check` clauses for every
-    /// binding OF that type (#458b), so the inputs are constrained and the
-    /// result is not. `Sum` over two values the alias admits can leave the
-    /// range it declares, and the row that reaches that pair is rejected at the
-    /// alias boundary while the proof above it reads green.</para>
-    ///
-    /// <para>Pre-existing and reachable from every function returning a refined
-    /// alias; the corpus still declares the shape at
-    /// <c>examples/Orders.trulic</c> and <c>patterns/money.trulic</c>, where no
-    /// quantified claim reaches the pair. Retiring it is an owner's choice
-    /// between two doors — the tier records an obligation for the result's
-    /// alias check, or analysis requires such a function to declare the
-    /// alias's rejection — and this pin reddens on either, which is why it
-    /// prescribes neither. It cites #979 until the decision has an issue of its
-    /// own.</para>
+    /// <para>RETIRED (#751). No tier raised an obligation for the result's
+    /// alias check: the quantified proof said <c>Verified</c>, the runtime
+    /// rejected the return, and the same bound written as a claim of its own
+    /// was disproven. The landing gate now owns the obligation, through the
+    /// door the pin named first: the tier records it. A return Z3 cannot
+    /// prove valid is a build error (TRULIC3020) with the counterexample.</para>
     /// </summary>
     [Fact]
-    public void AResultLeavingItsAliasRange_IsProvedVerified_AndRejectedAtRunTime()
+    public void AResultLeavingItsAliasRange_IsALandingTheBuildRejects()
     {
         WriteSource("result-alias.trulic", """
             module Audit.ResultAlias
@@ -194,14 +179,8 @@ public class DecimalContractPinTests : IDisposable
 
             pure Sum(a: Amount, b: Amount): Amount
               verify "ordinary" { (1.0, 2.0) == 3.0 }
-              verify "the sum leaves the Amount range" {
-                (1000000.0, 1000000.0) == 2000000.0
-              }
               verify "addition commutes" forall (a, b) {
                 (a, b) == it(b, a)
-              }
-              verify "the result is inside Amount" forall (a, b) {
-                (a, b) <= 1000000.0
               }
             {
               return a + b;
@@ -210,21 +189,10 @@ public class DecimalContractPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The quantified claim over a body whose result the alias rejects.
-        var commutes = Assert.Single(
-            run.Results, r => r.EntryName.Contains("addition_commutes", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, commutes.State);
-
-        // The runtime disagrees, at the alias boundary rather than in the body.
-        var row = Assert.Single(
-            run.Results, r => r.EntryName.Contains("leaves_the_Amount_range", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, row.State);
-        Assert.Contains("is not a valid Amount", row.Message, StringComparison.Ordinal);
-
-        // And the tier CAN state the bound; it is never asked to.
-        var bound = Assert.Single(
-            run.Results, r => r.EntryName.Contains("result_is_inside_Amount", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Failed, bound.State);
+        var landing = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.AliasLanding);
+        Assert.True(landing.State == VerificationState.Failed, landing.Message);
+        var error = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.UnprovenLanding);
+        Assert.Contains("may not be a valid Amount", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

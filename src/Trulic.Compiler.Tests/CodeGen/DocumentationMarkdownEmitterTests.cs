@@ -621,8 +621,63 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void ProjectionSection_RendersHandlerTable()
+    public void FunctionSection_RendersEveryRejectsChannel()
     {
+        // #751: the clause is a set of channels, and the page names each one.
+        var md = EmitMarkdown("""
+            module Test.Channels
+
+            error MathError {
+              DivideByZero
+            }
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Both(i: Integer, d: Integer): WireId
+              rejects MathError.DivideByZero | WireId.OutOfRange
+              verify "both" {
+                (4, 2) == 2
+                (4, 0) rejects MathError.DivideByZero
+                (-4, 2) rejects WireId.OutOfRange
+              }
+            {
+              if (d == 0) {
+                reject MathError.DivideByZero;
+              }
+              let w: WireId = i - d;
+              return w;
+            }
+            """);
+        // The whole section, not a line of it: a channel list that drops or
+        // reorders a channel, or a row that loses its owner, reddens here.
+        var start = md.IndexOf("### `pure Both(", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var end = md.IndexOf("\n## ", start, StringComparison.Ordinal);
+        var section = (end < 0 ? md.Substring(start) : md.Substring(start, end - start)).TrimEnd();
+        Assert.Equal(
+            string.Join("\n",
+                "### `pure Both(i: Integer, d: Integer): WireId`",
+                "",
+                "**Obligations:** Happy paths 1/1 · Rejections 2/2",
+                "",
+                "**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`",
+                "",
+                "**Verified behaviors:**",
+                "",
+                "- **both**",
+                "  - `(4, 2)` == 2",
+                "  - `(4, 0)` rejects MathError.DivideByZero",
+                "  - `(-4, 2)` rejects WireId.OutOfRange"),
+            section.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ReadModel_RendersOnItsShapesPage_BuiltFromItsUnion()
+    {
+        // Re-expressed from a projection's section (#744, D5): a read model
+        // is its shape's `transitions` block, so its page is the shape's,
+        // which names the union it is built from.
         var md = EmitMarkdown("""
             module Test.Proj
 
@@ -631,28 +686,24 @@ public class DocumentationMarkdownEmitterTests
               B(Id: Uuid)
             }
 
-            shape State { Count: Integer }
+            shape State {
+              Count: Integer
 
-            projection State handles Evt {
-              init {
-                Count: 0,
-              }
+              transitions {
+                init {
+                  Count: 0
+                }
 
-              when A(evt) {
-                return state with { Count: state.Count + 1 };
-              }
-
-              when B(evt) {
-                return state with { Count: state.Count - 1 };
+                Evt {
+                  A evt: _ => with { Count: Count + 1 }
+                  B evt: _ => with { Count: Count - 1 }
+                }
               }
             }
             """);
-        Assert.Contains("## Projections", md);
+        Assert.DoesNotContain("## Projections", md);
         Assert.Contains("### `State`", md);
-        Assert.Contains("Handles: `Evt`", md);
-        Assert.Contains("| Event | Binding | Body size |", md);
-        Assert.Contains("| `A` | `evt` |", md);
-        Assert.Contains("| `B` | `evt` |", md);
+        Assert.Contains("**Built from:** `Evt`", md);
     }
 
     [Fact]
@@ -935,17 +986,25 @@ public class DocumentationMarkdownEmitterTests
               return n + n;
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-7") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-7") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -1000,17 +1059,25 @@ public class DocumentationMarkdownEmitterTests
               return n + n;
             }
 
-            projection Count handles OrderEvent {
-              init {
-                Total: 0
-              }
+            union OrderEvent {
+              Placed(Id: Integer)
+            }
 
-              when Placed(evt) {
-                return state with { Total: state.Total + 1 };
-              }
+            shape Count {
+              Total: Integer
 
-              verify "counts" fulfills("REQ-9") {
-                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              transitions {
+                init {
+                  Total: 0
+                }
+
+                OrderEvent {
+                  Placed evt: _ => with { Total: Total + 1 }
+                }
+
+                verify "counts" fulfills("REQ-9") {
+                  [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+                }
               }
             }
             """);
@@ -1048,17 +1115,25 @@ public class DocumentationMarkdownEmitterTests
           return n + n;
         }
 
-        projection Count handles OrderEvent {
-          init {
-            Total: 0
-          }
+        union OrderEvent {
+          Placed(Id: Integer)
+        }
 
-          when Placed(evt) {
-            return state with { Total: state.Total + 1 };
-          }
+        shape Count {
+          Total: Integer
 
-          verify "counts" fulfills("REQ-3") {
-            [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+          transitions {
+            init {
+              Total: 0
+            }
+
+            OrderEvent {
+              Placed evt: _ => with { Total: Total + 1 }
+            }
+
+            verify "counts" fulfills("REQ-3") {
+              [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+            }
           }
         }
         """;

@@ -24,3 +24,7 @@ GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExp
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
+ValueNameCaseAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule reads every name a match's arm patterns bind, by position and by field too (#1241 D16); an arm-body wrapper binds none, and the walk enters the expression it wraps
+ValueNameCaseAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule reads every name a match's arm patterns bind (#1241 D16); an if binds none, and the walk enters its branches
+ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | LetStatement RejectStatement | the rule judges the spelling of a name a let declares; a reject statement declares none
+ValueNameCaseAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the rule reads the names a pattern binds, each an identifier (#1241 D16); a dotted name binds none, and a value name around one is still a site

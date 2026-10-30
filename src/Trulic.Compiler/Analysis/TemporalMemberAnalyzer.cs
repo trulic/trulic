@@ -41,7 +41,7 @@ public static class TemporalMemberAnalyzer
         if (analysis is null) throw new System.ArgumentNullException(nameof(analysis));
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsTemporalMemberCall))
             {

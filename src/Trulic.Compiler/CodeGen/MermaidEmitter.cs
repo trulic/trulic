@@ -74,12 +74,15 @@ public static class MermaidEmitter
         // creation transitions enter, as TransitionGraph.Of reads it (#744, Q5).
         transitions = Analysis.TransitionDecoration.Displayed(transitions, statusUnion, creation: true);
 
-        if (transitions.Entries.Count == 0 && transitions.Never.Count == 0)
+        // A whole record is one state: there is no graph to draw (#744, D6).
+        if (transitions.WholeRecord
+            || (transitions.Entries.Count == 0 && transitions.Never.Count == 0 && transitions.Handles.Count == 0))
             return new MermaidResult(string.Empty, []);
 
-        var validVariants = new HashSet<string>();
-        foreach (var variant in statusUnion.Variants)
-            validVariants.Add(variant.Name);
+        // The states are the union's cases, a type case named by its type
+        // (#744 with #1241, D8).
+        var states = Analysis.TransitionFacts.StatesOf(statusUnion);
+        var validVariants = new HashSet<string>(states, StringComparer.Ordinal);
 
         // When the union is a placeholder (no variants), skip validation to
         // avoid spurious warnings. This happens when callers synthesize a
@@ -92,23 +95,27 @@ public static class MermaidEmitter
         sb.AppendLine("flowchart LR");
 
         // A bare id declares a node, so a state no edge names still appears.
-        foreach (var variant in statusUnion.Variants)
-            sb.AppendLine($"    {variant.Name}");
+        foreach (var state in states)
+            sb.AppendLine($"    {state}");
 
         // Edges are numbered in the order they are written; `linkStyle`
         // addresses the never edges by that number.
         var edgeIndex = 0;
         var neverEdges = new List<int>();
 
-        var hasEntry = transitions.InitState is not null
+        // The start: `init State`, or the case a field machine's `init { … }`
+        // seed enters (Codex 4404134725), as the graph reads it. Analysis
+        // checks a seed; `init State` is checked here too.
+        var start = transitions.StartState;
+        var hasEntry = start is not null
             || transitions.Entries.Any(e => e.Arrows.Any(a => a.FromInit));
         if (hasEntry)
             sb.AppendLine($"    {StartNode}((\" \"))");
-        if (transitions.InitState is { } init)
+        if (start is not null)
         {
-            if (validate)
+            if (validate && transitions.InitState is { } init)
                 ValidateState(init, "start", statusUnion.Name, transitions.InitLocation ?? transitions.Location, diagnostics);
-            sb.AppendLine($"    {StartNode} --> {init}");
+            sb.AppendLine($"    {StartNode} --> {start}");
             edgeIndex++;
         }
 
@@ -122,7 +129,7 @@ public static class MermaidEmitter
                 // `=> unchanged` keeps the state: no edge to draw.
                 if (arrow.TargetVariant is not { } target)
                     continue;
-                var targetName = CommonEmitter.ResolveVariantName(target);
+                var targetName = arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
 
                 if (validate)
                     ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
@@ -135,7 +142,31 @@ public static class MermaidEmitter
                     if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    var edge = $"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}";
+                    var edge = $"    {source} -->|{EdgeLabel(Labelled(entry.Name, arrow, source), arrow.Guard)}| {targetName}";
+                    if (!drawn.Add(edge))
+                        continue;
+                    sb.AppendLine(edge);
+                    edgeIndex++;
+                }
+            }
+        }
+
+        // A fact's arrow (#744) is an edge labelled with its variant; `_`
+        // leaves every state. An arm an earlier unguarded arrow takes first
+        // is no arm of `Apply` (TRULIC2049), so it is not drawn.
+        foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
+        {
+            foreach (var arrow in fact.Arrows)
+            {
+                if (arrow.TargetVariant is not { } target)
+                    continue;
+                var targetName = arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
+                if (validate)
+                    ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
+                var sources = Analysis.TransitionChains.FactArmSources(group, fact.Name, arrow, states);
+                foreach (var source in sources)
+                {
+                    var edge = $"    {source} -->|{EdgeLabel(Labelled(fact.Name, arrow, source), arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
                     sb.AppendLine(edge);
@@ -175,6 +206,10 @@ public static class MermaidEmitter
         // cannot end the string. `|` becomes `#124;`: the edge's `|…|`
         // delimiters close on it even inside the quotes, so a guard's
         // `a || b` or a `because` text with a pipe would end the label early.
+        // A source pattern (#744 with #1241, D16) names what the guard reads.
+        static string Labelled(string name, TransitionArrow arrow, string source) =>
+            TransitionCoverage.SourcePattern(arrow, source) is { } pattern ? $"{name} from {pattern}" : name;
+
         static string Label(string text) =>
             "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
 

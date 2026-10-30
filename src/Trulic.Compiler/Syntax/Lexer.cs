@@ -503,6 +503,7 @@ public static class Lexer
                 '>' => TokenKind.GreaterThan,
                 '!' => TokenKind.Bang,
                 '=' => TokenKind.Equals,
+                '|' => TokenKind.Pipe,
                 _ => null,
             };
 

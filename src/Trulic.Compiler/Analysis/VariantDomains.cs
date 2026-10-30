@@ -45,6 +45,17 @@ internal sealed record VariantDomain(
     /// </summary>
     public string? DeclaringModule { get; init; }
 
+    /// <summary>
+    /// Whether the domain is the rejections a constrained alias's checks name
+    /// INLINE (#751): <c>type WireId: Integer check … rejects OutOfRange</c>
+    /// gives the domain <c>WireId</c> with the member <c>OutOfRange</c>. Such a
+    /// domain is an error channel only. It is not a value union, so the
+    /// name-keyed <see cref="VariantDomainIndex.DomainOf(string)"/> never
+    /// answers with it: a subject typed <c>WireId</c> is an integer, not a
+    /// union. <see cref="VariantDomainIndex.AliasRejectionsOf(string)"/> does.
+    /// </summary>
+    public bool IsAliasRejection { get; init; }
+
     /// <summary>Whether two domains denote the SAME declared type. Falls back to
     /// name comparison only when a side's declaring module is unknown — there is
     /// nothing sharper to say then, and the pre-identity behaviour is the
@@ -52,6 +63,8 @@ internal sealed record VariantDomain(
     public bool SameAs(VariantDomain other)
     {
         if (!string.Equals(Name, other.Name, StringComparison.Ordinal))
+            return false;
+        if (IsAliasRejection != other.IsAliasRejection)
             return false;
         if (DeclaringModule is null || other.DeclaringModule is null)
             return true;
@@ -114,15 +127,33 @@ internal sealed class VariantDomainIndex
 {
     private readonly List<VariantDomain> _domains;
     private readonly Dictionary<string, VariantDomain> _byName;
+    private readonly List<VariantDomain> _aliasRejections;
+    private readonly Dictionary<string, VariantDomain> _aliasRejectionsByName;
 
-    internal VariantDomainIndex(List<VariantDomain> domains)
+    internal VariantDomainIndex(List<VariantDomain> domains, List<VariantDomain>? aliasRejections = null)
     {
         _domains = domains;
         _byName = new Dictionary<string, VariantDomain>(domains.Count, StringComparer.Ordinal);
         foreach (var domain in domains)
             if (!_byName.ContainsKey(domain.Name))
                 _byName[domain.Name] = domain;
+        _aliasRejections = aliasRejections ?? [];
+        _aliasRejectionsByName = new Dictionary<string, VariantDomain>(StringComparer.Ordinal);
+        foreach (var domain in _aliasRejections)
+            if (!_aliasRejectionsByName.ContainsKey(domain.Name))
+                _aliasRejectionsByName[domain.Name] = domain;
     }
+
+    /// <summary>Every visible alias's inline rejections (#751), in the same
+    /// scope order as <see cref="Domains"/>. Kept apart from it: an alias is not
+    /// a union, so a consumer that reasons over value unions never meets
+    /// one.</summary>
+    public IReadOnlyList<VariantDomain> AliasRejections => _aliasRejections;
+
+    /// <summary>The inline rejections of the first visible alias named
+    /// <paramref name="aliasName"/>, or null when it names none.</summary>
+    public VariantDomain? AliasRejectionsOf(string aliasName) =>
+        _aliasRejectionsByName.TryGetValue(aliasName, out var domain) ? domain : null;
 
     /// <summary>Every visible domain, in scope order (module first, then
     /// imports in declaration order, then built-ins). May contain more than
@@ -1171,7 +1202,7 @@ internal static class VariantDomains
     }
 
     /// <summary>The type name a declaration binds, or null when it binds none
-    /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
+    /// (a function). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a
     /// one-line addition in an obvious place.</summary>
     internal static string? DeclaredTypeName(AstNode declaration) => declaration switch
@@ -1210,7 +1241,8 @@ internal static class VariantDomains
         var scope = InjectionScope.Build(visibleModules);
 
         var domains = new List<VariantDomain>();
-        AddDomains(domains, module, nameFilter: null, scope);
+        var aliasRejections = new List<VariantDomain>();
+        AddDomains(domains, aliasRejections, module, nameFilter: null, scope);
         if (lookup is not null)
         {
             foreach (var import in module.Imports)
@@ -1221,12 +1253,12 @@ internal static class VariantDomains
                 var nameFilter = honorSelectiveImports && import.TypeList.Count > 0
                     ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                     : null;
-                AddDomains(domains, imported, nameFilter, scope);
+                AddDomains(domains, aliasRejections, imported, nameFilter, scope);
             }
         }
         domains.Add(ExternFaultDomain(scope));
         domains.AddRange(BuiltInUnionDomains);
-        return new VariantDomainIndex(domains);
+        return new VariantDomainIndex(domains, aliasRejections);
     }
 
     /// <summary>
@@ -1240,18 +1272,27 @@ internal static class VariantDomains
     {
         var scope = InjectionScope.Build(scopeModules);
         var domains = new List<VariantDomain>();
+        var aliasRejections = new List<VariantDomain>();
         foreach (var m in scopeModules)
-            AddDomains(domains, m, nameFilter: null, scope);
+            AddDomains(domains, aliasRejections, m, nameFilter: null, scope);
         domains.Add(ExternFaultDomain(scope));
         domains.AddRange(BuiltInUnionDomains);
-        return new VariantDomainIndex(domains);
+        return new VariantDomainIndex(domains, aliasRejections);
     }
 
     private static void AddDomains(
-        List<VariantDomain> domains, ModuleDecl module, HashSet<string>? nameFilter, InjectionScope scope)
+        List<VariantDomain> domains, List<VariantDomain> aliasRejections,
+        ModuleDecl module, HashSet<string>? nameFilter, InjectionScope scope)
     {
         foreach (var decl in module.Declarations)
         {
+            if (decl is TypeAliasDecl alias)
+            {
+                if (AliasRejectionKinds.DomainOf(module.Name, alias) is { } rejections
+                    && (nameFilter is null || nameFilter.Contains(alias.Name)))
+                    aliasRejections.Add(rejections);
+                continue;
+            }
             var domain = DomainOf(module.Name, decl, scope);
             if (domain is not null && (nameFilter is null || nameFilter.Contains(domain.Name)))
                 domains.Add(domain);

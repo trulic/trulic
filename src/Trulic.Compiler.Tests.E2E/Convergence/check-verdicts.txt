@@ -40,7 +40,6 @@ bad:namespace-after-imports	Error TRULIC1010 5:1
 bad:namespace-before-module	Error TRULIC1001 1:1
 bad:namespace-trailing-dot	Error TRULIC1010 2:1
 bad:namespace-without-name	Error TRULIC1010 2:1
-bad:proj-verify-rejects-unsupported	Error TRULIC1001 10:30
 bad:proof-keyword-removed	Error TRULIC1001 4:3
 bad:shape-generic-unclosed-angle	Error TRULIC1001 3:14
 bad:shape-missing-closing-brace	Error TRULIC1001 4:14
@@ -207,7 +206,6 @@ probe:611-bare-identifier-arm-name-read-in-the-arm	Error TRULIC2002 18:21
 probe:611-bare-identifier-arm-name-read-in-the-arm	Error TRULIC2100 18:5
 probe:612-foreign-variant-value-position	Error TRULIC2099 23:22
 probe:612-foreign-variant-value-position	Error TRULIC2099 31:10
-probe:619-state-in-init	Error TRULIC2002 18:22
 probe:620-guarded-match-selective-alias	Error TRULIC2097 32:5
 probe:620-guarded-match-selective-alias	Warning TRULIC2077 31:10
 probe:622-an-imported-union-typed-receiver	Error TRULIC2095 29:37
@@ -258,7 +256,6 @@ probe:678-table-cell-temporal-literal	Error TRULIC2101 39:8
 probe:680-unpinned-subject-same-named-qualified-head	Error TRULIC2098 24:5
 probe:683-a-literal-in-a-some-payload	Error TRULIC2101 12:10
 probe:688-total-member-pattern-over-scalar	Warning TRULIC2102 22:10
-probe:694-a-projection-handler-calls-an-emitting-function	Error TRULIC2140 40:13
 probe:694-an-effectful-call-in-a-check-clause	Error TRULIC2141 35:9
 probe:694-an-effectful-call-in-a-check-clause	Info TRULIC6001 26:3
 probe:694-an-effectful-call-in-a-conditional-position	Error TRULIC2139 57:23
@@ -301,7 +298,6 @@ probe:763-a-function-and-a-variant-share-a-spelling	Error TRULIC2076 27:16
 probe:763-a-generic-parameter-does-not-poison-a-spelling	Error TRULIC2076 15:21
 probe:763-a-generic-parameter-does-not-poison-a-spelling	Error TRULIC2076 22:21
 probe:763-a-named-variant-construction-is-unchecked	Error TRULIC2076 18:33
-probe:763-a-projection-handler-with-update	Error TRULIC2076 22:32
 probe:763-a-record-spelling-a-variant-also-claims	Error TRULIC2076 22:22
 probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11
 probe:763-a-transition-entry-does-not-poison-a-spelling	Error TRULIC2076 36:16
@@ -494,7 +490,7 @@ probe:989-payload-value-naming-a-parameter	Info TRULIC6001 15:3
 probe:989-payload-value-naming-nothing	Error TRULIC2157 12:26
 probe:989-payload-value-naming-nothing	Info TRULIC6001 15:3
 probe:989-rejection-head-shares-an-imported-function-name	Info TRULIC6001 17:3
-probe:989-rejects-payload-at-a-refusing-alias	Info TRULIC6001 23:3
+probe:989-rejects-payload-at-a-refusing-alias	Info TRULIC6001 19:3
 probe:989-rejects-value-naming-no-member	Info TRULIC6001 16:3
 probe:989-union-named-as-a-rejection-owner	Info TRULIC6001 20:3
 probe:990-alias-bound-payload-literal	Warning TRULIC2077 25:10

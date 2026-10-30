@@ -42,7 +42,8 @@ public static partial class ExpressionEmitter
     /// Whether the body under emission declares an <c>__intents</c> bag — true
     /// of a function the inferred-emits map names. Without one there is no bag
     /// to merge a callee's intents into, so an emitting call is left verbatim
-    /// (<c>probes/694-a-projection-handler-calls-an-emitting-function</c>).
+    /// (<c>probes/694-a-fact-calls-an-emitting-function</c>; analysis refuses
+    /// it first, TRULIC2141).
     /// </summary>
     [System.ThreadStatic]
     private static bool _intentsBagInScope;
@@ -151,11 +152,14 @@ public static partial class ExpressionEmitter
         var type = EmittedTypeOf(call);
         if (emits) type = $"{EmittedTypeNames.DomainOutcome}<{type}>";
         if (rejects) type = $"{EmittedTypeNames.Result}<{type}, {resultErrorType}>";
+        // A union caller holds the callee's own Result, whose error converts
+        // through the union's From (#751).
+        if (rejects && NeedsChannelConversion) type = "var";
         sb.AppendLine($"{indent}{type} {temp} = {text};");
         var value = temp;
         if (rejects)
         {
-            sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+            sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({PropagatedError(temp + ".Error", resultErrorType)});");
             value += ".Value";
         }
         if (emits)
@@ -208,5 +212,6 @@ public static partial class ExpressionEmitter
         string? resultErrorType, IReadOnlyDictionary<string, string>? rejectingFunctions) =>
         value is CallExpr call
         && IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)
+        && !NeedsChannelConversion
         && !(IsEmittingCall(call) && _intentsBagInScope);
 }

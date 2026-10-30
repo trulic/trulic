@@ -100,7 +100,7 @@ public static class ScalarLiteralConstructors
     /// </summary>
     internal static IReadOnlyList<Spelling> Collect(ModuleDecl module, ModuleAnalysis analysis)
     {
-        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         if (roots.Count == 0) return [];
 
         var found = new List<Spelling>();

@@ -1045,15 +1045,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
+        // The row lands the constant 0 at the mutated `Pick`, which fails
+        // `value > 0` on every path: the variant's build rejects it
+        // (TRULIC2173, #751) before the row runs. The row still counts as
+        // the variant's oracle.
         var variant = Assert.Single(report.Variants);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
         Assert.Equal(0, variant.DisqualifiedRowCount);
-        Assert.Equal(1, variant.ExecutedRowCount);
-        Assert.True(variant.SiteReached);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.False(variant.SiteReached);
         Assert.Null(variant.EquivalenceAssessment);
-        Assert.Equal(1, report.DenominatorSize);
-        Assert.Equal(1, report.DistinguishedCount);
     }
 
     [Fact]
@@ -1077,15 +1079,17 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
+        // The row lands the constant 0 at the mutated `Pick`, which fails
+        // `value > 0` on every path: the variant's build rejects it
+        // (TRULIC2173, #751) before the row runs. The row still counts as
+        // the variant's oracle.
         var variant = Assert.Single(report.Variants);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
         Assert.Equal(0, variant.DisqualifiedRowCount);
-        Assert.Equal(1, variant.ExecutedRowCount);
-        Assert.True(variant.SiteReached);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.False(variant.SiteReached);
         Assert.Null(variant.EquivalenceAssessment);
-        Assert.Equal(1, report.DenominatorSize);
-        Assert.Equal(1, report.DistinguishedCount);
     }
 
     [Fact]
@@ -1098,8 +1102,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0 rejects BadPick
 
             pure Pick(n: Integer): Integer
+              rejects Pick.BadPick
               verify "Zero enters the alias boundary" {
                 (0) == 0
+                (-1) rejects Pick.BadPick
               }
             {
               let p: Pick = n;
@@ -1110,15 +1116,99 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
+        // The function declares the alias's rejection (#751), so the mutated
+        // `value > 0` rejects 0 as `Pick.BadPick` and the row that expects 0
+        // fails. The rejection row names `Pick`, so it is no judge of it.
         var variant = Assert.Single(report.Variants);
-        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
-        Assert.Equal(0, variant.DisqualifiedRowCount);
+        Assert.Equal(1, variant.DisqualifiedRowCount);
         Assert.Equal(1, variant.ExecutedRowCount);
         Assert.True(variant.SiteReached);
         Assert.Null(variant.EquivalenceAssessment);
         Assert.Equal(1, report.DenominatorSize);
         Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    [Fact]
+    public void AVariantWhoseLandingNoLongerProves_IsDistinguishedByAnalysis()
+    {
+        // The landing gate judges each variant (#751, R2.5). The guard proves
+        // that `i` is a valid WireId. The mutated check `value > 0` makes the
+        // guarded `i = 0` fail it, so that variant does not build, though no
+        // row lands 0. The mutated guard `i > 0` still proves its landing, so
+        // its rows run.
+        var baseline = Baseline("""
+            module Probe.MutationLandingGate
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Make(i: Integer): Integer
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
+            {
+              if (i >= 0) {
+                let w: WireId = i;
+                return w.Value;
+              }
+              return 0;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias);
+        Assert.Equal(">", check.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
+        Assert.Equal(0, check.ExecutedRowCount);
+        var guard = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.Function);
+        Assert.Equal(">", guard.Variant.Replacement);
+        Assert.Equal(2, guard.ExecutedRowCount);
+        Assert.NotEqual(MutationVariantOutcome.DistinguishedByAnalysis, guard.Outcome);
+    }
+
+    [Fact]
+    public void AnAliasVariant_IsJudgedByTheLandingsOfTheModulesThatImportIt()
+    {
+        // The alias lives in one module and its only landing in another. The
+        // mutated check `value > 0` makes the guarded `i = 0` fail it there,
+        // so that variant does not build either (#751): every module that
+        // can land a value of the alias reads its checks.
+        var baseline = Baseline("""
+            module Probe.MutationLandingLib
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+            """, """
+            module Probe.MutationLandingApp
+
+            import Probe.MutationLandingLib
+
+            pure Make(i: Integer): Integer
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
+            {
+              if (i >= 0) {
+                let w: WireId = i;
+                return w.Value;
+              }
+              return 0;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias);
+        Assert.Equal(">", check.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
+        Assert.Equal(0, check.ExecutedRowCount);
     }
 
     [Fact]
@@ -1149,14 +1239,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 subjectKind => subjectKind,
                 subjectKind => oracle.RequiredSteps(functionVariant with { SubjectKind = subjectKind }).Count);
 
-        Assert.Equal(7, outcomes.Count);
+        Assert.Equal(6, outcomes.Count);
         Assert.Equal(1, outcomes[MutationSubjectKind.Function]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Unknown]);
         Assert.Equal(0, outcomes[MutationSubjectKind.TypeAlias]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Shape]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Entity]);
         Assert.Equal(0, outcomes[MutationSubjectKind.Union]);
-        Assert.Equal(0, outcomes[MutationSubjectKind.Projection]);
     }
 
     [Theory]

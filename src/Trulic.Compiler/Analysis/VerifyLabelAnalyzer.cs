@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis;
 /// <list type="bullet">
 /// <item>The labels of one declaration are one namespace: a function's blocks
 /// with or without <c>forall</c>, a type alias's, a shape's or entity's
-/// transitions, a projection's. An identical label is refused even across the
+/// transitions. An identical label is refused even across the
 /// two block kinds, whose entries are prefixed apart.</item>
 /// <item>Different labels that name the same entry are refused too. The entry
 /// is the name the emitters write, from <see cref="VerifyEntryNaming"/>: a
@@ -95,10 +95,10 @@ public static class VerifyLabelAnalyzer
         int OwnerIndex, string Owner, string Label, SourceLocation Location, IReadOnlyList<string> Entries);
 
     /// <summary>Every verify block in the module with the entry names the
-    /// emitters give it. The four carriers are the AST's, the same set
+    /// emitters give it. The carriers are the AST's, the same set
     /// <c>EveryAstNodeCarryingVerifyBlocks_IsAnOwnerThisWalkReads</c> pins: a
-    /// function, a type alias, a transitions block (reached through its shape
-    /// or entity) and a projection.</summary>
+    /// function, a type alias and a transitions block (reached through its
+    /// shape, entity or union).</summary>
     private static IEnumerable<Block> Blocks(ModuleDecl module)
     {
         for (var index = 0; index < module.Declarations.Count; index++)
@@ -145,11 +145,6 @@ public static class VerifyLabelAnalyzer
                     foreach (var b in transitions.ForallBlocks)
                         yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
                             [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, union.Name, b.Name)]);
-                    break;
-                case ProjectionDecl projection:
-                    foreach (var b in projection.VerifyBlocks)
-                        yield return new Block(index, $"projection `{projection.Name}`", b.Name, b.Location,
-                            RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(projection.Name, b.Name, i, n)));
                     break;
             }
         }

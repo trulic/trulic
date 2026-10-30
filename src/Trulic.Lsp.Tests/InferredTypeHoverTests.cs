@@ -83,6 +83,52 @@ public class InferredTypeHoverTests
         Assert.Equal("```trulic\nlet total: Decimal\n```", hover.Markdown);
     }
 
+    /// <summary>
+    /// A name a fact's head or an arrow's source binds (#744 with #1241, D16)
+    /// shows the type the case it matches gives it, where it is bound and
+    /// where it is read, as a match arm's binder does.
+    /// </summary>
+    [Theory]
+    [InlineData(14, 19)]
+    [InlineData(14, 38)]
+    [InlineData(16, 14)]
+    [InlineData(16, 57)]
+    [InlineData(16, 31)]
+    [InlineData(16, 49)]
+    public void Hover_OnANamePatternBinds_ShowsItsType(int line, int column)
+    {
+        const string source = """
+            module Test.Patterns
+
+            union Ev {
+              Bumped(By: Integer)
+              Reset
+            }
+
+            union St {
+              Idle
+              Holding(Count: Integer)
+
+              transitions {
+                init Idle
+                Drop: Holding(held) => Idle when held > 0
+                Ev {
+                  Bumped(amount): Holding(count) => Holding(count + amount)
+                  Bumped: Idle => unchanged
+                  Reset: _ => Idle
+                }
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+
+        var hover = HoverProvider.GetHover(workspace, Uri, line, column);
+
+        Assert.NotNull(hover);
+        Assert.Equal("```trulic\nInteger\n```", hover.Markdown);
+    }
+
     /// <summary>A name that declares something keeps its declaration hover.</summary>
     [Fact]
     public void Hover_OnADeclaredName_StillShowsTheDeclaration()

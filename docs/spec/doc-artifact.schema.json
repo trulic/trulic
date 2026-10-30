@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.27; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.28; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.27",
-      "description": "Artifact schema version. Pinned to `0.27` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.28",
+      "description": "Artifact schema version. Pinned to `0.28` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -35,7 +35,7 @@
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "projections", "trust"],
+      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "trust"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
@@ -70,7 +70,6 @@
         "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
         "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
         "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } },
-        "projections": { "type": "array", "items": { "$ref": "#/$defs/projection" } },
         "trust": {
           "type": "array",
           "items": { "$ref": "#/$defs/trustEntry" },
@@ -112,7 +111,6 @@
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)." },
-        "rejects": { "type": "string", "description": "Top-level rejection target when `type X: Y rejects Z` is declared." },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
         "verifications": {
           "type": "array",
@@ -301,6 +299,8 @@
         "anchor": { "type": "string", "description": "Stable anchor fragment addressing this check (#210). Always emitted, but not required so `0.12` consumers predating it stay valid. A labelled check anchors on its label (`#/types/Age/check/at-least-18`); an unlabelled check falls back to its positional index within its scope (`#/types/Age/check/0`)." },
         "condition": { "type": "string", "description": "Source-like expression text for the guard." },
         "rejects": { "type": "string", "description": "Source-like expression text for the rejection value." },
+        "rejection": { "type": "string", "description": "Added in `0.28` (#751). On a type alias's check only: the rejection the check raises, scoped to the alias when the name is the alias's own (`WireId.OutOfRange`), or the declared error member it names (`OrderError.InvalidMoney`)." },
+        "message": { "type": "string", "description": "Added in `0.28` (#751). On a type alias's check only: the check's message, the `because` text or the string written after an inline rejection name. It is a message, not a payload." },
         "because": { "type": "string", "description": "Optional rationale attached to the clause via `because \"...\"`." }
       }
     },
@@ -384,7 +384,8 @@
               "properties": {
                 "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
                 "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
-                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." }
+                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." },
+                "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." }
               }
             }
           },
@@ -407,6 +408,143 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these, and the governed union resolves as it does: in this module or through its imports. Omitted when it does not resolve."
+        },
+        "handles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["union", "facts"],
+            "additionalProperties": false,
+            "properties": {
+              "union": { "type": "string", "description": "The union whose variants the group takes as facts." },
+              "rejects": { "type": "string", "description": "The error union the group's facts reject with. Omitted when they never reject." },
+              "facts": { "type": "array", "items": { "type": "string" }, "description": "The variants the group's members name, in order of first appearance." },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "arrows"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string", "description": "The variant the member takes as its fact." },
+                    "binding": { "type": "string", "description": "The name the member binds the whole fact to (`Paid evt: …`). Omitted when it binds none." },
+                    "head": { "type": "string", "description": "The member's head as written when it is a pattern that binds by position or by field (`Captured(amount)`, `Adjusted { Amount: a, Reason: _ }`), rendered as source. Omitted when the head names the case alone or binds the whole value." },
+                    "arrows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["from"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": { "type": "array", "items": { "type": "string" }, "description": "The states the arrow is taken from: those it lists, or every state for `_`, less any an earlier unguarded arrow for the same variant takes first. `_` alone on a whole record, which has no states." },
+                          "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
+                          "patterns": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The pattern each source is written as, keyed by its state, for the sources written as a pattern that binds (`Booked(g)`, `Hold { Until: u }`), rendered as source. Omitted when every source names its state alone." },
+                          "to": { "type": "string", "description": "The state the arrow enters, always a state of the union: a target that is a type case's value (`=> c`, `=> Hold { Until: u }`) names that case. Omitted when it names none and keeps the state." },
+                          "unchanged": { "type": "boolean", "description": "Present and true when the arrow names no state and updates nothing: the fact changes nothing." },
+                          "with": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["path", "value"],
+                              "additionalProperties": false,
+                              "properties": {
+                                "path": { "type": "string", "description": "The field the update sets, dotted for a nested path." },
+                                "value": { "type": "string", "description": "The new value, rendered as source." }
+                              }
+                            },
+                            "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+                          },
+                          "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a fact's arrows are read top down. Omitted for an unguarded arrow." },
+                          "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
+                          "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none." },
+                          "uncertified": { "type": "boolean", "description": "Present and true when the solver could not state the guards of the arrow's chain, so whether an input takes it is not certified, as a coverage cell's `uncertified` says of a command's." }
+                        }
+                      },
+                      "description": "The member's arrows as written, leaving out any taken from no state (TRULIC2049)."
+                    }
+                  }
+                },
+                "description": "The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them."
+              }
+            }
+          },
+          "description": "The `handles` groups of the block (#744): the unions it takes facts from. Omitted when the block handles none."
+        },
+        "init": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "The field the assignment sets, dotted for a nested path." },
+              "value": { "type": "string", "description": "The assigned value, rendered as source." }
+            }
+          },
+          "description": "The record a shape's or an entity's `init { … }` seeds (#744), the first state its rows fold from, in source order. Omitted when the block declares none."
+        },
+        "wholeRecord": {
+          "type": "boolean",
+          "description": "True for a shape's or an entity's block with no field (#744), whose one state is the whole record. Omitted otherwise."
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "params", "arrows"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "description": "The command's name." },
+              "docs": { "type": "string" },
+              "because": { "type": "string", "description": "The rationale the command's header states, `Name because \"...\" { … }` (§3.6.3). Omitted when it states none." },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "type"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "type": { "type": "string" }
+                  }
+                },
+                "description": "The command's parameters, in order."
+              },
+              "arrows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["from"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": { "type": "array", "items": { "type": "string" }, "description": "`_`, the record's one state." },
+                    "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
+                    "unchanged": { "type": "boolean", "description": "Present and true when the arrow updates nothing: the command keeps the record." },
+                    "with": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "value"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": { "type": "string", "description": "The field the update sets, dotted for a nested path." },
+                          "value": { "type": "string", "description": "The new value, rendered as source." }
+                        }
+                      },
+                      "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+                    },
+                    "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a command's arrows are read top down. Omitted for an unguarded arrow." },
+                    "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
+                    "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a command that fails one is refused with its `rejects` value. Omitted when it has none." },
+                    "fulfills": { "type": "array", "items": { "type": "string" }, "description": "The requirements the arrow fulfills. Omitted when it names none." }
+                  }
+                },
+                "description": "The command's arrows as written, leaving out any an earlier unguarded arrow takes first (TRULIC2049)."
+              },
+              "otherwise": { "type": "string", "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none." }
+            }
+          },
+          "description": "A whole record's commands (#744), as the Markdown page lists them: the graph has no state for them to leave or enter, so no `transitions` edge names them. Omitted on any other block, and when the block declares no command."
         },
         "capabilities": {
           "type": "array",
@@ -442,11 +580,14 @@
             "additionalProperties": false,
             "properties": {
               "from": { "type": "string", "description": "The source state, or `init` for a creation arrow." },
-              "to": { "type": "string", "description": "The target state. Equal to `from` when `unchanged` is true." },
+              "to": { "type": "string", "description": "The target state, always a state of the union: a target that is a type case's value (`=> h`, `=> Hold { Until: u }`) names that case. Equal to `from` when `unchanged` is true." },
               "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "pattern": { "type": "string", "description": "The source `from` is written as where it is a pattern that binds (`Hold h`, `Booked(g)`, `Hold { Until: u }`), rendered as source: `when` and the checks read its names. Omitted when the source names its state alone." },
               "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
+              "because": { "type": "string", "description": "The rationale the edge's arrow states with `because \"...\"` right after it (§3.6.3), a fact's arrow included. Omitted when it states none." },
+              "transitionBecause": { "type": "string", "description": "The rationale the edge's transition states on its header, `Name because \"...\" { … }` (§3.6.3), on every edge of that transition. Omitted when it states none." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
@@ -535,7 +676,8 @@
             }
           }
         },
-        "rejects": { "type": "string", "description": "Error type the function may reject." },
+        "rejects": { "type": "string", "description": "The function's `rejects` clause as written. Since `0.28` (#751) a clause of several channels is joined with ` | `." },
+        "rejectsChannels": { "type": "array", "items": { "type": "string" }, "description": "Added in `0.28` (#751). Each channel of the `rejects` clause, in order: a whole error (`MathError`), one member (`MathError.DivideByZero`) or one rejection of an alias (`WireId.OutOfRange`). Present exactly when `rejects` is." },
         "capabilities": { "type": "array", "items": { "type": "string" } },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
         "fulfills": { "type": "array", "items": { "type": "string" } },
@@ -621,6 +763,7 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "The type the typing pass gives each input, as a program writes it, one for each entry of `inputs` (#1241, D5). Omitted when the analysis gives one input no type."
         },
+        "from": { "type": "string", "description": "The state a row of facts folds from when it names one (`[Ev.Refund] from Paid is Refunded`, #744), rendered as source; its one input is then the sequence. Omitted for a row that folds from the block's seed, and for every other row." },
         "expected": {
           "type": "object",
           "required": ["kind"],
@@ -658,61 +801,6 @@
               "description": "Present (true) when the tag expectation is negated: `is x not tagged [@T]` asserts the absence of the listed tags. Omitted for the positive form."
             }
           }
-        }
-      }
-    },
-    "projection": {
-      "type": "object",
-      "required": ["name", "handles", "init", "handlers", "verifications"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "handles": { "type": "string", "description": "Event union type the projection consumes." },
-        "rejects": {
-          "type": "string",
-          "description": "Declared error union the projection's `when` handlers may produce (#370). Absent when the fold is total; when present the fold's result is `Result<State, E>` and replay short-circuits on the first rejection."
-        },
-        "init": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/pathValue" },
-          "description": "Initial state field assignments, extracted from the parser's synthetic `_Init` construct expression."
-        },
-        "handlers": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["event", "binding", "statements"],
-            "additionalProperties": false,
-            "properties": {
-              "event": { "type": "string", "description": "Event variant name handled by this clause." },
-              "binding": { "type": "string", "description": "Variable name the handler uses for the event value." },
-              "statements": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Total body size — `Statements.Count + (TrailingExpr != null ? 1 : 0)`."
-              }
-            }
-          }
-        },
-        "verifications": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "assertions"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string", "description": "Verify block name as written in the source." },
-              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
-              "status": { "$ref": "#/$defs/verificationStatus" },
-              "assertions": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/verifyAssertion" },
-                "description": "Each assertion folds the input event list through the projection from its initial state and asserts on the result."
-              },
-              "fulfills": { "type": "array", "items": { "type": "string" } }
-            }
-          },
-          "description": "Verify blocks declared inside the projection. Each block fixes the expected state for one or more event sequences and is also discharged as a generated xUnit test."
         }
       }
     },
@@ -764,12 +852,11 @@
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
         "kind": { "type": "string", "enum": ["function", "verification", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
-        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
-        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
+        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block." },
+        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner." },
         "shape": { "type": "string", "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
-        "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },
-        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability", "transitionArrowReachability", "transitionFallthrough"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
+        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability", "transitionArrowReachability", "transitionFallthrough", "aliasLanding"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
       }
     },
     "tagGovernanceEntry": {

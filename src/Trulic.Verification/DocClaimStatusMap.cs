@@ -23,15 +23,15 @@ namespace Trulic.Verification;
 /// (<c>failed &gt; unverified &gt; refused &gt; verified</c>). Keys are computed
 /// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
 /// Module-VC rows (<see cref="ModuleVcClaim"/> other than <c>None</c>) are not
-/// function, alias, transition or projection claims and are excluded, save
+/// function, alias or transition claims and are excluded, save
 /// one entry: a refused <see cref="ModuleVcClaim.TransitionArrowReachability"/>
 /// row keys <see cref="DocVerificationStatus.Uncertified"/> at its arrow
 /// under <see cref="DocVerificationStatus.Arrow"/>, which the coverage matrix
 /// reads (#744). It reaches no badge and no module rollup.</para>
 ///
 /// <para><see cref="Build"/> keys every claim owner the verification driver
-/// files rows for, which since #787 includes the shape / entity / projection
-/// that owns a <c>transitions</c> or projection <c>verify</c> block. The doc
+/// files rows for, which since #787 includes the shape / entity / union
+/// that owns a <c>transitions</c> <c>verify</c> block. The doc
 /// emitters read only the function-owned keys today, so those extra entries
 /// change no rendered page — they are there for a consumer that renders a
 /// badge beside a transition.</para>
@@ -163,8 +163,8 @@ public static class DocClaimStatusMap
     /// </para>
     /// <para>
     /// The owners are the ones <c>IncrementalDriver.BuildEntries</c> emits
-    /// rows for: a function, and the shape / entity / projection that a
-    /// <c>transitions</c> or projection <c>verify</c> block hangs off, whose
+    /// rows for: a function, and the shape / entity / union that a
+    /// <c>transitions</c> <c>verify</c> block hangs off, whose
     /// rows carry <c>TargetFunction = Module.Decl</c>. Reading functions
     /// alone drops those rows, and the module rollup then reports a module
     /// whose transition verification failed as "verified".
@@ -215,10 +215,6 @@ public static class DocClaimStatusMap
                             yield return claim;
                         break;
 
-                    case ProjectionDecl p:
-                        foreach (var claim in VerifyClaims(module, byTarget, p.Name, p.VerifyBlocks))
-                            yield return claim;
-                        break;
                 }
             }
         }

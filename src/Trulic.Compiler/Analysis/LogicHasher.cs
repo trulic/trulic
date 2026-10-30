@@ -202,15 +202,28 @@ public static class LogicHasher
     // examples) and traceability (fulfills) are not part of a function's
     // executable logic and must not invalidate its cache when edited.
     // `MatchExpr.Handling` is derived from the callee, whose own hash the
-    // transitive fold already carries.
+    // transitive fold already carries. `VerifyAssertion.StartsFromState`
+    // says how to read a row's second input, which the hash already reads
+    // (#744); hashing it would move every specified hash, and with them
+    // every accepted survivor in a mutation baseline.
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
     {
         "EqualityContract",
         "Handling",
+        "StartsFromState",
         "VerifyBlocks",
         "ForallBlocks",
         "Examples",
         "Fulfills",
+        // A transition's or an arrow's `because` (#744) is documentation, as
+        // `Fulfills` is; a check's `Because` stays in the hash as it was.
+        "StatedRationale",
+        // The type case an arrow's target enters (#744 with #1241, D8) is
+        // read off the target, which the hash already reads.
+        "EnteredCase",
+        // Whether a row wrote `is` for `==` (#744; local review N6) is
+        // spelling; ComparisonOp holds the operator.
+        "SpelledIs",
     };
 
     /// <summary>
@@ -328,6 +341,11 @@ public static class LogicHasher
                     // The rewrite writes a bare `{ … }`'s type in, so it
                     // hashes as the construction that names it (#1241, D14).
                     if (node is ConstructExpr && prop.Name == nameof(ConstructExpr.Bare))
+                        continue;
+                    // A `rejects` clause of one channel hashes as it did
+                    // before `|` existed (#751).
+                    if (node is FunctionDecl { MoreRejects.Count: 0 }
+                        && prop.Name == nameof(FunctionDecl.MoreRejects))
                         continue;
                     sb.Append(prop.Name).Append('=');
                     Normalize(prop.GetValue(node), sb, propertiesOf);
@@ -513,7 +531,7 @@ public static class LogicHasher
     }
 
     // Every specification block under a declaration, at any depth (a
-    // transition arrow and a projection carry their own), in source order.
+    // transition arrow carries its own), in source order.
     private static void CollectSpecificationBlocks(object? value, List<AstNode> blocks)
     {
         switch (value)
@@ -924,7 +942,6 @@ public static class LogicHasher
         ErrorDecl er => er.Name,
         TraitDecl t => t.Name,
         TypeAliasDecl a => a.Name,
-        ProjectionDecl p => p.Name,
         _ => null,
     };
 

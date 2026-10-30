@@ -389,45 +389,6 @@ public class HoverHandlerTests
         Assert.Contains("FooError", result.Markdown);
     }
 
-    // #370: a projection's declared error channel is part of its contract, so
-    // hover must render it — and must not invent one for a total projection.
-    // The state shape is left undeclared (as it is while the author is still
-    // typing): with it present the same-named shape wins symbol resolution.
-    [Theory]
-    [InlineData(" rejects LedgerError", "projection Ledger handles LedgerEvent rejects LedgerError")]
-    [InlineData("", "projection Ledger handles LedgerEvent")]
-    public void Handle_OnProjection_RendersTheRejectionContract(string contract, string expected)
-    {
-        var source = $$"""
-            module Test.Proj
-
-            error LedgerError {
-                Overdrawn
-            }
-
-            union LedgerEvent {
-                Withdrawn(Amount: Integer)
-            }
-
-            projection Ledger handles LedgerEvent{{contract}} {
-                init {
-                    Balance: 0,
-                }
-
-                when Withdrawn(evt) {
-                    return state;
-                }
-            }
-            """;
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///test.trulic", source);
-
-        // "Ledger" in the projection header — line 11, column 12.
-        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 11, 12);
-        Assert.NotNull(result);
-        Assert.Equal($"```trulic\n{expected}\n```", result.Markdown);
-    }
-
     // D7 (#922): an entity had no hover at all.
     [Fact]
     public void Handle_OnEntity_ShowsItsSignatureAndSummary()
@@ -651,5 +612,180 @@ public class HoverHandlerTests
         Assert.Equal(
             "```trulic\npure CalculateTotal(order: Order): Money\n```\n---\nCalculates the total for an order.\n",
             result.Markdown);
+    }
+
+    /// <summary>
+    /// The state a row of facts names to fold from (#744) is a state of the
+    /// block's union: hovering it shows that union, as hovering the state of
+    /// a transition row does.
+    /// </summary>
+    [Fact]
+    public void Handle_OnTheStateARowOfFactsStartsFrom_ShowsItsUnion()
+    {
+        const string source = """
+            module Test.From
+
+            union Ev {
+              Refund
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Refunded
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Ev {
+                  Refund {
+                    Paid => Refunded
+                    _ => unchanged
+                  }
+                }
+                verify "refund" {
+                  [Ev.Refund] from Paid is Refunded
+                }
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///from.trulic", source);
+
+        // `Paid` after `from` (line 22, columns 24-27)
+        var result = HoverProvider.GetHover(workspace, "file:///from.trulic", 22, 25);
+
+        Assert.NotNull(result);
+        Assert.Contains("OrderStatus", result.Markdown, StringComparison.Ordinal);
+    }
+
+    // Read with `\n` line endings whatever the checkout wrote (a Windows
+    // checkout writes CRLF), since the command test edits it with `\n`
+    // spellings. A CRLF document has its own case, below.
+    private static readonly string HandlesSource = """
+        module Test.Handles
+
+        union PaymentEvent {
+          Captured
+          Refunded
+        }
+
+        union Order {
+          Draft
+          Paid
+
+          transitions {
+            init Draft
+            PaymentEvent {
+              Captured: Draft => Paid
+              Refunded: _ => unchanged
+            }
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// A fact group's head says what it promises (#744): the group is total
+    /// over its union, so every state takes every variant, unlike a command,
+    /// which a state with no arrow refuses.
+    /// </summary>
+    [Fact]
+    public void Handle_OnAFactGroupsHead_SaysEveryStateTakesEveryVariant()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///handles.trulic", HandlesSource);
+
+        var head = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 6);
+
+        Assert.NotNull(head);
+        Assert.StartsWith("```trulic\nunion PaymentEvent\n", head.Markdown, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "\n---\nFacts: every state takes every variant of `PaymentEvent`. A fact has already happened, " +
+                "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.\n",
+            head.Markdown,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>A command's name is no union, so its hover says nothing of facts.</summary>
+    [Fact]
+    public void Handle_OnACommandsName_SaysNothingOfFacts()
+    {
+        var workspace = new TrulicWorkspace();
+        var source = WithACommand(HandlesSource);
+        workspace.OpenDocument("file:///handles.trulic", source);
+
+        var command = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 6);
+
+        Assert.Equal("    Close: Paid => Draft", source.Split('\n')[13]);
+        Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
+    }
+
+    private static string WithACommand(string source) =>
+        source.Replace("    init Draft\n", "    init Draft\n    Close: Paid => Draft\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A document with CRLF line endings, as a Windows editor writes it, is
+    /// read by line and column as an LF one is: the group's head says it
+    /// takes facts, and a command on the same line of another document says
+    /// nothing of them.
+    /// </summary>
+    [Fact]
+    public void Handle_OnACrlfDocument_FindsTheGroupHeadAndTheCommandAsInAnLfOne()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///group.trulic", HandlesSource.ReplaceLineEndings("\r\n"));
+        workspace.OpenDocument("file:///command.trulic", WithACommand(HandlesSource).ReplaceLineEndings("\r\n"));
+
+        var head = HoverProvider.GetHover(workspace, "file:///group.trulic", 14, 6);
+        var command = HoverProvider.GetHover(workspace, "file:///command.trulic", 14, 6);
+
+        Assert.NotNull(head);
+        Assert.Contains("Facts: every state takes every variant of `PaymentEvent`.", head.Markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
+    }
+
+    private static readonly string TypeCaseSource = """
+        module Test.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            Ev {
+              Card held: _ => unchanged
+              Stop: _ => unchanged
+            }
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) is named by its type, so its name
+    /// as a fact member and as a state shows that type.
+    /// </summary>
+    [Theory]
+    [InlineData(18, 14)]
+    [InlineData(20, 8)]
+    public void Handle_OnATypeCaseMemberOrState_ShowsTheTypeItHolds(int line, int column)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseSource);
+
+        var hover = HoverProvider.GetHover(workspace, "file:///tc.trulic", line, column);
+
+        Assert.NotNull(hover);
+        Assert.StartsWith("```trulic\nshape Card\n", hover.Markdown, StringComparison.Ordinal);
     }
 }

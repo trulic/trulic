@@ -92,7 +92,7 @@ public class ProofDischargeBenchmarks : IDisposable
         _falseProof = FindProof("WrongDouble");
 
         RequireExportedQuery("Double/doubling equals self addition");
-        RequireExportedQuery("Sum/addition commutes");
+        RequireExportedQuery("Max/bounds both");
         RequireExportedQuery("MultirowIdentity/two goals");
 
         using var registryContext = new Context();
@@ -186,15 +186,15 @@ public class ProofDischargeBenchmarks : IDisposable
 
     [Benchmark(Description = "Proof artifact: decimal query, bare solver")]
     public int ProofArtifact_Decimal_Bare() =>
-        RunBareExportedQuery("Sum/addition commutes");
+        RunBareExportedQuery("Max/bounds both");
 
     [Benchmark(Description = "Proof artifact: decimal query, generate log")]
     public Task<long> ProofArtifact_Decimal_GenerateAsync() =>
-        GenerateExportedProofAsync("Sum/addition commutes", check: false);
+        GenerateExportedProofAsync("Max/bounds both", check: false);
 
     [Benchmark(Description = "Proof artifact: decimal query, generate and check")]
     public Task<long> ProofArtifact_Decimal_GenerateAndCheckAsync() =>
-        GenerateExportedProofAsync("Sum/addition commutes", check: true);
+        GenerateExportedProofAsync("Max/bounds both", check: true);
 
     [Benchmark(Description = "Proof artifact: multirow query, bare solver")]
     public int ProofArtifact_Multirow_Bare() =>
@@ -342,6 +342,12 @@ public class ProofDischargeBenchmarks : IDisposable
     // without reaching the encoding this benchmark exists to measure
     // (ADR-0009). The bound states the domain; it does not weaken what the
     // Decimal-as-Real path costs, which is what `Smt_Decimal` times.
+    // Its Decimals are quarters of an Integer: a sum of two free Decimals can
+    // need more digits than the host holds, so the solver refuses it (#751),
+    // while `a * 0.25` bounds its digits and stays on the Real encoding.
+    // The exported decimal query is `Max`, a claim over free Decimals with no
+    // arithmetic: the proof checker does not replay a query that mixes
+    // Integer and Real terms, so the proof artifacts keep a pure Real query.
 
     private const string ProofModuleSource = """
         module Bench.Proofs
@@ -373,15 +379,15 @@ public class ProofDischargeBenchmarks : IDisposable
           return n;
         }
 
-        pure Sum(a: Decimal, b: Decimal): Decimal
-          verify "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
-            (a, b) == b + a
+        pure Sum(a: Integer, b: Integer): Decimal
+          verify "addition commutes" forall (a, b) where a >= -1000000 && a <= 1000000 && b >= -1000000 && b <= 1000000 {
+            (a, b) == b * 0.25 + a * 0.25
           }
-          verify "zero is the additive identity" forall (a) {
-            (a, 0.0) == a
+          verify "zero is the additive identity" forall (a) where a >= -1000000 && a <= 1000000 {
+            (a, 0) == a * 0.25
           }
         {
-          return a + b;
+          return a * 0.25 + b * 0.25;
         }
 
         pure SplitBill(total: Decimal, parts: Integer): Decimal
@@ -418,13 +424,14 @@ public class ProofDischargeBenchmarks : IDisposable
           return n * 2;
         }
 
-        pure Sum(a: Decimal, b: Decimal): Decimal
-          verify "decimal" { (1.25, 2.50) == 3.75 }
-          verify "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
-            (a, b) == b + a
+        pure Max(a: Decimal, b: Decimal): Decimal
+          verify "decimal" { (1.25, 2.50) == 2.50 }
+          verify "bounds both" forall (a, b) {
+            (a, b) >= a
+            (a, b) >= b
           }
         {
-          return a + b;
+          return if (a > b) { a } else { b };
         }
 
         pure MultirowIdentity(n: Integer): Integer

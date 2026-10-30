@@ -62,7 +62,9 @@ public partial class ValueSlotTypingE2ETests
         ["FunctionDecl.ForallBlocks"] = Rows,
         ["FunctionDecl.Doc"] = Doc,
         ["FunctionDecl.Params"] = Members,
+        ["FunctionDecl.MoreRejects"] = TypeSpelling,
         ["FunctionDecl.Rejects"] = TypeSpelling,
+        ["FunctionDecl.RejectsChannels"] = TypeSpelling,
         ["FunctionDecl.ReturnTags"] = Members,
         ["FunctionDecl.ReturnType"] = TypeSpelling,
         ["FunctionDecl.VerifyBlocks"] = Rows,
@@ -111,21 +113,28 @@ public partial class ValueSlotTypingE2ETests
         ["TraitDecl.Fields"] = Members,
         ["TransitionArrow.Checks"] = Checks,
         ["TransitionArrow.Guard"] = Condition,
-        ["TransitionArrow.TargetVariant"] = Name,
+        // An arrow's source and a fact's head are patterns (#744 with #1241,
+        // D16), binders only: they bind from the state and the fact.
+        ["TransitionArrow.SourcePatterns"] = Pattern,
         ["TransitionArrow.WithUpdates"] = Rows,
         ["TransitionEntry.Arrows"] = Members,
         ["TransitionEntry.Clauses"] = "a clauses-only transition's clauses (#744, Q5): the decoration copies them onto the union's arrows before any pass types a value, so their positions are TransitionArrow.Checks and TransitionArrow.WithUpdates",
         ["TransitionEntry.Doc"] = Doc,
+        ["TransitionEntry.HeadPattern"] = Pattern,
         ["TransitionEntry.OtherwiseRejects"] = "the error a guarded chain rejects with when no guard holds: its payload positions are CallExpr.Arguments, and no declaration types the error itself",
         ["TransitionEntry.Params"] = Members,
         ["TransitionsBlock.Entries"] = Members,
         ["TransitionsBlock.ForallBlocks"] = Rows,
+        ["TransitionsBlock.Handles"] = Members,
+        ["TransitionsBlock.InitRecord"] = "a record seed's assignments (#744, PR 4): each value is a FieldAssignment.Value, typed by the field it sets",
+        ["HandlesGroup.Facts"] = Members,
+        ["HandlesGroup.Rejects"] = Name,
+        ["HandlesGroup.Union"] = Name,
         ["TransitionsBlock.Never"] = Members,
         ["TransitionsBlock.VerifyBlocks"] = Rows,
         ["TypeAliasDecl.BaseType"] = TypeSpelling,
         ["TypeAliasDecl.Checks"] = Checks,
         ["TypeAliasDecl.Doc"] = Doc,
-        ["TypeAliasDecl.RejectsType"] = TypeSpelling,
         ["TypeAliasDecl.VerifyBlocks"] = Rows,
         ["TypeCasePattern.Type"] = TypeSpelling,
         ["TypeRef.TypeArgs"] = TypeSpelling,
@@ -137,7 +146,6 @@ public partial class ValueSlotTypingE2ETests
         ["UnionVariant.Doc"] = Doc,
         ["UnionVariant.Fields"] = Members,
         ["VerifyAssertion.Expected"] = Rows,
-        ["VerifyBlock.Assertions"] = Rows,
         ["VerifyBlock.Doc"] = Doc,
         ["VerifyExpectation.EmitsValues"] = "the events a row expects: compared against what the call emits, not against a declared slot",
         ["VerifyExpectation.PatternItems"] = Pattern,
@@ -159,6 +167,10 @@ public partial class ValueSlotTypingE2ETests
     {
         ["FieldDecl.Default"] = "no parser production fills a field default and no emitter lowers one; "
             + "WalkStructureMembers checks it so the position is typed on the day the parser produces it",
+        ["VerifyBlock.Assertions"] = "a row of facts over a union with type cases (#744 with #1241, D8): the "
+            + "analysis targets its sequence at a list of the group's union, so a type case's value stands in "
+            + "it as itself; the manifest writes the sequence at that list type in its own row walk, not "
+            + "through EmitCoerced. Every other row's typed values are VerifyAssertion.Inputs",
     };
 
     /// <summary>The positions the emitter types and the analysis does not, each with why.</summary>

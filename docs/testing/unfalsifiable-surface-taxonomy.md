@@ -340,6 +340,18 @@ failure message both say so where a reader meets them, and the gate's acceptance
 measurement — five Phase 2 defects, none of them red before its fix — is in the
 pull request that added it rather than restated here.
 
+A proof of a landing (#751, ADR-0042) is read from the same encoding that
+states the alias's checks, so a defect in that encoding proves its own
+blind spot, and the `Verified` row cannot say so. The decision is a
+**mechanism**: a proven landing keeps its run-time check, and a row or a
+sample that throws there is the soundness alarm `TRULIC3021`, an error a
+project config cannot lower. The host's run is the independent side.
+`LandingRunFailureTests.AProvenLandingThatThrows_RaisesTheSoundnessAlarm`
+states such a run, because no proof the gate makes today is wrong, and
+`LandingRunFailureTests.AThrowAtAnUnprovenLanding_AddsNothing` keeps the
+alarm off a landing whose `TRULIC3020` already explains the throw. The alarm
+fires only for an input that a row or the sampler runs.
+
 ### No executable counterpart
 
 The decision is a **set of narrow mechanisms plus an inventory**, and the

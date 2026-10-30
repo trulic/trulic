@@ -27,6 +27,11 @@ public static class InferredTypeProvider
             AstNode? found = null;
             foreach (var root in ExpressionRootEnumerator.Enumerate(module))
                 found = Innermost(root.Node, typed, line, column) ?? found;
+            // A fact's head and an arrow's source are patterns (#744 with
+            // #1241, D16): a name one binds is typed where it is bound, as a
+            // match arm's binder is.
+            foreach (var pattern in module.Declarations.SelectMany(TransitionPatterns.AllPatterns))
+                found = Innermost(pattern, typed, line, column) ?? found;
             if (found is null || typed.TypeOf(found) is not { } type) return null;
             var text = InferredTypes.Spell(type);
             return new HoverResult(found switch

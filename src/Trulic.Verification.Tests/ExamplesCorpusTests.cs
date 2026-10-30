@@ -102,12 +102,14 @@ public class ExamplesCorpusTests
         // verified results to the corpus. 151 -> 166 with #744's guarded
         // arrows: examples/Core.trulic's DeletionStatus adds ten rows and four
         // chain claims, and Order's Confirm row one. 166 -> 168: DeletionStatus
-        // carries two claims about a transition (#744, §6.9.6).
-        Assert.Equal(168, baselineVerdicts.Length);
+        // carries two claims about a transition (#744, §6.9.6). 168 -> 175
+        // with the landing gate (#751): seven landings in the examples owe a
+        // proof, and each is a verified `AliasLanding` VC.
+        Assert.Equal(175, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 167,
+            [VerificationState.Verified] = 174,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -120,14 +122,18 @@ public class ExamplesCorpusTests
                 optedIn.Results.Count(r => r.State == state));
         }
 
-        // Evidence comes from a Z3 proof only. Every forall claim in the
-        // examples is proven, none sampled, so evidence covers all of them.
+        // Evidence comes from a Z3 proof only. No forall claim in the
+        // examples is sampled: ApplyDiscount's `amount * (1.0 - rate)` and
+        // Sum's commuted `a + b` were (#910, #751), and the solver now reads
+        // each as the host's rounding of the exact value (R2.11), so both
+        // prove and evidence covers every forall claim.
         Assert.DoesNotContain(optedIn.Results, r => r.SampledCases is not null);
         var verifiedProofs = optedIn.Results
             .Where(VerificationStatePolicy.IsProven)
             .ToArray();
         // 7 -> 9: DeletionStatus's two claims about a transition (#744) are
-        // proven and carry evidence like a function's.
+        // proven and carry evidence like a function's. 9 -> 8 -> 7: the two
+        // sampled claims above. 7 -> 9: both prove again (R2.11, #751).
         Assert.Equal(9, verifiedProofs.Length);
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
@@ -152,6 +158,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(168, sequential.Results.Count);
+        Assert.Equal(175, sequential.Results.Count);
     }
 }

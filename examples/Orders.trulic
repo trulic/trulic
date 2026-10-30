@@ -1,10 +1,17 @@
 module Commerce.Orders
 
 type Money: Decimal
-  check value >= 0.0 rejects InvalidMoney
+  check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {
-    (-0.01) rejects InvalidMoney
+    (-0.01) rejects OrderError.InvalidMoney
     (0.00) == 0.00
+  }
+
+type Rate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects OrderError.InvalidRate
+  verify "a rate is a share of the whole" {
+    (1.01) rejects OrderError.InvalidRate
+    (1.00) == 1.00
   }
 
 union OrderStatus {
@@ -16,6 +23,7 @@ union OrderStatus {
 
 error OrderError {
   InvalidMoney
+  InvalidRate
   InvalidPayment(Expected: Money, Received: Money)
 }
 
@@ -50,7 +58,7 @@ entity Order {
   }
 }
 
-pure AmountDue(order: Order, discount: Decimal): Money
+pure AmountDue(order: Order, discount: Rate): Money
   verify "discount applies to the total" {
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00

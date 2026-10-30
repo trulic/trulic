@@ -15,10 +15,17 @@ One module, three kinds of logic: a state machine on an entity, a pure function,
 module Commerce.Orders
 
 type Money: Decimal
-  check value >= 0.0 rejects InvalidMoney
+  check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {
-    (-0.01) rejects InvalidMoney
+    (-0.01) rejects OrderError.InvalidMoney
     (0.00) == 0.00
+  }
+
+type Rate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects OrderError.InvalidRate
+  verify "a rate is a share of the whole" {
+    (1.01) rejects OrderError.InvalidRate
+    (1.00) == 1.00
   }
 
 union OrderStatus {
@@ -30,6 +37,7 @@ union OrderStatus {
 
 error OrderError {
   InvalidMoney
+  InvalidRate
   InvalidPayment(Expected: Money, Received: Money)
 }
 
@@ -64,7 +72,7 @@ entity Order {
   }
 }
 
-pure AmountDue(order: Order, discount: Decimal): Money
+pure AmountDue(order: Order, discount: Rate): Money
   verify "discount applies to the total" {
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
@@ -145,6 +153,12 @@ public readonly record struct Money                     // implicit from decimal
     public static Money Create(decimal value);
 }
 
+public readonly record struct Rate                      // the same shape as Money
+{
+    public Rate(decimal Value);
+    public static Rate Create(decimal value);
+}
+
 public abstract record OrderStatus                       // one sealed record per variant under Variants
 {
     public static readonly OrderStatus Draft;
@@ -156,6 +170,7 @@ public abstract record OrderStatus                       // one sealed record pe
 public abstract record OrderError                        // exactly the members the module declares
 {
     public static readonly OrderError InvalidMoney;
+    public static readonly OrderError InvalidRate;
     public static OrderError InvalidPayment(Money expected, Money received);
 }
 
@@ -175,7 +190,7 @@ public static class OrderTransitions                     // the block's channel:
 
 public static class OrdersFunctions
 {
-    public static Money AmountDue(this Order order, decimal discount);
+    public static Money AmountDue(this Order order, Rate discount);
     public static bool IsOverdue(this Order order, DateTimeOffset moment);
 }
 ```
@@ -189,7 +204,7 @@ public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.Transi
     {
         OrderStatus.Variants.Draft =>
             !((global::Trulic.Runtime.TrulicEquality.AreEqual<Money>(amount, self.Total)))
-                ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment((global::Commerce.Orders.Money)(self.Total), amount)))
+                ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment(self.Total, amount)))
                 :
             global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = OrderStatus.Paid }),
         _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.NotAllowed(self.Status, "Pay")),
@@ -275,7 +290,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 - `examples/Shared.trulic`: shared aliases used by other example modules via imports
 - `examples/Core.trulic`: core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
-- `examples/EventsAndProjections.trulic`: write-side event emission and read-side projections
+- `examples/EventsAndProjections.trulic`: write-side event emission and read models
 - `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
 

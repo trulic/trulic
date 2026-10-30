@@ -232,8 +232,8 @@ public static class CSharpEmitter
         // same EmitCoerced path verify inputs use — an all-integer-literal
         // list against a List<Decimal> parameter must pin the declared element
         // width, not EmitList's untargeted long (CS1503). Registered before
-        // the entity/transition emission below: transition arrows and
-        // projection handlers make the same calls function bodies do. The
+        // the entity/transition emission below: transition arrows make the
+        // same calls function bodies do. The
         // visibility walk is the one the capability registry uses, handed the
         // lookup this method already computed.
         // The declaring module rides along: a callee's `rejects` clause names a
@@ -283,7 +283,6 @@ public static class CSharpEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         var tags = module.Declarations.OfType<TagDecl>().ToList();
 
         // Emit type aliases. Each struct also gets one implicit conversion per
@@ -325,7 +324,7 @@ public static class CSharpEmitter
                 parserRegistry,
                 docCrefs,
                 chainTypes,
-                rejection => RejectionForms.IdentityOf(rejection, rejectionScope));
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -459,8 +458,8 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
-        // Map of function name → rejection type, passed to function bodies and
-        // rejecting projection handlers (#370). A non-null map enables the
+        // Map of function name → rejection type, passed to function bodies
+        // (#370). A non-null map enables the
         // propagation; the callee registry set above decides each call (#704).
         var allFunctions = allModules is not null
             ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
@@ -490,6 +489,20 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
+                // A clause naming more than one owner rejects with a union of
+                // its own, nested beside the function (#751).
+                if (FunctionEmitter.ChannelsOf(decl) is { Groups.Count: > 1 } channels)
+                {
+                    sb.Append(RejectionUnionEmitter.Emit(
+                        FunctionEmitter.RejectionUnionName(decl),
+                        channels.Groups
+                            .Select(group => new RejectionUnionEmitter.Group(
+                                group.Name, ExpressionEmitter.GroupTypeName(group, emitContext, qualified: true)))
+                            .ToList(),
+                        $"The rejections {decl.Name} declares: {channels.Spelling}.",
+                        "    "));
+                    sb.AppendLine();
+                }
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
                     calleeCapabilities, docCrefs));
                 sb.AppendLine();
@@ -504,15 +517,6 @@ public static class CSharpEmitter
                 functions, types, className, emitContext, inferredEmits, emittedNamespace: ns);
             if (facadeBody is not null)
                 yield return ($"{EmittedTypeNames.FacadeClass(className)}.g.cs", Wrap(facadeBody));
-        }
-
-        // Emit projections. The hint name carries the `Projection` suffix so
-        // it does not collide with the state shape's file — a projection and
-        // its state shape share a name by convention.
-        foreach (var decl in projections)
-        {
-            var body = ProjectionEmitter.Emit(decl, rejectingFunctions);
-            yield return ($"{EmittedTypeNames.ForProjection(decl.Name)}.g.cs", Wrap(body));
         }
 
         // Emit tags as attribute classes

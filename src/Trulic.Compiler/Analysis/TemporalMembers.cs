@@ -264,7 +264,7 @@ public static class TemporalMembers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<Site, Member>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
             Record(root, analysis, shapes);
         return shapes;
     }

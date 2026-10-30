@@ -203,7 +203,12 @@ public class AliasWalkConvergenceTests
                     + "the two domain lookups read effective union/error payloads; alias resolution "
                     + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (3, 6, "the owner itself"),
+                (3, 7, "the owner itself, plus the index's domain of a constrained alias's own "
+                    + "rejections, read off that alias's checks by its own name with no chain (#751)"),
+            ["src/Trulic.Compiler/CodeGen/TypeEmitter.cs"] =
+                (6, 1, "keeps no walk to a domain. Its BaseType mentions spell the alias struct over "
+                    + "its base; its one domain lookup is AliasRejectionKinds.DomainOf, the alias's "
+                    + "OWN inline rejections read off its own checks, with no chain (#751)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
                 (5, 2, "routes the target and value-owner walks through ResolveUnionEntry; the "
                     + "value side no longer performs a separate direct domain lookup. The added alias mention "
@@ -215,11 +220,11 @@ public class AliasWalkConvergenceTests
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 10, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 11, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the ten domain lookups, "
-                    + "eight are unrelated to aliases (the error union a rejecting callee declares, "
+                    + "one binds `value` in an alias check clause. Of the eleven domain lookups, "
+                    + "nine are unrelated to aliases (the error union a rejecting callee declares, "
                     + "read by the handling form in the callee's own module (#860), a variant "
                     + "payload's type, the construction "
                     + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
@@ -230,9 +235,18 @@ public class AliasWalkConvergenceTests
                     + "whether a module-qualified construction's owner is the visible one, read by "
                     + "its own name with no chain (#694), and whether code gen must spell a union by "
                     + "its global name because the import list hides it, read by its own name with "
-                    + "no chain (#694)) and two "
+                    + "no chain (#694), and the declared error an alias's checks name, read by its "
+                    + "own name in the alias's module for the handling form of an alias call "
+                    + "(#751)) and two "
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
+            ["src/Trulic.Compiler/Analysis/RejectionChannels.cs"] =
+                (1, 2, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
+                    + "an alias and its bases for their CHECKS — the inline rejections a verify row "
+                    + "may name bare — through ModuleAnalysis.AliasDeclarationsOf, and ends at no "
+                    + "variant domain. Both domain lookups resolve a `rejects` channel's owner by its "
+                    + "own name with no chain: a whole declared error, and the alias whose inline "
+                    + "rejections a channel names (#751)"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "

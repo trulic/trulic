@@ -26,9 +26,9 @@ public static class ManifestEmitter
 {
     /// <summary>
     /// Convenience overload that emits the manifest with no imported-module
-    /// context. Equivalent to passing an empty list; projection verifies that
-    /// fold cross-module event unions still emit but fall back to less
-    /// precise variant resolution.
+    /// context. Equivalent to passing an empty list; rows of facts that fold
+    /// cross-module event unions still emit but fall back to less precise
+    /// variant resolution.
     /// </summary>
     /// <remarks>Alone, the module is the whole program, so a shape that
     /// decorates its union's graph (#744, Q5) emits the rows of the field
@@ -38,7 +38,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// True when <paramref name="module"/> has any verify-bearing function,
-    /// transition, or projection — i.e. <see cref="Emit"/> will emit at least
+    /// alias or transition — i.e. <see cref="Emit"/> will emit at least
     /// one <c>VerifyEntry</c>, which is the only thing that reads the Logic
     /// Hash map. Lets a whole-project caller
     /// (<see cref="CodeGenPipeline.EmitProject"/>) skip the O(declarations²)
@@ -58,15 +58,14 @@ public static class ManifestEmitter
     internal static bool HasVerifyRows(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
         || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
-        || TransitionDeclsWithVerify(module).Any()
-        || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
+        || TransitionDeclsWithVerify(module).Any();
 
     /// <summary>
     /// The declarations carrying a <c>verify … forall</c> claim, in
     /// declaration order, each with the owner its claims are named and
     /// grouped under: a function, and the host of a transitions block (#744),
-    /// whose claims group under the host as its verify rows do. A projection
-    /// cannot declare one, so this is the whole descriptor source.
+    /// whose claims group under the host as its verify rows do. This is the
+    /// whole descriptor source.
     /// </summary>
     private static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
     {
@@ -354,9 +353,6 @@ public static class ManifestEmitter
 
         var transitionsWithVerify = TransitionDeclsWithVerify(module).ToList();
 
-        var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
-            .Where(p => p.VerifyBlocks.Count > 0).ToList();
-
         // ADR-0024: the claims the manifest DESCRIBES but cannot run. They gate
         // emission alongside the verify rows, so a module whose only
         // obligations are forall claims still emits a manifest that lists
@@ -364,7 +360,7 @@ public static class ManifestEmitter
         var claimOwners = ClaimOwners(module).ToList();
 
         if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
-            && projectionsWithVerify.Count == 0 && claimOwners.Count == 0)
+            && claimOwners.Count == 0)
             yield break;
 
         var sb = new StringBuilder();
@@ -388,8 +384,10 @@ public static class ManifestEmitter
         // function, which only resolves in the emitted functions class — the
         // manifest is a separate static class. The qualifier rewrites such
         // calls, declining on any name a binding or a visible variant could
-        // own (see SiblingCallQualifier).
-        var siblingCalls = SiblingCallQualifier.Context.For(module, variantIndex, functionsClass);
+        // own (see SiblingCallQualifier), unless the typed table resolved the
+        // call to the function (#744; Codex 4408706838 sweep).
+        var siblingCalls = SiblingCallQualifier.Context.For(
+            module, variantIndex, functionsClass, _aliases is { } typed ? Analysis.TransitionTargets.CallsBy(typed) : null);
 
         // The Logic Hash (#207) stamped on each entry: the transitive content
         // hash of the verified target, keyed module-qualified. Computed across
@@ -411,11 +409,6 @@ public static class ManifestEmitter
         foreach (var (declName, transitions, unionParameters) in transitionsWithVerify)
         {
             EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
-        }
-
-        foreach (var projection in projectionsWithVerify)
-        {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         sb.AppendLine("    };");
@@ -542,7 +535,10 @@ public static class ManifestEmitter
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
+                var sequence = TransitionFacts.SequenceOf(block.Assertions[i]) is not null;
+                var assertion = sequence
+                    ? SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls)
+                    : SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -555,8 +551,82 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules));
+                    () =>
+                    {
+                        if (sequence)
+                            EmitFactSequenceRunBody(sb, declName, transitions, assertion, module, importedModules);
+                        else
+                            EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules);
+                    });
             }
+        }
+    }
+
+    /// <summary>
+    /// A row of facts (#744) folds its sequence through the block's
+    /// <c>Replay(events)</c>, from its seed, or, when it names the state it
+    /// starts <c>from</c>, through <c>Replay(state, events)</c> from that
+    /// state (a field machine's seed record with its governed field set to
+    /// it), and checks the state it ends in or, under the group's
+    /// <c>rejects</c>, the first rejection.
+    /// </summary>
+    private static void EmitFactSequenceRunBody(
+        StringBuilder sb, string declName, TransitionsBlock transitions, VerifyAssertion assertion,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var sequence = TransitionFacts.SequenceOf(assertion)!;
+        var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(module, importedModules))!;
+        var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
+        var eventType = ResolveDomainType(group.Union);
+        var stateCs = CommonEmitter.ResolveTypeName(declName);
+        var events = sequence.Elements.Select(evt => EmitFactEvent(evt, group.Union, module, importedModules));
+        var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
+        var replay = TransitionFacts.FromStateOf(assertion) is { } from
+            ? transitions.TargetField is { } governed
+                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
+                : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
+            : $"{transitionsType}.Replay({eventArray})";
+
+        if (group.Rejects is not null)
+        {
+            var call = new RowCall(replay, $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(group.Rejects)}>");
+            if (assertion.Expected.RejectsValue is not null)
+            {
+                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, group.Rejects.Format(), module, importedModules);
+                return;
+            }
+            sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
+            sb.AppendLine("                    if (!__outcome.IsOk)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
+        }
+        else
+        {
+            sb.AppendLine($"                    {stateCs} __state = {replay};");
+        }
+
+        var expected = assertion.Expected;
+        if (expected.PatternItems is not null)
+        {
+            EmitPatternItems(sb, expected.PatternItems, "__state",
+                TypeRef.Simple(declName, assertion.Location), module, importedModules);
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            var owns = OwnsTypeCases(module, declName, transitions);
+            var expectedType = owns ? stateCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            var expectedValue = owns
+                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                : EmitValue(expected.EqualityValue);
+            sb.AppendLine($"                    {expectedType} __expected = {expectedValue};");
+            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
+        }
+        else
+        {
+            sb.AppendLine("                    ctx.Pass();");
         }
     }
 
@@ -588,11 +658,14 @@ public static class ManifestEmitter
     {
         var input = ExpressionEmitter.EmitCoerced(assertion.Inputs[0], alias.BaseType);
         var aliasType = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
-        var call = $"{aliasType}.Create({input})";
+        // The throwing conversion: Create returns the rejection as a value
+        // (#751), and the row compares the identity the exception carries.
+        var call = $"(({aliasType})({input}))";
         if (assertion.Expected.RejectsValue is { } rejection)
         {
             var kind = CommonEmitter.ResolveVariantName(rejection);
-            var identity = RejectionForms.IdentityOf(rejection, Names()) ?? kind;
+            var identity = AliasRejectionKinds.RowIdentity(
+                rejection, AliasRejectionKinds.ChainOf(alias, _aliases!.Module, _aliases), Names()) ?? kind;
             sb.AppendLine("                    try");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        _ = {call};");
@@ -714,11 +787,17 @@ public static class ManifestEmitter
     {
         var call = new RowCall(
             BuildFunctionCall(sb, assertion, func, functionsClass),
-            FunctionEmitter.ReturnTypeOf(func, emits, context: null));
+            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name));
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
-        if (expected.RejectsValue is not null)
+        if (expected.RejectsValue is not null
+            && FunctionEmitter.ChannelsOf(func, Domains()) is { } channels
+            && NeedsChannelRow(channels))
+        {
+            EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
+        }
+        else if (expected.RejectsValue is not null)
         {
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
@@ -1091,6 +1170,15 @@ public static class ManifestEmitter
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
+    /// <summary>Whether <paramref name="declName"/> is a union with type
+    /// cases whose own block <paramref name="transitions"/> is: its state is
+    /// the union value, and an expected value of a case's type (a row's
+    /// <c>== Card { … }</c>) is that value at the union (#744 with #1241,
+    /// D8), which the union converts.</summary>
+    private static bool OwnsTypeCases(ModuleDecl module, string declName, TransitionsBlock transitions) =>
+        transitions.TargetField is null
+        && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
+
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
@@ -1215,8 +1303,14 @@ public static class ManifestEmitter
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
-            var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
+            // A type case's value lands at the union (#744 with #1241, D8),
+            // spelled as the typed table reads it.
+            var owns = OwnsTypeCases(module, declName, transitions);
+            var expectedCode = owns
+                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                : EmitValue(expected.EqualityValue);
+            var expectedType = owns ? ownerCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            sb.AppendLine($"                    {expectedType} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
         else
@@ -1446,6 +1540,11 @@ public static class ManifestEmitter
         if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
             return LiteralCastType(negated, targetType);
         if (expectedNode is not LiteralExpr lit) return null;
+        // A union with type cases holds the literal as a case (#1241, D8):
+        // the expected value is built at the union through the typed
+        // conversion, and the union's struct converts to no primitive, so
+        // both sides compare as the union's values.
+        if (HoldsTypeCases(targetType)) return null;
         return lit.Kind switch
         {
             LiteralKind.Decimal => "decimal",
@@ -1465,6 +1564,13 @@ public static class ManifestEmitter
             _ => null,
         };
     }
+
+    /// <summary>Whether <paramref name="type"/> is, or is an alias over, a
+    /// union that lists types as its cases.</summary>
+    private static bool HoldsTypeCases(TypeRef? type) =>
+        type is not null && _aliases?.BindType(type) is { } bound
+        && _aliases.ResolveBaseType(bound)?.Base is { } resolved
+        && _aliases.VariantDomainOf(resolved, _aliases.VariantInjectionScope()) is { HasTypeCases: true };
 
     /// <summary>The name of the built-in an alias resolves to, or null.</summary>
     private static string? AliasBaseName(TypeRef? type) =>
@@ -1548,6 +1654,86 @@ public static class ManifestEmitter
             }
         }
 
+        sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>
+    /// Whether a row against <paramref name="channels"/> resolves through the
+    /// channel set (#751): a clause that names a single member, an alias's own
+    /// rejection, or more than one owner. A clause of one whole declared error
+    /// keeps the path above.
+    /// </summary>
+    private static bool NeedsChannelRow(ChannelSet channels) =>
+        channels.Groups.Count > 1
+        || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
+
+    /// <summary>
+    /// A <c>rejects</c> row against a function whose clause lists channels
+    /// (#751). The row's member resolves among the kinds the clause carries: a
+    /// bare name to the one kind of that name, a qualified one to its owner's
+    /// kind. Through a union the test reads the kind the union wraps.
+    /// </summary>
+    private static void EmitChannelRejectsCheck(
+        StringBuilder sb, RowCall callExpr, AstNode rejectsValue, ChannelSet channels,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
+        sb.AppendLine("                    if (!__result.IsError)");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        if (RejectionForms.Resolve(rejectsValue) is not { } form)
+        {
+            sb.AppendLine($"                    ctx.Unverified(\"{Escape("the `rejects` expectation names no error member")}\");");
+            return;
+        }
+        var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
+        var spelled = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
+        RejectionKind? kind;
+        if (form.Owner is null)
+        {
+            var named = channels.KindsNamed(form.Variant);
+            kind = named.Count == 1 ? named[0] : null;
+        }
+        else
+        {
+            var written = RejectionForms.WrittenOwner(form, Names());
+            kind = written is null
+                ? null
+                : channels.Kinds.FirstOrDefault(k => k.Group.SameAs(written)
+                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
+        }
+        if (kind is null)
+        {
+            var message = $"{spelled} is not a rejection of {channels.Spelling}, the channels this call rejects with";
+            sb.AppendLine(
+                $"                    ctx.Fail(({ActualRejection("__result.Error")}), \"{Escape(spelled)}\", \"{Escape(message)}\");");
+            return;
+        }
+
+        var payload = PayloadItems(form, kind.Group);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        sb.AppendLine($"                    if ({errorAccess} is not {ExpressionEmitter.KindPatternType(kind)}{binding})");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+        if (payload is not null)
+        {
+            for (var i = 0; i < payload.Count; i++)
+            {
+                var (field, value) = payload[i];
+                EmitPayloadFieldCheck(
+                    sb,
+                    $"__rejected.{field.Name}",
+                    BindPayloadValue(value, field.Type, module),
+                    field.Type,
+                    $"__rejExp{i}",
+                    $"{form.Variant}.{field.Name}");
+            }
+        }
         sb.AppendLine("                    ctx.Pass();");
     }
 
@@ -1654,7 +1840,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Emits the <c>__mismatch</c> accumulator + pass/fail dispatch shared by
-    /// function, transition, and projection <c>is { … }</c> pattern checks.
+    /// function and transition <c>is { … }</c> pattern checks.
     /// Each item is either a <c>Path: Value</c> equality (compared via
     /// <see cref="System.Collections.Generic.EqualityComparer{T}"/> against
     /// <paramref name="subjectVar"/>.Path) or a Boolean predicate. Predicate
@@ -2285,112 +2471,8 @@ public static class ManifestEmitter
     /// </summary>
     private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
 
-    // ----------------------------------------------------------------------
-    // Projection verify entries (#262, brought in from main via merge)
-    // ----------------------------------------------------------------------
-
     /// <summary>
-    /// A projection verify case folds an event list from the projection's
-    /// <c>Initial</c> state through <c>Apply</c> and asserts the resulting
-    /// state with an equality or pattern expectation. Emitted as one entry
-    /// per assertion; the Run delegate materialises the fold inline.
-    /// </summary>
-    private static void EmitProjectionEntries(
-        StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
-        IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
-    {
-        var targetFunction = $"{module.Name}.{projection.Name}";
-        var logicHash = HashFor(targetHashes, targetFunction);
-        foreach (var block in projection.VerifyBlocks)
-        {
-            for (int i = 0; i < block.Assertions.Count; i++)
-            {
-                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
-                var entryName = VerifyEntryNaming.EntryName(projection.Name, block.Name, i, block.Assertions.Count);
-
-                EmitVerifyEntry(
-                    sb,
-                    entryName,
-                    block.Name,
-                    sourceFile,
-                    assertion.Location.Line,
-                    assertion.Location.Column,
-                    // Projections aggregate per-projection.
-                    targetFunction,
-                    logicHash,
-                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
-            }
-        }
-    }
-
-    private static void EmitProjectionRunBody(
-        StringBuilder sb, ProjectionDecl projection, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        var reducer = CommonEmitter.ResolveDeclaredTypeName(
-            module.Name, EmittedTypeNames.ForProjection(projection.Name));
-        var eventType = ResolveDomainType(projection.EventUnion);
-        var emittedEvents = events
-            .Select(evt => EmitProjectionEvent(evt, module, importedModules))
-            .ToList();
-
-        // #370: a projection with a declared contract folds through `Replay`,
-        // whose loop short-circuits on the first rejection — so a verify row
-        // exercises the real replay path, not a re-implementation of it.
-        if (projection.Rejects is not null)
-        {
-            var stateCs = CommonEmitter.ResolveTypeName(projection.Name);
-            var replay = new RowCall(
-                $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})",
-                $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(projection.Rejects)}>");
-            if (assertion.Expected.RejectsValue is not null)
-            {
-                EmitRejectsCheck(
-                    sb, replay, assertion.Expected.RejectsValue,
-                    projection.Rejects.Format(),
-                    module, importedModules);
-                return;
-            }
-
-            sb.AppendLine($"                    {replay.Type} __outcome = {replay.Expression};");
-            sb.AppendLine("                    if (__outcome.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
-        }
-        else
-        {
-            sb.AppendLine($"                    {CommonEmitter.ResolveTypeName(projection.Name)} __state = {reducer}.Initial;");
-            foreach (var emittedEvent in emittedEvents)
-                sb.AppendLine($"                    __state = {reducer}.Apply(__state, {emittedEvent});");
-        }
-
-        var expected = assertion.Expected;
-        if (expected.PatternItems is not null)
-        {
-            EmitPatternItems(
-                sb, expected.PatternItems, "__state",
-                TypeRef.Simple(projection.Name, assertion.Location), module, importedModules);
-        }
-        else if (expected.EqualityValue is not null)
-        {
-            var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
-            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
-        }
-        else
-        {
-            sb.AppendLine("                    ctx.Pass();");
-        }
-    }
-
-    /// <summary>
-    /// Emits an event value for a projection fold. A braced event literal
+    /// Emits an event value for a row of facts (#744). A braced event literal
     /// (<c>OrderEvent.OrderSubmitted { ... }</c>) is lowered to the union's
     /// positional factory, with each field ordered by its declaration and
     /// coerced to its declared type; other forms are emitted as written.
@@ -2398,11 +2480,13 @@ public static class ManifestEmitter
     /// imported modules so a cross-module event union still emits a valid
     /// factory call.
     /// </summary>
-    private static string EmitProjectionEvent(
-        AstNode evt, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    private static string EmitFactEvent(
+        AstNode evt, TypeRef union, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
+        // A type case's value (#744 with #1241, D8) lands at the group's
+        // union, spelled as the typed table reads it.
         if (evt is not ConstructExpr construct)
-            return EmitValue(evt);
+            return CoerceValue(evt, union);
 
         var sourceTypeName = ExpressionEmitter.StripImportQualifier(construct.Type.Name);
         var parts = sourceTypeName.Split('.');
@@ -2410,7 +2494,7 @@ public static class ManifestEmitter
             ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
             : null;
         if (variant is null)
-            return EmitValue(evt);
+            return CoerceValue(evt, union);
 
         var typeName = $"{ResolveDomainType(TypeRef.Simple(parts[0]))}.{parts[^1]}";
 

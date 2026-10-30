@@ -21,4 +21,4 @@ type Accepted: Grade
         Pass => true
         Merit => true
         Fail => false
-    } rejects NotAccepted("a failing grade is not accepted")
+    } rejects GradeError.NotAccepted("a failing grade is not accepted")

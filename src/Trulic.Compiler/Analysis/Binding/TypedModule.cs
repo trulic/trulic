@@ -111,6 +111,7 @@ internal sealed class TypedModule
     private readonly Dictionary<AstNode, BoundType> _slots = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _slotsAt = new();
     private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
+    private readonly Dictionary<SiteKey, Symbol> _pathHeadsAt = new();
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
@@ -330,6 +331,24 @@ internal sealed class TypedModule
 
     internal bool UsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Contains(value);
 
+    private readonly HashSet<AstNode> _operands = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _operandsAt = new();
+
+    /// <summary>An operand of a binary operator, typed by the other operand
+    /// (#751): the host reads it as the operator's scalar, so its slot is no
+    /// landing. <c>n &gt; 1000</c> at <c>n: Small</c> runs as
+    /// <c>n.Value &gt; 1000</c>.</summary>
+    internal void RecordOperand(AstNode operand)
+    {
+        _operands.Add(operand);
+        _operandsAt.Add(SiteKey.Of(operand));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is an operand of a binary
+    /// operator (<see cref="RecordOperand"/>).</summary>
+    internal bool IsOperand(AstNode node) =>
+        _operands.Contains(node) || _operandsAt.Contains(SiteKey.Of(node));
+
     private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
 
     /// <summary>An unannotated <c>let</c> whose value took its type from a
@@ -363,6 +382,16 @@ internal sealed class TypedModule
         _slots[node] = slot;
         _slotsAt[SiteKey.Of(node)] = slot;
     }
+
+    /// <summary>The slot the typing pass checked <paramref name="node"/>
+    /// against where the node's type does not convert to it; null where the
+    /// node fits its slot, or fills none.</summary>
+    internal BoundType? MisfitSlotAt(AstNode node) =>
+        _misfits.TryGetValue(node, out var slot) ? slot : null;
+
+    internal void RecordMisfit(AstNode node, BoundType slot) => _misfits[node] = slot;
+
+    private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
 
     private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();
@@ -447,6 +476,16 @@ internal sealed class TypedModule
         _symbolsAt[SiteKey.Of(node)] = symbol;
     }
 
+    /// <summary>What the head of a dotted path that reads a member of a
+    /// value resolves to (<c>Marks</c> of <c>Marks.all(…)</c>): a field, a
+    /// parameter or another value name, as a bare name there would. Null
+    /// where the path's head is no value the table resolved.</summary>
+    internal Symbol? PathHeadSymbolOf(QualifiedIdentifierExpr path) =>
+        _pathHeadsAt.TryGetValue(SiteKey.Of(path), out var symbol) ? symbol : null;
+
+    internal void RecordPathHead(QualifiedIdentifierExpr path, Symbol head) =>
+        _pathHeadsAt[SiteKey.Of(path)] = head;
+
     /// <summary>The receiver an intrinsic member call reads: <c>List&lt;T&gt;</c>
     /// for <c>xs.map(…)</c>. The emitter spells the element from it.</summary>
     internal BoundType? ReceiverOf(AstNode call) =>
@@ -487,10 +526,24 @@ internal sealed class TypedModule
 
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
-    /// entry through it.</summary>
+    /// entry through it.
+    /// <para>
+    /// The rewriter's <c>self.&lt;field&gt;</c> (a bare field read in a
+    /// transition arrow or a fact, #744) is the place of the name it
+    /// replaces: the typing pass types the name as written, and the emitter
+    /// reads the rewritten access, which spans the name. Its <c>self</c> is
+    /// synthesized without an end, which no parsed node lacks, so a written
+    /// <c>self.Field</c> keeps its own place.
+    /// </para>
+    /// </summary>
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End)
     {
-        public static SiteKey Of(AstNode node) => new(node.GetType(), node.Location, node.End);
+        public static SiteKey Of(AstNode node) => node is MemberAccessExpr
+            {
+                Object: IdentifierExpr { Name: "self", End: null },
+            }
+            ? new(typeof(IdentifierExpr), node.Location, node.End)
+            : new(node.GetType(), node.Location, node.End);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

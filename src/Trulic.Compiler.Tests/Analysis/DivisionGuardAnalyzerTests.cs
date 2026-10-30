@@ -1374,7 +1374,7 @@ public class DivisionGuardAnalyzerTests
     /// The source-position matrix. Function verifies cover every branch of
     /// <c>AssertionRoots</c>. forall repeat input, where, and
     /// expectation positions to exercise their distinct scopes. Transition and
-    /// projection verifies cover input, equality, rejection, field-pattern, and
+    /// fact-row verifies cover input, equality, rejection, field-pattern, and
     /// predicate-pattern positions. Their grammars reject emits and tagged
     /// expectations; <c>NegativeParserTests</c> pins those exclusions.
     /// </summary>
@@ -1391,8 +1391,8 @@ public class DivisionGuardAnalyzerTests
         TransitionCheckRejectsPayload,
         TransitionTarget,
         TransitionWithUpdate,
-        ProjectionInit,
-        ProjectionHandler,
+        BlockInitRecord,
+        FactWithUpdate,
         ExampleValue,
         VerifyInput,
         VerifyEqualityExpectation,
@@ -1415,11 +1415,11 @@ public class DivisionGuardAnalyzerTests
         TransitionVerifyPatternExpectation,
         TransitionVerifyPatternPredicate,
         TransitionVerifyRejectsExpectation,
-        ProjectionVerifyInput,
-        ProjectionVerifyEqualityExpectation,
-        ProjectionVerifyPatternExpectation,
-        ProjectionVerifyPatternPredicate,
-        ProjectionVerifyRejectsExpectation,
+        FactRowInput,
+        FactRowEqualityExpectation,
+        FactRowPatternExpectation,
+        FactRowPatternPredicate,
+        FactRowRejectsExpectation,
     }
 
     public static TheoryData<SharedRootPosition, bool> SharedRootPositions()
@@ -1718,22 +1718,26 @@ public class DivisionGuardAnalyzerTests
             $"target {divisor}"),
         SharedRootPosition.TransitionWithUpdate => TransitionFixture(
             $"with {divisor}"),
-        SharedRootPosition.ProjectionInit => $$"""
+        SharedRootPosition.BlockInitRecord => $$"""
             module Test.DivisionRoots
             union Ev { Bumped(Amount: Decimal) }
-            shape Tally { Count: Decimal }
-            projection Tally handles Ev {
-              init { Count: 1.0 / {{divisor}} }
-              when Bumped(evt) { return state; }
+            shape Tally {
+              Count: Decimal
+              transitions {
+                init { Count: 1.0 / {{divisor}} }
+                Ev { Bumped: _ => unchanged }
+              }
             }
             """,
-        SharedRootPosition.ProjectionHandler => $$"""
+        SharedRootPosition.FactWithUpdate => $$"""
             module Test.DivisionRoots
             union Ev { Bumped(Amount: Decimal) }
-            shape Tally { Count: Decimal }
-            projection Tally handles Ev {
-              init { Count: 0.0 }
-              when Bumped(evt) { return state with { Count: 1.0 / {{divisor}} }; }
+            shape Tally {
+              Count: Decimal
+              transitions {
+                init { Count: 0.0 }
+                Ev { Bumped evt: _ => with { Count: 1.0 / {{divisor}} } }
+              }
             }
             """,
         SharedRootPosition.ExampleValue => $$"""
@@ -1855,23 +1859,15 @@ public class DivisionGuardAnalyzerTests
             $"Go(Ent.Start, 1.0) is {{ Amount: > 1.0 / {divisor} }}"),
         SharedRootPosition.TransitionVerifyRejectsExpectation => TransitionVerifyFixture(
             $"Go(Ent.Start, 1.0) rejects E.Amount(1.0 / {divisor})"),
-        SharedRootPosition.ProjectionVerifyInput => $$"""
-            module Test.DivisionRoots
-            union Ev { Bumped(Amount: Decimal) }
-            shape Tally { Count: Decimal }
-            projection Tally handles Ev {
-              init { Count: 0.0 }
-              when Bumped(evt) { return state; }
-              verify "row" { [Ev.Bumped(1.0 / {{divisor}})] is { Count: 1.0 } }
-            }
-            """,
-        SharedRootPosition.ProjectionVerifyEqualityExpectation => ProjectionVerifyFixture(
+        SharedRootPosition.FactRowInput => FactRowFixture(
+            $"[Ev.Bumped(1.0 / {divisor})] is {{ Count: 1.0 }}"),
+        SharedRootPosition.FactRowEqualityExpectation => FactRowFixture(
             $"[Ev.Bumped(1.0)] == 1.0 / {divisor}"),
-        SharedRootPosition.ProjectionVerifyPatternExpectation => ProjectionVerifyFixture(
+        SharedRootPosition.FactRowPatternExpectation => FactRowFixture(
             $"[Ev.Bumped(1.0)] is {{ Count: 1.0 / {divisor} }}"),
-        SharedRootPosition.ProjectionVerifyPatternPredicate => ProjectionVerifyFixture(
+        SharedRootPosition.FactRowPatternPredicate => FactRowFixture(
             $"[Ev.Bumped(1.0)] is {{ Count: > 1.0 / {divisor} }}"),
-        SharedRootPosition.ProjectionVerifyRejectsExpectation => ProjectionVerifyFixture(
+        SharedRootPosition.FactRowRejectsExpectation => FactRowFixture(
             $"[Ev.Bumped(1.0)] rejects E.Amount(1.0 / {divisor})"),
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
     };
@@ -1988,15 +1984,17 @@ public class DivisionGuardAnalyzerTests
         }
         """;
 
-    private static string ProjectionVerifyFixture(string assertion) => $$"""
+    private static string FactRowFixture(string assertion) => $$"""
         module Test.DivisionRoots
         error E { Amount(Value: Decimal) }
         union Ev { Bumped(Amount: Decimal) }
-        shape Tally { Count: Decimal }
-        projection Tally handles Ev rejects E {
-          init { Count: 0.0 }
-          when Bumped(evt) { return state; }
-          verify "row" { {{assertion}} }
+        shape Tally {
+          Count: Decimal
+          transitions {
+            init { Count: 0.0 }
+            Ev { Bumped: _ => unchanged }
+            verify "row" { {{assertion}} }
+          }
         }
         """;
 

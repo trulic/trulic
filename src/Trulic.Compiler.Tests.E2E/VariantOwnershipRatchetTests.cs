@@ -83,6 +83,14 @@ public class VariantOwnershipRatchetTests
                 (1, "raw is right for the D4 join's candidate set only: which visible unions list types as cases "
                     + "is a declaration question (#1241, D4); every case they hold is read through the variant "
                     + "domain (ConversionLattice.TypeCaseFit)"),
+            ["src/Trulic.Compiler/Analysis/TransitionTargets.cs"] =
+                (1, "raw is right: whether any union of the program lists a type as a case decides whether "
+                    + "an arrow's target can enter one (#744 with #1241, D8), a HOST question; the case a target "
+                    + "enters is read off the typed table, and no variant is resolved"),
+            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
+                (1, "raw is right: whether the union that owns a transitions block lists a type as a case "
+                    + "decides how a row's expected state is written (#744 with #1241, D8), a HOST question; "
+                    + "no variant is resolved"),
         };
 
     /// <summary>
@@ -127,12 +135,18 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (5, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "a union's `cases` list its declared inline cases after its type cases (#1241, D8), "
-                    + "and the transition graph reads the declared states of its union (#744)"),
-            ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
                 (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "the transition graph reads the declared states of its union (#744)"),
+                    + "a union's `cases` list its declared inline cases after its type cases (#1241, D8), "
+                    + "the transition graph reads the declared states of its union (#744), and a fact's `_` "
+                    + "arrow draws an edge from each of them (#744, PR 4). Ratcheted 6 -> 4 in #744 PR 4 with "
+                    + "#1241 D8: a block's states are read through TransitionFacts.StatesOf, which lists its "
+                    + "union's type cases with its inline cases"),
+            ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
+                (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "the transition graph reads the declared states of its union (#744), and the fact table "
+                    + "reads them to leave out an arm an earlier arrow takes first (#744, PR 4). Ratcheted "
+                    + "5 -> 3 in #744 PR 4 with #1241 D8: a block's states are read through "
+                    + "TransitionFacts.StatesOf, which lists its union's type cases with its inline cases"),
 
             // The owner itself (#613): the ONLY place effective variant domains
             // are derived from raw declarations. Every name-resolution consumer
@@ -144,10 +158,15 @@ public class VariantOwnershipRatchetTests
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (2, "raw is right: the declared states of a transitions target union and a projection's "
-                    + "declared event variants, both author-declared surfaces; every name-resolution path "
+                (3, "raw is right: the declared states of a transitions target union and a handles "
+                    + "group's declared event variants, both author-declared surfaces; every name-resolution path "
                     + "routes through VariantDomains (#613). Ratcheted 3 -> 2 in #744: no member is injected "
-                    + "into a transition's error union, so the clash check went away"),
+                    + "into a transition's error union, so the clash check went away. 2 -> 5 in #744 PR 4: a "
+                    + "handles group's facts are checked against the declared states, and a record seed's "
+                    + "governed field must name one (TRULIC2006, and its help names the first). 5 -> 4 in "
+                    + "#744 PR 4 (D5): the projection's own variant read went with its analysis. 4 -> 3 in "
+                    + "#744 PR 4 with #1241 D8: a block's states are read through TransitionFacts.StatesOf, "
+                    + "which lists its union's type cases with its inline cases"),
             ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
                 (2, "raw is right: validates the tag applications the author wrote on declared variant fields "
                     + "(injected variants carry no tags); the variant payload lookup routes through the owner"),

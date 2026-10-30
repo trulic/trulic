@@ -470,7 +470,7 @@ pure Grid(x: Integer, y: Integer): String {
     // ------------------------------------------------------------------
     // Completeness — tables are lowered from more than function bodies. A
     // bounded gap must be caught in a function `check`, a shape/entity
-    // declaration check, and a projection handler, not only direct bodies.
+    // declaration check, and a read model's fact, not only direct bodies.
     // ------------------------------------------------------------------
 
     [Fact]
@@ -516,43 +516,10 @@ type Gauge: Integer check (table (value) {
         Assert.Contains("Gauge", cov.TargetFunction);
     }
 
-    [Fact]
-    public void GapInsideProjectionHandler_IsCaught()
-    {
-        // A decision table in a projection `when` handler. The column is a
-        // `let` binding of a `state` field, whose type is inferred so the
-        // column encodes — the generator enumerates projection roots.
-        var results = RunResults(@"
-module Test.Tables
-
-union Ev {
-  Bumped(Amount: Integer)
-}
-
-shape Dash {
-  Score: Integer
-}
-
-projection Dash handles Ev {
-  init {
-    Score: 0,
-  }
-
-  when Bumped(evt) {
-    let s = state.Score;
-    return state with {
-      Score: table (s) {
-        (< 100) => 1
-        (>= 150) => 2
-      },
-    };
-  }
-}
-");
-        var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Failed, cov.State);
-        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
-    }
+    // GapInsideProjectionHandler_IsCaught is retired (#744 D5): it tabled a
+    // `let` of the implicit `state`. A fact has neither: its `with` reads the
+    // record's fields, and a table's column is a lowercase name, so the one
+    // column a fact could table is its binding, the whole variant.
 
     // ------------------------------------------------------------------
     // An ERROR variant's payload binder types a nested table exactly
@@ -2167,10 +2134,21 @@ pure Route(s: Status): Integer {
     [Fact]
     public void RealValueField_IsNotPeeled_ColumnTypesAsTheField()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         // Mirrors the dogfooded `Recognized(Value: ConfigSeverity)`: a union
-        // variant with a real `Value` field. `let v = evt.Value` must resolve
-        // to the field's type (Integer), so the table discharges — not be peeled
-        // to the variant type (which would refuse).
+        // variant with a real `Value` field. `evt.Value` must resolve to the
+        // field's type (Integer), so the table discharges — not be peeled to
+        // the variant type (which would refuse). Re-expressed from a projection
+        // handler's `let` (#744, D5): a fact holds no `let` and a table's
+        // column is a lowercase name, so the fact passes `evt.Value` to a pure
+        // helper whose parameter the table reads.
         var results = RunResults(@"
 module Test.Tables
 
@@ -2179,23 +2157,22 @@ union SeverityParse {
   Unrecognized
 }
 
-shape Dash {
-  Score: Integer
+pure Grade(n: Integer): Integer {
+  return table (n) {
+    (< 100) => 1
+    (>= 150) => 2
+  };
 }
 
-projection Dash handles SeverityParse {
-  init {
-    Score: 0,
-  }
+shape Dash {
+  Score: Integer
 
-  when Recognized(evt) {
-    let v = evt.Value;
-    return state with {
-      Score: table (v) {
-        (< 100) => 1
-        (>= 150) => 2
-      },
-    };
+  transitions {
+    init { Score: 0 }
+
+    SeverityParse {
+      Recognized evt: _ => with { Score: Grade(evt.Value) }
+    }
   }
 }
 ");
@@ -2314,13 +2291,23 @@ pure Shadow(x: PositiveInt): String {
     }
 
     // ------------------------------------------------------------------
-    // Finding D — a projection event-payload field column types (union
-    // variant fields resolve), so the table discharges instead of refusing.
+    // Finding D — a fact's event-payload field types (union variant fields
+    // resolve), so the table it reaches discharges instead of refusing.
+    // Re-expressed from a projection handler's `let` (#744, D5): the fact
+    // passes the field to a pure helper, whose parameter the table reads.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ProjectionEventFieldColumn_TypesAndDischarges()
+    public void FactEventFieldColumn_TypesAndDischarges()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables
 
@@ -2328,28 +2315,27 @@ union Ev {
   Bumped(Amount: Integer)
 }
 
-shape Dash {
-  Score: Integer
+pure Grade(n: Integer): Integer {
+  return table (n) {
+    (< 100) => 1
+    (>= 150) => 2
+  };
 }
 
-projection Dash handles Ev {
-  init {
-    Score: 0,
-  }
+shape Dash {
+  Score: Integer
 
-  when Bumped(evt) {
-    let a = evt.Amount;
-    return state with {
-      Score: table (a) {
-        (< 100) => 1
-        (>= 150) => 2
-      },
-    };
+  transitions {
+    init { Score: 0 }
+
+    Ev {
+      Bumped evt: _ => with { Score: Grade(evt.Amount) }
+    }
   }
 }
 ");
-        // `evt.Amount` is a union-variant field of type Integer, so the column
-        // types and the gap [100,150) is caught rather than refused.
+        // `evt.Amount` is a union-variant field of type Integer, so the helper's
+        // column types and the gap [100,150) is caught rather than refused.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -3027,6 +3013,35 @@ pure Route(x: Integer): Integer {
         var coverage = Coverage(results);
         Assert.Equal(2, coverage.Count);
         Assert.All(coverage, c => Assert.Equal(VerificationState.Verified, c.State));
+    }
+
+    [Fact]
+    public void TableAfterAnEarlyExit_ReadsTheNegatedGuard_AsAnElseWould()
+    {
+        // The guard clause narrows the table to `x >= 10`, as an explicit
+        // `else` does (#751). Read without it, the table had a false gap at
+        // 5..9 and its dead first row read as reachable.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (x < 10) {
+    return 1;
+  }
+  return table (x) {
+    (< 5) => 3
+    (>= 10) => 2
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 1", dead.Message, System.StringComparison.Ordinal);
+        Assert.Single(reach, r => r.State == VerificationState.Verified);
     }
 
     [Fact]
@@ -3720,15 +3735,23 @@ pure Route(z: String): Integer {
     }
 
     // ------------------------------------------------------------------
-    // A projection handler's event binding is typed
+    // A fact's event binding (a projection handler's before #744 D5) is typed
     // owner-qualified (`Union.Variants.Variant`), so `evt.Amount` resolves via
     // the owner-keyed variant index and a same-named variant in another visible
     // union doesn't poison the payload into an untyped Refusal.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ProjectionHandlerEventBinding_CollidingVariant_TypesViaOwner_Discharges()
+    public void FactEventBinding_CollidingVariant_TypesViaOwner_Discharges()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables
 
@@ -3740,30 +3763,30 @@ union Other {
   Bumped(Amount: String)
 }
 
-shape Dash {
-  Score: Integer
+pure Grade(n: Integer): Integer {
+  return table (n) {
+    (< 0) => 1
+    (>= 0) => 2
+  };
 }
 
-projection Dash handles Ev {
-  init {
-    Score: 0,
-  }
+shape Dash {
+  Score: Integer
 
-  when Bumped(evt) {
-    let a = evt.Amount;
-    return state with {
-      Score: table (a) {
-        (< 0) => 1
-        (>= 0) => 2
-      },
-    };
+  transitions {
+    init { Score: 0 }
+
+    Ev {
+      Bumped evt: _ => with { Score: Grade(evt.Amount) }
+    }
   }
 }
 ");
         // `Other.Bumped(Amount: String)` poisons the bare (Bumped, Amount) key, but
-        // the handler binding carries its event union `Ev`, so `evt.Amount` types
-        // Integer via the owner-keyed index and the partition is Verified; a bare
-        // lookup would hit the poison, un-type `a`, and Refuse the table.
+        // the fact's binding carries its event union `Ev`, so `evt.Amount` types
+        // Integer via the owner-keyed index, the helper takes it, and the
+        // partition is Verified. Re-expressed from a projection handler's `let`
+        // (#744, D5): a fact passes the field to a pure helper.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }

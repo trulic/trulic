@@ -25,17 +25,26 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     private PositivePoint(Point value, bool __checked) => __value = value;
 
-    public Point Value { get => __value; init => __value = Create(value).__value; }
+    public Point Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out Point Value) => Value = __value;
 
-    public static PositivePoint Create(Point value)
+    /// <summary>The value as a PositivePoint, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
+    {
+        if (!(UfcsEmitTargetFunctions.Validate(value)))
+            return global::Trulic.Runtime.Result.Error<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("not in the positive quadrant"));
+        return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
+    }
+
+    private static PositivePoint Checked(Point value)
     {
         if (!(UfcsEmitTargetFunctions.Validate(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
-                $"Value '{value}' is not a valid PositivePoint");
+                $"Value '{value}' is not a valid PositivePoint: not in the positive quadrant",
+                rejection: CrateError.Invalid("not in the positive quadrant"));
         return new PositivePoint(value, __checked: true);
     }
 
@@ -46,7 +55,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     }
 
     public static implicit operator Point(PositivePoint self) => self.Value;
-    public static implicit operator PositivePoint(Point value) => Create(value);
+    public static implicit operator PositivePoint(Point value) => Checked(value);
 
     public bool Equals(PositivePoint other) => global::Trulic.Runtime.TrulicEquality.AreEqual<Point>(this.Value, other.Value);
 
@@ -740,13 +749,6 @@ public sealed record Counter(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    /// <summary>
-    /// Example: Zero
-    /// </summary>
-    public static readonly Counter Zero = new(
-        Total: 0
-    );
-
 
     public static global::Trulic.Runtime.ParseResult<Counter> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Counter> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -769,6 +771,47 @@ public sealed record Counter(
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Counter>(new Counter(Total)) : global::Trulic.Runtime.ParseResult.Failure<Counter>(errors);
     }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class CounterTransitions
+{
+    /// <summary>The record the block's <c>init</c> seeds.</summary>
+    public static Counter Initial => new Counter(Total: 0);
+
+    /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
+    public static Counter Apply(Counter self, global::Test.UfcsEmitTarget.Ev @event)
+    {
+        switch (@event)
+        {
+            case global::Test.UfcsEmitTarget.Ev.Variants.Tick __fact:
+            {
+                global::Test.UfcsEmitTarget.Ev.Variants.Tick evt = __fact;
+                return self switch
+                {
+                    _ => self with { Total = checked(UfcsEmitTargetFunctions.Double(self.Total) + UfcsEmitTargetFunctions.Double(evt.G)) },
+                };
+            }
+            default:
+                throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
+        }
+    }
+
+    /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
+    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events)
+    {
+        if (events is null) throw new global::System.ArgumentNullException(nameof(events));
+        Counter __state = state;
+        foreach (global::Test.UfcsEmitTarget.Ev __event in events)
+        {
+            __state = Apply(__state, __event);
+        }
+        return __state;
+    }
+
+    /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>.</summary>
+    public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events) => Replay(Initial, events);
+
 }
 
 // ==========================================================================
@@ -827,15 +870,6 @@ public static class UfcsEmitTargetFunctions
     }
 
     /// <summary>
-    /// Folds one step of the projection&apos;s accumulator.
-    /// </summary>
-    public static Counter Bump(this Counter s)
-    {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Counter>(0, "s", s);
-        return new Counter(Total: checked(s.Total + 1));
-    }
-
-    /// <summary>
     /// Called on the event payload rather than on the accumulator.
     /// </summary>
     public static long Double(long n)
@@ -844,49 +878,6 @@ public static class UfcsEmitTargetFunctions
         return checked(n * 2);
     }
 
-}
-
-// ==========================================================================
-// CounterProjection.g.cs
-// ==========================================================================
-// <auto-generated/>
-#nullable enable
-using System.Linq;
-using Trulic.Runtime;
-
-namespace Test.UfcsEmitTarget;
-
-[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public static class CounterProjection
-{
-    public static Counter Initial => new Counter(Total: 0);
-
-    public static Counter Apply(Counter state, global::Test.UfcsEmitTarget.Ev @event)
-    {
-        switch (@event)
-        {
-            case global::Test.UfcsEmitTarget.Ev.Variants.Tick evt:
-            {
-                Counter bumped = UfcsEmitTargetFunctions.Bump(state);
-                return new Counter(Total: checked(bumped.Total + UfcsEmitTargetFunctions.Double(evt.G)));
-            }
-            default:
-                return state;
-        }
-    }
-
-    public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events)
-    {
-        if (events is null) throw new global::System.ArgumentNullException(nameof(events));
-        Counter __state = state;
-        foreach (global::Test.UfcsEmitTarget.Ev __event in events)
-        {
-            __state = Apply(__state, __event);
-        }
-        return __state;
-    }
-
-    public static Counter Replay(global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events) => Replay(Initial, events);
 }
 
 // ==========================================================================

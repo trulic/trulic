@@ -145,7 +145,6 @@ TRULIC2136	DuplicateEnumAlias
 TRULIC2137	EnumDiscriminantOutOfRange
 TRULIC2138	EnumMemberApplied
 TRULIC2139	EffectfulCallInConditionalPosition
-TRULIC2140	EmittingCallInProjectionHandler
 TRULIC2141	EffectfulCallInCheckClause
 TRULIC2142	WholeNumberConstantOutsideSlotRange
 TRULIC2143	OptionPayloadOutsideElementRange
@@ -175,6 +174,11 @@ TRULIC2166	UnionCaseOverlap
 TRULIC2167	TypeParameterUnionCase
 TRULIC2168	AmbiguousUnionCase
 TRULIC2169	HostMemberName
+TRULIC2170	AmbiguousRejection
+TRULIC2171	UnknownRejectionChannel
+TRULIC2172	RejectionMessageAsPayload
+TRULIC2173	SureLandingFailure
+TRULIC2174	SourcePatternBindingsDiffer
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -194,6 +198,8 @@ TRULIC3016	ProofRefusedDefectReachable
 TRULIC3017	IndistinguishableMutationVariant
 TRULIC3018	ProofAssumptionEvidence
 TRULIC3019	ExternMissingJustification
+TRULIC3020	UnprovenLanding
+TRULIC3021	LandingSoundnessAlarm
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

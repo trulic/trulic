@@ -887,23 +887,17 @@ flowchart LR
 </ul>
 </div>
 <div class="decl" id="d-Examples.Core.SplitEvenly" data-name="splitevenly">
-<h3><code>pure SplitEvenly(total: Money, parts: Integer): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
-<p><strong>Rejects:</strong> <code>MathError</code></p>
-<p><strong>Preconditions:</strong></p>
-<ul>
-<li><code>parts != 0</code> rejects <code>MathError.DivideByZero</code></li>
-</ul>
+<h3><code>pure SplitEvenly(total: Money, parts: Quantity): Money</code></h3>
+<p><code>parts</code> is a <code>Quantity</code>, so it is positive: the quotient of a <code>Money</code>
+and a positive count is never negative, and Z3 proves that it lands as
+<code>Money</code>. With an <code>Integer</code>, <code>parts = -1</code> makes it negative.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Exact division</strong> <em>[verified]</em>
 <ul>
 <li><code>(20.00, 2)</code> == 10.00</li>
-</ul>
-</li>
-<li><strong>Rejects division by zero</strong> <em>[verified]</em>
-<ul>
-<li><code>(20.00, 0)</code> rejects MathError.DivideByZero</li>
+<li><code>(20.00, 4)</code> == 5.00</li>
 </ul>
 </li>
 </ul>
@@ -950,20 +944,14 @@ carries the author's chosen error.</p>
 </ul>
 </div>
 <div class="decl" id="d-Examples.Core.SplitBill" data-name="splitbill">
-<h3><code>pure SplitBill(totalBill: Money, guestCount: Integer): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
-<p><strong>Rejects:</strong> <code>MathError</code></p>
-<p><strong>Preconditions:</strong></p>
-<ul>
-<li><code>guestCount != 0</code> rejects <code>MathError.DivideByZero</code></li>
-</ul>
+<h3><code>pure SplitBill(totalBill: Money, guestCount: Quantity): Money</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Decorated division with HalfUp</strong> <em>[verified]</em>
 <ul>
 <li><code>(10.00, 3)</code> == 3.33</li>
 <li><code>(0.05, 2)</code> == 0.03</li>
-<li><code>(10.00, 0)</code> rejects MathError.DivideByZero</li>
 </ul>
 </li>
 </ul>
@@ -1071,6 +1059,26 @@ Total: 120.00
 <tr><td><code>LastActivityAt</code></td><td><code>Option&lt;Instant&gt;</code></td><td>—</td><td>—</td></tr>
 </tbody>
 </table>
+<p><strong>Built from:</strong> <code>OrderEvent</code></p>
+<p><strong>Initial record:</strong> <code>CustomerId: Uuid.Empty</code>, <code>OrdersSubmitted: 0</code>, <code>TotalPaid: 0.00</code>, <code>LastActivityAt: None</code></p>
+<table>
+<thead>
+<tr><th>Fact</th><th>Arrow</th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderSubmitted evt</code></td><td><code>_ =&gt; with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
+</tbody>
+</table>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>counts submissions and accumulates payments</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 }</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Examples.EventsAndProjections.PaymentLedger" data-name="paymentledger">
 <h3><code>PaymentLedger</code></h3>
@@ -1083,6 +1091,31 @@ Total: 120.00
 <tr><td><code>Received</code></td><td><code>Money</code></td><td>—</td><td>—</td></tr>
 </tbody>
 </table>
+<p><strong>Built from:</strong> <code>OrderEvent</code> (rejects <code>LedgerError</code>)</p>
+<p><strong>Initial record:</strong> <code>Submitted: false</code>, <code>Received: 0.00</code></p>
+<table>
+<thead>
+<tr><th>Fact</th><th>Arrow</th></tr>
+</thead>
+<tbody>
+<tr><td><code>OrderSubmitted</code></td><td><code>_ =&gt; with { Submitted: true }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { Received: Received + evt.Amount }</code> <code>check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }</code></td></tr>
+<tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
+</tbody>
+</table>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>accumulates captures made after submission</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 }</li>
+</ul>
+</li>
+<li><strong>a capture before submission aborts the replay; the later submission never rescues it</strong> <em>[verified]</em>
+<ul>
+<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission</li>
+</ul>
+</li>
+</ul>
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.EventsAndProjections.DiscountedTotal" data-name="discountedtotal">
@@ -1114,69 +1147,6 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <li><strong>Submitting an order that is not a draft is refused</strong> <em>[verified]</em>
 <ul>
 <li><code>(Order.Submitted, moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
-</ul>
-</li>
-</ul>
-</div>
-<h2>Projections</h2>
-<div class="decl" id="d-Examples.EventsAndProjections.CustomerDashboard-2" data-name="customerdashboard">
-<h3><code>CustomerDashboard</code></h3>
-<p>Handles: <code>OrderEvent</code></p>
-<p><strong>Initial state:</strong></p>
-<pre class="code" data-lang="trulic">
-CustomerId: Uuid.Empty
-OrdersSubmitted: 0
-TotalPaid: 0.00
-LastActivityAt: None
-</pre>
-<table>
-<thead>
-<tr><th>Event</th><th>Binding</th><th style="text-align:center">Body size</th></tr>
-</thead>
-<tbody>
-<tr><td><code>OrderSubmitted</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>PaymentCaptured</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>InventoryReserved</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>counts submissions and accumulates payments</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]</code> is { OrdersSubmitted: 1, TotalPaid: 25.50 }</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Examples.EventsAndProjections.PaymentLedger-2" data-name="paymentledger">
-<h3><code>PaymentLedger</code></h3>
-<p>Handles: <code>OrderEvent</code></p>
-<p>Rejects: <code>LedgerError</code> — the fold yields <code>Result&lt;PaymentLedger, LedgerError&gt;</code> and replay stops at the first rejection.</p>
-<p><strong>Initial state:</strong></p>
-<pre class="code" data-lang="trulic">
-Submitted: false
-Received: 0.00
-</pre>
-<table>
-<thead>
-<tr><th>Event</th><th>Binding</th><th style="text-align:center">Body size</th></tr>
-</thead>
-<tbody>
-<tr><td><code>OrderSubmitted</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-<tr><td><code>PaymentCaptured</code></td><td><code>evt</code></td><td style="text-align:center">2</td></tr>
-<tr><td><code>InventoryReserved</code></td><td><code>evt</code></td><td style="text-align:center">1</td></tr>
-</tbody>
-</table>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>accumulates captures made after submission</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]</code> is { Received: 12.50 }</li>
-</ul>
-</li>
-<li><strong>a capture before submission aborts the replay; the later submission never rescues it</strong> <em>[verified]</em>
-<ul>
-<li><code>[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]</code> rejects LedgerError.PaymentBeforeSubmission</li>
 </ul>
 </li>
 </ul>
@@ -1596,14 +1566,31 @@ the oracle has done its job.</p>
 <p><strong>Base type:</strong> <code>Decimal</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
-<li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney</code></li>
+<li><code>value &gt;= 0.0</code> rejects <code>OrderError.InvalidMoney</code></li>
 </ul>
 <p><strong>Verified construction:</strong></p>
 <ul>
 <li><strong>zero is money</strong> <em>[verified]</em>
 <ul>
-<li><code>-0.01</code> rejects InvalidMoney — inferred: <code>InvalidMoney: ValidationError</code></li>
+<li><code>-0.01</code> rejects OrderError.InvalidMoney</li>
 <li><code>0.00</code> == 0.00</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Commerce.Orders.Rate" data-name="rate">
+<h3><code>Rate</code></h3>
+<p><strong>Base type:</strong> <code>Decimal</code></p>
+<p><strong>Constraints:</strong></p>
+<ul>
+<li><code>value &gt;= 0.0 &amp;&amp; value &lt;= 1.0</code> rejects <code>OrderError.InvalidRate</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>a rate is a share of the whole</strong> <em>[verified]</em>
+<ul>
+<li><code>1.01</code> rejects OrderError.InvalidRate</li>
+<li><code>1.00</code> == 1.00</li>
 </ul>
 </li>
 </ul>
@@ -1623,6 +1610,7 @@ the oracle has done its job.</p>
 <h3><code>OrderError</code></h3>
 <ul>
 <li><strong><code>InvalidMoney</code></strong></li>
+<li><strong><code>InvalidRate</code></strong></li>
 <li><strong><code>InvalidPayment</code>(Expected: Money, Received: Money)</strong></li>
 </ul>
 </div>
@@ -1693,7 +1681,7 @@ flowchart LR
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Commerce.Orders.AmountDue" data-name="amountdue">
-<h3><code>pure AmountDue(order: Order, discount: Decimal): Money</code></h3>
+<h3><code>pure AmountDue(order: Order, discount: Rate): Money</code></h3>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -3653,6 +3641,26 @@ Duration / Integer would round with no rounding mode named.</p>
 </li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult">
+<h3><code>pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
+<p>Boolean for an ordering of two values of one timeline, refused for every
+other operator. No row of TemporalResult's table names an ordering
+operator, so the table's last row is the only way here. The table does not
+sit under <code>if (IsOrderingOperator(op))</code>: a table below a guard the
+decision-table encoder cannot read refuses its reachability claims (#751).</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>timeline order result</strong> <em>[verified]</em>
+<ul>
+<li><code>("&lt;", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>("&lt;", "Date", "Time")</code> == ArithmeticResult.Refused</li>
+<li><code>("&lt;", "CalendarDuration", "CalendarDuration")</code> == ArithmeticResult.Refused</li>
+<li><code>("%", "Instant", "Instant")</code> == ArithmeticResult.Refused</li>
+</ul>
+</li>
+</ul>
+</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration" data-name="scaledduration">
 <h3><code>pure ScaledDuration(factor: String): ArithmeticResult</code></h3>
 <p>A Duration scaled by a whole number is a Duration. A Decimal factor would
@@ -3968,11 +3976,14 @@ TRULIC2086 (redundant duplicate-variant match arm, #377) is a
 reachability warning strict teams may escalate, and TRULIC2102
 (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
 and carries the same advisory shape: the catch-all it asks for may be
-dead code under a narrowing the language cannot express. Two band-3
+dead code under a narrowing the language cannot express. Four band-3
 codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
-floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
+floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
 gate the language reference states unconditionally — an obligation a
-project config can switch off is a report, not a gate.</p>
+project config can switch off is a report, not a gate; TRULIC3020 (an
+unproven alias landing, #751) is the gate that keeps a landing from
+throwing at run time, so lowering it brings the throw back; and
+TRULIC3021 (a proven landing that threw) reports a wrong proof.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -3998,7 +4009,10 @@ project config can switch off is a report, not a gate.</p>
 <li><code>(2, "TRULIC2122")</code> == false</li>
 <li><code>(3, "TRULIC3002")</code> == false</li>
 <li><code>(3, "TRULIC3011")</code> == false</li>
+<li><code>(3, "TRULIC3020")</code> == false</li>
+<li><code>(3, "TRULIC3021")</code> == false</li>
 <li><code>(3, "TRULIC3001")</code> == true</li>
+<li><code>(3, "TRULIC3019")</code> == true</li>
 <li><code>(3, "TRULIC3005")</code> == true</li>
 <li><code>(3, "TRULIC3018")</code> == true</li>
 <li><code>(9, "TRULIC9001")</code> == true</li>
@@ -4058,7 +4072,6 @@ switch — the toolchain is its own first adopter.</p>
 <li><strong><code>Function</code></strong></li>
 <li><strong><code>TypeAlias</code></strong></li>
 <li><strong><code>Tag</code></strong></li>
-<li><strong><code>Projection</code></strong></li>
 <li><strong><code>Field</code></strong></li>
 <li><strong><code>Variant</code></strong></li>
 <li><strong><code>Member</code></strong></li>
@@ -4075,7 +4088,6 @@ switch — the toolchain is its own first adopter.</p>
 <li><strong><code>Function</code></strong></li>
 <li><strong><code>TypeParameter</code></strong></li>
 <li><strong><code>Key</code></strong></li>
-<li><strong><code>Event</code></strong></li>
 <li><strong><code>Field</code></strong></li>
 <li><strong><code>EnumMember</code></strong></li>
 </ul>
@@ -4104,9 +4116,9 @@ to Class — the closest protocol kind for shapes/entities/unions alike.</p>
 <h3><code>pure SymbolRendering(decl: OutlineDecl): LspSymbolKind</code></h3>
 <p>How each outline construct renders as an LSP symbol kind: unions and
 error sets are enums (closed variant sets), traits are interfaces,
-aliases borrow TypeParameter, tags borrow Key, projections borrow
-Event — the protocol has no closer kinds for those three.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
+aliases borrow TypeParameter and tags borrow Key — the protocol has no
+closer kinds for those two.</p>
+<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Outline symbol rendering</strong> <em>[verified]</em>
@@ -4120,7 +4132,6 @@ Event — the protocol has no closer kinds for those three.</p>
 <li><code>OutlineDecl.Function</code> == LspSymbolKind.Function</li>
 <li><code>OutlineDecl.TypeAlias</code> == LspSymbolKind.TypeParameter</li>
 <li><code>OutlineDecl.Tag</code> == LspSymbolKind.Key</li>
-<li><code>OutlineDecl.Projection</code> == LspSymbolKind.Event</li>
 <li><code>OutlineDecl.Field</code> == LspSymbolKind.Field</li>
 <li><code>OutlineDecl.Variant</code> == LspSymbolKind.EnumMember</li>
 <li><code>OutlineDecl.Member</code> == LspSymbolKind.EnumMember</li>
@@ -5047,6 +5058,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodableTableColumn</code></strong> — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.</li>
 <li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
 <li><strong><code>NonExactDecimalDivision</code></strong> — <code>/</code> whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).</li>
+<li><strong><code>InexactDecimalArithmetic</code></strong> — <code>+</code>, <code>-</code> or <code>*</code> over <code>Decimal</code> whose exact result can need more than a <code>Decimal</code> holds: more than 28 decimal places, or more digits than its 96-bit mantissa. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other.</li>
 <li><strong><code>CivilConversion</code></strong> — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).</li>
 <li><strong><code>DefectFreedomUnproven</code></strong> — An arithmetic intermediate can leave its runtime width over the quantified domain, so <code>Verified</code> cannot promise defect-freedom (ADR-0009). The author bounds the domain with a <code>where</code> clause or a <code>check</code>.</li>
 </ul>
@@ -5242,11 +5254,12 @@ from the RESULT's sort without asking here (#910).</p>
 <p>Which side of the boundary a refusal cause sits on.</p>
 <p>Every missing encoding is the encoder's: an expression form with no case, a
 member with no terms to work over, and a column sort with no datatype. The
-three language-intended causes are answers the language chose: a non-exact
-division must not be modelled as exact rational arithmetic (#268), civil
+four language-intended causes are answers the language chose: a non-exact
+division, and a product past the host's scale, must not be modelled as
+exact rational arithmetic (#268, #910), civil
 conversion is not linear integer arithmetic (ADR-0029), and a claim over an
 unbounded domain must not promise defect-freedom the runtime does not give
-(ADR-0009). Widening the encoder for one of those three would make the
+(ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.</p>
 <p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
@@ -5272,6 +5285,7 @@ answer wrong rather than better.</p>
 <li><strong>The language intends an answer a wider encoder would make wrong</strong> <em>[verified]</em>
 <ul>
 <li><code>RefusalCause.NonExactDecimalDivision</code> == RefusalOwnership.LanguageIntended</li>
+<li><code>RefusalCause.InexactDecimalArithmetic</code> == RefusalOwnership.LanguageIntended</li>
 <li><code>RefusalCause.CivilConversion</code> == RefusalOwnership.LanguageIntended</li>
 <li><code>RefusalCause.DefectFreedomUnproven</code> == RefusalOwnership.LanguageIntended</li>
 </ul>
@@ -5712,7 +5726,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </section>
 <section id="requirements" class="page">
 <h1>Requirements Coverage</h1>
-<p>Every <code>fulfills("&lt;id&gt;")</code> annotation in the repo, grouped by reference id (e.g. <code>REQ-*</code>, <code>SPEC-*</code>, <code>GH-*</code>, <code>JIRA-*</code>). Anchors point at the fulfilling function, verification (on a function, a transitions block, or a projection), or transition arrow.</p>
+<p>Every <code>fulfills("&lt;id&gt;")</code> annotation in the repo, grouped by reference id (e.g. <code>REQ-*</code>, <code>SPEC-*</code>, <code>GH-*</code>, <code>JIRA-*</code>). Anchors point at the fulfilling function, verification (on a function or a transitions block), or transition arrow.</p>
 <h2><a href="https://example.com/privacy/12">PRIV-12</a></h2>
 <ul>
 <li><strong>Examples.Governance</strong> — function <code>SanitizeForPublic</code></li>
@@ -5862,10 +5876,10 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.AddItem"><code>AddItem</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.MarkPriority"><code>MarkPriority</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ApplyDiscount"><code>ApplyDiscount</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitEvenly"><code>SplitEvenly</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitEvenly"><code>SplitEvenly</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.CompletionRatio"><code>CompletionRatio</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.PageCount"><code>PageCount</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitBill"><code>SplitBill</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitBill"><code>SplitBill</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ShippingFee"><code>ShippingFee</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.DiscountedTotal"><code>DiscountedTotal</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.SubmitOrder"><code>SubmitOrder</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
@@ -5936,6 +5950,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"><code>TextResult</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"><code>OrdersOnTimeline</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td>Happy paths 5/5</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"><code>ScaledDuration</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"><code>ForeignSpellingAdvice</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"><code>FixedSpelling</code></a></td><td>Happy paths 1/1</td></tr>
@@ -5947,7 +5962,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"><code>IsOverridable</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.CompletionRendering"><code>CompletionRendering</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.SymbolRendering"><code>SymbolRendering</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.SymbolRendering"><code>SymbolRendering</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RefusalOutcome"><code>RefusalOutcome</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.DefectLabel"><code>DefectLabel</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.TrxOutcome"><code>TrxOutcome</code></a></td><td>Happy paths 1/1</td></tr>

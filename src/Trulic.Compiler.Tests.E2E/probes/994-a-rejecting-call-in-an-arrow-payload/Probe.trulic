@@ -1,22 +1,13 @@
 module Probe
 
-// A rejecting call in an arrow's TARGET PAYLOAD. Analysis passes and the
-// emitted C# does not compile: `Risky` rejects, so its emitted form returns a
-// `Result<String, Bad>` that the payload slot receives as a plain `String`
-// (CS1503). The guard position of the same arrow is a `check` clause, which the
-// call-site effect lowering (#694) refuses as TRULIC2141
-// (`994-a-rejecting-call-in-an-arrow`); a payload is not a `check` and is not
-// walked by that rule.
-//
-// The rule that would refuse this is TRULIC2027, and it does not run here.
-// `TypeChecker.CheckRejectionCallGraph` walks `module.Declarations.OfType
-// <FunctionDecl>()` and keys the obligation on `func.Rejects` — a transition
-// entry is not a `FunctionDecl` and carries no rejects clause of its own
-// (`Ast.TransitionEntry`), so the walk never reaches an arrow and has no channel
-// to compare against when it does. Giving an arrow the 2027 rule is an
-// owner-level question, not a walk: an arrow declares its rejections per CHECK
-// (`rejects Bad.Nope`), not per entry, so "what channel does this arrow declare"
-// has no answer in the AST today.
+// A rejecting call in an arrow's TARGET PAYLOAD is refused as TRULIC2141: the
+// payload is lowered as a value, so it cannot carry the call's effect. #744
+// (PR 4) extends the call-site effect rule (#694) from an arrow's `check` to
+// its `with` values and its target's payload, for commands and facts alike.
+// Before it, analysis passed and the emitted C# did not compile: `Risky`'s
+// emitted form returns a `Result<String, Bad>` that the payload slot received
+// as a plain `String` (CS1503). The guard position of the same arrow is
+// `994-a-rejecting-call-in-an-arrow`.
 
 union St {
   Draft

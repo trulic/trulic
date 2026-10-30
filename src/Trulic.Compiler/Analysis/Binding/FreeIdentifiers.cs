@@ -81,12 +81,12 @@ internal static class FreeIdentifiers
     /// <para>
     /// This is the query a consumer needs to ask "could something I cannot see
     /// have narrowed this value?" — <see cref="BoundSites"/> records the
-    /// narrowing it can attribute LEXICALLY, and a value constrained by an
-    /// early-exit guard clause (<c>if (n &lt;= 5) { return … }</c>) carries no
-    /// recorded guard at the statements that follow it, even though they run
-    /// only under its negation. A consumer that answers over such a value
-    /// without seeing the narrowing reasons over a domain wider than the real
-    /// one. Over-approximate on purpose: any mention counts, narrowing or not.
+    /// narrowing it can attribute: an enclosing branch, arm or row, and since
+    /// #751 an early-exit guard clause (<c>if (n &lt;= 5) { return … }</c>).
+    /// Other flow-sensitive narrowing carries no recorded guard, and a
+    /// consumer that answers over such a value without seeing the narrowing
+    /// reasons over a domain wider than the real one. Over-approximate on
+    /// purpose: any mention counts, narrowing or not.
     /// </para>
     /// </summary>
     public static bool ReferencesNameOutside(AstNode? node, AstNode excluded, string name)
