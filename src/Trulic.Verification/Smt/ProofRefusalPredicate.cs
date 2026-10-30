@@ -733,7 +733,7 @@ public static class ProofRefusalPredicate
             }
         }
 
-        // Intrinsic member calls (`xs.first()`, `.length`) surface as a
+        // Intrinsic member calls (`xs.first()`, `.Length`) surface as a
         // MemberAccessExpr target and are deliberately ignored — they are
         // built-in collection operations, not user functions or externs. The
         // dispatcher lowers UFCS extern calls to direct calls before discharge,

@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>So each fixture below runs the whole pipeline: analysis, emit, Roslyn,
 /// and the happy-path <c>verify</c> row it carries. The assertion is zero
 /// diagnostics at EVERY severity and a Verified row.</para>
-/// <para>The sharpest of them is <c>values()</c>. TRULIC2124's message tells
+/// <para>The sharpest of them is <c>Values</c>. TRULIC2124's message tells
 /// every author to write it, so the remedy has to be exercised by something —
 /// and `status: rejected` probes cannot carry it. The corpus half lives in
 /// <c>probes/1033-a-map-walked-through-values</c>; this is the unit half.</para>
@@ -176,13 +176,13 @@ public class MapCallbackSilenceTests : IDisposable
                 (Map<String, Integer> { "Zed": 1, "aron": 2, "Ärla": 3 }) == ["Zed", "aron", "Ärla"]
               }
             {
-              return m.keys();
+              return m.Keys;
             }
             """, rows: 3);
     }
 
     /// <summary>
-    /// The remedy the diagnostic names. `values()` hands its callback a Trulic
+    /// The remedy the diagnostic names. `Values` hands its callback a Trulic
     /// value, so the parameter types, the arms qualify, and the program runs.
     /// </summary>
     [Fact]
@@ -194,7 +194,7 @@ public class MapCallbackSilenceTests : IDisposable
                 (Map<String, Status> { "a": Status.Online }) == true
               }
             {
-              return m.values().any(s => match s {
+              return m.Values.any(s => match s {
                 Online => true
                 Offline => false
               });
@@ -202,7 +202,7 @@ public class MapCallbackSilenceTests : IDisposable
             """);
     }
 
-    /// <summary>The other half of the remedy: `keys()` hands over the key type,
+    /// <summary>The other half of the remedy: `Keys` hands over the key type,
     /// which is a Trulic value too.</summary>
     [Fact]
     public void WalkingKeys_RunsClean()
@@ -213,7 +213,7 @@ public class MapCallbackSilenceTests : IDisposable
                 (Map<String, Status> { "a": Status.Online }) == true
               }
             {
-              return m.keys().any(k => k.length < 5);
+              return m.Keys.any(k => k.Length < 5);
             }
             """);
     }

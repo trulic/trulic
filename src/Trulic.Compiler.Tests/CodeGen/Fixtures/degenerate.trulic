@@ -7,7 +7,7 @@ module Test.Degenerate
 // full-coverage fixture doesn't exercise.
 
 type Code: String
-  check value.length > 0
+  check value.Length > 0
   rejects EmptyCode
 
 union Mode {

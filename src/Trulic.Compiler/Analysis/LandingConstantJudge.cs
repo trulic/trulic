@@ -20,9 +20,9 @@ namespace Trulic.Compiler.Analysis;
 /// them) or a string literal. The arithmetic is the host's: <c>long</c> with
 /// overflow checks for an <c>Integer</c> base and <c>decimal</c> for a
 /// <c>Decimal</c> one, so a value and a bound compare as the emitted check
-/// compares them. A string is read as the runtime reads it: <c>length</c>,
+/// compares them. A string is read as the runtime reads it: <c>Length</c>,
 /// <c>contains</c>, <c>startsWith</c>, <c>endsWith</c> and <c>==</c>, all
-/// ordinal, over a string with no surrogate pair (where <c>length</c> counts
+/// ordinal, over a string with no surrogate pair (where <c>Length</c> counts
 /// code points and the host counts UTF-16 units, the judge does not guess). A
 /// check this judge cannot evaluate (another call or member, a division)
 /// leaves the landing to the proof gate, like any other value, a call over

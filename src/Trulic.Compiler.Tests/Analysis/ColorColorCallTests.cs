@@ -166,7 +166,7 @@ public sealed class ColorColorCallTests
     }
 
     [Theory]
-    [InlineData("return xs.map(Bytes => Bytes.FromHex(\"00\")).length;", "xs: List<Bytes>")]
+    [InlineData("return xs.map(Bytes => Bytes.FromHex(\"00\")).Length;", "xs: List<Bytes>")]
     // No arm-binder row: an arm binder is lowercase (#1241, D16), so
     // `Some(Bytes)` names a case and binds nothing.
     public void AnotherBinder_IsRefusedToo(string body, string parameter)
@@ -365,7 +365,7 @@ public sealed class ColorColorCallTests
     {
         Assert.Empty(Errors(
             "module Test.App\n\nimport Test.Lib\n\n"
-                + "pure Use(Bytes: Bytes): Integer {\n  return Bytes.FromHex(\"00ff\").length;\n}\n",
+                + "pure Use(Bytes: Bytes): Integer {\n  return Bytes.FromHex(\"00ff\").Length;\n}\n",
             "extern module Test.Lib impl \"Lib.impl.cs\"\n\n"
                 + "public extern FromHex(b: Bytes, s: String): Integer\n"));
     }
@@ -429,7 +429,7 @@ public sealed class ColorColorCallTests
     /// </summary>
     [Theory]
     // No competing function.
-    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").length", "")]
+    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").Length", "")]
     // A value that is not Color Color, with a user function (UFCS).
     [InlineData("Blobby: Bytes", "Blobby.FromHex(\"00ff\")",
         "pure FromHex(b: Bytes, s: String): Integer {\n  return 1;\n}\n")]
@@ -437,7 +437,7 @@ public sealed class ColorColorCallTests
     [InlineData("Bytes: Bytes", "FromHex(Bytes, \"00ff\")",
         "pure FromHex(b: Bytes, s: String): Integer {\n  return 1;\n}\n")]
     // A function whose first parameter takes another type.
-    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").length",
+    [InlineData("Bytes: Bytes", "Bytes.FromHex(\"00ff\").Length",
         "pure FromHex(s: String): Integer {\n  return 1;\n}\n")]
     public void OneReadingOnly_IsSilent(string parameter, string expression, string function)
     {

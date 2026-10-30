@@ -11,14 +11,14 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The <c>compile fix</c> rewrite for a built-in member spelled the old way
 /// or written as a call (<see cref="DiagnosticCodes.MemberSpelling"/>,
-/// #1249): <c>s.length</c> and <c>s.length()</c> become <c>s.Length</c>, and
+/// #1249): <c>s.Length</c> and <c>s.Length</c> become <c>s.Length</c>, and
 /// <c>xs.Head()</c> becomes <c>xs.Head</c>.
 /// <para>
 /// The sites are the analyzer's, not a token search's: an edit lands exactly
 /// where semantic analysis of the whole system reports the code, so a field
 /// a shape declares, a function a call reaches and a case of a union keep
 /// their spelling. A pass can hide a later site behind an earlier one
-/// (<c>xs.reverse.head</c> reports its first bad hop), so the rewrite runs
+/// (<c>xs.Reverse.Head</c> reports its first bad hop), so the rewrite runs
 /// again until a pass changes nothing.
 /// </para>
 /// <para>
@@ -122,9 +122,9 @@ public static class MemberSpellingRewriter
             if (source[i] == '\n')
                 lineStarts.Add(i + 1);
 
-        // A site is where the tree places the member, which is its receiver's
-        // start when the receiver is parenthesised or the member is on a later
-        // line. The edit lands on the first `.name` from there.
+        // A site is where the report places the member's name. The edit
+        // lands on the name there, or on the first `.name` after it when the
+        // report sits on a receiver (a dotted path's segment).
         var starts = new SortedSet<int>();
         foreach (var (line, column, name) in sites)
         {

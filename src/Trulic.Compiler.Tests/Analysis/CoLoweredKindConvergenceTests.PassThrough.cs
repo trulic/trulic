@@ -151,7 +151,7 @@ public partial class CoLoweredKindConvergenceTests
             // does, and the walk reaches it there (#751, #1241 D16).
             [("ValueNameCaseAnalyzer", "RejectStatement")] = (
                 DiagnosticCodes.PascalCaseValueName,
-                "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).length);\n}"),
+                "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).Length);\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (

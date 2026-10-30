@@ -19,7 +19,7 @@ rationale {
 
   It is not covered by the two probes already here either.
   `probes/860-a-rejecting-call-rendered-in-place` classifies `clean` because
-  `.text` happens to exist on `Result`, and
+  `.Text` happens to exist on `Result`, and
   `probes/860-match-handles-a-rejecting-call` covers the `match` spelling. This
   PR triples the member surface that lands here, and neither chaining nor
   argument position was pinned.
@@ -42,7 +42,7 @@ error TextError {
 /// An ordinary rejecting function, with no time type in sight.
 pure Trimmed(text: String): String
   rejects TextError
-  check text.length > 0 rejects TextError.Empty
+  check text.Length > 0 rejects TextError.Empty
   verify "passes a text through, and refuses an empty one" {
     ("ab") == "ab"
     ("") rejects TextError.Empty
@@ -59,7 +59,7 @@ pure TrimmedLength(text: String): Integer
     ("") rejects TextError.Empty
   }
 {
-  return Trimmed(text).length;
+  return Trimmed(text).Length;
 }
 
 /// The ordinary rejecting call in ARGUMENT position.

@@ -135,7 +135,7 @@ public class ManifestImportClosureE2ETests
                 ([1]) == 1
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """);
         var lib = TrulicParser.Parse("""
@@ -146,7 +146,7 @@ public class ManifestImportClosureE2ETests
                 ([1]) == 1
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """);
         var app = TrulicParser.Parse("""

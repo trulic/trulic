@@ -2474,7 +2474,7 @@ internal sealed class ModuleAnalysis
     /// colliding aggregate) union variant payload fields. Returns
     /// <see langword="null"/> when neither a shape/entity nor a visible variant
     /// owns the key, or the member isn't a declared field (e.g. a built-in
-    /// projection like <c>String.length</c>), so the caller can fall back to
+    /// projection like <c>String.Length</c>), so the caller can fall back to
     /// its heuristic.
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)

@@ -9,6 +9,6 @@ module Probe
 pure F(m: Map<String, Integer>): Integer
   verify "v" { (Map<String, Integer> { "a": 1 }) == 0 }
 {
-  let x = m.keys.containsKey("a");
+  let x = m.Keys.containsKey("a");
   return 0;
 }

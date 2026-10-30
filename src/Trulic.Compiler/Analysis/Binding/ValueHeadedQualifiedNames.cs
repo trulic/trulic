@@ -38,8 +38,8 @@ internal static class ValueHeadedQualifiedNames
     /// member of that type that names a value (a variant, <c>Status.Ready</c>
     /// over <c>Status: Status</c>, or a built-in value, <c>Bytes.Empty</c> over
     /// <c>Bytes: Bytes</c>), keeps the static reading (Color Color), with or
-    /// without members after it (<c>Status.Ready.text</c>,
-    /// <c>Bytes.Empty.length</c>, #1094). <see cref="ColorColorCalls.StaticReading"/>
+    /// without members after it (<c>Status.Ready.Text</c>,
+    /// <c>Bytes.Empty.Length</c>, #1094). <see cref="ColorColorCalls.StaticReading"/>
     /// answers which member is static. The emitter then names the type, which
     /// an imported union needs and a host static member requires.
     /// </summary>

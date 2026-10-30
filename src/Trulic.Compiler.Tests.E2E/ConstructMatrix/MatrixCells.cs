@@ -279,11 +279,11 @@ internal static class MatrixCells
             ("string-field", "At: String", "s.At", true),
             ("string-literal", "At: String", "\"!\"", true),
             // The EXPLICIT replacement, crossed on the same axis as the
-            // refusals: a rule that stopped firing once `.text` existed would
+            // refusals: a rule that stopped firing once `.Text` existed would
             // be the worse outcome, so both live in one family.
-            ("text-of-instant", "At: Instant", "s.At.text", true),
-            ("text-of-decimal", "At: Decimal", "s.At.text", true),
-            ("text-of-boolean", "At: Boolean", "s.At.text", true),
+            ("text-of-instant", "At: Instant", "s.At.Text", true),
+            ("text-of-decimal", "At: Decimal", "s.At.Text", true),
+            ("text-of-boolean", "At: Boolean", "s.At.Text", true),
         })
         {
             yield return new MatrixCell($"implicit-rendering/{axis}/function-body", $$"""
@@ -885,10 +885,10 @@ internal static class MatrixCells
         var arrowRoots = new (string Root, string Arrow, string EmptyRow)[]
         {
             ("check",
-                "check Items.filter(x => (match S {\n        ARMS\n      }) >= 0).length > 0\n        rejects DocError.Bad(\"none\")",
+                "check Items.filter(x => (match S {\n        ARMS\n      }) >= 0).Length > 0\n        rejects DocError.Bad(\"none\")",
                 "Go(Doc.Empty) rejects DocError.Bad(\"none\")"),
             ("with",
-                "with { N: Items.map(x => match S {\n        ARMS\n      }).length }",
+                "with { N: Items.map(x => match S {\n        ARMS\n      }).Length }",
                 "Go(Doc.Empty) is { N: 0 }"),
         };
         foreach (var (root, arrow, emptyRow) in arrowRoots)
@@ -3241,7 +3241,7 @@ internal static class MatrixCells
                 Home: Address { City: "Oslo" }
               }
 
-              check Home.City.length > 0 rejects DeepError.NoCity
+              check Home.City.Length > 0 rejects DeepError.NoCity
             }
 
             pure F(p: Person): String
@@ -3278,7 +3278,7 @@ internal static class MatrixCells
                         Contact: "a@b.c"
                       }
 
-                      check Contact.length > 0 rejects HolderError.Blank
+                      check Contact.Length > 0 rejects HolderError.Blank
                     }
 
                     pure F(e: Email): String

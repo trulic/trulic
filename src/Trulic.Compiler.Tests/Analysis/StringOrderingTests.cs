@@ -43,7 +43,7 @@ public class StringOrderingTests
                 module Test.Alias
 
                 type Sku: String
-                  check value.length > 0 rejects InvalidSku("must be non-empty")
+                  check value.Length > 0 rejects InvalidSku("must be non-empty")
 
                 pure Below(code: Sku): Boolean
                   verify "B is below M" { ("B") == true }
@@ -65,10 +65,10 @@ public class StringOrderingTests
                 module Test.Chain
 
                 type Mid: String
-                  check value.length > 0 rejects InvalidMid("must be non-empty")
+                  check value.Length > 0 rejects InvalidMid("must be non-empty")
 
                 type Sku: Mid
-                  check value.length < 8 rejects InvalidSku("at most 7 code points")
+                  check value.Length < 8 rejects InvalidSku("at most 7 code points")
 
                 pure Below(code: Sku): Boolean
                   verify "B is below M" { ("B") == true }
@@ -90,7 +90,7 @@ public class StringOrderingTests
                 module Test.SameAlias
 
                 type Sku: String
-                  check value.length > 0 rejects InvalidSku("must be non-empty")
+                  check value.Length > 0 rejects InvalidSku("must be non-empty")
 
                 pure Below(left: Sku, right: Sku): Boolean
                   verify "B is below a" { ("B", "a") == true }
@@ -113,7 +113,7 @@ public class StringOrderingTests
                 module Test.FieldNamedValue
 
                 type Sku: String
-                  check value.length > 0 rejects InvalidSku("must be non-empty")
+                  check value.Length > 0 rejects InvalidSku("must be non-empty")
 
                 shape Listing {
                   Value: Sku
@@ -160,10 +160,10 @@ public class StringOrderingTests
                 module Test.FieldOverChain
 
                 type Mid: String
-                  check value.length > 0 rejects InvalidMid("must be non-empty")
+                  check value.Length > 0 rejects InvalidMid("must be non-empty")
 
                 type Outer: Mid
-                  check value.length < 8 rejects InvalidOuter("at most 7 code points")
+                  check value.Length < 8 rejects InvalidOuter("at most 7 code points")
 
                 shape Holder {
                   Value: Outer
@@ -214,7 +214,7 @@ public class StringOrderingTests
                 module Test.CallHead
 
                 type Sku: String
-                  check value.length > 0 rejects InvalidSku("must be non-empty")
+                  check value.Length > 0 rejects InvalidSku("must be non-empty")
 
                 pure Normalize(code: Sku): Sku
                   verify "identity" { ("B") == "B" }

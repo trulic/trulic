@@ -48,7 +48,7 @@ public sealed class OrderabilityAnalyzerTests
             """
             module Test.App
             import Test.Library { Box }
-            pure F(value: Map<Box<List<Integer>>, Integer>): Integer { return value.length; }
+            pure F(value: Map<Box<List<Integer>>, Integer>): Integer { return value.Length; }
             """);
 
         var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
@@ -81,7 +81,7 @@ public sealed class OrderabilityAnalyzerTests
               End
               More({{fields}})
             }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
             """);
 
         var diagnostic = Assert.Single(diagnostics,
@@ -96,7 +96,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostics = Analyze("""
             module Test.PhantomGrowth
             union Nest<T> { End, More(Next: Nest<Option<T>>) }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
             """);
 
         Assert.DoesNotContain(diagnostics, diagnostic =>
@@ -109,7 +109,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostic = Assert.Single(Analyze("""
             module Test.ObservedGrowth
             union Nest<T> { End, More(Value: T, Next: Nest<Option<T>>) }
-            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.length; }
+            pure F(value: Map<Nest<Integer>, Integer>): Integer { return value.Length; }
             """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
 
         Assert.Contains("Option<Integer>", diagnostic.Message, StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class OrderabilityAnalyzerTests
         var diagnostic = Assert.Single(Analyze("""
             module Test.Permutation
             union Nest<T, U> { End, More(Value: T, Next: Nest<U, T>) }
-            pure F(value: Map<Nest<Integer, List<Integer>>, Integer>): Integer { return value.length; }
+            pure F(value: Map<Nest<Integer, List<Integer>>, Integer>): Integer { return value.Length; }
             """), candidate => candidate.Code == DiagnosticCodes.UnorderableKey);
 
         Assert.Contains("List<Integer>", diagnostic.Message, StringComparison.Ordinal);
@@ -166,10 +166,10 @@ public sealed class OrderabilityAnalyzerTests
 
             pure Count(xs: List<List<Integer>>): Integer
               verify "sort is outside emitted code" forall (xs: List<List<Integer>>) {
-                (Count(xs.sort(x => x))) == xs.length
+                (Count(xs.sort(x => x))) == xs.Length
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """);
 

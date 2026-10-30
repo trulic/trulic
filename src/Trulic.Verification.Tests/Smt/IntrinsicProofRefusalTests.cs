@@ -34,17 +34,17 @@ public class IntrinsicProofRefusalTests
             pure Final(values: List<Integer>): Option<Integer>
               verify "final" { ([1, 2]) == Some(2) }
               verify "last refusal" forall (values) { (values) == None }
-            { return values.last; }
+            { return values.Last; }
 
             pure Unique(values: List<Integer>): List<Integer>
               verify "unique" { ([1, 1]) == [1] }
               verify "distinct refusal" forall (values) { (values) == values }
-            { return values.distinct(); }
+            { return values.Distinct; }
 
             pure Joined(values: List<List<Integer>>): List<Integer>
               verify "joined" { ([[1], [2]]) == [1, 2] }
               verify "flatten refusal" forall (values) { (values) == [] }
-            { return values.flatten; }
+            { return values.Flatten; }
 
             pure Without(values: Map<String, Integer>): Map<String, Integer>
               verify "removed" {
@@ -63,9 +63,9 @@ public class IntrinsicProofRefusalTests
             (Function: "Starts", Member: "startsWith", Reason: "`startsWith` inspects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
             (Function: "Ends", Member: "endsWith", Reason: "`endsWith` inspects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
             (Function: "Window", Member: "slice", Reason: "`slice` selects `String` code points, but `String` encodes as an uninterpreted sort with no sequence structure (ADR-0028)"),
-            (Function: "Final", Member: "last", Reason: "`last` returns an `Option` from a `List`, and the encoder has no term that relates that option to the final sequence element (ADR-0028)"),
-            (Function: "Unique", Member: "distinct", Reason: "`distinct` applies Trulic declared equality while it traverses a `List`, which the sequence encoding cannot express (ADR-0028)"),
-            (Function: "Joined", Member: "flatten", Reason: "`flatten` concatenates a nested `List`, but the encoder does not retain nested sequence structure (ADR-0028)"),
+            (Function: "Final", Member: "Last", Reason: "`Last` returns an `Option` from a `List`, and the encoder has no term that relates that option to the final sequence element (ADR-0028)"),
+            (Function: "Unique", Member: "Distinct", Reason: "`Distinct` applies Trulic declared equality while it traverses a `List`, which the sequence encoding cannot express (ADR-0028)"),
+            (Function: "Joined", Member: "Flatten", Reason: "`Flatten` concatenates a nested `List`, but the encoder does not retain nested sequence structure (ADR-0028)"),
             (Function: "Without", Member: "remove", Reason: "`remove` changes a `Map`, but a `Map` encodes as an uninterpreted sort with no key or value structure (ADR-0028)"),
         };
         Assert.Equal(7, expected.Length);

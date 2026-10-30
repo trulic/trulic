@@ -11,5 +11,5 @@ pure Lengths(xs: List<String>): List<Integer>
     (["abc"]) == [3]
   }
 {
-  return xs.map(s => s.length);
+  return xs.map(s => s.Length);
 }

@@ -6,10 +6,10 @@ namespace Trulic.Runtime;
 
 /// <summary>
 /// Compile targets for the sequence members whose result is their receiver:
-/// <c>take</c>, <c>drop</c> and <c>reverse</c> (#1084). One emitted call form
+/// <c>take</c>, <c>drop</c> and <c>Reverse</c> (#1084). One emitted call form
 /// dispatches by the receiver's C# type, as <see cref="TrulicString.Length(string)"/>
 /// does. A <c>string</c> gives a <c>string</c>, counted in Unicode code
-/// points as <c>.length</c> counts it, so a surrogate pair stays whole. Every
+/// points as <c>.Length</c> counts it, so a surrogate pair stays whole. Every
 /// other sequence gives a <c>TrulicList</c>.
 /// <para>
 /// <c>take</c> and <c>drop</c> are total: a count at or below zero keeps none
@@ -18,7 +18,7 @@ namespace Trulic.Runtime;
 /// <para>
 /// <c>Elements</c> is the sequence a member hands its callback (#1103). A
 /// <c>string</c> walks as one-code-point strings, so a surrogate pair is one
-/// element, as it is one unit of <c>.length</c>. Every other sequence walks as
+/// element, as it is one unit of <c>.Length</c>. Every other sequence walks as
 /// itself: a map as its entries.
 /// </para>
 /// </summary>

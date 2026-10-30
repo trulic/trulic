@@ -37,7 +37,7 @@ projection Box handles Ev {
         let raised = state.Count > 0;
         return table (raised) {
             (true) => state with { Count: state.Count + 1 }
-            (_) => state with { Count: [1, 2].map(n => n + state.Count).length }
+            (_) => state with { Count: [1, 2].map(n => n + state.Count).Length }
         };
     }
 

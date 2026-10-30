@@ -152,7 +152,7 @@ public class EmittedCodeExecutionTests
             type Recent: Instant
               check value >= Instant("2000-01-01T00:00:00Z") rejects TooOld("Recent starts in 2000")
             type UtcText: Instant
-              check value.text.endsWith("+00:00") rejects NotUtc("checks read the stored UTC value")
+              check value.Text.endsWith("+00:00") rejects NotUtc("checks read the stored UTC value")
             """);
         var host = """
             using Test.HostAlias;
@@ -644,7 +644,7 @@ public class EmittedCodeExecutionTests
             pure Size(xs: List<Integer>): Integer
               verify "v" { ([1, 2]) == 2 }
             {
-              return xs.length();
+              return xs.Length;
             }
             pure Thin(x: Integer): Integer
               verify "v" { (4) == 4 }

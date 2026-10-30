@@ -1,11 +1,11 @@
 module Probe
 
 rationale {
-  `.text` renders a zone as a String, and `.length` counts that String. The
+  `.Text` renders a zone as a String, and `.Length` counts that String. The
   emitter lowered only the LAST segment of a qualified name, so the path
-  spelling wrote `.text` as a member of the runtime type, and analysis refused
+  spelling wrote `.Text` as a member of the runtime type, and analysis refused
   it (TRULIC2110) rather than emit it. Every segment now lowers, as the call
-  spelling Zone.Of("UTC").text.length always did (#809).
+  spelling Zone.Of("UTC").Text.Length always did (#809).
 }
 
 pure LengthOfTheRendering(): Integer
@@ -13,5 +13,5 @@ pure LengthOfTheRendering(): Integer
     () == 3
   }
 {
-  return Zone.Utc.text.length;
+  return Zone.Utc.Text.Length;
 }

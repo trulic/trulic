@@ -35,7 +35,7 @@
 
 **Constraints:**
 
-- `value.length > 0` rejects `InvalidSku("SKU cannot be empty")`
+- `value.Length > 0` rejects `InvalidSku("SKU cannot be empty")`
 
 **Verified construction:**
 
@@ -57,7 +57,7 @@
 
 **Constraints:**
 
-- `value.length == 5` rejects `InvalidZipCode("ZipCode must be 5 characters")`
+- `value.Length == 5` rejects `InvalidZipCode("ZipCode must be 5 characters")`
 
 ### `Rate`
 

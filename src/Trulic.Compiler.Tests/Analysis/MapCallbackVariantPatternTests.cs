@@ -53,8 +53,8 @@ public class MapCallbackVariantPatternTests
     [Theory]
     [InlineData("any", "")]
     [InlineData("all", "")]
-    [InlineData("filter", ".length > 0")]
-    [InlineData("map", ".length > 0")]
+    [InlineData("filter", ".Length > 0")]
+    [InlineData("map", ".Length > 0")]
     public void AVariantArmOverAMapCallback_IsRefused(string member, string toBoolean)
     {
         var errors = Diagnostics(Module($$"""

@@ -125,7 +125,7 @@ public sealed class StringOrderingSeamE2ETests
             module Test.AliasOrdering
 
             type Sku: String
-              check value.length > 0 rejects InvalidSku("must be non-empty")
+              check value.Length > 0 rejects InvalidSku("must be non-empty")
 
             pure Below(code: Sku): Boolean
               verify "B is below M" { ("B") == true }
@@ -194,10 +194,10 @@ public sealed class StringOrderingSeamE2ETests
             module Test.ChainOrdering
 
             type Mid: String
-              check value.length > 0 rejects InvalidMid("must be non-empty")
+              check value.Length > 0 rejects InvalidMid("must be non-empty")
 
             type Sku: Mid
-              check value.length < 8 rejects InvalidSku("at most 7 code points")
+              check value.Length < 8 rejects InvalidSku("at most 7 code points")
 
             pure Below(code: Sku): Boolean
               verify "B is below M" { ("B") == true }
@@ -260,7 +260,7 @@ public sealed class StringOrderingSeamE2ETests
             module Test.FieldOrdering
 
             type Sku: String
-              check value.length > 0 rejects InvalidSku("must be non-empty")
+              check value.Length > 0 rejects InvalidSku("must be non-empty")
 
             shape Listing {
               Value: Sku
@@ -343,7 +343,7 @@ public sealed class StringOrderingSeamE2ETests
                   == ["￿", "😀"]
               }
             {
-              return totals.keys;
+              return totals.Keys;
             }
 
             pure Below(a: String, b: String): Boolean

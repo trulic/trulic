@@ -85,7 +85,7 @@ public class RuntimeTypeQualificationE2ETests
                 ([1, 2]) == 2
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """;
 

@@ -296,9 +296,9 @@ public class ExpressionParserTests
     [Fact]
     public void MemberAccess_Chained()
     {
-        // order.items.length → MemberAccess(MemberAccess(order, items), length)
-        var outer = Assert.IsType<MemberAccessExpr>(ParseExpr("order.items.length"));
-        Assert.Equal("length", outer.MemberName);
+        // order.items.Length → MemberAccess(MemberAccess(order, items), Length)
+        var outer = Assert.IsType<MemberAccessExpr>(ParseExpr("order.items.Length"));
+        Assert.Equal("Length", outer.MemberName);
         var inner = Assert.IsType<MemberAccessExpr>(outer.Object);
         Assert.Equal("items", inner.MemberName);
         Assert.Equal("order", Assert.IsType<IdentifierExpr>(inner.Object).Name);

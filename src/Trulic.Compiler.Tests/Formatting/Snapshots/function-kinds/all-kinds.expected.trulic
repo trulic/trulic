@@ -82,11 +82,11 @@ entity Order : Billable {
 pure AddItem(order: Order, item: LineItem): Order
     rejects OrderError
     fulfills("SPEC-ADD-001", "SPEC-ADD-002")
-    check order.Items.length < 10
-        rejects OrderError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
+    check order.Items.Length < 10
+        rejects OrderError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }
     verify "adds and totals" {
         (Order.Draft, LineItem.Standard) is {
-            Items.length: 2,
+            Items.Length: 2,
             Total: > 10.00 && < 100.00,
             Items.contains(LineItem.Standard),
         }

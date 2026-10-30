@@ -113,7 +113,7 @@ public class ZoneSurfaceRefusalTests
     }
 
     /// <summary>
-    /// <c>.text</c> renders a zone, and §3.12 gives it to every value. It is
+    /// <c>.Text</c> renders a zone, and §3.12 gives it to every value. It is
     /// the one member name a <c>Zone.</c> path accepts, and the reference
     /// table states it. The last row writes a <c>Zone</c>-typed VALUE
     /// receiver, which that gate never sees.
@@ -124,10 +124,10 @@ public class ZoneSurfaceRefusalTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Zone.Utc.text", "UTC")]
-    [InlineData("Zone.Of(\"Europe/Stockholm\").text", "Europe/Stockholm")]
-    [InlineData("Zone.FixedOffset(5, 30).text", "+05:30")]
-    [InlineData("zone.text", "UTC")]
+    [InlineData("Zone.Utc.Text", "UTC")]
+    [InlineData("Zone.Of(\"Europe/Stockholm\").Text", "Europe/Stockholm")]
+    [InlineData("Zone.FixedOffset(5, 30).Text", "+05:30")]
+    [InlineData("zone.Text", "UTC")]
     public void TheRenderingOfAZone_IsLegalAndExecutes(string expression, string expected)
     {
         var module = TrulicParser.Parse(
@@ -159,8 +159,8 @@ public class ZoneSurfaceRefusalTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Zone.Of(\"UTC\").text.length", 3L)]
-    [InlineData("Zone.FixedOffset(5, 30).text.length", 6L)]
+    [InlineData("Zone.Of(\"UTC\").Text.Length", 3L)]
+    [InlineData("Zone.FixedOffset(5, 30).Text.Length", 6L)]
     public void TheTailPastTheRendering_IsLegalOnTheCallSpelling(string expression, long expected)
     {
         var module = TrulicParser.Parse(
@@ -184,7 +184,7 @@ public class ZoneSurfaceRefusalTests
     /// <summary>
     /// The same tail on the PATH spelling lowers and runs, as the call
     /// spelling does (#809). The emitter lowers every segment of a qualified
-    /// name, so <c>.text</c> is the rendering and <c>.length</c> counts it.
+    /// name, so <c>.Text</c> is the rendering and <c>.Length</c> counts it.
     /// </summary>
     [Fact]
     public void TheTailPastTheRendering_LowersOnThePathSpelling()
@@ -196,7 +196,7 @@ public class ZoneSurfaceRefusalTests
             + "    () == 3\n"
             + "  }\n"
             + "{\n"
-            + "  return Zone.Utc.text.length;\n"
+            + "  return Zone.Utc.Text.Length;\n"
             + "}");
 
         Assert.Empty(Errors(module));
@@ -217,7 +217,7 @@ public class ZoneSurfaceRefusalTests
     /// The wider intrinsic set answers a DIFFERENT question. It says yes for
     /// more names, and
     /// <see cref="TheUniversalProjections_AreFewerThanTheIntrinsics"/> holds
-    /// that gap open. <c>Zone.Utc.length</c> then emits
+    /// that gap open. <c>Zone.Utc.Length</c> then emits
     /// <c>TrulicString.Length</c> over a zone, and <c>Zone.Utc.in</c> emits a
     /// C# keyword. Both pass analysis, which is the #791 shape this tier exists
     /// to close.

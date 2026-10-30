@@ -27,7 +27,7 @@ pure Flip(d: Bytes): Bytes
     (Bytes.FromHex("00ff7f")) == Bytes.FromHex("7fff00")
   }
 {
-  return d.reverse();
+  return d.Reverse;
 }
 
 pure Size(d: Bytes): Integer
@@ -35,5 +35,5 @@ pure Size(d: Bytes): Integer
     (Bytes.FromHex("00ff7f")) == 3
   }
 {
-  return d.length;
+  return d.Length;
 }

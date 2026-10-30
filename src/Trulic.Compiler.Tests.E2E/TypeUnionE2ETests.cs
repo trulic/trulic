@@ -310,7 +310,7 @@ public class TypeUnionE2ETests
             {
               return match a {
                 Integer n => n
-                List<Integer> xs => xs.length
+                List<Integer> xs => xs.Length
               };
             }
             """);
@@ -590,7 +590,7 @@ public class TypeUnionE2ETests
 
             pure Size(l: Loaded<Integer>): Integer {
               return match l {
-                List<Integer> xs => xs.length
+                List<Integer> xs => xs.Length
                 Map<String, Integer> m => 10
                 Option<Integer> o => 20
                 Card c => c.Number
@@ -623,7 +623,7 @@ public class TypeUnionE2ETests
 
             pure Depth(x: Nested<Integer>): Integer {
               return match x {
-                List<List<Integer>> xss => xss.length
+                List<List<Integer>> xss => xss.Length
                 Card c => 0
               };
             }

@@ -4,7 +4,7 @@ using System.Text;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// Canonical string semantics used by generated code (#375): <c>.length</c>
+/// Canonical string semantics used by generated code (#375): <c>.Length</c>
 /// counts Unicode code points, and NFC normalization happens at the ingest
 /// boundary. Centralizing the semantics here keeps every emitted call site on
 /// one verified implementation instead of inheriting the host default, UTF-16
@@ -19,7 +19,7 @@ namespace Trulic.Runtime;
 public static class TrulicString
 {
     /// <summary>
-    /// The Trulic <c>.length</c> of a string: the number of Unicode code
+    /// The Trulic <c>.Length</c> of a string: the number of Unicode code
     /// points, not UTF-16 code units — <c>"👍"</c> has length
     /// 1. A surrogate pair counts as one; a lone (ill-formed) surrogate counts
     /// as one code point rather than throwing, so length is total. Combining
@@ -100,19 +100,19 @@ public static class TrulicString
         char.IsHighSurrogate(value[boundary - 1])
         && char.IsLowSurrogate(value[boundary]);
 
-    /// <summary>The Trulic <c>.length</c> of a list: its element count. This
+    /// <summary>The Trulic <c>.Length</c> of a list: its element count. This
     /// overload lets one emitted call form dispatch by receiver type.</summary>
     public static long Length<T>(TrulicList<T> list) => list.Length;
 
-    /// <summary>The Trulic <c>.length</c> of a map: its entry count.</summary>
+    /// <summary>The Trulic <c>.Length</c> of a map: its entry count.</summary>
     public static long Length<TKey, TValue>(TrulicMap<TKey, TValue> map)
         where TKey : notnull => map.Length;
 
-    /// <summary>The Trulic <c>.length</c> of a byte string: its byte
+    /// <summary>The Trulic <c>.Length</c> of a byte string: its byte
     /// count.</summary>
     public static long Length(TrulicBytes bytes) => bytes.Length;
 
-    /// <summary>The Trulic <c>.length</c> of an array (e.g. a <c>.split</c>
+    /// <summary>The Trulic <c>.Length</c> of an array (e.g. a <c>.split</c>
     /// result): its element count.</summary>
     public static long Length<T>(T[] array)
     {

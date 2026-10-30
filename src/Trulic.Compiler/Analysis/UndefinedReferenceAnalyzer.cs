@@ -520,7 +520,7 @@ public static class UndefinedReferenceAnalyzer
         /// Whether <paramref name="head"/> — the first segment of a dotted name
         /// — denotes ANYTHING at all. The question is deliberately "matches
         /// nothing", not "is not a value": <c>Status.Draft</c>,
-        /// <c>Contact.Email.length</c>, <c>L.SharedError.Boom</c> and
+        /// <c>Contact.Email.Length</c>, <c>L.SharedError.Boom</c> and
         /// <c>Probe.Lib.Ev.Tick</c> are all legal and root at four different
         /// kinds of name.
         /// </summary>
@@ -1251,7 +1251,7 @@ public static class UndefinedReferenceAnalyzer
     /// CS0103 over generated code (#636).
     /// <para>
     /// The refusal criterion is "matches nothing at all". The segments alone
-    /// never say which kind of name a head is — <c>Contact.Email.length</c>
+    /// never say which kind of name a head is — <c>Contact.Email.Length</c>
     /// over a field named <c>Contact</c> is textually identical to the same
     /// path under <c>import Probe.Contact</c> — so every source a legal head
     /// can come from is consulted and any one match is enough.

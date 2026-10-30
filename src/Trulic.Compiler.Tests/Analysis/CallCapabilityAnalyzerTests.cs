@@ -518,7 +518,7 @@ public class CallCapabilityAnalyzerTests
 
             pure Sizes(xs: List<String>): List<Integer>
             {
-              return xs.map(x => x.length);
+              return xs.map(x => x.Length);
             }
             """));
     }

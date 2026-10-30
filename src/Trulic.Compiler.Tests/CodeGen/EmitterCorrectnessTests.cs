@@ -60,7 +60,7 @@ public class EmitterCorrectnessTests
             module Test.Seq
 
             pure BothPresent(a: List<Integer>, b: List<Integer>): Boolean {
-              return a.head() == b.head();
+              return a.Head == b.Head;
             }
             """);
 

@@ -118,7 +118,7 @@ public class BranchTraitJoinE2ETests
               let xs = if (p) { [1] } else { [1.5] };
               let m = if (p) { Map { "a": 1 } } else { Map { "a": 1.5 } };
               let o = if (p) { Some(1) } else { Some(1.5) };
-              return xs.length() == 1 && m.containsKey("a") && o != None;
+              return xs.Length == 1 && m.containsKey("a") && o != None;
             }
             """;
         var module = TrulicParser.Parse(Source);

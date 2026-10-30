@@ -86,8 +86,8 @@ public extern Pbkdf2(
   hashAlgorithm: HashAlgorithm
 ): Result<String, SecurityError>
   because "Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors"
-  check salt.length >= 8
-    rejects SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }
+  check salt.Length >= 8
+    rejects SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }
   check iterations >= 100000
     rejects SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }
   verify "PBKDF2-HMAC, 100k iterations (floor boundary)" {
@@ -115,8 +115,8 @@ public extern Pbkdf2Bytes(
   hashAlgorithm: HashAlgorithm
 ): Result<Bytes, SecurityError>
   because "Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors"
-  check salt.length >= 8
-    rejects SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }
+  check salt.Length >= 8
+    rejects SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }
   check iterations >= 100000
     rejects SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }
   verify "PBKDF2-HMAC, 100k iterations (floor boundary)" {

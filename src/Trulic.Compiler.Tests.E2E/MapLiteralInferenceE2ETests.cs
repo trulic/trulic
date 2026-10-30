@@ -41,12 +41,12 @@ public class MapLiteralInferenceE2ETests
             {
               let empty = Map { };
               let one = empty.set(sku, qty);
-              return one.length;
+              return one.Length;
             }
             pure FromTheRow(m: Map<String, Integer>): Integer
               verify "row" { (Map { "a": 3, "b": 4 }) == 2 }
             {
-              return m.length;
+              return m.Length;
             }
             """], withActual: true);
         Assert.Equal(["returned: Pass", "a: Pass", "c: Pass", "entry: Pass", "row: Pass"], rows);

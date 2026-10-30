@@ -38,5 +38,5 @@ pure HourBesideALambda(xs: List<Integer>, at: Instant): Integer
     ([1], Instant("2026-06-11T23:30:00Z")) == 2
   }
 {
-  return xs.map(zone => zone + 1).length + at.in(Zone.Of("Europe/Stockholm")).Time.Hour;
+  return xs.map(zone => zone + 1).Length + at.in(Zone.Of("Europe/Stockholm")).Time.Hour;
 }

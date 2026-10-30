@@ -12,5 +12,5 @@ pure Use(m: Map<String, Integer>): Boolean
   }
 {
   let x = m.min(kv => 1);
-  return x.keys.length > 0;
+  return x.Keys.Length > 0;
 }

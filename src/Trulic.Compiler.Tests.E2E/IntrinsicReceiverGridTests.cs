@@ -118,7 +118,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "endsWith")] = ("Boolean", "r.endsWith(\"a\")"),
             [("String", "slice")] = ("String", "r.slice(0, 1)"),
             [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
-            [("String", "length")] = ("Integer", "r.length"),
+            [("String", "Length")] = ("Integer", "r.Length"),
             [("String", "split")] = ("List<String>", "r.split(\",\")"),
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
             [("String", "toUpper")] = ("String", "r.toUpper(Locale.Invariant)"),
@@ -132,7 +132,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "every")] = ("Boolean", "r.every(c => true)"),
             [("String", "take")] = ("String", "r.take(1)"),
             [("String", "drop")] = ("String", "r.drop(1)"),
-            [("String", "reverse")] = ("String", "r.reverse"),
+            [("String", "Reverse")] = ("String", "r.Reverse"),
             [("String", "sum")] = ("Integer", "r.sum(c => 1)"),
             [("String", "count")] = ("Integer", "r.count(c => true)"),
 
@@ -154,9 +154,9 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "min")] = (Unslotted, "r.min(kv => 1)"),
             [("Map", "max")] = (Unslotted, "r.max(kv => 1)"),
 
-            [("List", "last")] = ("Option<Integer>", "r.last"),
-            [("List", "distinct")] = ("List<Integer>", "r.distinct()"),
-            [("List", "flatten")] = ("List<Integer>", "[r].flatten"),
+            [("List", "Last")] = ("Option<Integer>", "r.Last"),
+            [("List", "Distinct")] = ("List<Integer>", "r.Distinct"),
+            [("List", "Flatten")] = ("List<Integer>", "[r].Flatten"),
             [("List", "add")] = ("List<Integer>", "r.add(1)"),
             [("List", "contains")] = ("Boolean", "r.contains(1)"),
             [("List", "get")] = ("Option<Integer>", "r.get(0)"),
@@ -172,12 +172,12 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "all")] = ("Boolean", "r.all(x => x > 0)"),
             [("List", "forall")] = ("Boolean", "r.forall(x => x > 0)"),
             [("List", "every")] = ("Boolean", "r.every(x => x > 0)"),
-            [("List", "head")] = ("Option<Integer>", "r.head"),
-            [("List", "firstOrNone")] = ("Option<Integer>", "r.firstOrNone"),
-            [("List", "length")] = ("Integer", "r.length"),
+            [("List", "Head")] = ("Option<Integer>", "r.Head"),
+            [("List", "FirstOrNone")] = ("Option<Integer>", "r.FirstOrNone"),
+            [("List", "Length")] = ("Integer", "r.Length"),
             [("List", "take")] = ("List<Integer>", "r.take(1)"),
             [("List", "drop")] = ("List<Integer>", "r.drop(1)"),
-            [("List", "reverse")] = ("List<Integer>", "r.reverse"),
+            [("List", "Reverse")] = ("List<Integer>", "r.Reverse"),
             [("List", "sum")] = ("Integer", "r.sum(x => x)"),
             [("List", "count")] = ("Integer", "r.count(x => x > 0)"),
             [("List", "min")] = ("Option<Integer>", "r.min(x => x)"),
@@ -187,9 +187,9 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
             [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
             [("Map", "set")] = ("Map<String, Integer>", "r.set(\"a\", 1)"),
-            [("Map", "keys")] = ("List<String>", "r.keys"),
-            [("Map", "values")] = ("List<Integer>", "r.values"),
-            [("Map", "length")] = ("Integer", "r.length"),
+            [("Map", "Keys")] = ("List<String>", "r.Keys"),
+            [("Map", "Values")] = ("List<Integer>", "r.Values"),
+            [("Map", "Length")] = ("Integer", "r.Length"),
 
             [("Instant", "add")] = ("Instant", "r.add(dur)"),
             [("LocalDateTime", "add")] = ("LocalDateTime", "r.add(dur)"),
@@ -427,7 +427,8 @@ public sealed class IntrinsicReceiverGridTests
         {
             var (kind, member, spelling) =
                 ((string)cell[0], (string)cell[1], (string)cell[2]);
-            if (UnloweredSpelling(member, spelling) is null) data.Add(kind, member, spelling);
+            if (UnloweredSpelling(member, spelling) is null && !ValueCall(member, spelling))
+                data.Add(kind, member, spelling);
         }
         return data;
     }
@@ -480,15 +481,15 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly Dictionary<string, string> CarriesClause =
         new(StringComparer.Ordinal)
         {
-            ["String"] = "'String' carries all, any, contains, count, drop, endsWith "
+            ["String"] = "'String' carries Length, Reverse, all, any, contains, count "
                 + "and 15 more (the reference lists them).",
-            ["List"] = "'List' carries add, all, any, contains, count, distinct "
+            ["List"] = "'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length "
                 + "and 22 more (the reference lists them).",
-            ["Map"] = "'Map' carries all, any, containsKey, count, drop, every "
+            ["Map"] = "'Map' carries Keys, Length, Values, all, any, containsKey "
                 + "and 18 more (the reference lists them).",
-            ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
+            ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, DaysInMonth, EndOfMonth, Month "
                 + "and 6 more (the reference lists them).",
-            ["LocalDateTime"] = "'LocalDateTime' carries Date, Time, add, at, atEarlier, atLater "
+            ["LocalDateTime"] = "'LocalDateTime' carries Date, StartOfDay, Time, add, at, atEarlier "
                 + "and 4 more (the reference lists them).",
             ["Instant"] = "'Instant' carries add, in.",
             ["Time"] = "'Time' carries Hour, Minute, Second, add.",
@@ -548,7 +549,7 @@ public sealed class IntrinsicReceiverGridTests
 
     private static string Carries(string kind) =>
         CarriesClause[kind]
-        ?? $"'{kind}' carries no intrinsic member; every value carries 'text'.";
+        ?? $"'{kind}' carries no intrinsic member; every value carries 'Text'.";
 
     /// <summary>
     /// The partition between the three owners, on the receivers where two of
@@ -590,7 +591,7 @@ public sealed class IntrinsicReceiverGridTests
                 module Probe.Universal
 
                 pure F(r: {{declared}}): String {
-                  return r.text;
+                  return r.Text;
                 }
                 """),
             d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
@@ -676,7 +677,7 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
         {
             if (!Carriers(member).Any()) continue;
-            foreach (var spelling in SpellingAxis)
+            foreach (var spelling in SpellingAxis.Where(spelling => !ValueCall(member, spelling)))
                 foreach (var applied in WaysOfWriting(member, spelling))
                     data.Add(member, spelling, applied);
         }
@@ -728,6 +729,18 @@ public sealed class IntrinsicReceiverGridTests
         spelling != "parenless" || IntrinsicMemberCalls.ZeroArgument(member)
             ? null
             : "the call-form refusal (TRULIC2120)";
+
+    /// <summary>
+    /// A value member written as a call (#1249). Analysis refuses it on every
+    /// receiver: TRULIC2174 where the receiver carries the member and
+    /// TRULIC2122 where it does not, which
+    /// <see cref="TheCallForm_IsTheParenlessFormAndOneSpellingReport"/> and
+    /// <see cref="AMemberTheReceiverDoesNotCarry_IsRefusedOnce"/> assert. No
+    /// program spells it, so what the host makes of its emitted text says
+    /// nothing about this table, and neither host gate asks.
+    /// </summary>
+    private static bool ValueCall(string member, string spelling) =>
+        spelling == "call" && IntrinsicMemberCalls.ZeroArgument(member);
 
     /// <summary>
     /// A value of each judged kind written as a Trulic literal, so an
@@ -785,9 +798,9 @@ public sealed class IntrinsicReceiverGridTests
     /// that analysis passes instead reaches the emitter, which refuses to
     /// write an intrinsic verbatim;</item>
     /// <item><c>then-call</c> — the member, parenless, before a called
-    /// <c>length()</c>: a segment of a CALL target, which is judged like any
+    /// <c>take(1)</c>: a segment of a CALL target, which is judged like any
     /// other segment (#1036);</item>
-    /// <item><c>call-then-keys</c> — the member CALLED, then <c>.keys</c>: a
+    /// <item><c>call-then-keys</c> — the member CALLED, then <c>.Keys</c>: a
     /// receiver produced by an intrinsic call, which the rules type through
     /// the binder as they type a parenless one (#1102).</item>
     /// </list>
@@ -815,12 +828,12 @@ public sealed class IntrinsicReceiverGridTests
 
     private static string PathDeclared(string kind, string member) =>
         kind == "Bytes" ? "Bytes"
-        : kind == "List" && member == "flatten" ? "List<List<Integer>>"
+        : kind == "List" && member == "Flatten" ? "List<List<Integer>>"
         : Declared[kind];
 
     private static string PathExample(string kind, string member) =>
         kind == "Bytes" ? "Bytes.FromHex(\"0102\")"
-        : kind == "List" && member == "flatten" ? "[[1]]"
+        : kind == "List" && member == "Flatten" ? "[[1]]"
         : ExampleValue[kind];
 
     /// <summary>The member as the spelling writes it, with its tail.</summary>
@@ -833,13 +846,13 @@ public sealed class IntrinsicReceiverGridTests
         {
             "member" => way,
             "call" => member + "()",
-            "then-text" => member + ".text",
-            "then-length" => member + ".length",
-            "then-keys" => member + ".keys",
+            "then-text" => member + ".Text",
+            "then-length" => member + ".Length",
+            "then-keys" => member + ".Keys",
             "then-value" => member + ".Value",
             "parenless" => member,
-            "then-call" => member + ".length()",
-            "call-then-keys" => (IntrinsicMemberCalls.ZeroArgument(member) ? member + "()" : way) + ".keys",
+            "then-call" => member + ".take(1)",
+            "call-then-keys" => (IntrinsicMemberCalls.ZeroArgument(member) ? member + "()" : way) + ".Keys",
             _ => throw new ArgumentOutOfRangeException(nameof(spelling)),
         };
     }
@@ -869,7 +882,7 @@ public sealed class IntrinsicReceiverGridTests
     [Fact]
     public void TheCallFormAxis_HasEveryCell() =>
         Assert.Equal(
-            (18, 9, 18 * 9 * 2),
+            (18, 10, 18 * 10 * 2),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
                 CallFormCells().Count));
 
@@ -892,56 +905,64 @@ public sealed class IntrinsicReceiverGridTests
     }
 
     /// <summary>
-    /// The call form of a zero-argument member reads like its parenless form:
-    /// the member after it gets the same diagnostics, whole message and all,
-    /// and a clean program compiles (#1105).
+    /// The call form of a zero-argument member is its parenless form plus one
+    /// report (#1249): the member is a value, so its parentheses are
+    /// TRULIC2174 wherever the receiver carries it, and every other
+    /// diagnostic is the parenless form's, whole message and all (#1105). A
+    /// receiver that does not carry the member keeps its one refusal.
     /// </summary>
     [Theory]
     [MemberData(nameof(CallFormCells))]
-    public void TheCallForm_ReadsLikeTheParenlessForm(string kind, string member, string root)
+    public void TheCallForm_IsTheParenlessFormAndOneSpellingReport(string kind, string member, string root)
     {
         var declared = PathDeclared(kind, member);
         var example = PathExample(kind, member);
         var receiver = root == "value" ? "r" : "Holder.Sample.Value";
-        var called = PathProgram(declared, example, $"{receiver}.{member}().keys");
-        var parenless = PathProgram(declared, example, $"{receiver}.{member}.keys");
-
-        var calledMessages = Messages(called);
-        Assert.Equal(Messages(parenless), calledMessages);
-        if (calledMessages.Count == 0)
-            Assert.True(HostRefusals(TrulicParser.Parse(called)).Count == 0,
-                $"`{receiver}.{member}().keys` over a `{declared}` passes analysis, and the host refuses it.");
+        AssertTheCallFormReadsAsTheValue(
+            kind, member,
+            PathProgram(declared, example, $"{receiver}.{member}().Keys"),
+            PathProgram(declared, example, $"{receiver}.{member}.Keys"));
     }
 
     /// <summary>
-    /// The call form with a legal tail reads like the parenless form with the
-    /// same tail: the same diagnostics, whole message and all. Where analysis
-    /// is clean, both spellings compile (#1105).
+    /// The same with a legal tail. Where the parenless form is clean, it
+    /// compiles, and the call form's only report is its spelling (#1105).
     /// </summary>
     [Theory]
     [MemberData(nameof(CallFormCells))]
-    public void TheCallForm_WithALegalTail_ReadsLikeTheParenlessForm(string kind, string member, string root)
+    public void TheCallForm_WithALegalTail_IsTheParenlessFormAndOneSpellingReport(string kind, string member, string root)
     {
         var declared = PathDeclared(kind, member);
         var example = PathExample(kind, member);
         var receiver = root == "value" ? "r" : "Holder.Sample.Value";
-        var called = PathProgram(declared, example, $"{receiver}.{member}().text.length");
-        var parenless = PathProgram(declared, example, $"{receiver}.{member}.text.length");
+        var parenless = PathProgram(declared, example, $"{receiver}.{member}.Text.Length");
+        AssertTheCallFormReadsAsTheValue(
+            kind, member,
+            PathProgram(declared, example, $"{receiver}.{member}().Text.Length"),
+            parenless);
+        if (Messages(parenless).Count == 0)
+            Assert.Equal("", string.Join(" ", HostRefusals(TrulicParser.Parse(parenless))));
+    }
 
+    private static void AssertTheCallFormReadsAsTheValue(string kind, string member, string called, string parenless)
+    {
         var calledMessages = Messages(called);
-        Assert.Equal(Messages(parenless), calledMessages);
-        if (calledMessages.Count > 0) return;
+        var spelling = calledMessages
+            .Where(message => message.StartsWith(DiagnosticCodes.MemberSpelling, StringComparison.Ordinal))
+            .ToList();
         Assert.Equal(
-            ("", ""),
-            (string.Join(" ", HostRefusals(TrulicParser.Parse(called))),
-                string.Join(" ", HostRefusals(TrulicParser.Parse(parenless)))));
+            Messages(parenless),
+            calledMessages
+                .Where(message => !message.StartsWith(DiagnosticCodes.MemberSpelling, StringComparison.Ordinal))
+                .ToList());
+        Assert.Equal(IntrinsicReceivers.Carries(kind, member) ? 1 : 0, spelling.Count);
     }
 
     /// <summary>The legal-tail theory reaches its clean branch: a member a kind
     /// carries is clean in both spellings.</summary>
     [Fact]
     public void TheLegalTail_IsCleanOnACarriedMember() =>
-        Assert.Empty(Messages(PathProgram("String", "\"abc\"", "Holder.Sample.Value.length().text.length")));
+        Assert.Empty(Messages(PathProgram("String", "\"abc\"", "Holder.Sample.Value.Length.Text.Length")));
 
     /// <summary>
     /// The rows of the policy's keyed results (<c>ResultOf</c>): each kind the
@@ -1003,10 +1024,10 @@ public sealed class IntrinsicReceiverGridTests
         };
         var receiver = root == "value" ? "r" : "Holder.Sample.Value";
 
-        var expected = Messages(PathProgram(stated, statedExample, "r.keys"));
+        var expected = Messages(PathProgram(stated, statedExample, "r.Keys"));
         Assert.NotEmpty(expected);
         Assert.Equal(expected,
-            Messages(PathProgram(declared, ExampleValue[kind], $"{receiver}.{member}({arguments}).keys")));
+            Messages(PathProgram(declared, ExampleValue[kind], $"{receiver}.{member}({arguments}).Keys")));
     }
 
     /// <summary>Every parenless member of the time table, on its receiver,
@@ -1029,8 +1050,8 @@ public sealed class IntrinsicReceiverGridTests
     [MemberData(nameof(TimeComponentCells))]
     public void ATimeComponentOnAPath_ReadsLikeAValue(string kind, string member)
     {
-        var onValue = PathProgram(Declared[kind], ExampleValue[kind], $"r.{member}.keys");
-        var onPath = PathProgram(Declared[kind], ExampleValue[kind], $"Holder.Sample.Value.{member}.keys");
+        var onValue = PathProgram(Declared[kind], ExampleValue[kind], $"r.{member}.Keys");
+        var onPath = PathProgram(Declared[kind], ExampleValue[kind], $"Holder.Sample.Value.{member}.Keys");
 
         var messages = Messages(onValue);
         Assert.NotEmpty(messages);
@@ -1238,7 +1259,7 @@ public sealed class IntrinsicReceiverGridTests
                 pure F(h: Holder): Integer {
                   let rendered = {{expression.Replace("R", root, StringComparison.Ordinal)}};
                   return match {{root}}.State {
-                    Online => rendered.length
+                    Online => rendered.Length
                     Offline => 0
                   };
                 }
@@ -1347,7 +1368,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <see cref="BuiltInConstructors.All"/>: a value (<c>Zone.Utc</c>) and a
     /// call (<c>Zone.Of("UTC")</c>). A member read after the RENDERING of one
     /// is a member of that <c>String</c> (#809), so the root is crossed through
-    /// <c>.text</c>. The arguments are a string literal for <c>Zone.Of</c>,
+    /// <c>.Text</c>. The arguments are a string literal for <c>Zone.Of</c>,
     /// which reads a zone name at compile time, and a count everywhere else.
     /// </summary>
     private static IEnumerable<(string Owner, string Root)> ConstructorRoots() =>
@@ -1400,8 +1421,8 @@ public sealed class IntrinsicReceiverGridTests
             """;
 
         AgreesAndCompiles(("rendered", root, member, spelling),
-            program($"r.text.{written}"), program($"{root}.text.{written}"),
-            $"`{root}.text.{written}`");
+            program($"r.Text.{written}"), program($"{root}.Text.{written}"),
+            $"`{root}.Text.{written}`");
     }
 
     /// <summary>
@@ -1481,8 +1502,8 @@ public sealed class IntrinsicReceiverGridTests
             }
             """;
 
-        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"r.text.{written}")));
-        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"{root}.text.{written}")));
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"r.Text.{written}")));
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"{root}.Text.{written}")));
     }
 
     /// <summary>
@@ -1593,7 +1614,7 @@ public sealed class IntrinsicReceiverGridTests
     public void TheParenlessSpellingOfAnArgumentTakingMember_IsRefusedOnEveryCarrier(
         string kind, string member)
     {
-        var declared = kind == "List" && member == "flatten" ? "List<List<Integer>>" : Declared[kind];
+        var declared = kind == "List" && member == "Flatten" ? "List<List<Integer>>" : Declared[kind];
         var diagnostics = Analyze($$"""
             module Probe.Parenless
 
@@ -1719,6 +1740,13 @@ public sealed class IntrinsicReceiverGridTests
     /// sequence the host cannot infer the element type. For any other member,
     /// CS0411 is an argument mismatch on a member that exists.
     /// <para>
+    /// CS8917 joins them for a value member only (#1249): a member written
+    /// without parentheses that no receiver lowering takes is written into C#
+    /// as it is spelled, and where LINQ has a method of that name
+    /// (<c>r.Last</c>) the host finds the method group and no value. The
+    /// receiver has no member of that name that is a value.
+    /// </para>
+    /// <para>
     /// CS7036 is deliberately ABSENT: a missing required argument means the
     /// member was found. So is CS0029, which means it was found and returned.
     /// </para>
@@ -1734,9 +1762,12 @@ public sealed class IntrinsicReceiverGridTests
 
     private const string StaticLinqInference = "CS0411";
 
+    private const string MethodGroupWithNoValue = "CS8917";
+
     private static bool StandsForAbsence(string code, string member) =>
         MemberAbsence.Contains(code)
-        || code == StaticLinqInference && ExpressionEmitter.LoweredBeforeTheirSignature.Contains(member);
+        || code == StaticLinqInference && ExpressionEmitter.LoweredBeforeTheirSignature.Contains(member)
+        || code == MethodGroupWithNoValue && IntrinsicMemberCalls.ZeroArgument(member);
 
     /// <summary>
     /// The cells where the host's objection names an ARGUMENT and the member is
@@ -1778,7 +1809,7 @@ public sealed class IntrinsicReceiverGridTests
             }
         }
 
-        var unusedCodes = MemberAbsence.Append(StaticLinqInference).Except(drawn)
+        var unusedCodes = MemberAbsence.Append(StaticLinqInference).Append(MethodGroupWithNoValue).Except(drawn)
             .OrderBy(c => c, StringComparer.Ordinal);
         Assert.True(!unusedCodes.Any(),
             $"{string.Join(", ", unusedCodes)} stand for a missing member here and no cell "
@@ -1803,11 +1834,11 @@ public sealed class IntrinsicReceiverGridTests
 
     private static Trulic.Compiler.Ast.ModuleDecl Probe(string kind, string applied)
     {
-        // `flatten` is a `List` member whose shape is nested: `List<Integer>`
+        // `Flatten` is a `List` member whose shape is nested: `List<Integer>`
         // is the grid's List receiver, and the call analyzer refuses that
         // shape. A completion that is asked to type must stand on a carrier
         // that actually accepts it.
-        var declared = kind == "List" && applied.StartsWith("flatten", StringComparison.Ordinal)
+        var declared = kind == "List" && applied.StartsWith("Flatten", StringComparison.Ordinal)
             ? "List<List<Integer>>"
             : Declared[kind];
         // A rejecting time member propagates through a function that declares
@@ -1826,23 +1857,23 @@ public sealed class IntrinsicReceiverGridTests
     }
     public static TheoryData<string, string, string> AliasCells() => new()
     {
-        { "type A: String", "A", "r.length" },
+        { "type A: String", "A", "r.Length" },
         { "type A: String", "A", "r.toLower(Locale.Invariant)" },
         { "type A: String", "A", "r.split(\",\")" },
         { "type A: String", "A", "r.contains(\"a\")" },
-        { "type A: String\ntype B: A", "B", "r.length" },
+        { "type A: String\ntype B: A", "B", "r.Length" },
         { "type A: String\ntype B: A", "B", "r.contains(\"a\")" },
-        { "type A: List<Integer>", "A", "r.length" },
+        { "type A: List<Integer>", "A", "r.Length" },
         { "type A: List<Integer>", "A", "r.map(x => x + 1)" },
         { "type A: List<Integer>", "A", "r.get(0)" },
         { "type A: Map<String, Integer>", "A", "r.containsKey(\"a\")" },
-        { "type A: Map<String, Integer>", "A", "r.keys" },
-        { "type A: Bytes", "A", "r.length" },
+        { "type A: Map<String, Integer>", "A", "r.Keys" },
+        { "type A: Bytes", "A", "r.Length" },
         { "type A: Bytes\ntype B: A", "B", "r.take(1)" },
         { "type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))" },
         { "type A: Date", "A", "r.daysUntil(other)" },
         { "type A: LocalDateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))" },
-        { "type A: Time\ntype B: A", "B", "r.text" },
+        { "type A: Time\ntype B: A", "B", "r.Text" },
         { "type A: Duration", "A", "r.add(dur)" },
     };
 
@@ -1918,7 +1949,7 @@ public sealed class IntrinsicReceiverGridTests
             "example-path" => "Holder.Sample.Value",
             _ => throw new ArgumentOutOfRangeException(nameof(root)),
         };
-        var applied = kind == "Map" ? "add(1)" : "keys";
+        var applied = kind == "Map" ? "add(1)" : "Keys";
         var aliases = $"type A: {Declared[kind]}" + (depth == 2 ? "\ntype B: A" : "");
         string Source(string declared, string declarations) => $$"""
             module Probe.AliasRefusal
@@ -1964,8 +1995,9 @@ public sealed class IntrinsicReceiverGridTests
     /// </summary>
     internal static readonly GridSample.Axes AliasLoweringAxes = new([0, 1, 2], 3, 4, 5, 6, 7);
 
-    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth × declaration route × emission context.
-    /// Rejecting time calls use the rejection harness; this cube does not cover invalid arguments.</summary>
+    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × temporal argument alias depth × declaration route × emission context.
+    /// Rejecting time calls use the rejection harness; this cube does not cover invalid arguments.
+    /// A value member has no call form (#1249), so the cube writes it once, without parentheses.</summary>
     public static TheoryData<string, string, string, int, string, int, string, string> AliasLoweringCells()
     {
         var data = new TheoryData<string, string, string, int, string, int, string, string>();
@@ -1978,8 +2010,6 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
         {
             data.Add(kind, member, application, depth, root, argumentDepth, route, context);
-            if (IntrinsicMemberCalls.ZeroArgument(member) && !application.EndsWith(')'))
-                data.Add(kind, member, application + "()", depth, root, argumentDepth, route, context);
         }
         return data;
     }
@@ -1988,18 +2018,18 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(4536, cells.Count);
+        Assert.Equal(4140, cells.Count);
         Assert.Equal(204, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
-            Assert.Equal(2268, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(2070, cells.Count(cell => (string)cell[6] == route));
             Assert.Equal(102, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(1512, cells.Count(cell => (string)cell[7] == context));
+            Assert.Equal(1380, cells.Count(cell => (string)cell[7] == context));
         foreach (var route in new[] { "local", "imported" })
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(756, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
+            Assert.Equal(690, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 
@@ -2038,7 +2068,7 @@ public sealed class IntrinsicReceiverGridTests
                   let r: {{alias}} = {{value}};
                   let dur: Duration = "PT1H";
                   let other: {{aliasOtherType}} = {{otherValue}};
-                  return ({{applied}}).text == Base({{value}}, {{otherValue}}, dur);
+                  return ({{applied}}).Text == Base({{value}}, {{otherValue}}, dur);
                 }
                 """,
             "result-field-predicate" => $$"""
@@ -2049,7 +2079,7 @@ public sealed class IntrinsicReceiverGridTests
                 }
                 pure F(): PredicateResult
                   verify "the result field intrinsic matches its base" {
-                    () is { !(({{applied}}).text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
+                    () is { !(({{applied}}).Text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
                   }
                 {
                   return PredicateResult {
@@ -2067,7 +2097,7 @@ public sealed class IntrinsicReceiverGridTests
                 }
                 pure F(): PredicateResult<{{alias}}, {{aliasOtherType}}>
                   verify "the generic result field intrinsic matches its base" {
-                    () is { !(({{applied}}).text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
+                    () is { !(({{applied}}).Text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
                   }
                 {
                   return PredicateResult<{{alias}}, {{aliasOtherType}}> {
@@ -2088,7 +2118,7 @@ public sealed class IntrinsicReceiverGridTests
               example Sample { Value: {{value}} }
             }
             pure Make(): {{alias}} { return {{value}}; }
-            pure Base(r: {{declared}}, other: {{otherType}}, dur: Duration): String { return ({{application}}).text; }
+            pure Base(r: {{declared}}, other: {{otherType}}, dur: Duration): String { return ({{application}}).Text; }
             {{body}}
             """);
         var modules = AliasModules(module, aliases, route);
@@ -2159,7 +2189,7 @@ public sealed class IntrinsicReceiverGridTests
                 module Probe.HostName
 
                 pure F(r: {{Spelled(name)}}): String {
-                  return r.text;
+                  return r.Text;
                 }
                 """);
             if (SemanticAnalyzer.Analyze([module]).Diagnostics

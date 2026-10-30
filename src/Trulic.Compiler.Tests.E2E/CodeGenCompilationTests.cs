@@ -252,7 +252,7 @@ public class CodeGenCompilationTests
 
     /// <summary>
     /// #399 case 1 — the type-agnostic check the TRULIC2089 message cites as
-    /// allowed (`.length` on a `List&lt;T&gt;` field, result T-free) must pass
+    /// allowed (`.Length` on a `List&lt;T&gt;` field, result T-free) must pass
     /// analysis and compile end-to-end, so the shipped example is executable, not
     /// aspirational.
     /// </summary>
@@ -271,7 +271,7 @@ public class CodeGenCompilationTests
               PageNumber: Integer
               PageSize: Integer
               check PageNumber >= 1 rejects PageError.BadPage("num")
-              check Items.length <= PageSize rejects PageError.BadPage("size")
+              check Items.Length <= PageSize rejects PageError.BadPage("size")
             }
             """);
     }
@@ -1921,7 +1921,7 @@ public class CodeGenCompilationTests
                 ([1, 2], [1, 9]) == true
               }
             {
-              return a.head() == b.head();
+              return a.Head == b.Head;
             }
             """);
     }

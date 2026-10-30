@@ -55,7 +55,7 @@ pure OnlineCount(m: Map<String, Status>): Integer
   return m.filter(kv => match kv {
     Online => true
     Offline => false
-  }).length;
+  }).Length;
 }
 
 /// `map`, the other walk.
@@ -67,7 +67,7 @@ pure Flags(m: Map<String, Status>): Integer
   return m.map(kv => match kv {
     Online => true
     Offline => false
-  }).length;
+  }).Length;
 }
 
 /// `fold`, whose lambda is curried: the ELEMENT stage is the entry.

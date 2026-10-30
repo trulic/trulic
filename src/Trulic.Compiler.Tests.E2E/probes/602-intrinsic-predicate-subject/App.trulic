@@ -51,7 +51,7 @@ pure PickLength(ns: List<Integer>): Integer
     ([1, 2]) == 2
   }
 {
-  return match ns.length {
+  return match ns.Length {
     1 => 1
     _ => 2
   };

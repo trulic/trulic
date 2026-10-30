@@ -515,8 +515,8 @@ public class MessageSnapshotTests
                 pure AddItem(order: Order): Order
                   rejects OrderError
                 {
-                  if (order.Items.length >= 10) {
-                    reject OrderError.TooManyItems(order.Items.length + 1, 10);
+                  if (order.Items.Length >= 10) {
+                    reject OrderError.TooManyItems(order.Items.Length + 1, 10);
                   }
                   return order;
                 }
@@ -527,7 +527,7 @@ public class MessageSnapshotTests
 
                 pure AddItem(order: Order): Order
                 {
-                  let n = order.Items.length;
+                  let n = order.Items.Length;
                   if (n >= 10) {
                     reject OrderError.TooManyItems(n, 10);
                   }

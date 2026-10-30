@@ -46,16 +46,16 @@ public class TemporalMemberTableTests
         ["Date.Day"] = "12",
         ["Date.DayOfYear"] = "43",
         ["Date.DayOfWeek"] = "Thursday",
-        ["Date.startOfMonth"] = "2026-02-01",
-        ["Date.endOfMonth"] = "2026-02-28",
-        ["Date.daysInMonth"] = "28",
+        ["Date.StartOfMonth"] = "2026-02-01",
+        ["Date.EndOfMonth"] = "2026-02-28",
+        ["Date.DaysInMonth"] = "28",
         ["Date.daysUntil"] = "3",
         ["Time.Hour"] = "0",
         ["Time.Minute"] = "30",
         ["Time.Second"] = "17",
         ["LocalDateTime.Date"] = "2026-02-12",
         ["LocalDateTime.Time"] = "00:30:17",
-        ["LocalDateTime.startOfDay"] = "2026-02-12T00:00:00",
+        ["LocalDateTime.StartOfDay"] = "2026-02-12T00:00:00",
         // The label 2026-02-12T00:30:17 is neither skipped nor ambiguous in
         // Stockholm, so all three conversions up agree on the instant the
         // projection started from — rendered as §3.12's invariant text, which
@@ -201,7 +201,7 @@ public class TemporalMemberTableTests
             + $"    (Instant(\"{Instant}\"), Zone.Of(\"Europe/Stockholm\")) == \"{expected}\"\n"
             + "  }\n"
             + "{\n"
-            + $"  return ({expression}).text;\n"
+            + $"  return ({expression}).Text;\n"
             + "}",
             expression,
             [DateTimeOffset.Parse(Instant, System.Globalization.CultureInfo.InvariantCulture),
@@ -236,9 +236,9 @@ public class TemporalMemberTableTests
             + "{\n"
             // The conversion is BOUND rather than rendered in place: a
             // rejecting call propagates where a statement can carry the
-            // `Result`, and `.text` over the wrapper would render the wrapper.
+            // `Result`, and `.Text` over the wrapper would render the wrapper.
             + $"  let up = {expression};\n"
-            + "  return up.text;\n"
+            + "  return up.Text;\n"
             + "}",
             expression,
             arguments);

@@ -397,7 +397,7 @@ public class ImportQualifierStrippingTests : IDisposable
         { "qualifier, unexported name", ["L", "Absent", "Boom"], ["L", "Absent", "Boom"] },
         { "imported function", ["L", "Helper", "X"], ["L", "Helper", "X"] },
         // A member path whose head merely starts uppercase must survive intact,
-        // or `Items.length` in a shape check would lose a segment.
+        // or `Items.Length` in a shape check would lose a segment.
         { "member path", ["Order", "Items", "length"], ["Order", "Items", "length"] },
     };
 

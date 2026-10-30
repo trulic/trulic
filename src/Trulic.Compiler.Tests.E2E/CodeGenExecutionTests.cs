@@ -219,13 +219,13 @@ public class CodeGenExecutionTests
             type Quantity: Integer
 
             pure ReadSecond(values: List<Decimal>): Decimal { return values[1]; }
-            pure Numeric(): Decimal { return match [1, 2.5].last { Some(value) => value, None => 0.0 }; }
-            pure NumericReverse(): Decimal { return match [2.5, 1].last { Some(value) => value, None => 0.0 }; }
+            pure Numeric(): Decimal { return match [1, 2.5].Last { Some(value) => value, None => 0.0 }; }
+            pure NumericReverse(): Decimal { return match [2.5, 1].Last { Some(value) => value, None => 0.0 }; }
             pure NumericUfcs(): Decimal { return [1, 2.5].ReadSecond(); }
             pure Alias(): Integer {
               let q: Quantity = 2;
               let values: List<Quantity> = [1, q];
-              return match values.last { Some(value) => value.Value, None => 0 };
+              return match values.Last { Some(value) => value.Value, None => 0 };
             }
             pure Base(): Integer {
               let q: Quantity = 2;
@@ -579,7 +579,7 @@ public class CodeGenExecutionTests
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
-              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
             """, """
             using System;
             using Trulic.Runtime;
@@ -620,7 +620,7 @@ public class CodeGenExecutionTests
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>
-              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              check salt.Length >= 8 rejects HashError.WeakSalt(salt.Length, 8)
             """, """
             using System;
             using Trulic.Runtime;
@@ -1243,7 +1243,7 @@ public class CodeGenExecutionTests
             projection State handles Event {
               init { Final: None }
               when Added(evt) {
-                return state with { Final: evt.Items.last };
+                return state with { Final: evt.Items.Last };
               }
             }
             """);
@@ -1425,7 +1425,7 @@ public class CodeGenExecutionTests
             }
 
             pure LastSample(): Option<Integer> {
-              return Subject.Sample.Items.last;
+              return Subject.Sample.Items.Last;
             }
             """);
 
@@ -1619,7 +1619,7 @@ public class CodeGenExecutionTests
             module Test.ParserCore
 
             type Token: String
-              check value.length > 0 rejects InvalidToken("a token is required")
+              check value.Length > 0 rejects InvalidToken("a token is required")
             """,
             """
             module Test.ParserLibrary
@@ -1882,7 +1882,7 @@ public class CodeGenExecutionTests
             module Test.Heads
 
             pure SameHead(a: List<Integer>, b: List<Integer>): Boolean {
-              return a.head() == b.head();
+              return a.Head == b.Head;
             }
             """);
 

@@ -770,14 +770,14 @@ public class DocumentationMarkdownEmitterTests
 
             pure AddItem(items: String, item: String): String
               rejects OrderError
-              check items.length < 10
-                rejects OrderError.TooManyItems(items.length + 1, 10)
+              check items.Length < 10
+                rejects OrderError.TooManyItems(items.Length + 1, 10)
             {
               return items;
             }
             """);
         Assert.Contains("**Preconditions:**", md);
-        Assert.Contains("`items.length < 10` rejects", md);
+        Assert.Contains("`items.Length < 10` rejects", md);
     }
 
     [Fact]
@@ -792,8 +792,8 @@ public class DocumentationMarkdownEmitterTests
 
             pure AddItem(items: String, item: String): String
               rejects OrderError
-              check items.length < 10
-                rejects OrderError.TooManyItems(items.length + 1, 10)
+              check items.Length < 10
+                rejects OrderError.TooManyItems(items.Length + 1, 10)
                 because "Orders are capped at 10 line items"
             {
               return items;

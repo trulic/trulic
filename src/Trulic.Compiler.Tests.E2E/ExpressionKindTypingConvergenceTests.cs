@@ -532,11 +532,19 @@ public class ExpressionKindTypingConvergenceTests
 
     /// <summary>
     /// The premise the ONE name-based classification stands on, pinned rather
-    /// than assumed: an intrinsic is recognised by its member
+    /// than assumed: a CALLED intrinsic is recognised by its member
     /// NAME, which is only safe because no user-declared name can collide with
     /// one. Every declared-name position in the grammar requires a
-    /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic is
-    /// lower-case, so <c>pure contains(…)</c> does not parse at all.
+    /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic that
+    /// is called is lower-case, so <c>pure contains(…)</c> does not parse at
+    /// all.
+    /// <para>
+    /// A member that takes no argument is a value, spelled PascalCase
+    /// (#1249), so a declaration can take its name: a field <c>Head</c>, a
+    /// function <c>Values</c>. It is never called, so a call that ends in its
+    /// name is the function's, and a read of a declared member of that name
+    /// is the declaration's (<c>ModuleAnalysis.DeclaresMember</c>).
+    /// </para>
     /// <para>
     /// An imported user function named <c>contains</c>, classified Boolean
     /// from its last segment, is not a live defect: the program cannot be
@@ -553,7 +561,9 @@ public class ExpressionKindTypingConvergenceTests
     [InlineData("alias", "module App\n\ntype {0}: Boolean\n")]
     public void IntrinsicNamesCannotBeUserDeclared(string position, string template)
     {
-        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.All;
+        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.All
+            .Where(name => !Trulic.Compiler.Analysis.IntrinsicMemberCalls.ZeroArgument(name))
+            .ToList();
         Assert.NotEmpty(names);
 
         foreach (var name in names)

@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <summary>
 /// The reads of a capability under a root. A read is the HEAD of a reference:
 /// <c>Moment</c> alone, <c>Moment.in(zone)</c> over an identifier, and
-/// <c>CauseId.text</c>, which the parser spells as one dotted name. A head
+/// <c>CauseId.Text</c>, which the parser spells as one dotted name. A head
 /// counts only where the binder's scope at that site does not bind the name
 /// (<see cref="BoundSite.Binders"/>), so an arm, row, lambda or <c>let</c>
 /// binder spelled like the capability shadows it.

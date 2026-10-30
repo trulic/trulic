@@ -396,7 +396,7 @@ public class RuntimeAbiTests
 
     /// <summary>
     /// The boolean spelling is a language decision, not a host default:
-    /// Trulic's literals are lowercase (§3.1.1), so <c>.text</c> renders the
+    /// Trulic's literals are lowercase (§3.1.1), so <c>.Text</c> renders the
     /// spelling that reads back as the literal denoting the value. C#'s
     /// <c>ToString</c> gives <c>True</c>, which would not.
     /// </summary>

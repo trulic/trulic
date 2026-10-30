@@ -34,7 +34,7 @@ type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positiv
 
 type Ratio: Decimal check value > 0.0 rejects InvalidRatio(""non-positive"")
 
-type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
+type Sku: String check value.Length > 0 rejects InvalidSku(""empty"")
 
 error E {
   Bad

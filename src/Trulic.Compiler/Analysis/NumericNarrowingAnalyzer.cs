@@ -3038,7 +3038,7 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// The built-in type the binder gives an intrinsic member's result, such as
-    /// <c>Integer</c> for <c>s.length</c> or <c>xs.count(p)</c>, or null. The
+    /// <c>Integer</c> for <c>s.Length</c> or <c>xs.count(p)</c>, or null. The
     /// declared reading types no intrinsic, and the emitter lowers each of
     /// these to the C# type of its result, so the slot rule reads that type
     /// (#1083).
@@ -3055,7 +3055,7 @@ public static class NumericNarrowingAnalyzer
         if (member is null || !IntrinsicMemberCalls.IsReserved(member))
             return null;
         // The call form of a zero-argument member lowers as its parenless
-        // form, so it is typed as that form (`xs.length()` as `xs.length`).
+        // form, so it is typed as that form (`xs.Length` as `xs.Length`).
         var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
             ? target
             : Unwrap(value);

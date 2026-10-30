@@ -353,13 +353,13 @@ shape Outer {
     public void CheckSatisfiability_ProjectsRefinedTypeValueMember_InsteadOfRefusing()
     {
         // A refined-type check that projects a member off `value`
-        // (`check value.length > 0`) is a QualifiedIdentifierExpr projection;
+        // (`check value.Length > 0`) is a QualifiedIdentifierExpr projection;
         // it now encodes (length as an uninterpreted Int projection) and the
         // type is inhabited, so the VC verifies rather than refusing.
         var output = Run(@"
 module Test.Refined
 
-type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
+type Sku: String check value.Length > 0 rejects InvalidSku(""empty"")
 ");
         var checkVc = output.Results.Single(r =>
             r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Sku"));
@@ -1029,7 +1029,7 @@ pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
 module Test.Match
 
 pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
-  let unrelated = ns.length;
+  let unrelated = ns.Length;
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,
@@ -1078,7 +1078,7 @@ pure Sign(n: Integer): Integer
         // and every site in this whole root class would refuse.
         //
         // `Threshold` is a BARE field identifier, which is what the rewriter
-        // turns into `self.Threshold` (a dotted `Lines.length` parses as a
+        // turns into `self.Threshold` (a dotted `Lines.Length` parses as a
         // qualified name and is left alone, so a fixture using one leaves the
         // mutant alive). `amount` is a parameter mentioned nowhere in this
         // root except inside the match, so the obligation must be answered
@@ -1100,7 +1100,7 @@ entity Order {
       Draft => Paid
         check Threshold > 0 && tags.filter(q => match amount {
           _ when amount > 0 => true
-        }).length > 0
+        }).Length > 0
           rejects E.Bad { Amount: amount }
           because ""payment must be positive""
     }

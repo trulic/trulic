@@ -209,7 +209,7 @@ internal sealed partial class DocBuilder
     /// <c>ParsePrimaryAtom</c> admits, which is tighter than every level
     /// <see cref="Prec"/> names, so a chain is spellable exactly when its own
     /// HEAD is. A head the printer already wraps needs nothing here:
-    /// <c>(1 + 2).length</c> carries the pair <c>ParsePrimaryAtom</c> reads as
+    /// <c>(1 + 2).Length</c> carries the pair <c>ParsePrimaryAtom</c> reads as
     /// its atom. <c>ComparisonPatternOperandTests</c> crosses head kind against
     /// chain kind; the parenthesis grid crosses each shape and atom.
     /// </summary>

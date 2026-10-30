@@ -6,7 +6,7 @@ namespace Trulic.Runtime;
 /// Every built-in union is laid out as an emitted one. It has nested backing
 /// records under <c>Variants</c>, and static readonly members under the
 /// declared name. So nothing about the SHAPE tells the two apart. This marker
-/// does. One consumer needs it. <c>.text</c> renders a built-in variant by its
+/// does. One consumer needs it. <c>.Text</c> renders a built-in variant by its
 /// name, and a declared union by the host default (§3.1.2).
 /// </para>
 /// <para>

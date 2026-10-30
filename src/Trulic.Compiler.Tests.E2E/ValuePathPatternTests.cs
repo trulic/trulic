@@ -80,7 +80,7 @@ public sealed class ValuePathPatternTests : IDisposable
     /// variant of the subject: a value path, the same path with an intrinsic
     /// segment, and a variant of another union.</summary>
     private static readonly string[] Spellings =
-        ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft"];
+        ["Holder.Sample.Count", "Holder.Sample.Label.Length", "Status.Draft"];
 
     /// <summary>The built-in types a function cannot take as a parameter, each
     /// with the reason. Every other built-in is a subject.</summary>

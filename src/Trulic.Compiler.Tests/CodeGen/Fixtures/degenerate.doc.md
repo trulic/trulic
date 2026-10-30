@@ -8,7 +8,7 @@
 
 **Constraints:**
 
-- `value.length > 0` rejects `EmptyCode`
+- `value.Length > 0` rejects `EmptyCode`
 
 ## Unions
 

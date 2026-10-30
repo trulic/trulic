@@ -2220,7 +2220,7 @@ public class ForeignVariantValueTests
         var diag = Assert.Single(Foreign(ContainerPreamble + """
 
             pure Count(items: List<Status>): Integer {
-              return items.length;
+              return items.Length;
             }
             pure Use(flag: Boolean): Integer {
               return Count([Other.Nix]);
@@ -2258,7 +2258,7 @@ public class ForeignVariantValueTests
                 ([Other.Nix]) is 1
               }
             {
-              return items.length;
+              return items.Length;
             }
             """));
         Assert.Contains("the element type of parameter 'items'", diag.Message, StringComparison.Ordinal);
@@ -2334,7 +2334,7 @@ public class ForeignVariantValueTests
         Assert.Empty(Foreign(ContainerPreamble + """
 
             pure Count(items: List<Status>): Integer {
-              return items.length;
+              return items.Length;
             }
             pure Make(flag: Boolean): List<Status> {
               return [Status.Draft, Status.Active];

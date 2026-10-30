@@ -201,7 +201,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
     Weight: 0.0,
     BaseMinor: 0.0,
   }, 0), acc => x => acc.add(AllocationShare {
-    Index: acc.length,
+    Index: acc.Length,
     Weight: x,
     BaseMinor: totalMinor * x / weightSum rounded Floor to 0,
   }));

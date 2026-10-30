@@ -286,7 +286,7 @@ public class UndefinedReferenceAnalyzerTests
             module Test.Undef
             error UserError { InvalidUserId(Reason: String) }
             type UserId: String
-              check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+              check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
@@ -1031,7 +1031,7 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData("an enclosing let", "match s {\n    Point => n\n    Circle(r) => r\n  }")]
     [InlineData(
         "a lambda parameter",
-        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).head()")]
+        "[1].map(x => match s {\n    Point => x\n    Circle(r) => r\n  }).Head")]
     [InlineData(
         "a guard over a binding",
         "match s {\n    Circle(r) when r > n => r\n    _ => n\n  }")]
@@ -1133,7 +1133,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Counter { Count: Integer }
             projection Counter handles Evt {
               init {
-                Count: [1, 2].map(n => n + state.Count).length,
+                Count: [1, 2].map(n => n + state.Count).Length,
               }
               when Bump(evt) { return state; }
             }
@@ -1178,7 +1178,7 @@ public class UndefinedReferenceAnalyzerTests
             shape Counter { Count: Integer }
             projection Counter handles Evt {
               init {
-                Count: [1, 2].map(state => state + 1).length,
+                Count: [1, 2].map(state => state + 1).Length,
               }
               when Bump(evt) { return state; }
             }
@@ -1207,7 +1207,7 @@ public class UndefinedReferenceAnalyzerTests
           (_) => state with { Count: 0 }
         };
         """)]
-    [InlineData("return state with { Count: [1, 2].map(n => n + state.Count).length };")]
+    [InlineData("return state with { Count: [1, 2].map(n => n + state.Count).Length };")]
     [InlineData("""
         if (state.Count > 0) {
           return state;
@@ -1252,7 +1252,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("Where", "filter")]
     [InlineData("Aggregate", "fold")]
-    [InlineData("First", "head")]
+    [InlineData("First", "Head")]
     [InlineData("OrderBy", "sort")]
     public void KnownLinqSynonyms_SuggestTheTrulicIntrinsic(string linqName, string intrinsic)
     {
@@ -1324,12 +1324,12 @@ public class UndefinedReferenceAnalyzerTests
     [Fact]
     public void PropertyStyleMemberAccess_NoDiagnostic()
     {
-        // `.length` is a property access, not a call — member names are only
+        // `.Length` is a property access, not a call — member names are only
         // validated in call position.
         var diags = Analyze("""
             module Test.Undef
             pure Count(items: List<Integer>): Integer {
-              return items.length;
+              return items.Length;
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
@@ -1409,7 +1409,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("n")]
     [InlineData("if (true) { n } else { 0 }")]
-    [InlineData("[n].head.Value")]
+    [InlineData("[n].Head.Value")]
     public void ConstructExpectation_CannotReadAFunctionParameter(string value)
     {
         var source = $$"""

@@ -196,6 +196,7 @@
 | TRULIC2171 | UnknownRejectionChannel |
 | TRULIC2172 | RejectionMessageAsPayload |
 | TRULIC2173 | SureLandingFailure |
+| TRULIC2174 | MemberSpelling |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

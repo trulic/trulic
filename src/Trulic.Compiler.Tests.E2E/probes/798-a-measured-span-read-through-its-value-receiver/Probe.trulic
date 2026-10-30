@@ -4,10 +4,10 @@ rationale {
   `span.Months` reads a public member of the runtime representation, but the
   language names no component member on a CalendarDuration value.
   MemberSurfaceAnalyzer reports TRULIC2123 before code generation (#739,
-  ADR-0029). `.text` and comparison remain the supported value surface.
+  ADR-0029). `.Text` and comparison remain the supported value surface.
 
   Two facts the rows below state rather than the prose. Years are folded into
-  the month count, so `Of(1, 2, 3).Months` is 14 while `.text` splits them back
+  the month count, so `Of(1, 2, 3).Months` is 14 while `.Text` splits them back
   out as `P1Y2M3D`. And a component read on the `CalendarDuration.` PATH
   spelling is `TRULIC2110`, which is a different route with a different answer;
   `probes/798-a-calendar-span-is-not-an-operand` is the sibling for the
@@ -35,7 +35,7 @@ pure DaysOfASpan(span: CalendarDuration): Integer
   return span.Days;
 }
 
-/// The supported surface, so the pair is a difference. `.text` splits the
+/// The supported surface, so the pair is a difference. `.Text` splits the
 /// years back out of the count `Months` reports whole.
 pure TextOfASpan(span: CalendarDuration): String
   verify "the rendering states the years the count folded in" {
@@ -43,7 +43,7 @@ pure TextOfASpan(span: CalendarDuration): String
     (CalendarDuration.Months(14)) == "P1Y2M"
   }
 {
-  return span.text;
+  return span.Text;
 }
 
 /// A span MEASURED rather than constructed, which is the case the read exists

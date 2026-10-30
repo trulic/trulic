@@ -99,7 +99,7 @@ public class ParserEmitterTests
     [Fact]
     public void LengthPredicate_RescuesToInvalidLength()
     {
-        var files = EmitAll("module Test.Len\ntype Code: String\n  check value.length == 3 rejects WrongSize");
+        var files = EmitAll("module Test.Len\ntype Code: String\n  check value.Length == 3 rejects WrongSize");
         var code = Type(files, "Code");
         Assert.Contains("\"InvalidLength\"", code);
     }

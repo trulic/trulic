@@ -274,7 +274,7 @@ public class RoundingAnalysisTests
     [InlineData("Some(d rounded HalfUp to 2)", "Option<Decimal>")]
     [InlineData("[1].map(z => n / 4)", "List<Decimal>")]
     [InlineData("[d rounded HalfUp to 0].map(x => x rounded HalfUp by 10)", "List<Integer>")]
-    [InlineData("[d rounded HalfUp to 0].head", "Option<Integer>")]
+    [InlineData("[d rounded HalfUp to 0].Head", "Option<Integer>")]
     public void AValueBuiltFromARoundedValueOrAQuotient_HasItsType(string body, string returnType)
     {
         Assert.Empty(Errors(body, "d: Decimal, n: Integer", returnType));

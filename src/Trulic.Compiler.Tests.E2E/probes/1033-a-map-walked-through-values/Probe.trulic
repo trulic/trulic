@@ -25,7 +25,7 @@ pure AnyOnline(m: Map<String, Status>): Boolean
     (Map<String, Status> { "a": Status.Offline, "b": Status.Online }) == true
   }
 {
-  return m.values().any(s => match s {
+  return m.Values.any(s => match s {
     Online => true
     Offline => false
   });
@@ -38,7 +38,7 @@ pure AllOnline(m: Map<String, Status>): Boolean
     (Map<String, Status> { "a": Status.Online, "b": Status.Offline }) == false
   }
 {
-  return m.values().all(s => match s {
+  return m.Values.all(s => match s {
     Online => true
     Offline => false
   });
@@ -51,5 +51,5 @@ pure HasShortKey(m: Map<String, Status>): Boolean
     (Map<String, Status> { "a": Status.Online }) == true
   }
 {
-  return m.keys().any(k => k.length < 5);
+  return m.Keys.any(k => k.Length < 5);
 }

@@ -127,11 +127,11 @@ public sealed class BytesReceiverGridTests
     /// is a corpus rather than the derived axis beside it.
     /// </summary>
     [Theory]
-    [InlineData("List<Integer>", "xs.map(x => x + 1).length", "[1, 2]", "2")]
-    [InlineData("List<Integer>", "xs.filter(x => x > 0).length", "[1, 2]", "2")]
+    [InlineData("List<Integer>", "xs.map(x => x + 1).Length", "[1, 2]", "2")]
+    [InlineData("List<Integer>", "xs.filter(x => x > 0).Length", "[1, 2]", "2")]
     [InlineData("List<Integer>", "xs.fold(0, acc => x => acc + x)", "[1, 2]", "3")]
-    [InlineData("List<Integer>", "xs.sort(x => x).length", "[2, 1]", "2")]
-    [InlineData("String", "xs.split(\",\").length", "\"a,b\"", "2")]
+    [InlineData("List<Integer>", "xs.sort(x => x).Length", "[2, 1]", "2")]
+    [InlineData("String", "xs.split(\",\").Length", "\"a,b\"", "2")]
     public void ALegalMemberOnANonBytesReceiver_IsSilentAndCompiles(
         string declared, string apply, string argument, string expected)
     {
@@ -287,17 +287,17 @@ public sealed class BytesReceiverGridTests
     /// accepted.
     /// <para>
     /// The reach is one member deep PER SEGMENT, which is what the emitter can
-    /// key a lowering on: `Data.take(1).reverse()` is three nodes with three
-    /// spans, and `Data.reverse.length()` is one three-segment name with no
+    /// key a lowering on: `Data.take(1).Reverse` is three nodes with three
+    /// spans, and `Data.Reverse.Length` is one three-segment name with no
     /// node for its prefix. The second is
     /// probes/961-parenless-hop-in-a-check-chain, whose manifest keys to this
     /// pull request and whose mechanism is #810's member fallthrough.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Data.take(1).reverse().length() > 0")]
-    [InlineData("Data.reverse().take(1).length() > 0")]
-    [InlineData("Data.take(1).length() > 0")]
+    [InlineData("Data.take(1).Reverse.Length > 0")]
+    [InlineData("Data.Reverse.take(1).Length > 0")]
+    [InlineData("Data.take(1).Length > 0")]
     public void AChainOnACheckClauseRoot_IsSilentAndCompiles(string condition)
     {
         var module = TrulicParser.Parse($$"""
@@ -337,7 +337,7 @@ public sealed class BytesReceiverGridTests
             shape Blob {
               Data: Bytes
 
-              check Data.reverse().fold(0, acc => b => acc + b) > 0 rejects BadBlob.Empty
+              check Data.Reverse.fold(0, acc => b => acc + b) > 0 rejects BadBlob.Empty
 
               example E { Data: Bytes.FromHex("0102") }
             }
@@ -372,7 +372,7 @@ public sealed class BytesReceiverGridTests
                 (Bytes.FromHex("00ff7f")) == Bytes.FromHex("00")
               }
             {
-              return d.take(1).reverse();
+              return d.take(1).Reverse;
             }
             """);
 
@@ -440,7 +440,7 @@ public sealed class BytesReceiverGridTests
     /// spelled, reaches the slot and compiles.</summary>
     [Theory]
     [InlineData("d.take(1 + 1)")]
-    [InlineData("d.drop(d.length)")]
+    [InlineData("d.drop(d.Length)")]
     [InlineData("d.get(2 * 1)")]
     public void ACarriedMemberGivenAnIntegerArgument_IsSilent(string apply)
     {
@@ -710,7 +710,7 @@ public sealed class BytesReceiverGridTests
                 // answers for it.
                 Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
                     "'take' is not a member of 'Option'. 'Option' carries no intrinsic member; every "
-                    + "value carries 'text'.")),
+                    + "value carries 'Text'.")),
             ["NoneExpr"] = new("not-a-byte-string",
                 "an empty `Option`, whatever the slot around it declares; the same reason its "
                 + "`Some` sibling carries none of a byte string's members.",
@@ -779,7 +779,7 @@ public sealed class BytesReceiverGridTests
                 // the receiver rule answers for it.
                 Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
                     "'take' is not a member of 'Decimal'. 'Decimal' carries no intrinsic member; every "
-                    + "value carries 'text'.")),
+                    + "value carries 'Text'.")),
             ["MatchExpr"] = new("typed",
                 "a `match` result whose arms all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "
@@ -1205,7 +1205,7 @@ public sealed class BytesReceiverGridTests
               verify "v" { (Holder.E) == Bytes.FromHex("0201") }
             {
               return match h.Maybe {
-                Some(b) => b.reverse
+                Some(b) => b.Reverse
                 None => Bytes.Empty
               };
             }
@@ -1268,7 +1268,7 @@ public sealed class BytesReceiverGridTests
             shape Blob {
               Data: Bytes
 
-              check Data.reverse().length() > 0 rejects BadBlob.Empty
+              check Data.Reverse.Length > 0 rejects BadBlob.Empty
 
               example E { Data: Bytes.FromHex("0102") }
             }
@@ -1343,7 +1343,7 @@ public sealed class BytesReceiverGridTests
                 (Bytes.FromHex("00ff7f")) == Bytes.FromHex("ff00")
               }
             {
-              return d.take(2).reverse();
+              return d.take(2).Reverse;
             }
 
             pure ParenlessChain(d: Bytes): Integer
@@ -1351,7 +1351,7 @@ public sealed class BytesReceiverGridTests
                 (Bytes.FromHex("00ff7f")) == 3
               }
             {
-              return d.reverse.length;
+              return d.Reverse.Length;
             }
             """);
 
@@ -1369,7 +1369,6 @@ public sealed class BytesReceiverGridTests
     [Theory]
     [InlineData("d.take(1, 2)", "take", 1, 2)]
     [InlineData("d.drop()", "drop", 1, 0)]
-    [InlineData("d.reverse(1)", "reverse", 0, 1)]
     [InlineData("d.get(0, 1)", "get", 1, 2)]
     [InlineData("d.contains()", "contains", 1, 0)]
     [InlineData("d.take", "take", 1, 0)]
@@ -1395,6 +1394,31 @@ public sealed class BytesReceiverGridTests
             $"'{member}' on a 'Bytes' takes {Count(takes)}; this spelling passes {Count(passes)}.",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
+    }
+
+    /// <summary>
+    /// A value member given an argument is one report, the spelling rule's
+    /// (#1249): it is a value, and it takes no argument. The arity rule above
+    /// does not report it a second time.
+    /// </summary>
+    [Fact]
+    public void AValueMemberGivenAnArgument_IsTheSpellingRulesAlone()
+    {
+        var diagnostics = Analyze("""
+            module Probe.BytesArity
+
+            pure F(d: Bytes): Bytes {
+              let x = d.Reverse(1);
+              return d;
+            }
+            """).Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.MemberSpelling, refusal.Code);
+        Assert.Equal(
+            "`Reverse` is a value, not a call: write `.Reverse` without parentheses. It takes no argument.",
+            refusal.Message);
+        Assert.Equal((4, 13), (refusal.Location.Line, refusal.Location.Column));
     }
 
     private static string Count(int n) => n == 1 ? "1 argument" : $"{n} arguments";
@@ -1473,12 +1497,12 @@ public sealed class BytesReceiverGridTests
 
     private static (string Result, string Apply, string Expected) Spelling(string member) => member switch
     {
-        "length" => ("Integer", "d.length", "2"),
+        "Length" => ("Integer", "d.Length", "2"),
         "get" => ("Option<Integer>", "d.get(0)", "Some(0)"),
         "contains" => ("Boolean", "d.contains(0)", "true"),
         "take" => ("Bytes", "d.take(1)", "Bytes.FromHex(\"00\")"),
         "drop" => ("Bytes", "d.drop(1)", "Bytes.FromHex(\"ff\")"),
-        "reverse" => ("Bytes", "d.reverse()", "Bytes.FromHex(\"ff00\")"),
+        "Reverse" => ("Bytes", "d.Reverse", "Bytes.FromHex(\"ff00\")"),
         _ => throw new ArgumentOutOfRangeException(
             nameof(member), member,
             "BytesMembers gained a member with no spelling in this grid."),

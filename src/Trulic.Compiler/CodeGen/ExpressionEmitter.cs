@@ -1527,8 +1527,8 @@ public static partial class ExpressionEmitter
     /// parameter, a <c>let</c>, a lambda or pattern binder — is <b>not
     /// registered at all</b>. A dotted name is a member path exactly when its
     /// head is a value, and the emitter cannot tell the two apart from the
-    /// segments alone: `Contact.Email.length` over a field named `Contact`
-    /// reads identically to `Contact.Email.length` under
+    /// segments alone: `Contact.Email.Length` over a field named `Contact`
+    /// reads identically to `Contact.Email.Length` under
     /// `import Probe.Contact`. Stripping the wrong one re-binds the reference —
     /// to a static member that may well compile, silently changing what the
     /// expression means. So the binder (<see cref="Analysis.Binding.BoundNames"/>) owns
@@ -1600,7 +1600,7 @@ public static partial class ExpressionEmitter
     /// full module path is preferred over its last segment. Returns
     /// <paramref name="parts"/> unchanged when no prefix names an import whose
     /// next segment is a type it exports, which leaves member paths that merely
-    /// start with an uppercase name (<c>Items.length</c>) untouched.
+    /// start with an uppercase name (<c>Items.Length</c>) untouched.
     /// </summary>
     internal static IReadOnlyList<string> StripImportQualifier(IReadOnlyList<string> parts)
         => StripImportQualifier(parts, _importedTypesByQualifier);
@@ -1669,7 +1669,7 @@ public static partial class ExpressionEmitter
     public static void SetSuccessReturnType(TypeRef? typeRef) => _successReturnType = typeRef;
 
     /// <summary>
-    /// Per-emit counter giving each <c>.head()</c>/<c>.firstOrNone()</c> lowering
+    /// Per-emit counter giving each <c>.Head</c>/<c>.FirstOrNone</c> lowering
     /// a unique <c>__seqN</c> pattern variable. Two such calls in one statement
     /// sharing a fixed name collide (CS0128).
     /// Monotonic within one emit so the names stay unique across nested bodies;
@@ -2287,7 +2287,7 @@ public static partial class ExpressionEmitter
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
         CallExpr call => EmitCall(call),
-        // `.length` is an intrinsic, not a host member: it lowers to the
+        // `.Length` is an intrinsic, not a host member: it lowers to the
         // runtime's TrulicString.Length overloads so a string counts Unicode
         // code points (#375) while lists, maps, and arrays keep their element
         // count — the emitter has no receiver types, so C# overload resolution
@@ -2301,24 +2301,24 @@ public static partial class ExpressionEmitter
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
         // A member on a `Bytes` receiver whose lowering the general path would
-        // get wrong: `.reverse` gives a byte string back where the collection
+        // get wrong: `.Reverse` gives a byte string back where the collection
         // path gives a list, and an alias-typed receiver needs its wrapper
         // peeled, which no static helper's argument conversion reaches past
-        // one hop. Ordered before `length` and the zero-argument route for
+        // one hop. Ordered before `Length` and the zero-argument route for
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
         MemberAccessExpr { MemberName: "Length" } ma when !ReadsDeclaredMember(ma) => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
-        // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
+        // `.Text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
-        // `.length` it is a compiler-known projection, not a host member: a
-        // passthrough would emit `x.text` and reach CS1061, and on a mapped host
+        // `.Length` it is a compiler-known projection, not a host member: a
+        // passthrough would emit `x.Text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
         MemberAccessExpr { MemberName: "Text" } tx when !ReadsDeclaredMember(tx) =>
             EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
         // Every OTHER zero-argument intrinsic, written without parentheses.
-        // `length` and `text` are spelled out above because they lower to a
+        // `Length` and `Text` are spelled out above because they lower to a
         // helper rather than through EmitCall; the rest lower exactly as their
         // call form does, so they are routed to it instead of being given a
         // second lowering here. Without this they reached the passthrough below
@@ -4193,7 +4193,7 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// The built-in scalar the VALUE spelling <c>head.member</c> is a value of,
+    /// The built-in scalar the VALUE spelling <c>Head.member</c> is a value of,
     /// or null when this emitter lowers no such constructor.
     /// <para>
     /// Published for the same reason as
@@ -4216,7 +4216,7 @@ public static partial class ExpressionEmitter
         new ReadOnlyCollection<(string, string)>([.. IntrinsicValues.Keys]);
 
     /// <summary>
-    /// The built-in scalar a call of <c>head.member</c> with
+    /// The built-in scalar a call of <c>Head.member</c> with
     /// <paramref name="arguments"/> arguments is a value of, or null when this
     /// emitter lowers no such constructor, when the count disagrees, or when
     /// no one scalar name answers.
@@ -4388,24 +4388,18 @@ public static partial class ExpressionEmitter
                 projectionShape, projectionReceiver, EmitResolvedReceiver(call.Arguments[0]));
         }
 
-        // Property-style call syntax on the length intrinsic (`x.length()`):
-        // the target already lowered to `TrulicString.Length(x)`, so appending
-        // an argument list would double-invoke it.
-        if (call.Arguments.Count == 0
-            && (call.Target is MemberAccessExpr { MemberName: "Length" or "Text" }
-                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp }
-                   && qp[qp.Count - 1] is "Length" or "Text"))
-        {
-            return Emit(call.Target);
-        }
-
         var memberName = call.Target switch
         {
             MemberAccessExpr member => member.MemberName,
             QualifiedIdentifierExpr path => path.Parts[^1],
             _ => null,
         };
+        // A value member is never called (#1249): analysis refuses its call
+        // form (TRULIC2174), so a call that ends in its name is a function's,
+        // such as an imported `Values()` qualified to its functions class.
+        var valueMember = memberName is not null && Analysis.IntrinsicMemberCalls.ZeroArgument(memberName);
         var target = memberName is not null
+            && !valueMember
             && Analysis.IntrinsicMemberCalls.IsReserved(memberName)
             && EmitCallReceiver(call.Target, unwrapAliases: true) is { } memberReceiver
                 ? $"{memberReceiver}.{CommonEmitter.EscapeCSharpIdentifier(memberName)}"
@@ -4436,7 +4430,8 @@ public static partial class ExpressionEmitter
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, Args);
 
-        if (TryEmitMemberIntrinsic(target, Args, call.Arguments, slots,
+        if (!valueMember
+            && TryEmitMemberIntrinsic(target, Args, call.Arguments, slots,
                 IntrinsicTypesOf(call, null, call.Arguments)) is { } memberIntrinsic)
             return memberIntrinsic;
 
@@ -4453,7 +4448,7 @@ public static partial class ExpressionEmitter
     /// or <c>null</c> when the target names none of them.
     /// <para>
     /// Extracted from <see cref="EmitCall"/> so the parenless spelling of a
-    /// zero-argument intrinsic (<c>xs.head</c>) reaches the same lowering as
+    /// zero-argument intrinsic (<c>xs.Head</c>) reaches the same lowering as
     /// its call form without a second copy of these rules. It takes the target
     /// already emitted, because that is what the suffix rules match on, and
     /// because re-entering <see cref="EmitCall"/> from the member-access case
@@ -6203,7 +6198,7 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// A field pattern over a built-in scalar, <c>String { length: 0 }</c>
+    /// A field pattern over a built-in scalar, <c>String { Length: 0 }</c>
     /// (#1249): a binder of the scalar, with one test in the arm's
     /// <c>when</c> for each field. Each field reads the member as its member
     /// access emits it, never the host member. Null for any other pattern.
@@ -6232,12 +6227,14 @@ public static partial class ExpressionEmitter
                     Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
             tests.Add($"{read} is {pattern}");
         }
-        return $"var {value}";
+        // The binder spells the subject's type, as every emitted binder does:
+        // the host infers no type the table holds.
+        return $"{(written is null ? UntypedFragment : CommonEmitter.ResolveType(written))} {value}";
     }
 
     /// <summary>The member <paramref name="member"/> of a scalar
     /// <paramref name="receiver"/>, lowered as its member access lowers: a time
-    /// member through its table, <c>length</c> and <c>text</c> through their
+    /// member through its table, <c>Length</c> and <c>Text</c> through their
     /// helpers.</summary>
     private static string EmitScalarMember(string receiver, Analysis.BoundType scalar, string member) =>
         Analysis.TemporalMembers.Of(scalar.Type.Name, member) is { Arity: 0 } temporal

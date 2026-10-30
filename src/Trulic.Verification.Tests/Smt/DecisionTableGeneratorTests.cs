@@ -1059,7 +1059,7 @@ pure Grade(x: PositiveInt): Integer {
 module Test.Tables
 
 pure Pick(items: List<Integer>, x: Integer): Integer {
-  if (items.length < 0) {
+  if (items.Length < 0) {
     return table (x) {
       (> 0) => 1
     };
@@ -1067,8 +1067,8 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   return 0;
 }
 ");
-        // `items.length >= 0` is a domain axiom the encoder records for the
-        // heuristic size projection. Asserting it makes the `items.length < 0`
+        // `items.Length >= 0` is a domain axiom the encoder records for the
+        // heuristic size projection. Asserting it makes the `items.Length < 0`
         // branch UNSAT (unreachable), so the table there discharges vacuously
         // rather than reporting a false bounded gap / dead row over an impossible
         // path. Without the axiom, Z3 makes length negative and the branch looks
@@ -1085,7 +1085,7 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
 module Test.Tables
 
 pure Pick(items: List<Integer>, x: Integer): Integer {
-  if (items.length > 0) {
+  if (items.Length > 0) {
     return table (x) {
       (> 0) => 1
     };
@@ -1093,9 +1093,9 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
   return 0;
 }
 ");
-        // Control: `items.length > 0` is satisfiable under `length >= 0`, so the
+        // Control: `items.Length > 0` is satisfiable under `Length >= 0`, so the
         // branch stays reachable — the domain axiom must not vacuously verify it.
-        // The guard on `items.length` does not constrain the independent column
+        // The guard on `items.Length` does not constrain the independent column
         // `x`, so `(> 0)` leaves x <= 0 uncovered → open domain Refused (a genuine
         // non-Verified, proving the branch is still analyzed).
         var cov = Assert.Single(Coverage(results));
@@ -3695,7 +3695,7 @@ pure Route(a: Integer, b: Integer): Integer {
     // id-hybrid can't model (a format projection, ordering) must Refuse, like a
     // string refinement — not encode a meaningless projection and false-Verify a
     // dead row. Equality/inequality against a string LITERAL is modellable, and
-    // so is `.length` against an integer literal (LengthGuard_* below); every
+    // so is `.Length` against an integer literal (LengthGuard_* below); every
     // other projection is not.
     // ------------------------------------------------------------------
 
@@ -4771,7 +4771,7 @@ pure Holed(n: Integer): String {
 
     // ------------------------------------------------------------------
     // A String column's LENGTH refinement is encoded over the literal ids
-    // (#897 cause C), so a `.length` constraint answers the table instead of
+    // (#897 cause C), so a `.Length` constraint answers the table instead of
     // refusing it — while the unconstrained tail keeps an open domain open.
     // ------------------------------------------------------------------
 
@@ -4842,7 +4842,7 @@ pure Holed(n: Integer): String {
 module Test.Tables
 
 type Zip: String
-  check value.length == 5 rejects BadZip(""five characters"")
+  check value.Length == 5 rejects BadZip(""five characters"")
 
 pure Fee(z: Zip): Integer {
   return table (z) {
@@ -4857,7 +4857,7 @@ pure Fee(z: Zip): Integer {
     }
 
     /// <summary>
-    /// A guard reads <c>.length</c> exactly where a refinement does — the
+    /// A guard reads <c>.Length</c> exactly where a refinement does — the
     /// same-owner rule — so a branch that narrows the column by length narrows
     /// the table's domain with it.
     /// </summary>
@@ -4889,13 +4889,13 @@ pure Fee(z: Zip): Integer {
     }
 
     /// <summary>
-    /// The length the encoder pins is the one <c>.length</c> reports: code
+    /// The length the encoder pins is the one <c>.Length</c> reports: code
     /// points, not UTF-16 code units.
     /// </summary>
     /// <remarks>
     /// The row literal is one astral character, which .NET counts as two and
     /// Trulic counts as one (§3.1.2). Reading the host's own <c>Length</c> here
-    /// would make the row dead under a <c>length == 1</c> alias — a Failed
+    /// would make the row dead under a <c>Length == 1</c> alias — a Failed
     /// verdict on a program that runs.
     /// </remarks>
     [Fact]
@@ -4905,7 +4905,7 @@ pure Fee(z: Zip): Integer {
 module Test.Tables
 
 type OneChar: String
-  check value.length == 1 rejects NotOne(""one character"")
+  check value.Length == 1 rejects NotOne(""one character"")
 
 pure Pick(c: OneChar): Integer {
   return table (c) {
@@ -4952,7 +4952,7 @@ pure Fee(z: Zip): Integer {
         Assert.All(reach, r => Assert.Contains(
             "cannot be modeled by the string-hybrid solver", r.Message, System.StringComparison.Ordinal));
         Assert.All(reach, r => Assert.Contains(
-            "`.length` against an integer literal", r.Message, System.StringComparison.Ordinal));
+            "`.Length` against an integer literal", r.Message, System.StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -4965,7 +4965,7 @@ pure Fee(z: Zip): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type Zip: String check value.length == value.length + 1 rejects BadZip(""bad"")
+type Zip: String check value.Length == value.Length + 1 rejects BadZip(""bad"")
 
 pure Fee(z: Zip): Integer {
   return table (z) {
@@ -4987,7 +4987,7 @@ pure Fee(z: Zip): Integer {
 module Test.Tables
 
 type Zip: String
-  check value.length == 5 rejects BadZip(""five characters"")
+  check value.Length == 5 rejects BadZip(""five characters"")
 
 pure Fee(z: Zip): Integer {
   return table (z) {
@@ -5004,7 +5004,7 @@ pure Fee(z: Zip): Integer {
 module Test.Tables
 
 pure Fee(z: String): Integer {
-  if (z.length == {{LEN}}) {
+  if (z.Length == {{LEN}}) {
     return table (z) {
       (""90210"") => 1
       (_) => 2

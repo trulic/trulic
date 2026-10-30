@@ -5,10 +5,10 @@ rationale {
   the segment `Zone`. A Zone-typed VALUE receiver has another head, so that
   gate never sees it.
 
-  `z.length` here therefore passed analysis and emitted TrulicString.Length(z),
+  `z.Length` here therefore passed analysis and emitted TrulicString.Length(z),
   which Roslyn refused with CS1503. Since #810 the receiver's own type answers
   first: a `Zone` carries no intrinsic member, so this is TRULIC2122 at the
-  call. The sibling spelling `Zone.Utc.length` is TRULIC2110, and
+  call. The sibling spelling `Zone.Utc.Length` is TRULIC2110, and
   795-zone-intrinsic-tail pins it.
 
   `z.Id` on the same receiver is outside the language surface and receives
@@ -23,5 +23,5 @@ pure LengthOfAZone(z: Zone): Integer
     (Zone.Utc) == 3
   }
 {
-  return z.length;
+  return z.Length;
 }

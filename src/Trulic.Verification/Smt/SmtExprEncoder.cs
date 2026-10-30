@@ -35,10 +35,10 @@ internal sealed class SmtExprEncoder
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     // Universally-true facts about projections encoded as uninterpreted
-    // functions — specifically `length >= 0` (and collection-size
-    // non-negativity) for a built-in `.length` / `.count` / `.size` projection
+    // functions — specifically `Length >= 0` (and collection-size
+    // non-negativity) for a built-in `.Length` / `.count` / `.size` projection
     // that fell back to the name heuristic (#500). Without them the solver
-    // treats `Content.length` as a free integer and can satisfy `== -1`,
+    // treats `Content.Length` as a free integer and can satisfy `== -1`,
     // reporting an uninhabited type as inhabited. Callers assert these
     // alongside the formula they build. De-duplicated by rendered term so a
     // projection encoded twice contributes one axiom.
@@ -1617,7 +1617,7 @@ internal sealed class SmtExprEncoder
     {
         // A dotted name such as `order.Rate` or `outer.Inner.Rate` is a member
         // projection only when its head is a bound value (a field / parameter /
-        // forall binding). The atom parser folds a bare `head.member` chain into
+        // forall binding). The atom parser folds a bare `Head.member` chain into
         // a QualifiedIdentifierExpr (MemberAccessExpr is reserved for projections
         // off a non-atom object like `f(x).m`), so a shape check `check Inner.Rate
         // > 0` arrives here rather than as a MemberAccessExpr. Project each
@@ -1646,9 +1646,9 @@ internal sealed class SmtExprEncoder
     /// The reason a member cannot be modelled, or <c>null</c> when it can
     /// (ADR-0028, ADR-0029).
     /// <para>
-    /// ONE table, consulted by both spellings. A member reached as a call
-    /// (`xs.reverse()`) and the same member reached as a projection
-    /// (`xs.reverse`) must give the same answer: when only the call form
+    /// ONE table, consulted by both paths. A member reached as a call
+    /// (`s.slice(0, 1)`) and a member reached as a projection
+    /// (`xs.Reverse`) must give the same answer: when only the call form
     /// refused, the parenless form fell through to an uninterpreted projection
     /// and Z3 ANSWERED a claim the encoder cannot model — a counter-example on
     /// a construct that should have declined (#729).
@@ -1689,13 +1689,13 @@ internal sealed class SmtExprEncoder
                 "`slice` selects `String` code points, but `String` encodes as an "
                 + "uninterpreted sort with no sequence structure (ADR-0028)",
             ["Last"] =
-                "`last` returns an `Option` from a `List`, and the encoder has no term that "
+                "`Last` returns an `Option` from a `List`, and the encoder has no term that "
                 + "relates that option to the final sequence element (ADR-0028)",
             ["Distinct"] =
-                "`distinct` applies Trulic declared equality while it traverses a `List`, "
+                "`Distinct` applies Trulic declared equality while it traverses a `List`, "
                 + "which the sequence encoding cannot express (ADR-0028)",
             ["Flatten"] =
-                "`flatten` concatenates a nested `List`, but the encoder does not retain "
+                "`Flatten` concatenates a nested `List`, but the encoder does not retain "
                 + "nested sequence structure (ADR-0028)",
             ["remove"] =
                 "`remove` changes a `Map`, but a `Map` encodes as an uninterpreted sort with "
@@ -1788,7 +1788,7 @@ internal sealed class SmtExprEncoder
         // defect. An uninterpreted sort still carries its Trulic name, so a
         // shape or entity receiver is unaffected, and `Int` is the only other
         // sort the question arises for: `Real` and `Bool` carry names with no
-        // members at all, and a `List`'s `.length` is answered below off the
+        // members at all, and a `List`'s `.Length` is answered below off the
         // sequence itself.
         var receiverBase = BaseTypeOf(obj);
         if (receiverBase is null && obj.Sort is IntSort)
@@ -1804,10 +1804,10 @@ internal sealed class SmtExprEncoder
         if (ProjectionRefusal(receiverBase, memberName) is { } reason)
             throw new EncoderRefusalException($"`{memberName}` is refused: {reason}", VerificationFailureReason.RefusedOperator);
 
-        // `.length` over a SEQUENCE is the sequence's own length, not an
+        // `.Length` over a SEQUENCE is the sequence's own length, not an
         // uninterpreted projection of it. Both spellings must reach the same
-        // term: `xs.take(n).length` encodes through the member-intrinsic path
-        // as `seq.len`, and leaving the parenless `xs.length` on `Field_length`
+        // term: `xs.take(n).Length` encodes through the member-intrinsic path
+        // as `seq.len`, and leaving the parenless `xs.Length` on `Field_length`
         // made the two disagree — Z3 then produced a "counter-example" that was
         // really the encoder modelling one member two ways (#729).
         // Guarded on the SORT, not the CLR type: a seq-sorted constant comes
@@ -3125,7 +3125,7 @@ internal sealed class SmtExprEncoder
     /// </summary>
     /// <remarks>
     /// Recorded as DOMAIN AXIOMS (#500), so every discharging caller conjoins
-    /// them with the formula it builds — the same seam a <c>.length</c>
+    /// them with the formula it builds — the same seam a <c>.Length</c>
     /// projection's non-negativity travels through. Recorded once per (subject
     /// term, union): two matches over one subject share the recognisers, so a
     /// second copy would say nothing new.

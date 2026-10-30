@@ -47,7 +47,7 @@ public class FreeIdentifiersTests
     /// The condition of the single shape <c>check</c> in the parsed module.
     /// A shape check is where the parser actually produces a
     /// <see cref="QualifiedIdentifierExpr"/>: the atom parser folds a bare
-    /// <c>head.member</c> chain into one, while the same text inside a function
+    /// <c>Head.member</c> chain into one, while the same text inside a function
     /// body (<c>let a = order.Amount;</c>) parses as a
     /// <see cref="MemberAccessExpr"/> over an <see cref="IdentifierExpr"/> —
     /// which is why a fixture written there pins the IDENTIFIER case and leaves
@@ -123,7 +123,7 @@ pure F(xs: List<Integer>, n: Integer): List<Integer> {
 module Test.Free
 
 pure F(ns: List<Integer>, n: Integer): List<Integer> {
-  let unrelated = ns.length;
+  let unrelated = ns.Length;
   return ns.filter(x => match n {
     _ when n > 0 => true,
     _ when n < 0 => false,

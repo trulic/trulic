@@ -6,7 +6,7 @@ module Probe.BytesAliasMember
 // the lowering peels each hop by hand. `Fingerprint` peels twice.
 
 type Digest: Bytes
-  check value.length == 4 rejects InvalidDigest("A digest is four bytes")
+  check value.Length == 4 rejects InvalidDigest("A digest is four bytes")
 
 type Fingerprint: Digest
 
@@ -23,7 +23,7 @@ pure Size(d: Fingerprint): Integer
     (Bytes.FromHex("00ff7f11")) == 4
   }
 {
-  return d.length;
+  return d.Length;
 }
 
 pure Holds(d: Fingerprint, b: Integer): Boolean

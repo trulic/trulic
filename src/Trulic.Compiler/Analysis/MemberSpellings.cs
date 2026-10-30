@@ -67,23 +67,39 @@ public static class MemberSpellings
         };
 
     /// <summary>The report of a value member written as a call at
-    /// <paramref name="at"/>, as <see cref="OldSpelling"/> places it.</summary>
-    internal static Diagnostic CallSpelling(string member, SourceLocation at) =>
-        new(DiagnosticCodes.MemberSpelling,
+    /// <paramref name="at"/>, as <see cref="OldSpelling"/> places it. When a
+    /// function of the same name is visible the author may have meant it, and
+    /// dropping the parentheses would read the built-in member instead, so
+    /// the report names the call that reaches the function and carries no
+    /// fix. A call that passes an argument carries none either: what the
+    /// argument was for is the author's to say.</summary>
+    internal static Diagnostic CallSpelling(
+        string member, SourceLocation at, bool function = false, bool arguments = false)
+    {
+        var fixable = !function && !arguments;
+        return new(DiagnosticCodes.MemberSpelling,
             $"`{member}` is a value, not a call: write `.{member}` without parentheses. "
-            + "`trulic compile fix` drops them.",
+            + (function
+                ? $"A function `{member}` is called with its receiver as the first argument: `{member}(x)`."
+                : arguments
+                    ? "It takes no argument."
+                    : "`trulic compile fix` drops them."),
             DiagnosticSeverity.Error,
             at)
         {
             Length = member.Length,
-            Found = member,
+            Found = fixable ? member : null,
         };
+    }
 
-    /// <summary>Where the name of a member access starts: after the dot that
-    /// follows its receiver, when both are on one line.</summary>
+    /// <summary>Where the name of a member access starts: the access ends
+    /// with the name, one token, so the name starts its length before that
+    /// end. Read from the end, not the receiver, because a receiver in
+    /// parentheses ends before its <c>)</c> and a name may sit on a later
+    /// line than its receiver.</summary>
     internal static SourceLocation NameLocation(MemberAccessExpr member) =>
-        member.Object.End is { } end && end.Line == member.Location.Line
-            ? new SourceLocation(end.Line, end.Column + 1)
+        member.End is { } end && end.Column > member.MemberName.Length
+            ? new SourceLocation(end.Line, end.Column - member.MemberName.Length)
             : member.Location;
 
     /// <summary>Where segment <paramref name="index"/> of a dotted name

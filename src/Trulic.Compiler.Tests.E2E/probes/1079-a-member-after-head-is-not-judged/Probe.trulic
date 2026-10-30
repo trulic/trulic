@@ -14,6 +14,6 @@ pure FirstKeys(xs: List<Map<String, Integer>>): Integer
     ([Map<String, Integer> { "a": 1 }]) == 0
   }
 {
-  let keys = xs.head.keys;
+  let keys = xs.Head.Keys;
   return 0;
 }

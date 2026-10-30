@@ -18,7 +18,7 @@
           "checks": [
             {
               "anchor": "#/types/UserId/check/0",
-              "condition": "value.length > 0",
+              "condition": "value.Length > 0",
               "rejects": "InvalidUserId(\"User ID cannot be empty\")",
               "rejection": "UserId.InvalidUserId",
               "message": "User ID cannot be empty"
@@ -2121,7 +2121,7 @@
       "functions": [
         {
           "name": "ChannelLabel",
-          "docs": "A label per channel. `.text` renders the alias where one is declared.",
+          "docs": "A label per channel. `.Text` renders the alias where one is declared.",
           "kind": "pure",
           "returns": "String",
           "obligations": {
@@ -2215,8 +2215,8 @@
           "checks": [
             {
               "anchor": "#/functions/AddItem/check/0",
-              "condition": "order.Items.length < 10",
-              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }"
+              "condition": "order.Items.Length < 10",
+              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.Length + 1, Max: 10 }"
             }
           ],
           "verifications": [
@@ -2237,7 +2237,7 @@
                     "kind": "pattern",
                     "fields": [
                       {
-                        "path": "Items.length",
+                        "path": "Items.Length",
                         "value": "2"
                       },
                       {
@@ -5708,7 +5708,7 @@
           "checks": [
             {
               "anchor": "#/types/Sku/check/0",
-              "condition": "value.length > 0",
+              "condition": "value.Length > 0",
               "rejects": "InvalidSku(\"SKU cannot be empty\")",
               "rejection": "Sku.InvalidSku",
               "message": "SKU cannot be empty"
@@ -5769,7 +5769,7 @@
           "checks": [
             {
               "anchor": "#/types/ZipCode/check/0",
-              "condition": "value.length == 5",
+              "condition": "value.Length == 5",
               "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")",
               "rejection": "ZipCode.InvalidZipCode",
               "message": "ZipCode must be 5 characters"
@@ -9642,7 +9642,7 @@
                 },
                 {
                   "inputs": [
-                    "\"last\""
+                    "\"Last\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9655,46 +9655,46 @@
                 },
                 {
                   "inputs": [
-                    "\"head\""
+                    "\"Head\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"Last\") })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"firstOrNone\""
+                    "\"FirstOrNone\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"Last\") })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"distinct\""
+                    "\"Distinct\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })",
                     "valueType": "SignatureLookup"
                   }
                 },
                 {
                   "inputs": [
-                    "\"flatten\""
+                    "\"Flatten\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9837,7 +9837,7 @@
                 },
                 {
                   "inputs": [
-                    "\"reverse\""
+                    "\"Reverse\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9850,14 +9850,14 @@
                 },
                 {
                   "inputs": [
-                    "\"distinct\""
+                    "\"Distinct\""
                   ],
                   "inputTypes": [
                     "String"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })",
                     "valueType": "CollectionOperationLookup"
                   }
                 },
@@ -9889,7 +9889,7 @@
                 },
                 {
                   "inputs": [
-                    "\"keys\""
+                    "\"Keys\""
                   ],
                   "inputTypes": [
                     "String"
@@ -9902,7 +9902,7 @@
                 },
                 {
                   "inputs": [
-                    "\"values\""
+                    "\"Values\""
                   ],
                   "inputTypes": [
                     "String"
@@ -10071,7 +10071,7 @@
                 },
                 {
                   "inputs": [
-                    "\"last\""
+                    "\"Last\""
                   ],
                   "inputTypes": [
                     "String"
@@ -20751,7 +20751,7 @@
             },
             {
               "name": "StringRefinementBeyondEquality",
-              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.Length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
             },
             {
               "name": "NonExactDecimalDivision",
@@ -20819,7 +20819,7 @@
             {
               "name": "StringRefinementBeyondEquality",
               "kind": "inline",
-              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.Length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
             },
             {
               "name": "NonExactDecimalDivision",
@@ -22068,7 +22068,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha256Digest/check/0",
-              "condition": "value.length == 32",
+              "condition": "value.Length == 32",
               "rejects": "InvalidSha256Digest(\"A SHA-256 digest is 32 bytes\")",
               "rejection": "Sha256Digest.InvalidSha256Digest",
               "message": "A SHA-256 digest is 32 bytes"
@@ -22083,7 +22083,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha512Digest/check/0",
-              "condition": "value.length == 64",
+              "condition": "value.Length == 64",
               "rejects": "InvalidSha512Digest(\"A SHA-512 digest is 64 bytes\")",
               "rejection": "Sha512Digest.InvalidSha512Digest",
               "message": "A SHA-512 digest is 64 bytes"
@@ -22098,7 +22098,7 @@
           "checks": [
             {
               "anchor": "#/types/HmacSha256Tag/check/0",
-              "condition": "value.length == 32",
+              "condition": "value.Length == 32",
               "rejects": "InvalidHmacSha256Tag(\"An HMAC-SHA256 tag is 32 bytes\")",
               "rejection": "HmacSha256Tag.InvalidHmacSha256Tag",
               "message": "An HMAC-SHA256 tag is 32 bytes"
@@ -22113,7 +22113,7 @@
           "checks": [
             {
               "anchor": "#/types/HmacSha512Tag/check/0",
-              "condition": "value.length == 64",
+              "condition": "value.Length == 64",
               "rejects": "InvalidHmacSha512Tag(\"An HMAC-SHA512 tag is 64 bytes\")",
               "rejection": "HmacSha512Tag.InvalidHmacSha512Tag",
               "message": "An HMAC-SHA512 tag is 64 bytes"
@@ -22128,7 +22128,7 @@
           "checks": [
             {
               "anchor": "#/types/Md5Digest/check/0",
-              "condition": "value.length == 16",
+              "condition": "value.Length == 16",
               "rejects": "InvalidMd5Digest(\"An MD5 digest is 16 bytes\")",
               "rejection": "Md5Digest.InvalidMd5Digest",
               "message": "An MD5 digest is 16 bytes"
@@ -22143,7 +22143,7 @@
           "checks": [
             {
               "anchor": "#/types/Sha1Digest/check/0",
-              "condition": "value.length == 20",
+              "condition": "value.Length == 20",
               "rejects": "InvalidSha1Digest(\"A SHA-1 digest is 20 bytes\")",
               "rejection": "Sha1Digest.InvalidSha1Digest",
               "message": "A SHA-1 digest is 20 bytes"
@@ -22965,8 +22965,8 @@
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2/check/0",
-              "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
+              "condition": "salt.Length >= 8",
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }"
             },
             {
               "anchor": "#/functions/Pbkdf2/check/1",
@@ -23097,8 +23097,8 @@
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2Bytes/check/0",
-              "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
+              "condition": "salt.Length >= 8",
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }"
             },
             {
               "anchor": "#/functions/Pbkdf2Bytes/check/1",

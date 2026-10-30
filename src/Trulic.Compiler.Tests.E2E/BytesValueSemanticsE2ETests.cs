@@ -142,7 +142,7 @@ public sealed class BytesValueSemanticsE2ETests
                 (Bytes.FromHex("00ff7f")) == Bytes.FromHex("7fff00")
               }
             {
-              return d.reverse();
+              return d.Reverse;
             }
 
             pure FlipParenless(d: Bytes): Bytes
@@ -150,7 +150,7 @@ public sealed class BytesValueSemanticsE2ETests
                 (Bytes.FromHex("00ff7f")) == Bytes.FromHex("7fff00")
               }
             {
-              return d.reverse;
+              return d.Reverse;
             }
 
             pure Size(d: Bytes): Integer
@@ -158,7 +158,7 @@ public sealed class BytesValueSemanticsE2ETests
                 (Bytes.FromHex("00ff7f")) == 3
               }
             {
-              return d.length;
+              return d.Length;
             }
 
             pure Holds(d: Bytes, b: Integer): Boolean
@@ -198,7 +198,7 @@ public sealed class BytesValueSemanticsE2ETests
             module Test.BytesAlias
 
             type Digest: Bytes
-              check value.length == 4 rejects InvalidDigest("a digest is four bytes")
+              check value.Length == 4 rejects InvalidDigest("a digest is four bytes")
             """);
 
         var digest = assembly.GetType("Test.BytesAlias.Digest")!;
@@ -231,7 +231,7 @@ public sealed class BytesValueSemanticsE2ETests
             module App.Digests
 
             type Sha256Digest: Bytes
-              check value.length == 32
+              check value.Length == 32
                 rejects InvalidSha256Digest("a SHA-256 digest is 32 bytes")
             """, false),
             ("""
@@ -293,7 +293,7 @@ public sealed class BytesValueSemanticsE2ETests
             module App.ShortDigests
 
             type Sha256Digest: Bytes
-              check value.length == 32
+              check value.Length == 32
                 rejects InvalidSha256Digest("a SHA-256 digest is 32 bytes")
             """, false),
             ("""

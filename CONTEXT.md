@@ -63,8 +63,12 @@ A closed sum type — mutually exclusive variants, exhaustively matched. Declare
 _Avoid_: ADT, discriminated union, tagged union.
 
 **Enum**:
-A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
+A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.Text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
 _Avoid_: enumeration type, flags, constant set.
+
+**Value member** (and **call member**):
+A built-in member that takes no argument is a value: spelled in PascalCase and written without parentheses, as a field is (`s.Length`, `xs.Head`, `m.Keys`, `d.StartOfMonth`), so a field pattern over a scalar reads it with the same spelling (`String { Length: 0 }`). A member that takes an argument is a call, spelled in lowercase with parentheses (`xs.take(2)`). A declaration's own field or case of the same name wins over a built-in member. The old lowercase spelling, or a value written as a call, is `TRULIC2174`, which `trulic compile fix` rewrites.
+_Avoid_: property, getter, zero-arity call.
 
 **Error**:
 A union whose variants represent domain-level rejection kinds. Same syntax as `union`, distinct keyword to signal intent.

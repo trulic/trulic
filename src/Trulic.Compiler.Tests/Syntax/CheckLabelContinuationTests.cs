@@ -389,16 +389,16 @@ public class CheckLabelContinuationTests
             // spellable only in parentheses; those are the cells the printer
             // must write back parenthesized.
             "(-value < 0)",
-            "([1].length > 0)",
+            "([1].Length > 0)",
             "(value > 0)",
             "(\"lbl\" == value)",
             // Openings the rule leaves alone, which the printer writes bare.
             "value > 0",
             "\"US\" == value",
-            "\"x\".length > 0",
+            "\"x\".Length > 0",
             "!flag",
             "1 == value",
-            "value.length > 0",
+            "value.Length > 0",
         ]);
         return conditions;
     }

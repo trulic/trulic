@@ -11,7 +11,7 @@ module Probe.CapCase
 // through `LocalDateTime`.
 
 type UserId: String
-  check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+  check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")
 
 contextual CreateAuditStamp(userId: UserId): String
   using [Moment, CauseId]

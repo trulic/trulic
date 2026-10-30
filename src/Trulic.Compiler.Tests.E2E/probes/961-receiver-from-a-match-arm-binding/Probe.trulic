@@ -18,7 +18,7 @@ pure Flip(h: Holder): Bytes
   }
 {
   return match h.Maybe {
-    Some(b) => b.reverse
+    Some(b) => b.Reverse
     None => Bytes.Empty
   };
 }

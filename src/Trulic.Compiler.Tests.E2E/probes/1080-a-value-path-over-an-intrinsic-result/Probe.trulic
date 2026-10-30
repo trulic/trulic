@@ -1,7 +1,7 @@
 module Probe
 
 rationale {
-  The binder types the subject s.length as an Integer, which has no variants.
+  The binder types the subject s.Length as an Integer, which has no variants.
   A value path is not a variant, so TRULIC2131 refuses the pattern.
 }
 
@@ -18,7 +18,7 @@ pure Classify(s: String): Integer
     ("abc") == 1
   }
 {
-  return match s.length {
+  return match s.Length {
     Holder.Sample.Count => 1
     _ => 0
   };

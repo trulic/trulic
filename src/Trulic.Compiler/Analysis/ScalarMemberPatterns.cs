@@ -7,10 +7,10 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// The members a field pattern reads off a built-in scalar (#1249):
-/// <c>String { length: 0 }</c>, <c>Date { DayOfWeek: Saturday }</c>. A field
-/// is a zero-argument member the receiver tables give the scalar, and it reads
-/// what the same member access reads, so <c>s.length</c> and
-/// <c>String { length: n }</c> cannot answer differently.
+/// <c>String { Length: 0 }</c>, <c>Date { DayOfWeek: Saturday }</c>. A field
+/// is a value member the receiver tables give the scalar, and it reads what
+/// the same member access reads, so <c>s.Length</c> and
+/// <c>String { Length: n }</c> cannot answer differently.
 /// </summary>
 public static class ScalarMemberPatterns
 {
@@ -32,8 +32,9 @@ public static class ScalarMemberPatterns
     /// <summary>The members a field pattern over <paramref name="scalar"/>
     /// reads, in name order: the zero-argument members §3.1 gives it, which
     /// are its time components and calendar members (<see cref="TemporalMembers"/>),
-    /// <c>length</c> of a <c>String</c> or a <c>Bytes</c>, and the projections
-    /// every value carries.</summary>
+    /// <c>Length</c> of a <c>String</c> or a <c>Bytes</c>, and the projections
+    /// every value carries. <c>Reverse</c> gives the scalar back, so a pattern
+    /// has nothing to read through it.</summary>
     public static IReadOnlyList<string> MembersOf(string scalar) =>
     [
         .. TemporalMembers.All
@@ -77,7 +78,7 @@ public static class ScalarMemberPatterns
     {
         const string receiver = "__scalar";
         var access = new MemberAccessExpr(new IdentifierExpr(receiver, location), member, location);
-        return Binding.ExpressionTypes.Synthesize(
+        return Binding.ExpressionTypes.Read(
             access,
             new Dictionary<string, string>(StringComparer.Ordinal) { [receiver] = scalar.Type.Name },
             new Dictionary<string, TypeRef>(StringComparer.Ordinal),

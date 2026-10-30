@@ -122,7 +122,7 @@ public static class IfRejectPreconditionAnalyzer
             if (!paramNames.Contains(root) && !letNames.Contains(root))
                 return null;
         }
-        // A capability that heads a dotted name (`CauseId.text`) is a read too.
+        // A capability that heads a dotted name (`CauseId.Text`) is a read too.
         if (func.Capabilities.Count > 0
             && Binding.CapabilityReads.Under(ifs.Condition, func.Capabilities, analysis.Value).Any())
             return null;

@@ -51,7 +51,7 @@ public class ExamplesCorpusTests
         // future example adding another table doesn't break this, and pin exact
         // counts (AGENTS.md: full mapping WITH counts). Its COVERAGE verifies —
         // the catch-all makes it trivially total. Its per-row REACHABILITY now
-        // verifies too: the `ZipCode` alias carries a `value.length == 5`
+        // verifies too: the `ZipCode` alias carries a `value.Length == 5`
         // refinement, and the string-id hybrid states a literal's length, so the
         // four row literals (all five characters) are each reachable under it.
         // These four rows Refused until the length projection was added (#897),

@@ -9,8 +9,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// in Analysis, which decides what the UFCS rewriter reserves and what the
 /// unknown-member diagnostic accepts, and <c>ExpressionEmitter</c>'s dispatch
 /// tables, which decide what actually lowers. #728 found them disagreeing:
-/// <c>length</c> lowered but was not reserved, so the CALL spelling
-/// <c>xs.length()</c> was refused by the analyzer while the emitter carried a
+/// <c>Length</c> lowered but was not reserved, so the CALL spelling
+/// <c>xs.Length</c> was refused by the analyzer while the emitter carried a
 /// branch to lower it.
 /// <para>
 /// The two sides are read from different subjects — one from Analysis's set,
@@ -109,15 +109,18 @@ public class IntrinsicVocabularyConvergenceTests
 
     /// <summary>
     /// <see cref="IntrinsicMemberCalls.IsReserved"/> exists to stop the UFCS
-    /// rewriter lowering a user function that shares an intrinsic's name. The
-    /// grammar makes that collision unreachable: a function name is a
-    /// <c>TypeIdentifier</c> (it starts with an uppercase letter) and every
-    /// intrinsic name is lowercase, so no module can declare one.
+    /// rewriter lowering a user function that shares an intrinsic's name. For
+    /// an intrinsic that takes an argument the grammar makes that collision
+    /// unreachable: a function name is a <c>TypeIdentifier</c> (it starts with
+    /// an uppercase letter) and such an intrinsic name is lowercase, so no
+    /// module can declare one.
     /// <para>
-    /// This is why adding a name to the reserved set cannot break a legal
-    /// program — the set can only ever gain names no program could have used.
-    /// If function names ever admit a lowercase spelling, this test fails and
-    /// that reasoning must be re-taken.
+    /// A member that takes no argument is a value, spelled PascalCase (#1249),
+    /// so a function may share its name. It cannot share its SPELLING: the
+    /// value has no call form, a function is reached by its call, and
+    /// <c>x.Head()</c> next to a function <c>Head</c> is refused with the
+    /// call that reaches the function
+    /// (<see cref="AValueMemberCall_BesideAFunctionOfItsName_NamesTheCall"/>).
     /// </para>
     /// </summary>
     [Theory]
@@ -131,10 +134,45 @@ public class IntrinsicVocabularyConvergenceTests
         Assert.Contains("to name the function", failure.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A function named like a value member is reached by a call
+    /// that passes the receiver; the member spelling with parentheses is
+    /// refused and names that call, with no fix, because dropping the
+    /// parentheses would read the built-in member instead.</summary>
+    [Theory]
+    [MemberData(nameof(ValueMemberNames))]
+    public void AValueMemberCall_BesideAFunctionOfItsName_NamesTheCall(string name)
+    {
+        var (receiver, sample) = name is "Keys" or "Values"
+            ? ("Map<String, Integer>", "Map { \"a\": 1 }")
+            : name == "Flatten" ? ("List<List<Integer>>", "[[1]]") : ("List<Integer>", "[1]");
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(
+            $"module Probe\n\npure {name}(xs: {receiver}): Integer\n  verify \"one\" {{ ({sample}) == 1 }}\n{{\n  return 1;\n}}\n\n"
+            + $"pure G(xs: {receiver}): Integer\n  verify \"one\" {{ ({sample}) == 1 }}\n{{\n  let called = xs.{name}();\n  return {name}(xs);\n}}\n")])
+            .Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.MemberSpelling, refusal.Code);
+        Assert.Equal(
+            $"`{name}` is a value, not a call: write `.{name}` without parentheses. "
+            + $"A function `{name}` is called with its receiver as the first argument: `{name}(x)`.",
+            refusal.Message);
+        Assert.Null(refusal.Found);
+    }
+
+    public static TheoryData<string> ValueMemberNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in IntrinsicMemberCalls.ZeroArgumentNames.OrderBy(n => n, StringComparer.Ordinal))
+            data.Add(name);
+        return data;
+    }
+
     public static TheoryData<string> IntrinsicNames()
     {
         var data = new TheoryData<string>();
-        foreach (var name in IntrinsicMemberCalls.All.OrderBy(n => n, StringComparer.Ordinal))
+        foreach (var name in IntrinsicMemberCalls.All
+                     .Where(n => !IntrinsicMemberCalls.ZeroArgument(n))
+                     .OrderBy(n => n, StringComparer.Ordinal))
             data.Add(name);
         return data;
     }

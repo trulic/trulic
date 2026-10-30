@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// that sort cannot model refuse rather than answer.
 ///
 /// <para>Three groups, and the third is the point of the file. The first pins
-/// what the sequence sort buys: <c>length</c>, <c>take</c> and <c>drop</c>
+/// what the sequence sort buys: <c>Length</c>, <c>take</c> and <c>drop</c>
 /// discharge, so a proof about a truncated list is a proof and not a shrug. The
 /// second pins the refusal boundary member by member — a member the encoder
 /// cannot model must come back <c>Refused</c>, never <c>Verified</c>, because
@@ -71,7 +71,7 @@ public class ListSequenceSortTests
 
     // ----------------------------------------------------------------------
     // What the sequence sort buys. Under the uninterpreted encoding every one
-    // of these came back undischarged: `xs.length` was an opaque projection
+    // of these came back undischarged: `xs.Length` was an opaque projection
     // with no arithmetic behind it, and `take` did not exist at all.
     // ----------------------------------------------------------------------
 
@@ -89,7 +89,7 @@ pure Size(xs: List<Integer>): Integer
     (xs) >= 0
   }
 {
-  return xs.length;
+  return xs.Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -103,10 +103,10 @@ module Test.Seq
 
 pure FirstThree(xs: List<Integer>): Integer
   verify ""take never grows the list"" forall (xs) {
-    (xs) <= xs.length
+    (xs) <= xs.Length
   }
 {
-  return xs.take(3).length;
+  return xs.take(3).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -126,7 +126,7 @@ pure FirstThree(xs: List<Integer>): Integer
     (xs) <= 3
   }
 {
-  return xs.take(3).length;
+  return xs.take(3).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -143,7 +143,7 @@ pure Nothing(xs: List<Integer>): Integer
     (xs) == 0
   }
 {
-  return xs.take(0).length;
+  return xs.take(0).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -157,10 +157,10 @@ module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
   verify ""drop never grows the list"" forall (xs) {
-    (xs) <= xs.length
+    (xs) <= xs.Length
   }
 {
-  return xs.drop(2).length;
+  return xs.drop(2).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -178,10 +178,10 @@ module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
   verify ""dropping none keeps everything"" forall (xs) {
-    (xs) == xs.length
+    (xs) == xs.Length
   }
 {
-  return xs.drop(0).length;
+  return xs.drop(0).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -200,11 +200,11 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure SplitSize(xs: List<Integer>): Integer
-  verify ""take and drop partition the list"" forall (xs) where xs.length <= 1000 {
-    (xs) == xs.length
+  verify ""take and drop partition the list"" forall (xs) where xs.Length <= 1000 {
+    (xs) == xs.Length
   }
 {
-  return xs.take(2).length + xs.drop(2).length;
+  return xs.take(2).Length + xs.drop(2).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -233,11 +233,11 @@ pure SplitSize(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  verify ""drop removes exactly its count"" forall (xs) where xs.length >= 2 {
-    (xs) == xs.length - 2
+  verify ""drop removes exactly its count"" forall (xs) where xs.Length >= 2 {
+    (xs) == xs.Length - 2
   }
 {
-  return xs.drop(2).length;
+  return xs.drop(2).Length;
 }
 ");
         AssertRefused(r);
@@ -255,11 +255,11 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  verify ""drop removes exactly its count"" forall (xs) where xs.length >= 2 && xs.length <= 1000 {
-    (xs) == xs.length - 2
+  verify ""drop removes exactly its count"" forall (xs) where xs.Length >= 2 && xs.Length <= 1000 {
+    (xs) == xs.Length - 2
   }
 {
-  return xs.drop(2).length;
+  return xs.drop(2).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -280,7 +280,7 @@ pure FirstThree(xs: List<Integer>): Integer
     (xs) == 3
   }
 {
-  return xs.take(3).length;
+  return xs.take(3).Length;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
@@ -300,10 +300,10 @@ module Test.Seq
 
 pure Backwards(xs: List<Integer>): Integer
   verify ""reverse keeps length"" forall (xs) {
-    (xs) == xs.length
+    (xs) == xs.Length
   }
 {
-  return xs.reverse.length;
+  return xs.Reverse.Length;
 }
 ");
         AssertRefused(r);
@@ -332,7 +332,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
     (m) >= 0
   }
 {
-  return m.keys.length;
+  return m.Keys.Length;
 }
 ");
         AssertRefused(r);
@@ -350,7 +350,7 @@ pure ValueCount(m: Map<String, Integer>): Integer
     (m) >= 0
   }
 {
-  return m.values.length;
+  return m.Values.Length;
 }
 ");
         AssertRefused(r);
@@ -364,10 +364,10 @@ module Test.Seq
 
 pure Lowered(s: String): Integer
   verify ""case mapping keeps length"" forall (s) {
-    (s) == s.length
+    (s) == s.Length
   }
 {
-  return s.toLower(Locale.Invariant).length;
+  return s.toLower(Locale.Invariant).Length;
 }
 ");
         AssertRefused(r);
@@ -381,10 +381,10 @@ module Test.Seq
 
 pure Uppered(s: String): Integer
   verify ""case mapping keeps length"" forall (s) {
-    (s) == s.length
+    (s) == s.Length
   }
 {
-  return s.toUpper(Locale.Invariant).length;
+  return s.toUpper(Locale.Invariant).Length;
 }
 ");
         AssertRefused(r);
@@ -406,10 +406,10 @@ module Test.Seq
 
 pure Backwards(xs: List<Integer>): Integer
   verify ""reverse keeps length"" forall (xs) {
-    (xs) == xs.length
+    (xs) == xs.Length
   }
 {
-  return xs.reverse().length;
+  return xs.Reverse.Length;
 }
 ");
         AssertRefused(r);
@@ -426,7 +426,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
     (m) >= 0
   }
 {
-  return m.keys().length;
+  return m.Keys.Length;
 }
 ");
         AssertRefused(r);
@@ -450,7 +450,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
 module Test.Seq
 
 pure SameItems(xs: List<Integer>, ys: List<Integer>): Boolean
-  verify ""equal lengths mean equal lists"" forall (xs, ys) where xs.length == ys.length {
+  verify ""equal lengths mean equal lists"" forall (xs, ys) where xs.Length == ys.Length {
     (xs, ys) == true
   }
 {
@@ -512,7 +512,7 @@ pure Mixed(p: Pair): Boolean
     (p) == true
   }
 {
-  return p.Numbers.length == p.Words.length;
+  return p.Numbers.Length == p.Words.Length;
 }
 ");
         // Not a refusal: both sides are lengths, which the sequence sort models.

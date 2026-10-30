@@ -37,7 +37,7 @@ public class CheckLabelAnalyzerTests
             shape Order {
               Items: List
               State: OrderState
-              check "non-empty" Items.length > 0 rejects EmptyOrder
+              check "non-empty" Items.Length > 0 rejects EmptyOrder
               transitions on State {
                 Submit(user: User) {
                   Draft => Submitted
@@ -48,7 +48,7 @@ public class CheckLabelAnalyzerTests
 
             pure AddItem(order: String, item: String): String
               rejects OrderError
-              check "within-cap" order.length < 10 rejects OrderError.TooManyItems(order.length + 1, 10)
+              check "within-cap" order.Length < 10 rejects OrderError.TooManyItems(order.Length + 1, 10)
             {
               return order;
             }
@@ -116,8 +116,8 @@ public class CheckLabelAnalyzerTests
 
             shape Order {
               Items: List
-              check "guard" Items.length > 0 rejects EmptyOrder
-              check "guard" Items.length < 99 rejects TooBig
+              check "guard" Items.Length > 0 rejects EmptyOrder
+              check "guard" Items.Length < 99 rejects TooBig
             }
             """);
         Assert.Equal(2, diags.Count);

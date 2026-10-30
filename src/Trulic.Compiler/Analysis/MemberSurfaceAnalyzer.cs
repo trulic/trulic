@@ -43,7 +43,7 @@ internal static class MemberSurfaceAnalyzer
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicMemberReceiver,
                         $"'{refusal.Value.Member}' is not a member of {entry}. An entry carries only "
-                        + "'Key' and 'Value', and every value carries 'text'.",
+                        + "'Key' and 'Value', and every value carries 'Text'.",
                         DiagnosticSeverity.Error,
                         refusal.Value.Location));
                     continue;
@@ -242,7 +242,7 @@ internal static class MemberSurfaceAnalyzer
             // 2120). A member after one is judged over the type the binder
             // gives the path before it, as on a value (#1085). A segment whose
             // prefix has no such type is not judged; a later prefix the binder
-            // types again (`.text`) is.
+            // types again (`.Text`) is.
             if (IntrinsicMemberCalls.IsReserved(path.Parts[count - 1]))
                 continue;
             if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
@@ -404,11 +404,11 @@ internal static class MemberSurfaceAnalyzer
 
     /// <summary>
     /// A name after the RENDERING of a built-in constructor value —
-    /// <c>Zone.Utc.text.Unknown</c> — that the <c>String</c> path does not
-    /// declare. Every segment after <c>.text</c> is a member of that string
+    /// <c>Zone.Utc.Text.Unknown</c> — that the <c>String</c> path does not
+    /// declare. Every segment after <c>.Text</c> is a member of that string
     /// (#809), so it is judged as on a value (#1036). An intrinsic segment is
     /// the intrinsic rules'. Any other segment must type over the path before
-    /// it, which is what <c>s.text.Unknown</c> asks of a value. A receiver the
+    /// it, which is what <c>s.Text.Unknown</c> asks of a value. A receiver the
     /// binder does not type is not judged.
     /// <see cref="BuiltInConstructorAnalyzer"/> no longer refuses this suffix,
     /// so without this reading it reached the host.

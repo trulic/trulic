@@ -163,7 +163,7 @@ public class DeclaredTypeSlotE2ETests
             pure TakeList(xs: List<B>): Integer
               verify "xs" { ([B.Ex]) == 1 }
             {
-              return xs.length;
+              return xs.Length;
             }
 
             pure Containers(): Integer
@@ -564,7 +564,7 @@ public class DeclaredTypeSlotE2ETests
             pure Added(t: Totalled, b: Bill): Integer
               verify "added" { (Bill.Ex, Bill.Ex) == 2 }
             {
-              return [t].add(b).length();
+              return [t].add(b).Length;
             }
             pure Has(t: Totalled, b: Bill): Boolean
               verify "has" { (Bill.Ex, Bill.Ex) == true }
@@ -574,7 +574,7 @@ public class DeclaredTypeSlotE2ETests
             pure Set(t: Totalled, b: Bill): Integer
               verify "set" { (Bill.Ex, Bill.Ex) == 1 }
             {
-              return [t].set(0, b).length();
+              return [t].set(0, b).Length;
             }
             """);
 
@@ -597,7 +597,7 @@ public class DeclaredTypeSlotE2ETests
             pure Added(t: Totalled, b: Bill): Integer
               verify "added" { (Card.Ex, Bill.Ex) == 2 }
             {
-              return [t].add(b).length();
+              return [t].add(b).Length;
             }
             """,
             DiagnosticCodes.IntrinsicArgumentType,
@@ -752,7 +752,7 @@ public class DeclaredTypeSlotE2ETests
             pure Added(xs: List<Totalled>, b: Billed): Integer
               verify "a" { ([Bill.Ex], Billed(Bill.Ex)) == 2 }
             {
-              return xs.add(b).length();
+              return xs.add(b).Length;
             }
             pure Has(xs: List<Totalled>, b: Billed): Boolean
               verify "h" { ([Bill.Ex], Billed(Bill.Ex)) == true }
@@ -762,7 +762,7 @@ public class DeclaredTypeSlotE2ETests
             pure Put(xs: List<Totalled>, b: Billed): Integer
               verify "p" { ([Bill.Ex], Billed(Bill.Ex)) == 1 }
             {
-              return xs.set(0, b).length();
+              return xs.set(0, b).Length;
             }
             """);
 
@@ -1019,9 +1019,9 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { b } else { b };\n  return v.Total - 6;")]
     [InlineData("let v = if (p) { ba } else { b };\n  return v.Total - 6;")]
     [InlineData("let v = if (p) { b } else { ba };\n  return v.Total - 6;")]
-    [InlineData("return [if (p) { b } else { ba }].length() - 1;")]
+    [InlineData("return [if (p) { b } else { ba }].Length - 1;")]
     [InlineData("let v = Some(if (p) { b } else { ba });\n  return 0;")]
-    [InlineData("let v = xs.map(x => if (p) { b } else { ba });\n  return v.length() - 1;")]
+    [InlineData("let v = xs.map(x => if (p) { b } else { ba });\n  return v.Length - 1;")]
     [InlineData("let v = match n {\n    0 => b\n    _ => ba\n  };\n  return v.Total - 6;")]
     [InlineData("let v = if (p) { U.Has(b) } else { U.Not };\n  return 0;")]
     [InlineData("let v = if (p) { None } else { Some(b) };\n  return 0;")]
@@ -1032,20 +1032,20 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { bill } else { t };\n  return 0;")]
     [InlineData("let v = if (p) { t } else { bill };\n  return 0;")]
     [InlineData("let v = if (p) { bill } else { card };\n  return v.Total - v.Total;")]
-    [InlineData("let v = [if (p) { bill } else { card }].length();\n  return v - 1;")]
+    [InlineData("let v = [if (p) { bill } else { card }].Length;\n  return v - 1;")]
     [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => card\n  };\n  return v.Total - v.Total;")]
-    [InlineData("let v = List.Repeat(if (p) { b } else { b }, 1);\n  return v.length() - 1;")]
-    [InlineData("let v = [b].add(if (p) { b } else { b });\n  return v.length() - 2;")]
+    [InlineData("let v = List.Repeat(if (p) { b } else { b }, 1);\n  return v.Length - 1;")]
+    [InlineData("let v = [b].add(if (p) { b } else { b });\n  return v.Length - 2;")]
     [InlineData("return if ((if (p) { b } else { ba }) == (if (q) { ba } else { b })) { 0 } else { 0 };")]
-    [InlineData("let v = if (p) { [b] } else { [ba] };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { [b] } else { [ba] };\n  return v.Length - 1;")]
     [InlineData("let v = if (p) { Some(b) } else { Some(ba) };\n  return 0;")]
     [InlineData("let v = table (p) {\n    (true) => b\n    (false) => ba\n  };\n  return v.Total - 6;")]
     [InlineData("let v = match ob {\n    Some(x) => x\n    None => ba\n  };\n  return v.Total - 6;")]
-    [InlineData("let v = if (p) { [] } else { [b] };\n  return v.length() * 0;")]
-    [InlineData("let v = if (p) { [b] } else { [] };\n  return v.length() * 0;")]
-    [InlineData("return (if (p) { [] } else { [b] }).length() * 0;")]
-    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return xs.fold(seed, acc => x => acc.add(x)).length - 1;")]
-    [InlineData("return (if (p) { [b] } else { [ba] }).length() - 1;")]
+    [InlineData("let v = if (p) { [] } else { [b] };\n  return v.Length * 0;")]
+    [InlineData("let v = if (p) { [b] } else { [] };\n  return v.Length * 0;")]
+    [InlineData("return (if (p) { [] } else { [b] }).Length * 0;")]
+    [InlineData("let seed = if (xs.Length > 0) { [] } else { [0] };\n  return xs.fold(seed, acc => x => acc.add(x)).Length - 1;")]
+    [InlineData("return (if (p) { [b] } else { [ba] }).Length - 1;")]
     public void ABranchNoSlotTypesWhoseResultsAgree_Runs(string body) =>
         AssertRowsPass($"{NoSlot}  {body}\n}}\n");
 
@@ -1080,8 +1080,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { Some(a) } else { Some(b) };", "`if`", "Option<A>", "Option<B>", 33, 37)]
     [InlineData("let v = if (p) { if (p) { a } else { a } } else { b };", "`if`", "A", "B", 33, 53)]
     [InlineData("let v = if (p) { i } else { s };", "`if`", "Box<Integer>", "Box<String>", 33, 31)]
-    [InlineData("let v = (if (p) { [a] } else { [b] }).length();", "`if`", "List<A>", "List<B>", 33, 34)]
-    [InlineData("let v = (if (p) { [a] } else { [b] }).length;", "`if`", "List<A>", "List<B>", 33, 34)]
+    [InlineData("let v = (if (p) { [a] } else { [b] }).Length;", "`if`", "List<A>", "List<B>", 33, 34)]
     public void ABranchNoSlotTypesWhoseResultsDisagree_IsRefused(
         string body, string kind, string first, string other, int line, int column)
     {
@@ -1145,7 +1144,7 @@ public class DeclaredTypeSlotE2ETests
 
     [Fact]
     public void ABranchingItemOfTwoShapesAddedToATraitList_Runs() =>
-        AssertRowsPass($"{NoSlot}  return [t].add(if (p) {{ bill }} else {{ card }}).length() - 2;\n}}\n");
+        AssertRowsPass($"{NoSlot}  return [t].add(if (p) {{ bill }} else {{ card }}).Length - 2;\n}}\n");
 
     // ------------------------------------------- Copilot round 6 (#1214)
 
@@ -1163,7 +1162,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { t } else { if (q) { card } else { bill } };\n  return v.Total * 0;")]
     [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => t\n  };\n  return v.Total * 0;")]
     [InlineData("let v = table (p) {\n    (true) => card\n    (false) => t\n  };\n  return v.Total * 0;")]
-    [InlineData("return [if (p) { bill } else { if (q) { card } else { t } }].length() - 1;")]
+    [InlineData("return [if (p) { bill } else { if (q) { card } else { t } }].Length - 1;")]
     [InlineData("return (match n {\n    0 => bill\n    1 => card\n    _ => t\n  }).Total * 0;")]
     public void ResultsThatJoinAtATraitOneOfThemIs_Run(string body) =>
         AssertRowsPass($"{NoSlot}  {body}\n}}\n");
@@ -1197,7 +1196,7 @@ public class DeclaredTypeSlotE2ETests
 
     [Fact]
     public void AnIntegerLiteralResultAtADecimalElement_Runs() =>
-        AssertRowsPass($"{NoSlot}  let v = [dec].add(if (p) {{ 1 }} else {{ dec }});\n  return v.length() - 2;\n}}\n");
+        AssertRowsPass($"{NoSlot}  let v = [dec].add(if (p) {{ 1 }} else {{ dec }});\n  return v.Length - 2;\n}}\n");
 
     private const string TraitList = """
         module App
@@ -1215,7 +1214,7 @@ public class DeclaredTypeSlotE2ETests
         pure H(ts: List<Totalled>): Integer
           verify "h" { ([Bill.Ex]) == 1 }
         {
-          return ts.length();
+          return ts.Length;
         }
         """;
 
@@ -1227,7 +1226,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("return H([if (p) { bill } else { card }].add(t));")]
     [InlineData("return H((if (p) { [bill] } else { [card] }).add(t));")]
     [InlineData("return H([if (p) { bill } else { card }].add(t).add(bill)) - 1;")]
-    [InlineData("let v: List<Totalled> = [if (p) { bill } else { card }].add(t);\n  return v.length();")]
+    [InlineData("let v: List<Totalled> = [if (p) { bill } else { card }].add(t);\n  return v.Length;")]
     public void AReceiverASlotTypes_Runs(string body) =>
         AssertRowsPass($"{TraitList}\npure F(p: Boolean, bill: Bill, card: Card, t: Totalled): Integer\n"
             + "  verify \"v\" { (true, Bill.Ex, Card.Ex, Bill.Ex) == 2 }\n  verify \"w\" { (false, Bill.Ex, Card.Ex, Bill.Ex) == 2 }\n"
@@ -1255,18 +1254,18 @@ public class DeclaredTypeSlotE2ETests
     /// <c>match</c>, a <c>table</c>, a list, a <c>Some</c>, a receiver and
     /// an operand of <c>==</c>.</summary>
     [Theory]
-    [InlineData("let v = if (p) { xba } else { xb };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { xba } else { xb };\n  return v.Length - 1;")]
     [InlineData("let v = if (p) { oba } else { ob };\n  return 0;")]
-    [InlineData("let v = if (p) { xba } else { [b] };\n  return v.length() - 1;")]
-    [InlineData("let v = if (p) { [ba] } else { xb };\n  return v.length() - 1;")]
-    [InlineData("let v = if (p) { xba } else { if (q) { xb } else { [ba] } };\n  return v.length() - 1;")]
-    [InlineData("let v = match n {\n    0 => xba\n    _ => xb\n  };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { xba } else { [b] };\n  return v.Length - 1;")]
+    [InlineData("let v = if (p) { [ba] } else { xb };\n  return v.Length - 1;")]
+    [InlineData("let v = if (p) { xba } else { if (q) { xb } else { [ba] } };\n  return v.Length - 1;")]
+    [InlineData("let v = match n {\n    0 => xba\n    _ => xb\n  };\n  return v.Length - 1;")]
     [InlineData("let v = table (p) {\n    (true) => oba\n    (false) => ob\n  };\n  return 0;")]
-    [InlineData("return [if (p) { xba } else { xb }].length() - 1;")]
+    [InlineData("return [if (p) { xba } else { xb }].Length - 1;")]
     [InlineData("let v = if (p) { Some(xba) } else { Some(xb) };\n  return 0;")]
-    [InlineData("return (if (p) { xba } else { xb }).length() - 1;")]
+    [InlineData("return (if (p) { xba } else { xb }).Length - 1;")]
     [InlineData("return if ((if (p) { xba } else { xb }) == xb) { 0 } else { 0 };")]
-    [InlineData("let v = match n {\n    0 => []\n    1 => xba\n    _ => xb\n  };\n  return v.length() * 0;")]
+    [InlineData("let v = match n {\n    0 => []\n    1 => xba\n    _ => xb\n  };\n  return v.Length * 0;")]
     public void StoredContainersOfAnAliasAndItsBase_Run(string body) =>
         AssertRowsPass($"{Stored}  {body}\n}}\n");
 
@@ -1276,11 +1275,11 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("List<B>", "[B.Ex]", "return xba;")]
     [InlineData("Option<List<B>>", "Some([B.Ex])", "return Some(xba);")]
     [InlineData("Integer", "1", "return G(xba);")]
-    [InlineData("Integer", "1", "let h = Holder { Items: xba };\n  return h.Items.length();")]
+    [InlineData("Integer", "1", "let h = Holder { Items: xba };\n  return h.Items.Length;")]
     public void AStoredContainerOfAnAliasAtItsBasesSlot_Runs(string returns, string expected, string body) =>
         AssertRowsPass("module App\nshape B {\n  Total: Integer\n  example Ex { Total: 6 }\n}\ntype BA: B\n"
             + "shape Holder {\n  Items: List<B>\n}\n"
-            + "pure G(ys: List<B>): Integer\n  verify \"g\" { ([B.Ex]) == 1 }\n{\n  return ys.length();\n}\n"
+            + "pure G(ys: List<B>): Integer\n  verify \"g\" { ([B.Ex]) == 1 }\n{\n  return ys.Length;\n}\n"
             + $"pure F(xba: List<BA>): {returns}\n  verify \"v\" {{ ([BA(B.Ex)]) == {expected} }}\n{{\n  {body}\n}}\n");
 
     // ------------------------------------- built-in results no slot types (#1216)
@@ -1350,7 +1349,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = Some(if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 39)]
     [InlineData("let v = List.Repeat(if (p) { oi } else { os }, 1);", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", false, 33, 44)]
     [InlineData("let v = (if (p) { ints } else { texts }).add(1);", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
-    [InlineData("let v = (if (p) { ints } else { texts }).length();", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
+    [InlineData("let v = (if (p) { ints } else { texts }).Length;", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
     [InlineData("let v = [if (p) { ints } else { texts }];", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 35)]
     [InlineData("let v = xs.map(x => if (p) { ints } else { texts });", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 46)]
     [InlineData("let v = if (p) { [1] } else { [\"s\"] };", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 33)]
@@ -1460,17 +1459,17 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("x: IB, y: Box<Integer>", "IB(Box<Integer> { Payload: 1 }), Box<Integer> { Payload: 2 }", "Integer", "1", "2",
         "let v = if (p) { x } else { y };\n  return v.Payload;")]
     [InlineData("xs: List<IB>, ys: List<Box<Integer>>", "[IB(Box<Integer> { Payload: 1 })], [Box<Integer> { Payload: 2 }, Box<Integer> { Payload: 3 }]", "Integer", "1", "2",
-        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+        "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: Option<IB>, ys: Option<Box<Integer>>", "Some(IB(Box<Integer> { Payload: 1 })), None", "Integer", "1", "0",
         "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Payload\n    None => 0\n  };")]
     [InlineData("xs: Bs, ys: List<B>", "Bs([BA(B.Ex)]), [B.Ex, B.Ex]", "Integer", "1", "2",
-        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+        "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: Bl, ys: List<B>", "Bl([B.Ex]), [B.Ex, B.Ex]", "Integer", "1", "2",
-        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+        "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: List<B>, ys: Bs", "[B.Ex, B.Ex], Bs([BA(B.Ex)])", "Integer", "2", "1",
-        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+        "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: List<Bs>, ys: List<List<B>>", "[Bs([BA(B.Ex)])], [[B.Ex], [B.Ex]]", "Integer", "1", "2",
-        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+        "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: Ob, ys: Option<B>", "Ob(Some(BA(B.Ex))), None", "Integer", "6", "0",
         "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Total\n    None => 0\n  };")]
     [InlineData("num: Integer", "7", "Decimal", "1.5", "7.0",
@@ -1478,15 +1477,15 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("num: Integer", "7", "Decimal", "7.0", "1.5",
         "let v = if (p) { Some(num) } else { Some(1.5) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
     [InlineData("num: Integer", "7", "Integer", "1", "1",
-        "let v = if (p) { [Some(1.5)] } else { [Some(num)] };\n  return v.length();")]
+        "let v = if (p) { [Some(1.5)] } else { [Some(num)] };\n  return v.Length;")]
     [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Decimal", "1", "2",
         "let v = if (p) { whole } else { wide };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
     [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Integer", "0", "0",
         "let v = if (p) { Some(whole) } else { Some(wide) };\n  return 0;")]
     [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Integer", "1", "1",
-        "let v = if (p) { [whole] } else { [wide] };\n  return v.length();")]
+        "let v = if (p) { [whole] } else { [wide] };\n  return v.Length;")]
     [InlineData("whole: Option<Integer>, d: Decimal", "Some(1), 2", "Integer", "1", "1",
-        "let v = if (p) { [whole] } else { [Some(d)] };\n  return v.length();")]
+        "let v = if (p) { [whole] } else { [Some(d)] };\n  return v.Length;")]
     public void AJoinEveryResultLandsAt_RunsWithItsValues(
         string parameters, string values, string returns, string expectedTrue, string expectedFalse, string body) =>
         AssertRowsPass(JoinCell(parameters, values, returns, expectedTrue, expectedFalse, body));
@@ -1512,7 +1511,7 @@ public class DeclaredTypeSlotE2ETests
     public void ABranchOfAnAliasThatNamesItselfThroughAList_Runs() =>
         AssertRowsPass("module App\ntype A: List<A>\npure F(p: Boolean, a: A, b: A): Integer\n"
             + "  verify \"v\" { (true, A([]), A([A([])])) == 0 }\n  verify \"w\" { (false, A([]), A([A([])])) == 1 }\n"
-            + "{\n  let v = if (p) { a } else { b };\n  return v.length();\n}\n");
+            + "{\n  let v = if (p) { a } else { b };\n  return v.Length;\n}\n");
 
     // --------------------------------------------------------------- #1208
 
@@ -1634,7 +1633,7 @@ public class DeclaredTypeSlotE2ETests
               verify "v" { ([1], Bill.B, Card.C) == 2 }
             {
               let r: List<Totalled> = xs.fold([bill], acc => x => acc.add(card));
-              return r.length();
+              return r.Length;
             }
             """);
 
@@ -1642,7 +1641,7 @@ public class DeclaredTypeSlotE2ETests
     /// <c>Item</c> fills no slot of the caller's own <c>Item</c> inside the same
     /// layers, and each layer is named by module.</summary>
     [Theory]
-    [InlineData("pure OwnCount(xs: List<Item>): Integer\n  verify \"oc\" { ([Item.Ex]) == 1 }\n{\n  return xs.length();\n}",
+    [InlineData("pure OwnCount(xs: List<Item>): Integer\n  verify \"oc\" { ([Item.Ex]) == 1 }\n{\n  return xs.Length;\n}",
         "OwnCount(L.MakeItems())", "List<Lib.Containers.Item>", "List<App.Cross.Item>", "parameter 'xs' of function 'OwnCount'")]
     [InlineData("pure OwnMaybe(o: Option<Item>): Integer\n  verify \"om\" { (None) == 0 }\n{\n  return match o { Some(i) => i.Total, None => 0 };\n}",
         "OwnMaybe(L.MaybeItem())", "Option<Lib.Containers.Item>", "Option<App.Cross.Item>", "parameter 'o' of function 'OwnMaybe'")]

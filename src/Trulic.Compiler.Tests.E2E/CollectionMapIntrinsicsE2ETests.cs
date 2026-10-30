@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// End-to-end coverage for the collection and map intrinsics defined in
 /// <c>ExpressionEmitter</c> (NativeMethodMap, CollectionLinqMap,
-/// ScalarLinqMap, OptionWrappedMethods, plus the <c>.length</c> member).
+/// ScalarLinqMap, OptionWrappedMethods, plus the <c>.Length</c> member).
 /// <c>.map</c> and <c>.filter</c> already have coverage in
 /// <see cref="CodeGenExecutionTests"/>; this file covers the remaining ops.
 /// </summary>
@@ -236,7 +236,7 @@ public class CollectionMapIntrinsicsE2ETests
             pure EmptySummary(m: Map<String, Integer>): Integer
             {
               let empty = m.remove("only");
-              return empty.keys.fold(0, acc => _ => acc + 1) + empty.values.length + empty.length;
+              return empty.Keys.fold(0, acc => _ => acc + 1) + empty.Values.Length + empty.Length;
             }
             """);
 
@@ -457,13 +457,13 @@ public class CollectionMapIntrinsicsE2ETests
     {
         // Function named `Take` instead of `First` to avoid colliding with
         // the C# LINQ `First()` call the emitter uses internally when
-        // expanding `.head()`. The name-collision case itself is a known
+        // expanding `.Head`. The name-collision case itself is a known
         // codegen gap; see follow-up issue.
         var asm = CompileToAssembly("""
             module Test.Coll
             pure Take(items: List<Integer>): Option<Integer>
             {
-              return items.head();
+              return items.Head;
             }
             """);
 
@@ -484,7 +484,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Take(items: List<Integer>): Option<Integer>
             {
-              return items.firstOrNone();
+              return items.FirstOrNone;
             }
             """);
 
@@ -505,12 +505,12 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure TakeLast(items: List<Integer>): Option<Integer>
             {
-              return items.last;
+              return items.Last;
             }
 
             pure TakeHead(items: List<Integer>): Option<Integer>
             {
-              return items.head;
+              return items.Head;
             }
             """);
 
@@ -544,22 +544,22 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Stable(items: List<Integer>): List<Integer>
             {
-              return items.distinct();
+              return items.Distinct;
             }
 
             pure PointCount(items: List<Point>): Integer
             {
-              return items.distinct().length;
+              return items.Distinct.Length;
             }
 
             pure CustomerCount(items: List<Customer>): Integer
             {
-              return items.distinct().length;
+              return items.Distinct.Length;
             }
 
             pure StableCustomers(items: List<Customer>): List<Customer>
             {
-              return items.distinct();
+              return items.Distinct;
             }
             """);
 
@@ -592,7 +592,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Flatten(items: List<List<Integer>>): List<Integer>
             {
-              return items.flatten;
+              return items.Flatten;
             }
             """);
         var method = GetFunction(asm, "Test.Coll", "Flatten");
@@ -622,15 +622,15 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Final(values: Numbers): Option<Integer>
               verify "final" { ([1]) == Some(1) }
-            { return values.last; }
+            { return values.Last; }
 
             pure Unique(values: Numbers): List<Integer>
               verify "unique" { ([1, 1]) == [1] }
-            { return values.distinct(); }
+            { return values.Distinct; }
 
             pure Flat(values: Batches): List<Integer>
               verify "flat" { ([]) == [] }
-            { return values.flatten; }
+            { return values.Flatten; }
 
             pure Without(values: Index): Map<String, Integer>
               verify "without" { (Map<String, Integer> { }) == Map<String, Integer> { } }
@@ -679,11 +679,11 @@ public class CollectionMapIntrinsicsE2ETests
 
             pure Final(): Option<Integer>
               verify "final" { () == Some(3) }
-            { return Items().last; }
+            { return Items().Last; }
 
             pure Unique(): List<Integer>
               verify "unique" { () == [3, 1] }
-            { return Items().distinct(); }
+            { return Items().Distinct; }
 
             pure Without(): Map<String, Integer>
               verify "without" { () == Map<String, Integer> { } }
@@ -716,7 +716,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Size(items: List<Integer>): Integer
             {
-              return items.length;
+              return items.Length;
             }
             """);
 
@@ -733,7 +733,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Size(m: Map<String, Integer>): Integer
             {
-              return m.length;
+              return m.Length;
             }
             """);
 
@@ -744,7 +744,7 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// <c>.length</c> over a list-producing intrinsic's result — the #728 shape.
+    /// <c>.Length</c> over a list-producing intrinsic's result — the #728 shape.
     /// The grid pins that these COMPILE; this pins the count they return, so a
     /// materialization that loses or duplicates elements fails here rather than
     /// passing as "it compiles now".
@@ -761,18 +761,18 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Direct(items: List<Integer>): Integer
             {
-              return {{receiver}}.length;
+              return {{receiver}}.Length;
             }
 
             pure Bound(items: List<Integer>): Integer
             {
               let ys = {{receiver}};
-              return ys.length;
+              return ys.Length;
             }
 
             pure CallForm(items: List<Integer>): Integer
             {
-              return {{receiver}}.length();
+              return {{receiver}}.Length;
             }
             """);
 
@@ -805,7 +805,7 @@ public class CollectionMapIntrinsicsE2ETests
               let ys = items.filter(x => x > 0);
               let zs = ys.map(x => x + 1);
               let ws = zs.sort(x => x);
-              return ws.length;
+              return ws.Length;
             }
 
             pure Nested(items: List<Integer>): List<Integer>
@@ -822,9 +822,9 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// The CALL spelling of <c>.length</c> on each receiver the member accepts.
+    /// The CALL spelling of <c>.Length</c> on each receiver the member accepts.
     /// <c>ExpressionEmitter</c> has carried a branch for this form throughout,
-    /// but <c>length</c> was absent from <c>IntrinsicMemberCalls</c>, so the
+    /// but <c>Length</c> was absent from <c>IntrinsicMemberCalls</c>, so the
     /// unknown-member-call analyzer refused the program before the branch could
     /// run (#728).
     /// </summary>
@@ -835,17 +835,17 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure ListSize(items: List<Integer>): Integer
             {
-              return items.length();
+              return items.Length;
             }
 
             pure MapSize(m: Map<String, Integer>): Integer
             {
-              return m.length();
+              return m.Length;
             }
 
             pure TextSize(s: String): Integer
             {
-              return s.length();
+              return s.Length;
             }
             """);
 
@@ -858,9 +858,9 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// `.text` is the other built-in projection (#724), and it carried the same
-    /// vocabulary split as `.length`: the emitter lowers both spellings, but
-    /// `text` was absent from <c>IntrinsicMemberCalls</c>, so the analyzer
+    /// `.Text` is the other built-in projection (#724), and it carried the same
+    /// vocabulary split as `.Length`: the emitter lowers both spellings, but
+    /// `Text` was absent from <c>IntrinsicMemberCalls</c>, so the analyzer
     /// refused the CALL form on every receiver — and suggested `get`, which
     /// renders nothing. Both spellings must produce the one rendering.
     /// </summary>
@@ -871,22 +871,22 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure ListMember(items: List<Integer>): String
             {
-              return items.text;
+              return items.Text;
             }
 
             pure ListCall(items: List<Integer>): String
             {
-              return items.text();
+              return items.Text;
             }
 
             pure NumberCall(n: Integer): String
             {
-              return n.text();
+              return n.Text;
             }
 
             pure FlagCall(b: Boolean): String
             {
-              return b.text();
+              return b.Text;
             }
             """);
 
@@ -996,8 +996,8 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// `sort` then `reverse` is the descending rank #729 needs. A negated key
-    /// gives it for a number and cannot for a `String`, which is why `reverse`
+    /// `sort` then `Reverse` is the descending rank #729 needs. A negated key
+    /// gives it for a number and cannot for a `String`, which is why `Reverse`
     /// exists rather than a descending flag on `sort`.
     /// </summary>
     [Fact]
@@ -1007,7 +1007,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ranked(items: List<String>): List<String>
             {
-              return items.sort(s => s).reverse();
+              return items.sort(s => s).Reverse;
             }
             """);
 
@@ -1025,7 +1025,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Flip(items: List<Integer>): List<Integer>
             {
-              return items.reverse();
+              return items.Reverse;
             }
             """);
 
@@ -1036,7 +1036,7 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// §3.12 promises `keys` in ASCENDING KEY ORDER, so the written order must
+    /// §3.12 promises `Keys` in ASCENDING KEY ORDER, so the written order must
     /// not reach the result. The literal here is written c, a, b for that
     /// reason — an insertion-ordered store would pass a sorted-input test
     /// (#431, #729).
@@ -1048,7 +1048,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ks(): List<String>
             {
-              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.keys;
+              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Keys;
             }
             """);
 
@@ -1058,7 +1058,7 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(TrulicList.Of("a", "b", "c"), result);
     }
 
-    /// <summary>`values` follows the SAME order, so a key and its value stay
+    /// <summary>`Values` follows the SAME order, so a key and its value stay
     /// aligned across the two projections — the only way to read a pair back
     /// while `entries` is deferred for want of a tuple type (ADR-0027).</summary>
     [Fact]
@@ -1068,7 +1068,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Vs(): List<Integer>
             {
-              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.values;
+              return Map<String, Integer> { "c": 3, "a": 1, "b": 2 }.Values;
             }
             """);
 
@@ -1085,11 +1085,11 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Ks(m: Map<String, Integer>): List<String>
             {
-              return m.keys;
+              return m.Keys;
             }
             pure Vs(m: Map<String, Integer>): List<Integer>
             {
-              return m.values;
+              return m.Values;
             }
             """);
 
@@ -1109,11 +1109,11 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure KsProp(m: Map<String, Integer>): List<String>
             {
-              return m.keys;
+              return m.Keys;
             }
             pure KsCall(m: Map<String, Integer>): List<String>
             {
-              return m.keys();
+              return m.Keys;
             }
             """);
 
@@ -1136,7 +1136,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Coll
             pure Distinct(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m, 1)).keys;
+              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m, 1)).Keys;
             }
             """);
 
@@ -1173,10 +1173,10 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.MapValues
 
             pure Property(values: Map<String, String>): List<String> {
-              return values.values.map(value => value.slice(0, 1));
+              return values.Values.map(value => value.slice(0, 1));
             }
             pure Call(values: Map<String, String>): List<String> {
-              return values.values().map(value => value.slice(0, 1));
+              return values.Values.map(value => value.slice(0, 1));
             }
             """);
 
@@ -1263,7 +1263,7 @@ public class CollectionMapIntrinsicsE2ETests
             module Test.Case
             pure Merge(ms: List<String>): List<String>
             {
-              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).keys;
+              return ms.fold(Map<String, Integer> { }, acc => m => acc.set(m.toLower(Locale.Invariant), 1)).Keys;
             }
             """);
 

@@ -329,7 +329,7 @@ public static class IntrinsicReceivers
     /// <para>
     /// The universal projections are LEFT OUT: an author who wrote a member
     /// this receiver has no answer for is helped by the operations it does
-    /// have, and <c>text</c> is on every receiver, so naming it in every list
+    /// have, and <c>Text</c> is on every receiver, so naming it in every list
     /// says nothing about this one. The message states it where the list is
     /// empty, which is the one place it is the whole answer.
     /// </para>
@@ -459,7 +459,7 @@ public static class IntrinsicReceivers
         ModuleDecl module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
-        // A call's own target is visited too; without this `m.head()` is two
+        // A call's own target is visited too; without this `m.Head` is two
         // sites at one position — the call, and the parenless spelling inside
         // it — and one mistake earns two reports.
         var callTargets = new HashSet<BytesMembers.Site>();
@@ -533,7 +533,7 @@ public static class IntrinsicReceivers
     /// The member accesses a qualified path spells after its head, one for each
     /// segment from the second on, each over the path before it. A path that
     /// starts at a built-in type name is TRULIC2110's until a rendering
-    /// (<c>.text</c>) turns it into a <c>String</c>, so only the segments after
+    /// (<c>.Text</c>) turns it into a <c>String</c>, so only the segments after
     /// that rendering are given.
     /// </summary>
     private static IEnumerable<MemberAccessExpr> PathMembers(QualifiedIdentifierExpr path)
@@ -617,7 +617,7 @@ public static class IntrinsicReceivers
             return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
         }
         // A receiver the declared reading cannot type is typed by its bound
-        // type: an intrinsic result (`xs.head`, #1036), an entry's field
+        // type: an intrinsic result (`xs.Head`, #1036), an entry's field
         // (`kv.Value`, #1133), an `Option`'s `Value` or a conditional.
         var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
             ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));

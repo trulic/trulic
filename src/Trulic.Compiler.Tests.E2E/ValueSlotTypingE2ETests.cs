@@ -631,10 +631,10 @@ public partial class ValueSlotTypingE2ETests
             pure Count(xs: List<Integer>): Integer
               verify "two" { ([1, 2]) == 2 }
               verify "a wide callback has a length" forall (xs: List<Integer>) {
-                (xs) == xs.map(x => 9223372036854775808).length
+                (xs) == xs.map(x => 9223372036854775808).Length
               }
             {
-              return xs.length;
+              return xs.Length;
             }
             """)]).Diagnostics;
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
@@ -1091,7 +1091,7 @@ public partial class ValueSlotTypingE2ETests
             pure Big(xs: List<Integer>): List<Integer>
               verify "v" { ([1]) == [1] }
             {
-              return xs.map(x => 9223372036854775808).reverse();
+              return xs.map(x => 9223372036854775808).Reverse;
             }
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
@@ -1143,7 +1143,7 @@ public partial class ValueSlotTypingE2ETests
     [InlineData("List<Integer>", "List<Decimal>", "return xs;", 5, 10)]
     [InlineData("List<Decimal>", "List<Integer>", "return xs;", 5, 10)]
     [InlineData("List<Integer>", "List<Decimal>", "let ones = xs.map(x => 1);\n  return ones;", 6, 10)]
-    [InlineData("List<Integer>", "List<Decimal>", "return xs.map(x => 1).reverse();", 5, 10)]
+    [InlineData("List<Integer>", "List<Decimal>", "return xs.map(x => 1).Reverse;", 5, 10)]
     public void ADeclaredListAtAListSlotOfAnotherElement_IsRefused(
         string parameter, string result, string body, int line, int column)
     {
@@ -1184,13 +1184,13 @@ public partial class ValueSlotTypingE2ETests
               verify "an annotated let" { ([1, 2]) == 2 }
             {
               let copy: List<Integer> = xs.fold([], acc => x => acc.add(x));
-              return copy.length;
+              return copy.Length;
             }
 
             pure Count(ys: List<Integer>): Integer
               verify "an argument" { ([1]) == 1 }
             {
-              return ys.length;
+              return ys.Length;
             }
 
             pure Through(xs: List<Integer>): Integer
@@ -1298,10 +1298,10 @@ public partial class ValueSlotTypingE2ETests
     /// list itself (<paramref name="column"/> on the body's first line), not
     /// at the <c>let</c>, the <c>if</c> or the call around it.</summary>
     [Theory]
-    [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type", 14)]
-    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 19)]
-    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 40)]
-    [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets", 18)]
+    [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).Length;", "the value of a `let` that states no type", 14)]
+    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.Length;", "the seed of a `fold` whose result no declared list type targets", 19)]
+    [InlineData("let n = xs.fold(if (xs.Length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.Length;", "the seed of a `fold` whose result no declared list type targets", 40)]
+    [InlineData("return xs.fold([], acc => x => acc.add(x)).Length;", "the seed of a `fold` whose result no declared list type targets", 18)]
     public void AnEmptyListNothingTypes_IsRefused(string body, string position, int column)
     {
         var source = $$"""
@@ -1359,7 +1359,7 @@ public partial class ValueSlotTypingE2ETests
             {
               let held = Held.Full(xs.fold([], acc => x => acc.add(x)));
               return match held {
-                Full(items) => items.length
+                Full(items) => items.Length
                 Nothing => 0
               };
             }
@@ -1368,7 +1368,7 @@ public partial class ValueSlotTypingE2ETests
               verify "a verify row input" { ([]) == 0 }
               verify "a non-empty input" { ([4]) == 1 }
             {
-              return xs.length;
+              return xs.Length;
             }
 
             pure Nothing(): List<Integer>
@@ -1388,14 +1388,14 @@ public partial class ValueSlotTypingE2ETests
             {
               let xs: List<Integer> = [];
               let typed = List<Integer> { };
-              return xs.length + typed.length;
+              return xs.Length + typed.Length;
             }
 
             pure Cleared(b: Bag): Integer
               verify "a with update" { (Bag.Empty with { Items: [1] }) == 0 }
             {
               let cleared = b with { Items: [] };
-              return cleared.Items.length;
+              return cleared.Items.Length;
             }
 
             pure IsEmpty(xs: List<Integer>): Boolean
@@ -1423,7 +1423,7 @@ public partial class ValueSlotTypingE2ETests
                 (true) => []
                 (false) => [1]
               };
-              return xs.length;
+              return xs.Length;
             }
             """);
 
@@ -1549,7 +1549,7 @@ public partial class ValueSlotTypingE2ETests
             module Test.Seed
             pure Copy(xs: List<Integer>): List<Integer>
               verify "v" { ([1]) == [1] }
-              verify "a copy is the list" forall (xs: List<Integer>) where xs.length <= 3 {
+              verify "a copy is the list" forall (xs: List<Integer>) where xs.Length <= 3 {
                 (xs) == xs.fold([], acc => x => acc.add(x))
               }
             {
@@ -1628,7 +1628,7 @@ public partial class ValueSlotTypingE2ETests
             pure Reversed(xs: List<Integer>): List<Integer>
               verify "a chained receiver" { ([6, 7]) == [1, 1] }
             {
-              return xs.map(x => 1).reverse();
+              return xs.map(x => 1).Reverse;
             }
 
             pure Nested(xss: List<List<Integer>>): List<List<Integer>>
@@ -2249,7 +2249,7 @@ public partial class ValueSlotTypingE2ETests
             pure G(ys: List<Option<Integer>>): Integer
               verify "v" { ([]) == 0 }
             {
-              return ys.length();
+              return ys.Length;
             }
             pure F(xs: {{value}}): Integer
               verify "v" { ([]) == 0 }
@@ -2455,7 +2455,7 @@ public partial class ValueSlotTypingE2ETests
             pure G(ys: {{slot}}): Integer
               verify "v" { ([]) == 0 }
             {
-              return ys.length();
+              return ys.Length;
             }
             pure F(xs: {{value}}): Integer
               verify "v" { ([]) == 0 }

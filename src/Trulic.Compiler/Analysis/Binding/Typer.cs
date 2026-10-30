@@ -1773,7 +1773,7 @@ internal sealed partial class Typer
         }
 
         /// <summary>A member read on a path's value whose owner the table
-        /// knows: an intrinsic member such as <c>length</c>.</summary>
+        /// knows: an intrinsic member such as <c>Length</c>.</summary>
         private BoundType? MemberRead(BoundType owner, string member, AstNode node)
         {
             var receiver = new IdentifierExpr("__receiver", node.Location);
@@ -1987,7 +1987,7 @@ internal sealed partial class Typer
                 : null;
 
         /// <summary>Records the type of each value-headed prefix of a path:
-        /// the rewrite before emission splits <c>Box.Full.Items.head.Value</c>
+        /// the rewrite before emission splits <c>Box.Full.Items.Head.Value</c>
         /// at the intrinsic, and the emitter spells the receiver it reads.</summary>
         private void PathPrefixes(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env)
         {

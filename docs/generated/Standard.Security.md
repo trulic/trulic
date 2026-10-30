@@ -109,7 +109,7 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Preconditions:**
 
-- `salt.length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }`
+- `salt.Length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }`
 - `iterations >= 100000` rejects `SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }`
 
 **Verified behaviors:**
@@ -133,7 +133,7 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Preconditions:**
 
-- `salt.length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }`
+- `salt.Length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.Length, MinimumLength: 8 }`
 - `iterations >= 100000` rejects `SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }`
 
 **Verified behaviors:**

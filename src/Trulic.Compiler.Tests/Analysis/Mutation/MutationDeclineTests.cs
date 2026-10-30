@@ -529,7 +529,7 @@ public class MutationDeclineTests
             pure FinalUnique(values: List<Integer>): Option<Integer>
               verify "final unique" { ([1, 2, 1]) == Some(2) }
             {
-              return values.distinct().last;
+              return values.Distinct.Last;
             }
             """);
 
@@ -537,12 +537,12 @@ public class MutationDeclineTests
             variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement),
             variant =>
             {
-                Assert.Equal("values.distinct().last", variant.Original);
-                Assert.Equal("values.distinct().head", variant.Replacement);
+                Assert.Equal("values.Distinct.Last", variant.Original);
+                Assert.Equal("values.Distinct.Head", variant.Replacement);
             },
             variant =>
             {
-                Assert.Equal("values.distinct()", variant.Original);
+                Assert.Equal("values.Distinct", variant.Original);
                 Assert.Equal("values", variant.Replacement);
             });
     }
@@ -560,13 +560,13 @@ public class MutationDeclineTests
         "value.Value")]
     [InlineData(
         "type Values: List<Integer>\ntype Work: Values",
-        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
-        "value.distinct()",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.Distinct; }",
+        "value.Distinct",
         "value.Value.Value")]
     [InlineData(
         "type Work: List<Integer>",
-        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.distinct(); }",
-        "value.distinct()",
+        "pure Change(value: Work): List<Integer> verify \"change\" { ([1, 2, 1]) == [1, 2] } { return value.Distinct; }",
+        "value.Distinct",
         "value.Value")]
     [InlineData(
         "type Values: Map<String, Integer>\ntype Work: Values",

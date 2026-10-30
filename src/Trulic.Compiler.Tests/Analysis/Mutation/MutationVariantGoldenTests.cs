@@ -246,19 +246,19 @@ public class MutationVariantGoldenTests
         pure Final(values: List<String>): Option<String>
           verify "final" { (["a", "b"]) == Some("b") }
         {
-          return values.last;
+          return values.Last;
         }
 
         pure Unique(values: List<String>): List<String>
           verify "unique" { (["a", "a"]) == ["a"] }
         {
-          return values.distinct();
+          return values.Distinct;
         }
 
         pure Joined(values: List<List<String>>): List<String>
           verify "joined" { ([["a"], ["b"]]) == ["a", "b"] }
         {
-          return values.flatten;
+          return values.Flatten;
         }
 
         pure Without(values: Map<String, Integer>, key: String): Map<String, Integer>

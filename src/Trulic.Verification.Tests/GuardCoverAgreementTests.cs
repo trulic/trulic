@@ -99,7 +99,7 @@ public class GuardCoverAgreementTests : IDisposable
                 Sensor(v) when v > 0 => true
                 Sensor(v) when v <= 0 => false
                 Missing when true => false
-              }).length;
+              }).Length;
             }
             """ },
         { "alias-check", true, """

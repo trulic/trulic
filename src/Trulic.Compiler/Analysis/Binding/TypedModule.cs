@@ -481,7 +481,7 @@ internal sealed class TypedModule
     /// <summary>The type of the first <paramref name="parts"/> segments of the
     /// path that starts at <paramref name="at"/>: the receiver of a member
     /// the path reaches on the way (<c>Box.Full.Items</c> in
-    /// <c>Box.Full.Items.head.Value</c>).</summary>
+    /// <c>Box.Full.Items.Head.Value</c>).</summary>
     internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
         _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
 

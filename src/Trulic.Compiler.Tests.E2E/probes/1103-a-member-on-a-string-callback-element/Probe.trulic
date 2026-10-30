@@ -11,5 +11,5 @@ pure Use(s: String): Boolean
     ("abc") == true
   }
 {
-  return s.any(c => c.keys.length > 0);
+  return s.any(c => c.Keys.Length > 0);
 }

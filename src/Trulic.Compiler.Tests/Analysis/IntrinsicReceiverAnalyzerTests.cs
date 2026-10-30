@@ -30,15 +30,15 @@ public class IntrinsicReceiverAnalyzerTests
             .ToList();
 
     /// <summary>
-    /// <c>head</c> and <c>firstOrNone</c> over a <c>List</c> give an
+    /// <c>Head</c> and <c>FirstOrNone</c> over a <c>List</c> give an
     /// <c>Option</c> of the element (#1081), so the member after one is judged
     /// over that <c>Option</c>, on a value and on a path.
     /// </summary>
     [Theory]
-    [InlineData("head", "xs.head.keys", 11)]
-    [InlineData("firstOrNone", "xs.firstOrNone.keys", 11)]
-    [InlineData("head", "Box.Full.Items.head.keys", 11)]
-    [InlineData("firstOrNone", "Box.Full.Items.firstOrNone.keys", 11)]
+    [InlineData("Head", "xs.Head.Keys", 11)]
+    [InlineData("FirstOrNone", "xs.FirstOrNone.Keys", 11)]
+    [InlineData("Head", "Box.Full.Items.Head.Keys", 11)]
+    [InlineData("FirstOrNone", "Box.Full.Items.FirstOrNone.Keys", 11)]
     public void AMemberAfterHeadOverAList_IsJudgedOverTheOption(string member, string expression, int column)
     {
         var refusal = Assert.Single(Refusals($$"""
@@ -60,15 +60,15 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
-            "'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; "
-            + "every value carries 'text'.",
+            "'Keys' is not a member of 'Option'. 'Option' carries no intrinsic member; "
+            + "every value carries 'Text'.",
             refusal.Message);
         Assert.Equal(12, refusal.Location.Line);
         Assert.Equal(column, refusal.Location.Column);
         // The missing `verify` block is the only other finding.
         Assert.Equal(
             [DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.MissingHappyPathVerification],
-            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.keys;\n  return 0;\n}}\n")
+            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.Keys;\n  return 0;\n}}\n")
                 .Select(d => d.Code).Order(StringComparer.Ordinal));
     }
 
@@ -91,8 +91,8 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
-            "'add' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, "
-            + "every and 18 more (the reference lists them).",
+            "'add' is not a member of 'Map'. 'Map' carries Keys, Length, Values, all, any, "
+            + "containsKey and 18 more (the reference lists them).",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(11, refusal.Location.Column);
@@ -101,22 +101,22 @@ public class IntrinsicReceiverAnalyzerTests
     /// <summary>
     /// A receiver an intrinsic CALL produces is typed as the parenless one is
     /// (#1102): <c>slice</c> gives a <c>String</c>, which carries no
-    /// <c>filter</c>, and <c>head()</c> gives an <c>Option</c>. The call forms
-    /// <c>toLower(l)</c>, <c>toUpper(l)</c> and <c>text()</c> give a
-    /// <c>String</c>, so a refused <c>head</c> after them is refused here and
+    /// <c>filter</c>, and <c>Head</c> gives an <c>Option</c>. The call forms
+    /// <c>toLower(l)</c>, <c>toUpper(l)</c> and <c>Text</c> give a
+    /// <c>String</c>, so a refused <c>Head</c> after them is refused here and
     /// does not reach the emitter's fallback for an untyped receiver.
     /// </summary>
     [Theory]
     [InlineData("s: String", "s.slice(0, 1).filter(c => true)",
         "'filter' is not a member of 'String'. " + StringCarries)]
-    [InlineData("xs: List<Map<String, Integer>>", "xs.head().keys",
-        "'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.")]
-    [InlineData("s: String", "s.toLower(Locale.Invariant).head.text == \"a\"",
-        "'head' is not a member of 'String'. " + StringCarries)]
-    [InlineData("s: String", "s.toUpper(Locale.Invariant).firstOrNone",
-        "'firstOrNone' is not a member of 'String'. " + StringCarries)]
-    [InlineData("n: Integer", "n.text().head()",
-        "'head' is not a member of 'String'. " + StringCarries)]
+    [InlineData("xs: List<Map<String, Integer>>", "xs.Head.Keys",
+        "'Keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'Text'.")]
+    [InlineData("s: String", "s.toLower(Locale.Invariant).Head.Text == \"a\"",
+        "'Head' is not a member of 'String'. " + StringCarries)]
+    [InlineData("s: String", "s.toUpper(Locale.Invariant).FirstOrNone",
+        "'FirstOrNone' is not a member of 'String'. " + StringCarries)]
+    [InlineData("n: Integer", "n.Text.Head",
+        "'Head' is not a member of 'String'. " + StringCarries)]
     public void AReceiverAnIntrinsicCallProduces_IsJudged(string parameter, string expression, string message)
     {
         var refusal = Assert.Single(Analyze($$"""
@@ -136,15 +136,15 @@ public class IntrinsicReceiverAnalyzerTests
     /// <summary>
     /// The other side of the cells above: a member that a <c>String</c>
     /// carries stays legal after <c>toLower(l)</c>, <c>toUpper(l)</c> and
-    /// <c>text()</c>. The analysis gives no error at all.
+    /// <c>Text</c>. The analysis gives no error at all.
     /// </summary>
     [Theory]
-    [InlineData("s: String", "s.toLower(Locale.Invariant).length")]
+    [InlineData("s: String", "s.toLower(Locale.Invariant).Length")]
     [InlineData("s: String", "s.toLower(Locale.Invariant).take(1)")]
     [InlineData("s: String", "s.toUpper(Locale.Invariant).slice(0, 1)")]
     [InlineData("s: String", "s.toUpper(Locale.Invariant).startsWith(\"A\")")]
-    [InlineData("n: Integer", "n.text().length")]
-    [InlineData("n: Integer", "n.text().toLower(Locale.Invariant).reverse()")]
+    [InlineData("n: Integer", "n.Text.Length")]
+    [InlineData("n: Integer", "n.Text.toLower(Locale.Invariant).Reverse")]
     public void AStringACallProduces_KeepsTheStringMembers(string parameter, string expression)
     {
         var errors = Analyze($$"""
@@ -159,7 +159,7 @@ public class IntrinsicReceiverAnalyzerTests
     }
 
     private const string StringCarries =
-        "'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
+        "'String' carries Length, Reverse, all, any, contains, count and 15 more (the reference lists them).";
 
     /// <summary>
     /// The sequence members Decision #1098 refuses on a <c>String</c> and a
@@ -183,8 +183,8 @@ public class IntrinsicReceiverAnalyzerTests
             }
             """));
         var carries = kind == "String"
-            ? "all, any, contains, count, drop, endsWith and 15 more"
-            : "all, any, containsKey, count, drop, every and 18 more";
+            ? "Length, Reverse, all, any, contains, count and 15 more"
+            : "Keys, Length, Values, all, any, containsKey and 18 more";
         Assert.Equal(
             $"'{member}' is not a member of '{kind}'. '{kind}' carries {carries} (the reference lists them)."
                 + (kind == "String" && member == "sort" ? " Did you mean 'some'?" : "")
@@ -207,8 +207,8 @@ public class IntrinsicReceiverAnalyzerTests
     public void TheUntypedSequenceMembers_AreTheDecidedOnes()
     {
         Assert.Equal(
-            ["Map.contains", "Map.firstOrNone", "Map.head", "Map.reverse", "String.filter", "String.firstOrNone",
-             "String.head", "String.map", "String.max", "String.min", "String.sort"],
+            ["Map.FirstOrNone", "Map.Head", "Map.Reverse", "Map.contains", "String.FirstOrNone", "String.Head",
+             "String.filter", "String.map", "String.max", "String.min", "String.sort"],
             IntrinsicReceivers.UntypedSequenceMembers
                 .SelectMany(row => row.Value.Select(member => $"{row.Key}.{member}"))
                 .Order(StringComparer.Ordinal));
@@ -223,14 +223,14 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.StringKeys
 
             pure F(s: String): Integer {
-              let x = s.keys;
+              let x = s.Keys;
               return 0;
             }
             """));
 
         Assert.Equal(
-            "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, "
-            + "drop, endsWith and 15 more (the reference lists them).",
+            "'Keys' is not a member of 'String'. 'String' carries Length, Reverse, all, any, "
+            + "contains, count and 15 more (the reference lists them).",
             refusal.Message);
     }
 
@@ -286,7 +286,7 @@ public class IntrinsicReceiverAnalyzerTests
             module Probe.Once
 
             pure F(m: Map<String, Integer>): Integer {
-              let x = m.keys();
+              let x = m.Keys;
               let y = m.add(1);
               return 0;
             }
@@ -326,34 +326,34 @@ public class IntrinsicReceiverAnalyzerTests
             type Label: String
 
             pure F(n: Label): Integer {
-              let x = n.keys;
+              let x = n.Keys;
               return 0;
             }
             """));
 
         Assert.StartsWith(
-            "'keys' is not a member of 'Label', an alias over 'String'.",
+            "'Keys' is not a member of 'Label', an alias over 'String'.",
             refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("xs: List<Integer>", "xs.map(x => x + 1)")]
     [InlineData("xs: List<Integer>", "xs.contains(1)")]
-    [InlineData("xs: List<Integer>", "xs.head")]
-    [InlineData("xs: List<Integer>", "xs.length")]
+    [InlineData("xs: List<Integer>", "xs.Head")]
+    [InlineData("xs: List<Integer>", "xs.Length")]
     [InlineData("m: Map<String, Integer>", "m.containsKey(\"a\")")]
     [InlineData("m: Map<String, Integer>", "m.map(kv => kv)")]
     [InlineData("s: String", "s.any(c => true)")]
-    [InlineData("s: String", "s.reverse")]
-    [InlineData("m: Map<String, Integer>", "m.keys")]
-    [InlineData("m: Map<String, Integer>", "m.values")]
-    [InlineData("m: Map<String, Integer>", "m.length")]
+    [InlineData("s: String", "s.Reverse")]
+    [InlineData("m: Map<String, Integer>", "m.Keys")]
+    [InlineData("m: Map<String, Integer>", "m.Values")]
+    [InlineData("m: Map<String, Integer>", "m.Length")]
     [InlineData("s: String", "s.contains(\"a\")")]
     [InlineData("s: String", "s.split(\",\")")]
-    [InlineData("s: String", "s.length")]
+    [InlineData("s: String", "s.Length")]
     [InlineData("d: Bytes", "d.take(1)")]
-    [InlineData("n: Integer", "n.text")]
-    [InlineData("u: Uuid", "u.text")]
+    [InlineData("n: Integer", "n.Text")]
+    [InlineData("u: Uuid", "u.Text")]
     public void AMemberTheReceiverCarries_IsSilent(string parameter, string apply)
     {
         Assert.Empty(Refusals($$"""
@@ -464,8 +464,8 @@ public class IntrinsicReceiverAnalyzerTests
 
         var refusal = Assert.Single(refusals);
         Assert.Equal(
-            "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries all, any, "
-            + "contains, count, drop, endsWith and 15 more (the reference lists them). "
+            "'containsKey' is not a member of 'Email', an alias over 'String'. 'String' carries Length, Reverse, "
+            + "all, any, contains, count and 15 more (the reference lists them). "
             + "Did you mean 'contains'?",
             refusal.Message);
     }

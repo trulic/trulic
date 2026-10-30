@@ -96,7 +96,7 @@ public class TemporalAddHostSemanticsTests
             + $"    ({literal}, {Hour}) == \"{expected}\"\n"
             + "  }\n"
             + "{\n"
-            + "  return (t.add(d)).text;\n"
+            + "  return (t.add(d)).Text;\n"
             + "}",
             "t.add(d)",
             [subject, shift]);

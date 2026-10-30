@@ -192,10 +192,10 @@ public class LandingSureFailureTests
     public void AStringConstantThatFailsItsCheck_IsJudgedByTheBuild_OnAPathNoRowReaches()
     {
         // Only a `(false)` row runs, so no row reaches the landing; the build
-        // evaluates `value.length() == 3` on the constant itself.
+        // evaluates `value.Length == 3` on the constant itself.
         var diagnostics = Analyze("""
             type Code: String
-              check value.length() == 3 rejects BadCode("a code has three letters")
+              check value.Length == 3 rejects BadCode("a code has three letters")
 
             pure G(b: Boolean): Integer
               verify "g" {
@@ -204,7 +204,7 @@ public class LandingSureFailureTests
             {
               if (b) {
                 let c: Code = "toolong";
-                return c.Value.length();
+                return c.Value.Length;
               }
               return 0;
             }
@@ -213,13 +213,13 @@ public class LandingSureFailureTests
         var error = Assert.Single(Sure(diagnostics));
         Assert.Equal((17, 19), (error.Location.Line, error.Location.Column));
         Assert.Equal(
-            "\"toolong\" is not a valid Code: it fails `value.length() == 3` (Code.BadCode). "
+            "\"toolong\" is not a valid Code: it fails `value.Length == 3` (Code.BadCode). "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             error.Message);
     }
 
     [Theory]
-    [InlineData("value.length == 3", "\"abc\"")]
+    [InlineData("value.Length == 3", "\"abc\"")]
     [InlineData("value.contains(\"@\")", "\"a@b\"")]
     [InlineData("value.startsWith(\"x\") && value.endsWith(\"z\")", "\"xyz\"")]
     [InlineData("value != \"\"", "\"x\"")]
@@ -262,12 +262,12 @@ public class LandingSureFailureTests
     [Fact]
     public void AStringTheHostCountsDifferently_IsLeftToTheGate()
     {
-        // A surrogate pair is one code point to `length` and two UTF-16 units
+        // A surrogate pair is one code point to `Length` and two UTF-16 units
         // to the host string; the build does not guess, so the landing is the
         // proof gate's, not a sure failure here.
         var diagnostics = Analyze("""
             type Code: String
-              check value.length() == 3 rejects BadCode("a code has three letters")
+              check value.Length == 3 rejects BadCode("a code has three letters")
 
             pure G(): Code
               verify "g" { () rejects Code.BadCode }

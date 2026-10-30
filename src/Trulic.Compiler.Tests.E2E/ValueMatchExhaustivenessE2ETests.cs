@@ -263,19 +263,19 @@ public class ValueMatchExhaustivenessE2ETests
     };
 
     /// <summary>
-    /// The other <c>Opaque</c> names declare no field, so a destructure over
-    /// one reads a host member Trulic does not declare. It is refused at the
-    /// field (TRULIC2123, §3.15.2) before any exhaustiveness question, and
-    /// never reaches the host (#680, #688, #1241).
+    /// A field pattern over a built-in scalar reads the members the language
+    /// declares on it (§4.7.6, #1249). A host member Trulic does not declare
+    /// is refused at the field (TRULIC2123) before any exhaustiveness
+    /// question, and never reaches the host (#680, #688, #1241); the message
+    /// names what the pattern can read.
     /// </summary>
     [Theory]
-    [InlineData("Instant", "Year")]
-    [InlineData("LocalDateTime", "Year")]
-    [InlineData("Duration", "Days")]
-    [InlineData("CalendarDuration", "Months")]
-    [InlineData("Uuid", "Variant")]
-    [InlineData("Bytes", "Length")]
-    public void OpaqueSubject_WithNoDeclaredField_IsRefusedAtTheField(string subjectType, string member)
+    [InlineData("Instant", "Year", "`Text`")]
+    [InlineData("LocalDateTime", "Year", "`Date`, `StartOfDay`, `Text`, `Time`")]
+    [InlineData("Duration", "Days", "`Text`")]
+    [InlineData("CalendarDuration", "Months", "`Text`")]
+    [InlineData("Uuid", "Variant", "`Text`")]
+    public void OpaqueSubject_WithNoDeclaredField_IsRefusedAtTheField(string subjectType, string member, string reads)
     {
         var diagnostics = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
             module Test.OpaqueExh
@@ -291,7 +291,7 @@ public class ValueMatchExhaustivenessE2ETests
             .ToList();
         var refusal = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.UndeclaredMember, refusal.Code);
-        Assert.StartsWith($"`{subjectType}` declares no field `{member}` to match", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal($"a pattern over a `{subjectType}` reads no member `{member}`; it reads {reads}", refusal.Message);
         Assert.Equal(5, refusal.Location.Line);
     }
 
@@ -311,13 +311,12 @@ public class ValueMatchExhaustivenessE2ETests
     /// </para>
     /// <para>
     /// WHAT THIS ROUTE RESTS ON: a destructure reads a field the subject
-    /// declares (§3.15.2). <c>Date.Year</c> and <c>Time.Hour</c> are time
+    /// declares (§4.7.6). <c>Date.Year</c> and <c>Time.Hour</c> are time
     /// components the language declares (#1106), so those two compile and
-    /// throw. Every other <c>Opaque</c> name declares no field, and its host
-    /// member is refused at analysis (TRULIC2123, #1241), which
+    /// throw. A host member the language does not declare is refused at
+    /// analysis (TRULIC2123, #1241), which
     /// <see cref="OpaqueSubject_WithNoDeclaredField_IsRefusedAtTheField"/>
-    /// holds. TRULIC2102's <c>Opaque</c> row is reachable through the two
-    /// declared components only.
+    /// holds.
     /// </para>
     /// </summary>
     [Theory]

@@ -83,7 +83,7 @@ public class VerifyExpectationAnalyzerTests
 
             pure Check(o: Order): Order
               verify "bad" {
-                (Order { Total: 40.00, Items: [1] }) is { Items.length > 0 }
+                (Order { Total: 40.00, Items: [1] }) is { Items.Length > 0 }
               }
             {
               return o;
@@ -102,7 +102,7 @@ public class VerifyExpectationAnalyzerTests
 
             pure Check(o: Order): Order
               verify "ok" {
-                (Order { Total: 40.00, Items: [1] }) is { Items.length + 1 > 1 }
+                (Order { Total: 40.00, Items: [1] }) is { Items.Length + 1 > 1 }
               }
             {
               return o;

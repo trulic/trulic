@@ -40,7 +40,7 @@ public class CallArgumentCoercionE2ETests
                 ([1, 2]) == 2
               }
             {
-              return xs.length;
+              return xs.Length;
             }
 
             pure Total(): Integer
@@ -70,7 +70,7 @@ public class CallArgumentCoercionE2ETests
                 ([1, 2]) == 2
               }
             {
-              return xs.length;
+              return xs.Length;
             }
 
             pure Total(): Integer
@@ -98,7 +98,7 @@ public class CallArgumentCoercionE2ETests
                 ([1, 2]) == 2
               }
             {
-              return xs.length;
+              return xs.Length;
             }
 
             pure Total(): Integer

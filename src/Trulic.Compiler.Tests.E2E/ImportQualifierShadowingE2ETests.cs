@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The over-stripping guard for #593. A dotted name is a <b>member path</b>
 /// exactly when its head is a value, and the segments alone do not say which:
-/// <c>Contact.Email.length</c> over a field named <c>Contact</c> reads
+/// <c>Contact.Email.Length</c> over a field named <c>Contact</c> reads
 /// identically to the same text under <c>import Probe.Contact</c>. Stripping
 /// the wrong one re-binds the reference — sometimes to something that still
 /// compiles, which is strictly worse than the <c>CS0103</c> #593 set out to
@@ -78,7 +78,7 @@ public class ImportQualifierShadowingE2ETests
         shape Person {
           Contact: ContactInfo
 
-          check Contact.Email.length > 0 rejects AppError.Blank
+          check Contact.Email.Length > 0 rejects AppError.Blank
         }
 
         shape Doc {
@@ -92,7 +92,7 @@ public class ImportQualifierShadowingE2ETests
             (ContactInfo { Email: "abcd" }) is 4
           }
         {
-          return contact.Email.length;
+          return contact.Email.Length;
         }
         """;
 

@@ -1,6 +1,6 @@
 module Probe.BytesCheckRoot
 
-// A shape's own `check` reads its field by BARE NAME, so `Data.reverse()`
+// A shape's own `check` reads its field by BARE NAME, so `Data.Reverse`
 // parses as a two-segment qualified name rather than a member access. The
 // rule read only the member-access spelling, so a VC root was neither typed
 // nor refused: the carried member took the collection lowering (CS0411) and
@@ -17,7 +17,7 @@ error BadBlob {
 shape Blob {
   Data: Bytes
 
-  check Data.reverse().length() > 0 rejects BadBlob.Empty
+  check Data.Reverse.Length > 0 rejects BadBlob.Empty
 
   example E {
     Data: Bytes.FromHex("0102")

@@ -422,10 +422,13 @@ public static class CompletionProvider
                          ? Array.Empty<IntrinsicCallSignature>()
                          : IntrinsicCallSignatures.ForReceiver(receiverBoundType, analysis))
             {
-                var label = signature.Arity == 0 && signature.AllowsProperty
-                    ? signature.Name
-                    : signature.Name + "()";
-                completions.Add(new CompletionItem(label, CompletionItemKind.Function, signature.ReceiverType));
+                // A member that takes no argument is a value (#1249): it
+                // completes as a field does, without parentheses.
+                var value = signature.Arity == 0 && signature.AllowsProperty;
+                completions.Add(new CompletionItem(
+                    value ? signature.Name : signature.Name + "()",
+                    value ? CompletionItemKind.Field : CompletionItemKind.Function,
+                    signature.ReceiverType));
             }
 
             if (receiverBoundType is not null)
