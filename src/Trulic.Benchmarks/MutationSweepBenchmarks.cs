@@ -45,11 +45,13 @@ public class MutationSweepBenchmarks
     {
         (string Target, string Operator, MutationVariantOutcome Outcome, int Rows, bool Reached, bool InDenominator)[] expected =
         [
+            ("Bench.MutationLib.Take", "GuardDeletion", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
             ("Bench.MutationLib.Take", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
             ("Bench.MutationLib.Take", "RejectionKindSwap", MutationVariantOutcome.DistinguishedByAnalysis, 0, false, false),
             ("Bench.MutationApp.Lamp", "RelationalSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Lamp", "RejectionKindSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Subtotal", "ArithmeticSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
+            ("Bench.MutationApp.Grade", "GuardDeletion", MutationVariantOutcome.DistinguishedByRowFailure, 3, true, true),
             ("Bench.MutationApp.Grade", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 3, true, true),
         ];
         if (report.Variants.Count != expected.Length)
@@ -85,7 +87,7 @@ public class MutationSweepBenchmarks
                 throw new InvalidOperationException($"Sweep variant {index} changed identity, outcome, execution, or denominator membership.");
             }
         }
-        if (report.DenominatorSize != 5 || report.DistinguishedCount != 3 || report.IndistinguishableCount != 2)
+        if (report.DenominatorSize != 7 || report.DistinguishedCount != 5 || report.IndistinguishableCount != 2)
             throw new InvalidOperationException("Sweep report counters disagree with its variants.");
     }
 
@@ -115,10 +117,10 @@ public class MutationSweepBenchmarks
         }
         var swapped = ReplaceVariant(report, 0,
             variant => variant with { Outcome = MutationVariantOutcome.Indistinguishable });
-        cases.Add(("swapped outcomes with unchanged counts", ReplaceVariant(swapped, 2,
+        cases.Add(("swapped outcomes with unchanged counts", ReplaceVariant(swapped, 3,
             variant => variant with { Outcome = MutationVariantOutcome.DistinguishedByRowFailure })));
-        var swappedIdentities = ReplaceVariant(report, 0, _ => report.Variants[4]);
-        cases.Add(("swapped identities with unchanged states", ReplaceVariant(swappedIdentities, 4,
+        var swappedIdentities = ReplaceVariant(report, 0, _ => report.Variants[5]);
+        cases.Add(("swapped identities with unchanged states", ReplaceVariant(swappedIdentities, 5,
             _ => report.Variants[0])));
 
         foreach (var (name, changed) in cases)

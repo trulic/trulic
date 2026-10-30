@@ -1,7 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-10-22
+amended: 2026-10-30
 ---
 
 # Mutation analysis measures distinguishing power natively
@@ -67,6 +67,37 @@ the four-state verification model. This ADR records the native re-derivation.
 > survivors from `.trulic/mutation-results.json` and offers the row as a quick
 > fix on that diagnostic.
 
+> **Amendment 2026-10-30 (#755).** The catalog gains five edits.
+> `ArgumentTransposition` swaps two adjacent arguments of a call whose callee
+> declares the two parameters with one type. `ParameterTransposition` makes a
+> body read two adjacent parameters of one declared type in each other's place,
+> so rows that are symmetric in two inputs show. `RoundingDigitStep` steps
+> `to N` to `to N-1` (never below 0) and `to N+1`, and a literal `by` increment
+> to a tenth and ten times itself. `VariantValueStep` steps a variant written
+> as a value outside a table cell, a match arm result, an arrow target and a
+> rejection. `GuardDeletion` removes an `if` without `else` and drops a match
+> arm's `when` guard. A variant step, in every position, takes the next
+> declared variant whose payload has the same shape. A rounding step across the
+> whole-number boundary can change the result's type, and the generator does
+> not see the slot that decides whether it compiles: an `Integer` slot refuses
+> `to 1` where `to 0` was written, and a `Decimal` slot widens the `Integer` that
+> `to 0` makes, which is the slip from öre to krona. So that step is generated
+> and the analysis gate judges it, as it judges a `by` step to a whole
+> increment of 1 over an `Integer`, which changes nothing (TRULIC2155). Numeric literal perturbation and an `Integer` `*` edit
+> stay out: a literal edit is killed by almost any row and says little, and
+> `*` to `/` changes an `Integer` expression's type. The baseline (schema 0.3)
+> names the catalog version that measured it. Another catalog mutates every
+> declaration, and an acceptance whose two hashes still match holds and keeps
+> its reason. Only `--update-baseline` writes the file, so a plain build
+> measures again, and says so, until the new catalog is recorded. A
+> transposition declines when the body binds either name again, and when it
+> reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
+> and of `+` and `*` over numbers whose operands call nothing, and the two
+> arguments at the call call nothing either (the first rejection of two calls
+> depends on their order): that swap is the original, and the
+> equivalence check refuses many of them (an `Integer` overflow is
+> reachable), so each would need a reason in the baseline.
+
 ## Decision
 
 **Oracle: verify rows by default; proofs opt-in.** A variant run executes only
@@ -115,9 +146,11 @@ decision-table cell flips; and typed intrinsic replacements through compatible
 member substitution, receiver replacement, or flattened-result reversal; and
 collated-sort capability elision from `sort(key, Collation)` to `sort(key)`.
 A match-arm result step joins that list at the other construct which writes one
-result per branch. An arm whose result is a zero-payload variant steps to the
-next declared zero-payload variant. It answers #755 gap 3, narrowed to a variant
-result so the variant count stays linear.
+result per branch. An arm whose result is a variant steps to the next declared
+variant whose payload has the same shape (zero-payload only before the
+amendment of 2026-10-30). It answers #755 gap 3, narrowed to a variant
+result so the variant count stays linear. The amendment of 2026-10-30 adds the
+rest of #755.
 
 **Classification: native outcomes over `(state, reason)`, dogfooded.** The
 fold from a variant run to an outcome consumes `(VerificationState, Reason)`

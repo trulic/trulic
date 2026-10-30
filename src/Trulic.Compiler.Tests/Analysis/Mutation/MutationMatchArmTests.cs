@@ -232,7 +232,12 @@ public class MutationMatchArmTests
         Assert.Equal(2, steps.Count);
         Assert.All(steps, s => Assert.Equal("Probe.BlockArm.Simple", s.TargetFqn));
         Assert.Equal(0, steps.Count(s => s.TargetFqn == "Probe.BlockArm.Judge"));
-        Assert.Equal(2, variants.Count);
+        // The block's `return` values are value positions, which
+        // VariantValueStep owns.
+        var values = variants.Where(v => v.Op == MutationOp.VariantValueStep).ToList();
+        Assert.Equal(2, values.Count);
+        Assert.All(values, v => Assert.Equal("Probe.BlockArm.Judge", v.TargetFqn));
+        Assert.Equal(4, variants.Count);
     }
 
     [Fact]

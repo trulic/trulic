@@ -50,9 +50,6 @@ pure RequiredTraces(tcc: Integer, hasTables: Boolean, tableComplexity: Integer):
   }
 {
   if (hasTables) {
-    if (tcc == 1) {
-      return tableComplexity;
-    }
     let scaled = TccScaledTraces(tcc);
     if (scaled > tableComplexity) {
       return scaled;

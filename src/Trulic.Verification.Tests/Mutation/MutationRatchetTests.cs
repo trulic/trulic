@@ -13,7 +13,8 @@ namespace Trulic.Verification.Tests.Mutation;
 /// <summary>
 /// The stored side of incremental mutation (#922): the baseline file is
 /// deterministic and sorted, round-trips, declines on anything it cannot
-/// positively read and names a schema-0.1 file apart,
+/// positively read and names a schema-0.1 file apart, reads a schema-0.2
+/// file as measured by catalog 1,
 /// <see cref="MutationRatchet.IsChanged"/> classifies the full (current,
 /// stored) grid on both hashes, and the rows hash moves exactly when a row
 /// that can judge the declaration moves.
@@ -79,7 +80,7 @@ public sealed class MutationRatchetTests
         // break a bare line feed with a final one: the file reproduces byte
         // for byte from `--update-baseline` on any platform.
         Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {\n"
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
             + "    \"Probe.RatchetFixture.Next\": {\n"
             + $"      \"Logic\": \"{Hash(logic["Probe.RatchetFixture.Next"])}\",\n"
             + $"      \"Rows\": \"{Hash(rows["Probe.RatchetFixture.Next"])}\",\n"
@@ -94,13 +95,47 @@ public sealed class MutationRatchetTests
 
         var (read, problem) = MutationRatchet.Read(first);
         Assert.Null(problem);
-        Assert.Equal(MutationRatchet.Write(read!), first);
+        Assert.Equal(MutationRatchet.CatalogVersion, read!.Catalog);
+        Assert.Equal(MutationRatchet.Write(read.Entries), first);
+    }
+
+    [Fact]
+    public void Read_TakesASchema02File_AsMeasuredByCatalog1()
+    {
+        var (read, problem) = MutationRatchet.Read(
+            """{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000" } } }""");
+
+        Assert.Null(problem);
+        Assert.Equal(1, read!.Catalog);
+        Assert.Equal(["A.B"], read.Entries.Keys);
+    }
+
+    /// <summary>
+    /// The catalog version and the operator set move together: a new operator
+    /// that leaves the version alone would never meet the code an older
+    /// baseline holds as measured. Widening an operator in place is not seen
+    /// here, so it bumps the version by hand.
+    /// </summary>
+    [Fact]
+    public void TheCatalogVersion_MovesWithTheOperatorSet()
+    {
+        Assert.Equal(
+            (2, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
+                + "BooleanConnectiveSwap CollationCapabilityElision GuardDeletion IntrinsicCallReplacement "
+                + "MatchArmResultStep NegationRemoval ParameterTransposition RejectionKindSwap RelationalSwap "
+                + "RoundingDigitStep RoundingModeFlip TableCellFlip VariantValueStep"),
+            (MutationRatchet.CatalogVersion,
+                string.Join(" ", Enum.GetNames<MutationOp>().Order(StringComparer.Ordinal))));
     }
 
     [Theory]
     [InlineData("not json at all")]
     [InlineData("{}")]
     [InlineData("""{ "SchemaVersion": "9.9", "Declarations": {} }""")]
+    // Schema 0.3 names its catalog, from 1; schema 0.2 predates the field.
+    [InlineData("""{ "SchemaVersion": "0.3", "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.3", "Catalog": 0, "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.2", "Catalog": 2, "Declarations": {} }""")]
     [InlineData("""{ "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000" } } }""")]
     // A malformed stored HASH is a decline too — read as a hash it would
     // misreport the declaration as changed instead of rejecting the file.
@@ -135,7 +170,7 @@ public sealed class MutationRatchetTests
             """{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "" } ] } } }""");
 
         Assert.Null(problem);
-        Assert.Equal("", Assert.Single(read!["A.B"].Accepted!).Reason);
+        Assert.Equal("", Assert.Single(read!.Entries["A.B"].Accepted!).Reason);
     }
 
     [Fact]

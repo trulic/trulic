@@ -52,6 +52,8 @@ Same semantics using the qualified call form (module alias prefix).
   - `(0, 10, 100)` == 10
   - `(0, 0, 0)` == 0
   - `(1, 1, 0)` rejects ClampError.BoundsCrossed
+- **qualified call above range** _[verified]_
+  - `(200, 0, 100)` == 100
 
 ## Trust
 

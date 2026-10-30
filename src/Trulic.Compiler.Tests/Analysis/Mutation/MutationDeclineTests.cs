@@ -13,8 +13,14 @@ namespace Trulic.Compiler.Tests.Analysis.Mutation;
 /// </summary>
 public class MutationDeclineTests
 {
-    private static IReadOnlyList<MutationVariant> Generate(string source) =>
-        MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
+    /// <summary>The variants of <paramref name="source"/>, less the
+    /// parameter transpositions: these fixtures pin expression edits, and
+    /// most pass two same-typed parameters to one operator.
+    /// <c>MutationCatalogV2Tests</c> pins the transposition itself.</summary>
+    private static List<MutationVariant> Generate(string source) =>
+        MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source))
+            .Where(v => v.Op != MutationOp.ParameterTransposition)
+            .ToList();
 
     [Fact]
     public void CollatedSort_ElidesOnlyTheDeclaredCapability()
