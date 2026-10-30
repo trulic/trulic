@@ -41,6 +41,9 @@ pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
     (0, 0, 0) == 0
     (1, 1, 0) rejects ClampError.BoundsCrossed
   }
+  verify "qualified call above range" {
+    (200, 0, 100) == 100
+  }
 {
   return Shared.Clamp(raw, lo, hi);
 }

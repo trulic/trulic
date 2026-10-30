@@ -81,5 +81,5 @@ few rows cannot reach the required distinct traces (TRULIC3005).
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| accepted survivor | `RequiredTraces` | `RelationalSwap > -> >= #1` | Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain. |
+| accepted survivor | `RequiredTraces` | `RelationalSwap > -> >= #1` | When scaled equals tableComplexity both branches return the same number, so > and >= agree. |
 

@@ -21,7 +21,7 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class MutationGateTests : IDisposable
 {
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.2", "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -227,7 +227,7 @@ public sealed class MutationGateTests : IDisposable
         // The declaration stays out of the baseline, so the next build mutates
         // it again rather than taking the survivor as settled.
         Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {}\n}\n",
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n",
             File.ReadAllText(BaselinePath));
     }
 
@@ -244,7 +244,7 @@ public sealed class MutationGateTests : IDisposable
             + "Build passed.\n"),
             Flat(AfterSummary(writeOutput)));
         Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {\n"
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
             + "    \"Examples.MutationStrengthened.ParcelFee\": {\n"
             + $"      \"Logic\": \"{StrengthenedLogic}\",\n"
             + $"      \"Rows\": \"{StrengthenedRows}\"\n"
@@ -293,7 +293,7 @@ public sealed class MutationGateTests : IDisposable
             RefusedDiagnostic
             + "Add a verify row that pins the edited behavior, or accept it in mutation-baseline.json \n"
             + "with a reason (`trulic compile --update-baseline` records it).\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -310,14 +310,15 @@ public sealed class MutationGateTests : IDisposable
             Flat($"Mutation baseline written to {BaselinePath}.\n"
             + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
             + "Write why this survivor may stand in its `Reason`.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
         // CapError's rows hash is Cap's: Cap's rows construct its error.
         Assert.Equal(
             """
             {
-              "SchemaVersion": "0.2",
+              "SchemaVersion": "0.3",
+              "Catalog": 2,
               "Declarations": {
                 "Examples.Refused.Cap": {
                   "Logic": "0c3bbc841170c737",
@@ -358,6 +359,36 @@ public sealed class MutationGateTests : IDisposable
             AfterSummary(output));
     }
 
+    /// <summary>
+    /// A baseline an older catalog measured (#755): every declaration is
+    /// mutated again, so the new edits meet code the old catalog held as
+    /// measured, and an acceptance whose two hashes still match holds through
+    /// that build and keeps its reason when the baseline is written again.
+    /// </summary>
+    [Fact]
+    public void ABaselineAnOlderCatalogMeasured_IsMeasuredAgain_AndItsAcceptancesHold()
+    {
+        Write("Refused.trulic", RefusedSource);
+        Compile("--update-baseline");
+        GiveTheReason();
+        var current = File.ReadAllText(BaselinePath);
+        var older = current.Replace("\"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,", "\"SchemaVersion\": \"0.2\",", StringComparison.Ordinal);
+        Assert.NotEqual(current, older);
+        File.WriteAllText(BaselinePath, older);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+
+        var (written, _) = Compile("--update-baseline");
+        Assert.Equal(0, written);
+        Assert.Equal(current, File.ReadAllText(BaselinePath));
+    }
+
     [Fact]
     public void AChangeToTheDeclarationOrItsRows_VoidsTheAcceptance()
     {
@@ -377,7 +408,7 @@ public sealed class MutationGateTests : IDisposable
                 .Replace("2 oracle row(s)", "3 oracle row(s)", StringComparison.Ordinal)
             + "Its acceptance in mutation-baseline.json no longer holds, because the declaration or \n"
             + "the rows that judge it changed; `trulic compile --update-baseline` records the survivors again.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -430,7 +461,7 @@ public sealed class MutationGateTests : IDisposable
         var logic = LogicHasher.ComputeTargetHashes(modules)["Examples.FailingRow.Fee"];
         var rows = LogicHasher.ComputeRowHashes(modules)["Examples.FailingRow.Fee"];
         Write("mutation-baseline.json", $$"""
-            { "SchemaVersion": "0.2", "Declarations": { "Examples.FailingRow.Fee": {
+            { "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { "Examples.FailingRow.Fee": {
               "Logic": "{{logic:x16}}", "Rows": "{{rows:x16}}",
               "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "the boundary is unobservable" } ]
             } } }
@@ -482,7 +513,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Error: stale acceptance in mutation-baseline.json for 'Examples.Refused.Cap': `> -> >=` (occurrence 1) no longer survives. "
             + "Remove it; `trulic compile --update-baseline` drops it.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterSummary(output));
 
@@ -496,7 +527,8 @@ public sealed class MutationGateTests : IDisposable
     // and no row runs.
     private const string AcceptedWhileRefusedBaseline = $$"""
         {
-          "SchemaVersion": "0.2",
+          "SchemaVersion": "0.3",
+          "Catalog": 2,
           "Declarations": {
             "Examples.MutationUnderConstrained.ParcelFee": {
               "Logic": "{{WeakLogic}}",
@@ -535,7 +567,7 @@ public sealed class MutationGateTests : IDisposable
         // mutates it and reports the survivor in full.
         Assert.Equal(1, Compile("--update-baseline").ExitCode);
         Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {}\n}\n",
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n",
             File.ReadAllText(BaselinePath));
     }
 
@@ -683,7 +715,7 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(0, updateExit);
-        Assert.Equal("{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {}\n}\n", written);
+        Assert.Equal("{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n", written);
         Assert.Equal(1, exit);
         Assert.Equal(
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
@@ -729,7 +761,7 @@ public sealed class MutationGateTests : IDisposable
             + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
             + "It was accepted before the declaration changed, because \"n == 10 is the documented \n"
             + "boundary; it is covered by the cap rule's own row in Pricing\". Write why it may still stand in its `Reason`.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
         Assert.Contains("\"Reason\": \"\"", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
@@ -793,7 +825,7 @@ public sealed class MutationGateTests : IDisposable
         // against it would misread the declaration as changed.
         Write("Weak.trulic", WeakSource);
         Write("mutation-baseline.json", """
-            { "SchemaVersion": "0.2", "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
+            { "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
             """);
 
         var (exit, output) = Compile();

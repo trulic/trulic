@@ -64,10 +64,11 @@ public class MutationCrossModuleTests
 
         var variants = MutationVariantGenerator.Generate(app, [app, lib]);
 
-        // Exactly the relational swap on the guard plus ONE rejection-kind
-        // swap (Empty → Late, both zero-payload) resolved through the
-        // imported error declaration.
-        Assert.Equal(2, variants.Count);
+        // Exactly the relational swap on the guard, the guard's deletion, and
+        // ONE rejection-kind swap (Empty → Late, both zero-payload) resolved
+        // through the imported error declaration.
+        Assert.Equal(3, variants.Count);
+        Assert.Single(variants, v => v.Op == MutationOp.GuardDeletion);
         var rejection = Assert.Single(variants, v => v.Op == MutationOp.RejectionKindSwap);
         Assert.Equal("Probe.MutationApp.Take", rejection.TargetFqn);
         Assert.Equal("TransferError.Empty", rejection.Original);
@@ -80,13 +81,15 @@ public class MutationCrossModuleTests
     {
         // The same module WITHOUT its import closure cannot positively
         // resolve TransferError, so the rejection swap declines — only the
-        // relational swap remains. The overload pair is the differential.
+        // relational swap and the guard deletion remain. The overload pair is
+        // the differential.
         var (app, _) = ParseAnalysisClean();
 
         var variants = MutationVariantGenerator.Generate(app);
 
-        var variant = Assert.Single(variants);
-        Assert.Equal(MutationOp.RelationalSwap, variant.Op);
+        Assert.Equal(
+            [MutationOp.RelationalSwap, MutationOp.GuardDeletion],
+            variants.Select(v => v.Op).Order().ToArray());
     }
 
 }

@@ -1,5 +1,6 @@
 {
-  "SchemaVersion": "0.2",
+  "SchemaVersion": "0.3",
+  "Catalog": 2,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "b5579ebb09cb3976",
@@ -239,7 +240,7 @@
     },
     "Examples.FunctionImports.BoundedValueQualified": {
       "Logic": "4c68227832a3fd99",
-      "Rows": "f1952fb506644f5c"
+      "Rows": "327ee336635bc9a8"
     },
     "Examples.Governance.ExtractEmailDomain": {
       "Logic": "67078bad5e774abf",
@@ -343,11 +344,11 @@
     },
     "Examples.Shared.Clamp": {
       "Logic": "6e6a88669d3ceb53",
-      "Rows": "ac541253fbd3670a"
+      "Rows": "3fae59db310d15c3"
     },
     "Examples.Shared.ClampError": {
       "Logic": "41ebb6fc04fe02f6",
-      "Rows": "ac541253fbd3670a"
+      "Rows": "3fae59db310d15c3"
     },
     "Examples.Shared.Email": {
       "Logic": "1acddcf89160ba69",
@@ -379,7 +380,15 @@
     },
     "Patterns.Money.Add": {
       "Logic": "73f3828ecb431b97",
-      "Rows": "a085e948cbf3abea"
+      "Rows": "a085e948cbf3abea",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+          "Occurrence": 1,
+          "Reason": "Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money."
+        }
+      ]
     },
     "Patterns.Money.Allocate": {
       "Logic": "ea519cd71b8b46d4",
@@ -586,6 +595,12 @@
           "Edit": "< -> <=",
           "Occurrence": 1,
           "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+        },
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side."
         }
       ]
     },
@@ -734,14 +749,14 @@
       "Rows": "3ee4678db1f678e7"
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces": {
-      "Logic": "9776f9a53fabce7f",
+      "Logic": "b485935e8ee4aa1f",
       "Rows": "c9a96971382e76e3",
       "Accepted": [
         {
           "Op": "RelationalSwap",
           "Edit": "> -> >=",
           "Occurrence": 1,
-          "Reason": "Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain."
+          "Reason": "When scaled equals tableComplexity both branches return the same number, so > and >= agree."
         }
       ]
     },
@@ -766,8 +781,34 @@
       "Rows": "70776ef4e1d5b5d1"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult": {
-      "Logic": "3d48dad531316bdd",
-      "Rows": "93deee81fb0bd32b"
+      "Logic": "887f38ca91afac78",
+      "Rows": "93deee81fb0bd32b",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 1,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 2,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 3,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
       "Logic": "4f963f9c4507c814",
@@ -786,12 +827,28 @@
       "Rows": "19ed67ab8e796e88"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult": {
-      "Logic": "80a17a4f7a329b45",
-      "Rows": "f81e69a6db257063"
+      "Logic": "12ad1d023f8ea10b",
+      "Rows": "f81e69a6db257063",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult": {
       "Logic": "04561b0856518944",
-      "Rows": "0df7c805a3d20a2d"
+      "Rows": "0df7c805a3d20a2d",
+      "Accepted": [
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left)",
+          "Occurrence": 1,
+          "Reason": "TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult": {
       "Logic": "b07b6ff314165f89",
@@ -799,7 +856,15 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult": {
       "Logic": "d338f595508c5d82",
-      "Rows": "e4f1c66df9b824c2"
+      "Rows": "e4f1c66df9b824c2",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
       "Logic": "debcec452622fb25",
@@ -1031,7 +1096,7 @@
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
       "Logic": "9b4587b7606c75ae",
-      "Rows": "08603bab091fd307"
+      "Rows": "408b7bb4fb2e7dd2"
     },
     "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
       "Logic": "b1ffc64f2f0b3577",
@@ -1099,7 +1164,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerifyExitCode": {
       "Logic": "ed49d9d694a5c122",
-      "Rows": "b7a8c7871c999d40"
+      "Rows": "7531402216282909"
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "6443528f3416df61",

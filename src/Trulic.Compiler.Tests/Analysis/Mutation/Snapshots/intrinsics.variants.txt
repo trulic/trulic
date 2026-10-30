@@ -1,7 +1,10 @@
-variants: 7
+variants: 10
 Probe.MutationIntrinsics.HasPrefix @6:10-6:34 IntrinsicCallReplacement `value.startsWith(prefix)` -> `value.endsWith(prefix)`
+Probe.MutationIntrinsics.HasPrefix @3:16-3:45 ParameterTransposition `(value: String, prefix: String)` -> `(prefix: String, value: String)`
 Probe.MutationIntrinsics.HasSuffix @12:10-12:32 IntrinsicCallReplacement `value.endsWith(suffix)` -> `value.startsWith(suffix)`
+Probe.MutationIntrinsics.HasSuffix @9:16-9:45 ParameterTransposition `(value: String, suffix: String)` -> `(suffix: String, value: String)`
 Probe.MutationIntrinsics.Window @18:10-18:35 IntrinsicCallReplacement `value.slice(start, count)` -> `value`
+Probe.MutationIntrinsics.Window @15:28-15:58 ParameterTransposition `(start: Integer, count: Integer)` -> `(count: Integer, start: Integer)`
 Probe.MutationIntrinsics.Final @24:10-24:21 IntrinsicCallReplacement `values.last` -> `values.head`
 Probe.MutationIntrinsics.Unique @30:10-30:27 IntrinsicCallReplacement `values.distinct()` -> `values`
 Probe.MutationIntrinsics.Joined @36:10-36:24 IntrinsicCallReplacement `values.flatten` -> `values.flatten.reverse`

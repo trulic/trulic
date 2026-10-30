@@ -422,6 +422,8 @@ so it counts only when `"sampled"` is opted in too.
   - `(2, 1, 3, 4, false, false, false, false)` == 0
   - `(0, 0, 5, 0, true, true, false, false)` == 0
   - `(0, 0, 0, 2, false, false, false, true)` == 2
+  - `(2, 1, 0, 0, true, false, false, false)` == 2
+  - `(2, 1, 0, 0, false, true, false, false)` == 1
 
 ### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
@@ -439,6 +441,8 @@ by the `verify.failOn` policy occurred.
   - `(0, 0, 4, 0, true, true, true, false)` == 1
   - `(0, 0, 0, 3, true, true, false, false)` == 0
   - `(0, 0, 0, 3, true, true, false, true)` == 1
+  - `(0, 1, 0, 0, true, false, false, false)` == 0
+  - `(0, 1, 0, 0, false, true, false, false)` == 1
 
 ## Trust
 

@@ -84,12 +84,14 @@ internal static class MutationGate
         }
 
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
+        var storedCatalog = MutationRatchet.CatalogVersion;
         if (File.Exists(baselinePath))
         {
-            var (entries, problem) = MutationRatchet.Read(File.ReadAllText(baselinePath));
-            if (entries is not null)
+            var (read, problem) = MutationRatchet.Read(File.ReadAllText(baselinePath));
+            if (read is not null)
             {
-                stored = entries;
+                stored = read.Entries;
+                storedCatalog = read.Catalog;
             }
             else if (!updateBaseline)
             {
@@ -124,7 +126,11 @@ internal static class MutationGate
 
         var baseline = baselineResult.Value;
         var current = MutationRatchet.Current(baseline.Modules);
-        bool Changed(string target) => MutationRatchet.IsChanged(target, current, stored);
+        // A baseline another catalog measured is measured again in full; an
+        // acceptance whose declaration and rows are unchanged still holds.
+        var catalogChanged = storedCatalog != MutationRatchet.CatalogVersion;
+        bool HashesChanged(string target) => MutationRatchet.IsChanged(target, current, stored);
+        bool Changed(string target) => catalogChanged || HashesChanged(target);
 
         MutationRunReport report;
         using (var runner = new MutationRunner())
@@ -149,6 +155,7 @@ internal static class MutationGate
         // Survivors a written baseline may accept, per declaration, and the
         // declarations it must leave out because a survivor there can never be.
         var acceptable = new Dictionary<string, List<MutationRatchet.Acceptance>>(StringComparer.Ordinal);
+        var carried = new Dictionary<string, List<MutationRatchet.Acceptance>>(StringComparer.Ordinal);
         var unacceptable = new HashSet<string>(StringComparer.Ordinal);
         var refusedIdentities = new HashSet<(string Target, string Op, string Edit, int Occurrence)>();
         var reported = new Dictionary<MutationVariant, Diagnostic>(ReferenceEqualityComparer.Instance);
@@ -165,9 +172,21 @@ internal static class MutationGate
             var identity = identities[v.Variant];
             var disproved = v.EquivalenceAssessment?.Verdict == EquivalenceVerdict.Disproved;
             if (!disproved) refusedIdentities.Add((target, identity.Op, identity.Edit, identity.Occurrence));
-            var voided = !disproved
-                && stored.TryGetValue(target, out var then)
-                && then.Accepted?.Any(a => a.Identity == identity) == true;
+            var previous = disproved || !stored.TryGetValue(target, out var then)
+                ? null
+                : then.Accepted?.FirstOrDefault(a => a.Identity == identity);
+            if (previous is not null && !HashesChanged(target))
+            {
+                // Measured again for the catalog alone: the acceptance holds.
+                if (!carried.TryGetValue(target, out var kept))
+                {
+                    kept = [];
+                    carried[target] = kept;
+                }
+                kept.Add(previous);
+                continue;
+            }
+            var voided = previous is not null;
 
             var diagnostic = new Diagnostic(
                 DiagnosticCodes.IndistinguishableMutationVariant,
@@ -262,10 +281,10 @@ internal static class MutationGate
                     written[target] = stored[target] with { Accepted = kept is { Count: > 0 } ? kept : null };
                     continue;
                 }
-                written[target] = entry with
-                {
-                    Accepted = acceptable.TryGetValue(target, out var list) ? list : null,
-                };
+                var accepting = new List<MutationRatchet.Acceptance>();
+                if (carried.TryGetValue(target, out var holding)) accepting.AddRange(holding);
+                if (acceptable.TryGetValue(target, out var list)) accepting.AddRange(list);
+                written[target] = entry with { Accepted = accepting.Count > 0 ? accepting : null };
             }
             File.WriteAllText(baselinePath, MutationRatchet.Write(written));
             AnsiConsole.MarkupLine($"Mutation baseline written to [blue]{Markup.Escape(baselinePath)}[/].");
@@ -278,7 +297,7 @@ internal static class MutationGate
 
         foreach (var (target, entry) in next.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            if (entry.Accepted is null || Changed(target) && !updateBaseline) continue;
+            if (entry.Accepted is null || HashesChanged(target) && !updateBaseline) continue;
             if (!current.ContainsKey(target)) continue;
             // Its rows failed, so the step judged none of its acceptances.
             if (baseline.SkippedTargets.Contains(target)) continue;

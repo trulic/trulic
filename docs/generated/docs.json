@@ -3610,6 +3610,29 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "qualified call above range",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "200",
+                    "0",
+                    "100"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "100",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
             }
           ]
         }
@@ -7054,7 +7077,14 @@
         }
       ],
       "projections": [],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "Add",
+          "subject": "ParameterTransposition (a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue) #1",
+          "reason": "Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money."
+        }
+      ]
     },
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -8769,6 +8799,12 @@
       ],
       "projections": [],
       "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericJoin",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side."
+        },
         {
           "kind": "acceptedSurvivor",
           "declaration": "NumericJoin",
@@ -12532,7 +12568,7 @@
           "kind": "acceptedSurvivor",
           "declaration": "RequiredTraces",
           "subject": "RelationalSwap > -> >= #1",
-          "reason": "Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain."
+          "reason": "When scaled equals tableComplexity both branches return the same number, so > and >= agree."
         }
       ]
     },
@@ -13937,7 +13973,50 @@
         }
       ],
       "projections": [],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "SumResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "TemporalResult",
+          "subject": "ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1",
+          "reason": "TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "TimelineOrderResult",
+          "subject": "ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1",
+          "reason": "The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result."
+        }
+      ]
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
@@ -18627,6 +18706,60 @@
                     "value": "2",
                     "valueType": "Integer"
                   }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "1",
+                    "0",
+                    "0",
+                    "true",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "1",
+                    "0",
+                    "0",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
                 }
               ]
             }
@@ -18828,6 +18961,60 @@
                     "true",
                     "false",
                     "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "0",
+                    "true",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0",
+                    "valueType": "Integer"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "0",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
                   ],
                   "inputTypes": [
                     "Integer",

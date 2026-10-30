@@ -70,7 +70,7 @@ internal static class MutationVariantGenerator
                     && !DefinesAliasRejection(declaration, root.Node))
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
-                var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
+                var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node));
                 if (sites.Count == 0) continue;
                 // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
                 // (SelfFieldNormalizer) — its sites then live in a parallel graph
@@ -78,9 +78,12 @@ internal static class MutationVariantGenerator
                 // whole root rather than mutate a stale copy.
                 if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
 
+                ctx.Claimed = ClaimedValues(sites, root);
                 foreach (var site in sites)
                     AddSiteVariants(ctx, site, root.TargetFqn);
             }
+            if (declaration is FunctionDecl function)
+                AddParameterTranspositions(ctx, function);
             AddArrowEdits(ctx, declaration);
         }
 
@@ -180,11 +183,54 @@ internal static class MutationVariantGenerator
         public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    private static bool IsCandidate(AstNode node) =>
+    private static bool IsCandidate(Context ctx, AstNode node) =>
         node is BinaryExpr or UnaryExpr or RoundedExpr or TableExpr or MatchExpr
-            or RejectStatement
+            or RejectStatement or Block or ConstructExpr
             or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
-            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
+            or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } or IdentifierExpr }
+            || node is IdentifierExpr id && ctx.VariantNames.Contains(id.Name);
+
+    /// <summary>
+    /// The variant references another operator owns, so
+    /// <see cref="MutationOp.VariantValueStep"/> leaves them alone: a table
+    /// cell and its row patterns, a match arm's result, a rejection kind, an
+    /// arrow's target, and a call's target.
+    /// </summary>
+    private static HashSet<AstNode> ClaimedValues(IReadOnlyList<BoundSite> sites, CodeRoot root)
+    {
+        var claimed = new HashSet<AstNode>(ByReference.Instance);
+        if (root.Kind is CodeRootKind.RejectionPayload or CodeRootKind.TransitionTarget) claimed.Add(root.Node);
+        foreach (var site in sites)
+        {
+            switch (site.Node)
+            {
+                case TableExpr table:
+                    foreach (var row in table.Rows)
+                    {
+                        claimed.Add(row.Result);
+                        foreach (var pattern in row.Patterns) AddSubtree(pattern);
+                    }
+                    break;
+                case MatchExpr match:
+                    foreach (var arm in match.Arms)
+                        claimed.Add(arm.Body is ExprStatement wrapped ? wrapped.Expression : arm.Body);
+                    break;
+                case RejectStatement reject:
+                    claimed.Add(reject.Error);
+                    break;
+                case CallExpr call:
+                    claimed.Add(call.Target);
+                    break;
+            }
+        }
+        return claimed;
+
+        void AddSubtree(AstNode node)
+        {
+            claimed.Add(node);
+            foreach (var child in AstWalk.Children(node)) AddSubtree(child);
+        }
+    }
 
     /// <summary>
     /// Dispatch one selected site to the edit operators that claim its node
@@ -214,18 +260,28 @@ internal static class MutationVariantGenerator
                     Emit(ctx, rounded, rounded with { RoundingMode = flippedMode },
                         MutationOp.RoundingModeFlip, targetFqn, rounded.RoundingMode, flippedMode);
                 }
+                AddRoundingDigitSteps(ctx, rounded, targetFqn);
                 break;
             case TableExpr table:
                 AddTableCellFlips(ctx, table, site.Scope, targetFqn);
                 break;
             case MatchExpr match:
                 AddMatchArmResultSteps(ctx, match, site, targetFqn);
+                AddArmGuardDeletions(ctx, match, targetFqn);
                 break;
             case RejectStatement reject:
                 AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
                 break;
-            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr:
-                AddIntrinsicReplacement(ctx, site, targetFqn);
+            case Block block:
+                AddIfGuardDeletions(ctx, block, targetFqn);
+                break;
+            case MemberAccessExpr or QualifiedIdentifierExpr or CallExpr or IdentifierExpr or ConstructExpr:
+                if (site.Node is not (IdentifierExpr or ConstructExpr))
+                    AddIntrinsicReplacement(ctx, site, targetFqn);
+                if (site.Node is CallExpr call)
+                    AddArgumentTranspositions(ctx, call, targetFqn);
+                if (!ctx.Claimed.Contains(site.Node))
+                    AddVariantStep(ctx, site.Node, site.Scope, targetFqn, MutationOp.VariantValueStep);
                 break;
         }
     }
@@ -399,8 +455,8 @@ internal static class MutationVariantGenerator
                         targetFqn, lit.RawValue, flipped);
                     break;
                 }
-                case QualifiedIdentifierExpr or IdentifierExpr:
-                    AddVariantCellStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
+                case QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr:
+                    AddVariantStep(ctx, row.Result, scope, targetFqn, MutationOp.TableCellFlip);
                     break;
             }
         }
@@ -437,25 +493,28 @@ internal static class MutationVariantGenerator
             // reaching into them is a different edit, pinned as a decline by
             // MutationMatchArmTests.BlockBodiedArm_DeclinesTheStep.
             var result = branch.Node is ExprStatement wrapped ? wrapped.Expression : branch.Node;
-            if (result is not (QualifiedIdentifierExpr or IdentifierExpr)) continue;
-            AddVariantCellStep(
+            if (result is not (QualifiedIdentifierExpr or IdentifierExpr or CallExpr or ConstructExpr)) continue;
+            AddVariantStep(
                 ctx, result, branch.Scope, targetFqn, MutationOp.MatchArmResultStep);
         }
     }
 
-    private static void AddVariantCellStep(
+    /// <summary>
+    /// Step a written variant to the next DECLARED variant of its union whose
+    /// payload has the same shape, cyclically, keeping the written payload
+    /// arguments. The step is the same in a table cell, a match arm result and
+    /// any other value position; only the operator name says where it landed.
+    /// </summary>
+    private static void AddVariantStep(
         Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn,
         MutationOp op)
     {
         var reference = ResolveVariantReference(ctx, cell, scope);
         if (reference is not { } r) return;
-        if (r.Payload.Count != 0) return; // only a zero-payload cell is enumerable
 
-        // The enumerable value order is the DECLARED zero-payload variants of
-        // the owning union; adjacent = the next one, cyclically.
         var order = new List<string>();
         foreach (var v in r.Domain.EffectiveVariants)
-            if (v.Fields.Count == 0 && r.DeclaredNames.Contains(v.Name))
+            if (r.DeclaredNames.Contains(v.Name) && PayloadSignaturesMatch(r.Payload, v.Fields, r.Shape))
                 order.Add(v.Name);
         var index = order.IndexOf(r.VariantName);
         if (index < 0 || order.Count < 2) return;
@@ -465,6 +524,177 @@ internal static class MutationVariantGenerator
         if (replacement is null) return;
         Emit(ctx, cell, replacement, op, targetFqn,
             TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement));
+    }
+
+    // ---- Rounding precision steps ----------------------------------------------
+
+    /// <summary>
+    /// Step a rounding's precision one place each way: <c>to N</c> to
+    /// <c>to N-1</c> (never below 0) and <c>to N+1</c>; a literal <c>by</c>
+    /// increment to a tenth and to ten times itself. A step across the whole
+    /// number boundary changes the result's type, and analysis judges it.
+    /// </summary>
+    private static void AddRoundingDigitSteps(Context ctx, RoundedExpr rounded, string targetFqn)
+    {
+        if (rounded.Increment is null)
+        {
+            var places = rounded.DecimalPlaces;
+            foreach (var step in new[] { places - 1, places + 1 })
+            {
+                if (step < 0) continue;
+                Emit(ctx, rounded, rounded with { DecimalPlaces = step }, MutationOp.RoundingDigitStep,
+                    targetFqn, $"to {places}", $"to {step}");
+            }
+            return;
+        }
+
+        if (rounded.Increment is not LiteralExpr literal || Rounding.IncrementOf(rounded) is not { } increment)
+            return;
+        foreach (var step in new[] { increment / 10m, increment * 10m })
+        {
+            var stepped = IncrementLiteral(literal, step);
+            Emit(ctx, rounded, rounded with { Increment = stepped }, MutationOp.RoundingDigitStep,
+                targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}");
+        }
+    }
+
+    /// <summary>An increment literal of <paramref name="value"/>: whole
+    /// numbers keep the written kind, and a fraction is a Decimal.</summary>
+    private static LiteralExpr IncrementLiteral(LiteralExpr written, decimal value)
+    {
+        var whole = value == decimal.Truncate(value);
+        var text = value.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);
+        if (whole && written.Kind == LiteralKind.Integer)
+            return written with { RawValue = text };
+        return written with { Kind = LiteralKind.Decimal, RawValue = whole ? text + ".0" : text };
+    }
+
+    // ---- Guard deletion --------------------------------------------------------
+
+    /// <summary>Remove each <c>if</c> statement without <c>else</c> from the
+    /// block, with its body: the guard and the exit it takes are gone.</summary>
+    private static void AddIfGuardDeletions(Context ctx, Block block, string targetFqn)
+    {
+        for (var i = 0; i < block.Statements.Count; i++)
+        {
+            if (block.Statements[i] is not IfStatement { ElseBlock: null } guard) continue;
+            var statements = new List<AstNode>(block.Statements);
+            statements.RemoveAt(i);
+            Emit(ctx, block, block with { Statements = statements }, MutationOp.GuardDeletion, targetFqn,
+                $"if ({TrulicExpressionFormatter.Format(guard.Condition)}) {{ … }}", "(removed)",
+                guard.Location, guard.End);
+        }
+    }
+
+    /// <summary>Drop each match arm's <c>when</c> guard, so the arm takes every
+    /// input its pattern matches.</summary>
+    private static void AddArmGuardDeletions(Context ctx, MatchExpr match, string targetFqn)
+    {
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            if (match.Arms[i].Guard is not { } guard) continue;
+            var arms = new List<MatchArm>(match.Arms);
+            arms[i] = arms[i] with { Guard = null };
+            var pattern = TrulicExpressionFormatter.Format(match.Arms[i].Pattern);
+            Emit(ctx, match, match with { Arms = arms }, MutationOp.GuardDeletion, targetFqn,
+                $"{pattern} when {TrulicExpressionFormatter.Format(guard)}", pattern,
+                guard.Location, guard.End);
+        }
+    }
+
+    // ---- Argument and parameter transposition ----------------------------------
+
+    /// <summary>
+    /// Swap each adjacent pair of arguments whose two parameters the callee
+    /// declares with the same type. Only a call the binder resolved to exactly
+    /// one declared function qualifies, and two arguments written alike decline,
+    /// because their swap is the original.
+    /// </summary>
+    private static void AddArgumentTranspositions(Context ctx, CallExpr call, string targetFqn)
+    {
+        if (call.Arguments.Count < 2) return;
+        if (ctx.Analysis.Typed.SymbolOf(call.Target) is not Symbol.Declaration declared) return;
+        if (FunctionNamed(ctx, declared.Module, declared.Name) is not { } callee) return;
+        if (callee.Params.Count != call.Arguments.Count) return;
+
+        for (var i = 0; i + 1 < call.Arguments.Count; i++)
+        {
+            if (!TypeRef.StructurallyEquals(callee.Params[i].Type, callee.Params[i + 1].Type)) continue;
+            var first = TrulicExpressionFormatter.Format(call.Arguments[i]);
+            var second = TrulicExpressionFormatter.Format(call.Arguments[i + 1]);
+            if (string.Equals(first, second, StringComparison.Ordinal)) continue;
+            var arguments = new List<AstNode>(call.Arguments);
+            (arguments[i], arguments[i + 1]) = (arguments[i + 1], arguments[i]);
+            var swapped = call with { Arguments = arguments };
+            Emit(ctx, call, swapped, MutationOp.ArgumentTransposition, targetFqn,
+                TrulicExpressionFormatter.Format(call), TrulicExpressionFormatter.Format(swapped));
+        }
+    }
+
+    private static FunctionDecl? FunctionNamed(Context ctx, string module, string name)
+    {
+        FunctionDecl? found = null;
+        foreach (var m in ctx.AllModules)
+        {
+            if (!string.Equals(m.Name, module, StringComparison.Ordinal)) continue;
+            foreach (var decl in m.Declarations)
+            {
+                if (decl is not FunctionDecl fn || !string.Equals(fn.Name, name, StringComparison.Ordinal)) continue;
+                if (found is not null) return null; // an overload set — decline
+                found = fn;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// For each adjacent pair of parameters declared with the same type, make
+    /// the body read each in the other's place: every name the binder resolved
+    /// to one of the two is renamed to the other. The checks keep their reads,
+    /// so the variant is the body called with the two arguments swapped.
+    /// </summary>
+    private static void AddParameterTranspositions(Context ctx, FunctionDecl function)
+    {
+        if (function.Body is null) return;
+        for (var i = 0; i + 1 < function.Params.Count; i++)
+        {
+            var first = function.Params[i];
+            var second = function.Params[i + 1];
+            if (!TypeRef.StructurallyEquals(first.Type, second.Type)) continue;
+
+            var reads = new List<IdentifierExpr>();
+            CollectParameterReads(ctx, function.Body, first.Name, second.Name, reads);
+            if (reads.Count == 0) continue;
+
+            ModuleDecl? rewritten = ctx.Module;
+            foreach (var read in reads)
+            {
+                var other = string.Equals(read.Name, first.Name, StringComparison.Ordinal) ? second.Name : first.Name;
+                rewritten = rewritten is null ? null : MutationRewriter.ReplaceInModule(rewritten, read, read with { Name = other });
+            }
+            if (rewritten is null) continue;
+
+            var type = first.Type.Format();
+            ctx.Results.Add(new MutationVariant(
+                rewritten, $"{ctx.Module.Name}.{function.Name}", MutationOp.ParameterTransposition,
+                first.Location, second.End ?? second.Location,
+                $"({first.Name}: {type}, {second.Name}: {type})",
+                $"({second.Name}: {type}, {first.Name}: {type})",
+                ctx.SubjectKind));
+        }
+    }
+
+    private static void CollectParameterReads(
+        Context ctx, AstNode node, string first, string second, List<IdentifierExpr> reads)
+    {
+        if (node is IdentifierExpr id
+            && ctx.Analysis.Typed.SymbolOf(id) is Symbol.Parameter { Name: var name }
+            && (string.Equals(name, first, StringComparison.Ordinal) || string.Equals(name, second, StringComparison.Ordinal)))
+        {
+            reads.Add(id);
+        }
+        foreach (var child in AstWalk.Children(node))
+            CollectParameterReads(ctx, child, first, second, reads);
     }
 
     // ---- Rejection-kind substitution ------------------------------------------
@@ -944,6 +1174,10 @@ internal static class MutationVariantGenerator
     {
         public MutationSubjectKind SubjectKind { get; set; }
 
+        /// <summary>The current root's variant references another operator
+        /// owns (<see cref="ClaimedValues"/>).</summary>
+        public HashSet<AstNode> Claimed { get; set; } = new(ByReference.Instance);
+
         /// <summary>The copies of the current declaration's decorating clauses (<see cref="ClauseCopies"/>).</summary>
         public Dictionary<AstNode, List<AstNode>> Copies { get; set; } = new(ByReference.Instance);
 
@@ -957,6 +1191,9 @@ internal static class MutationVariantGenerator
             Domains = domains;
             BoundNames = boundNames;
             VisibleFunctionNames = visibleFunctionNames;
+            foreach (var domain in domains.Domains)
+                foreach (var variant in domain.EffectiveVariants)
+                    VariantNames.Add(variant.Name);
         }
 
         public ModuleDecl Module { get; }
@@ -965,6 +1202,10 @@ internal static class MutationVariantGenerator
         public VariantDomainIndex Domains { get; }
         public ISet<string> BoundNames { get; }
         public HashSet<string> VisibleFunctionNames { get; }
+
+        /// <summary>Every variant name a visible union declares: the bare
+        /// names a value step considers.</summary>
+        public HashSet<string> VariantNames { get; } = new(StringComparer.Ordinal);
         public List<MutationVariant> Results { get; } = new();
     }
 }

@@ -7603,7 +7603,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, match-arm result steps, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 
@@ -7639,7 +7639,8 @@ The check assumes the function's `check` preconditions as antecedents, so a vari
 
 ```json
 {
-  "SchemaVersion": "0.2",
+  "SchemaVersion": "0.3",
+  "Catalog": 2,
   "Declarations": {
     "Examples.Billing.Charge": {
       "Logic": "1ffe730ce36fea5c",
@@ -7652,7 +7653,7 @@ The check assumes the function's `check` preconditions as antecedents, so a vari
 }
 ```
 
-`Logic` is the transitive Logic Hash, which folds everything the declaration calls. `Rows` covers every `verify` block, with or without `forall`, and every example block that can judge the declaration — its own and those of every declaration whose logic reaches it — and the logic of the names those blocks reference. A build mutates only the declarations whose two hashes differ from the stored ones, and those the file does not name. Every other declaration keeps its stored result, so an unchanged system mutates nothing. A new row moves `Rows` without moving `Logic`, and the declaration it judges is mutated again.
+`Logic` is the transitive Logic Hash, which folds everything the declaration calls. `Rows` covers every `verify` block, with or without `forall`, and every example block that can judge the declaration — its own and those of every declaration whose logic reaches it — and the logic of the names those blocks reference. A build mutates only the declarations whose two hashes differ from the stored ones, and those the file does not name. Every other declaration keeps its stored result, so an unchanged system mutates nothing. A new row moves `Rows` without moving `Logic`, and the declaration it judges is mutated again. `Catalog` names the version of the edit catalog that measured the file. A toolchain whose catalog is newer mutates every declaration once, so code the older catalog measured meets the new edits; an acceptance whose two hashes still match holds through that run and keeps its reason. A schema-0.2 file names no catalog and reads as catalog 1.
 
 An acceptance names one surviving variant by its operator, its edit, and which occurrence of that edit in the declaration it is, and it holds only while both stored hashes match. A change to the declaration or to any row that judges it voids its acceptances, and the build reports the survivors again. A build fails on:
 
