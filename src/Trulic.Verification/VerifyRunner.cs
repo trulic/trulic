@@ -531,8 +531,7 @@ public static class VerifyRunner
             // Qualify with TargetFunction (Module.Function) so two modules
             // can each host a `forall_MyFn_MyClaim` without one overwriting
             // the other.
-            var key = $"{r.TargetFunction}::{r.EntryName}";
-            map[key] = r;
+            map[VerifyRun.ClaimKey(r.TargetFunction, r.EntryName)] = r;
         }
         return map;
     }

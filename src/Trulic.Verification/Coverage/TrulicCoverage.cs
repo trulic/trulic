@@ -187,7 +187,7 @@ public static class TrulicCoverage
         foreach (var result in run.Results)
         {
             if (!VerificationStatePolicy.IsForall(result) || result.State != VerificationState.Verified) continue;
-            var reached = run.ClaimOutcomes.GetValueOrDefault($"{result.TargetFunction}::{result.EntryName}");
+            var reached = run.ClaimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
             credits.Add(new ClaimCredit(
                 result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)));
         }

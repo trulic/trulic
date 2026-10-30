@@ -62,12 +62,21 @@ public sealed record VerifyRun(
     public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
 
     /// <summary>
-    /// The body outcomes each <c>verify … forall</c> claim credits, keyed
-    /// <c>TargetFunction::EntryName</c>
+    /// The body outcomes each <c>verify … forall</c> claim credits, keyed by
+    /// <see cref="ClaimKey"/>
     /// (<see cref="Smt.ProofConjectureDispatcher.Output.ClaimOutcomes"/>).
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
         new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
+
+    /// <summary>
+    /// The key that names one claim across the run,
+    /// <c>TargetFunction::EntryName</c>: the target (<c>Module.Function</c>)
+    /// qualifies the entry, so two modules can each host a claim of one
+    /// entry name. Every writer and reader of a claim-keyed map builds it here.
+    /// </summary>
+    public static string ClaimKey(string targetFunction, string entryName) =>
+        $"{targetFunction}::{entryName}";
 
     /// <summary>
     /// Every decision outcome Z3 proved no legal input reaches, by target

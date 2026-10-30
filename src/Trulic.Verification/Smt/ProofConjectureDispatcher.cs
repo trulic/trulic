@@ -364,7 +364,7 @@ public static class ProofConjectureDispatcher
                         with { ReachedOutcomes = ToCache(slot.Reached, claim.Function) });
             }
             if (slot.Reached is { } reached)
-                claimOutcomes[$"{claim.TargetFunction}::{claim.EntryName}"] = reached;
+                claimOutcomes[VerifyRun.ClaimKey(claim.TargetFunction, claim.EntryName)] = reached;
 
             if (slot.VerifiedProofQuery is not null)
             {
