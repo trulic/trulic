@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Coverage;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// The <c>compile fix</c> rewrite for a dead outcome
+/// (<see cref="DiagnosticCodes.UnreachableOutcome"/>, #1276): the outcome
+/// <see cref="DeadOutcomeRule"/> reports is removed where the result still
+/// compiles.
+/// <list type="bullet">
+/// <item>An <c>if</c> that ends its block, with one side dead, becomes its
+/// live side's statements. When it is the whole of an outer <c>else</c>
+/// (Trulic's <c>else if</c>), the last <c>else if</c> so reads as
+/// <c>else</c>.</item>
+/// <item>Elsewhere a dead <c>else</c> is dropped, and a dead <c>then</c> of an
+/// <c>if</c> without an <c>else</c> takes the whole statement.</item>
+/// <item>A dead match arm is dropped.</item>
+/// </list>
+/// <para>Each removal is checked: the system is analyzed again with it, and a
+/// removal that adds an error (a match left without its catch-all, a body
+/// left without a return) is not applied, so the diagnostic stays without a
+/// fix. Any other dead outcome (a side of an <c>if</c> expression, a guard
+/// leaf, the code after an <c>if</c>) is the author's to remove.</para>
+/// </summary>
+public static class DeadOutcomeRemoval
+{
+    /// <summary>The most passes one rewrite runs. A pass removes at most one
+    /// outcome per source, because a removal moves the lines of the rest.</summary>
+    private const int MaxPasses = 16;
+
+    /// <summary>The outcome of one source: the rewritten text, or the input
+    /// unchanged when nothing applied.</summary>
+    public sealed record RewriteResult(string Output, int Applied);
+
+    /// <summary>
+    /// The rewrite over a whole system, one result per source in order.
+    /// <paramref name="config"/>, <paramref name="paths"/> and
+    /// <paramref name="configDirectory"/> are the analysis inputs a system
+    /// build passes.
+    /// </summary>
+    public static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Compiler.Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? paths = null,
+        string? configDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        var current = sources.ToList();
+        var applied = new int[sources.Count];
+        // A removal that did not compile is not tried again on a later pass.
+        var refused = new HashSet<(int Source, string Text)>();
+        for (var pass = 0; pass < MaxPasses; pass++)
+        {
+            if (Analyze(current, config, paths, configDirectory) is not { } baseline)
+                break;
+            var findings = DeadOutcomeRule.Run(baseline.Analysis.Modules, cancellationToken: cancellationToken).Findings;
+            var changed = false;
+            foreach (var group in findings.GroupBy(f => f.ModuleIndex))
+            {
+                var index = group.Key;
+                if (index >= current.Count) continue;
+                foreach (var finding in group)
+                {
+                    if (Edit(current[index], finding) is not { } edit) continue;
+                    var output = Apply(current[index], edit);
+                    if (!refused.Add((index, output))) continue;
+                    var trial = current.ToList();
+                    trial[index] = output;
+                    if (Analyze(trial, config, paths, configDirectory) is not { } after
+                        || after.Errors > baseline.Errors)
+                        continue;
+                    current[index] = output;
+                    applied[index]++;
+                    changed = true;
+                    break;
+                }
+            }
+            if (!changed) break;
+        }
+        return [.. current.Select((output, i) => new RewriteResult(applied[i] == 0 ? sources[i] : output, applied[i]))];
+    }
+
+    private sealed record Analyzed(AnalysisResult Analysis, int Errors);
+
+    private static Analyzed? Analyze(
+        List<string> sources,
+        Compiler.Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? paths,
+        string? configDirectory)
+    {
+        var modules = new List<ModuleDecl>();
+        foreach (var source in sources)
+        {
+            var (module, diagnostics) = TrulicParser.TryParse(source);
+            if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return null;
+            modules.Add(module);
+        }
+        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
+        if (analysis.Modules.Count != sources.Count)
+            return null;
+        return new Analyzed(analysis, analysis.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    /// <summary>A replacement of the text from <c>Start</c> to <c>End</c>
+    /// (exclusive) with <c>Text</c>.</summary>
+    private readonly record struct TextEdit(SourceLocation Start, SourceLocation End, string Text);
+
+    /// <summary>The removal of <paramref name="finding"/>'s outcome, or null
+    /// when it has none.</summary>
+    private static TextEdit? Edit(string source, DeadOutcomeRule.Finding finding)
+    {
+        var fn = finding.Function;
+        var key = finding.Key;
+        var sites = DecisionSites.Of(fn);
+        var at = new SourceLocation(key.Line, key.Column);
+        switch (key.Kind)
+        {
+            case BranchSiteKind.If when sites.Ifs.TryGetValue(at, out var node) && node is IfStatement ifs:
+            {
+                var live = key.OutcomeId == 1 ? ifs.ElseBlock : ifs.ThenBlock;
+                if (key.OutcomeId == 0 && ifs.ElseBlock is null) return null; // the code after the `if`
+                if (ifs.End is not { } ifEnd) return null;
+                // An `if` that ends its block is replaced by its live side's
+                // statements: `else { if (c) { A } else { B } }` with B dead
+                // reads `else { A }`, so the last `else if` becomes `else`. A
+                // dropped `else` there would leave the block's end reachable
+                // where it was not, and a body that must return would not.
+                if (live is not null && EndsItsBlock(fn.Body!, ifs) && Inside(live) is var (from, to))
+                    return new TextEdit(ifs.Location, ifEnd, Slice(source, from, to).Trim());
+                if (key.OutcomeId == 0 && ifs.ThenBlock.End is { } thenEnd)
+                    return new TextEdit(thenEnd, ifEnd, "");
+                if (key.OutcomeId == 1 && ifs.ElseBlock is null)
+                    return new TextEdit(ifs.Location, ifEnd, "");
+                return null;
+            }
+            case BranchSiteKind.Match when sites.Matches.TryGetValue(at, out var match)
+                && key.OutcomeId < match.Arms.Count
+                && match.Arms[key.OutcomeId].End is { } armEnd:
+                return new TextEdit(match.Arms[key.OutcomeId].Location, armEnd, "");
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The text inside a block's braces, as a span.</summary>
+    private static (SourceLocation From, SourceLocation To)? Inside(Block block) =>
+        block.End is { } end && end.Column > 1
+            ? (new SourceLocation(block.Location.Line, block.Location.Column + 1), new SourceLocation(end.Line, end.Column - 1))
+            : null;
+
+    /// <summary>Whether <paramref name="ifs"/> is the last statement of the
+    /// block that holds it, with no trailing expression after it.</summary>
+    private static bool EndsItsBlock(AstNode node, IfStatement ifs)
+    {
+        if (node is Block { TrailingExpr: null, Statements: [.., var last] } && ReferenceEquals(last, ifs))
+            return true;
+        return AstWalk.Children(node).Any(child => EndsItsBlock(child, ifs));
+    }
+
+    private static int Offset(string source, SourceLocation at)
+    {
+        var line = 1;
+        var i = 0;
+        while (line < at.Line && i < source.Length)
+        {
+            if (source[i] == '\n') line++;
+            i++;
+        }
+        return Math.Min(source.Length, i + at.Column - 1);
+    }
+
+    private static string Slice(string source, SourceLocation from, SourceLocation to)
+    {
+        var start = Offset(source, from);
+        var end = Offset(source, to);
+        return end > start ? source[start..end] : "";
+    }
+
+    private static string Apply(string source, TextEdit edit)
+    {
+        var start = Offset(source, edit.Start);
+        var end = Offset(source, edit.End);
+        return source[..start] + edit.Text + source[end..];
+    }
+}

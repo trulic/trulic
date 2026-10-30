@@ -15,7 +15,8 @@ namespace Trulic.Cli.Commands;
 /// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
 /// migrations, the retired-<c>projection</c> merge (#744), the
 /// <c>DateTime</c> → <c>LocalDateTime</c> rename (TRULIC2159, ADR-0038) and
-/// the value-name rename (TRULIC2165, #1241) — and then reprints each file in Trulic's canonical format
+/// the value-name rename (TRULIC2165, #1241) and the removal of a dead outcome
+/// (TRULIC3022, #1276) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. Parse errors bail; a file whose rewrite would drop a
@@ -175,10 +176,17 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // function keep their spelling.
         var members = MemberSpellingRewriter.Rewrite(
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        // Phase 2d, over the system: a decision outcome Z3 proves no legal
+        // input reaches (#1276, TRULIC3022) is removed where the system still
+        // analyzes without a new error: a dead `else` (the last `else if`
+        // becomes `else`), a dead `then` without an `else`, a dead match arm.
+        var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
+            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
         var spellingByPath = new Dictionary<string, (string Output, int Applied)>(StringComparer.Ordinal);
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =
-                (members[i].Output, spellings[i].Applied + valueNames[i].Applied + members[i].Applied);
+                (deadOutcomes[i].Output,
+                 spellings[i].Applied + valueNames[i].Applied + members[i].Applied + deadOutcomes[i].Applied);
 
         // Phase 3, per file: the canonical format, then the write.
         foreach (var (filePath, fileName, original, _, fixesSoFar) in pending)

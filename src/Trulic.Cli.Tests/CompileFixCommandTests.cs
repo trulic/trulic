@@ -98,6 +98,70 @@ public sealed class CompileFixCommandTests : IDisposable
         }
         """.ReplaceLineEndings("\n");
 
+    // The inner else is dead (#1276, TRULIC3022): n < 0 is excluded on the
+    // outer else and n >= 0 covers the rest. Canonically formatted, so the
+    // only change a fix makes is the removal.
+    private const string DeadElse = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "signs" {
+                (-3) == -1
+                (4) == 1
+            }
+        {
+            if (n < 0) {
+                return -1;
+            } else {
+                if (n >= 0) {
+                    return 1;
+                } else {
+                    return 0;
+                }
+            }
+        }
+
+        """;
+
+    [Fact]
+    public void Check_OnADeadOutcome_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", DeadElse);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse()
+    {
+        var path = Write("a.trulic", DeadElse);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 1
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    return 1;
+                }
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
     [Fact]
     public void Default_MergesAProjection_IntoItsShape()
     {
