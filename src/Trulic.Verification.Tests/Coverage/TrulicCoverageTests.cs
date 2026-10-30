@@ -607,6 +607,83 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void SampledCredit_LeavesOutWhatOnlyTheWhereFilterRan()
+    {
+        // The `where` calls `Halve`, so every draw runs its body; a draw
+        // above 100 takes the then side there and the filter drops it. No
+        // sample the assertion judges takes the then side.
+        var run = RunSource("WhereCalls.trulic", """
+            module Test.CoverageSampledWhere
+
+            pure Halve(x: Decimal): Decimal
+              verify "a small amount is scaled" {
+                (1.0) == 0.5
+              }
+              verify "an amount halving keeps small stays small" forall (x: Decimal) where Halve(x) < 50.0 {
+                (x) < 50.0
+              }
+            {
+              if (x > 100.0) {
+                return x / 2.0;
+              } else {
+                return x * 0.5;
+              }
+            }
+            """);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
+            && r.State == VerificationState.Verified && r.SampledCases is > 0);
+
+        Assert.Equal(
+            "Test.CoverageSampledWhere.Halve::forall_Halve_an_amount_halving_keeps_small_stays_small=11:3:If:0",
+            ClaimCredits(run));
+    }
+
+    [Fact]
+    public void SampledCredit_LeavesOutARunACalleeCheckRejectedPartway()
+    {
+        // A negative draw takes the then side and is rejected by `Root`'s
+        // check there: the row is vacuous for it, so it credits nothing.
+        var run = RunSource("Rejected.trulic", """
+            module Test.CoverageSampledRejected
+
+            error E { Negative }
+
+            pure Scale(x: Decimal): Decimal
+              rejects E
+              verify "a small amount is halved" {
+                (1.0) == 0.5
+                (-1.0) rejects E.Negative
+              }
+              verify "a sample stays within its bounds" forall (x: Decimal) where x > -1000.0 && x < 1000.0 {
+                (x) < 1000.0
+              }
+            {
+              if (x < 0.0) {
+                return Root(x);
+              }
+              return x / 2.0;
+            }
+
+            pure Root(x: Decimal): Decimal
+              rejects E
+              check x >= 0.0 rejects E.Negative
+              verify "root" {
+                (4.0) == 2.0
+                (-1.0) rejects E.Negative
+              }
+            {
+              return x / 2.0;
+            }
+            """);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
+            && r.State == VerificationState.Verified && r.SampledCases is > 0);
+
+        Assert.Equal(
+            "Test.CoverageSampledRejected.Scale::forall_Scale_a_sample_stays_within_its_bounds=15:3:If:0",
+            ClaimCredits(run));
+    }
+
+    [Fact]
     public void CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine()
     {
         var run = RunSource("Halve.trulic", SampledHalfSource);

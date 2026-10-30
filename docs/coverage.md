@@ -90,6 +90,10 @@ A line takes the strongest evidence of the paths that reach it.
   in a callee's lambda is the callee's
   (`TrulicCoverageTests.SampledOutcomeInALambdaTheBodyRuns_IsCredited`,
   `TrulicCoverageTests.SampledOutcomeInALambdaACalleeRuns_IsNotTheBodys`).
+  Only a run an assertion judged counts: what the `where` ran on a draw it
+  drops, and a row a callee's check rejects partway, credit nothing
+  (`TrulicCoverageTests.SampledCredit_LeavesOutWhatOnlyTheWhereFilterRan`,
+  `TrulicCoverageTests.SampledCredit_LeavesOutARunACalleeCheckRejectedPartway`).
 - An outcome Z3 cannot decide gets no proof credit: a decision after a
   construct the solver does not read (a `table`, for one) stays as the rows
   leave it (`OutcomeReachabilityTests.ClaimOverADecisionTheEncoderDoesNotRead_CreditsNoOutcomeOfIt`).

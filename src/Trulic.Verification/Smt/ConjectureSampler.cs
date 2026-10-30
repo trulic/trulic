@@ -513,12 +513,14 @@ public sealed class ConjectureSampler
                     bool holds;
                     try
                     {
+                        interpreter.BeginJudgedRun();
                         holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
                     }
                     catch (SampleRejectedException)
                     {
                         continue;
                     }
+                    interpreter.CommitJudgedRun();
                     anyRowEvaluated = true;
                     if (!holds)
                     {
@@ -1293,7 +1295,12 @@ public sealed class ConjectureSampler
         // its index among all the arms, and a guard leaf 2i false / 2i+1 true
         // where it was evaluated. A callee's outcomes, and the enclosing
         // function's when it runs as its own callee, are not its body's.
+        // Only a run an assertion judged is credited: what a `where` filter,
+        // an alias check or a run a check rejected partway ran is the
+        // current run's until the assertion judges it (CommitJudgedRun).
         private readonly HashSet<Coverage.OutcomeKey> _taken = new();
+        private readonly HashSet<Coverage.OutcomeKey> _running = new();
+        private bool _runEntered;
         private readonly Dictionary<AstNode, Coverage.OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
         private bool _bodyEntered;
 
@@ -1318,12 +1325,29 @@ public sealed class ConjectureSampler
 
         private void Took(SourceLocation at, BranchSiteKind kind, int outcomeId)
         {
-            if (InEnclosingBody) _taken.Add(Coverage.OutcomeKey.At(at, kind, outcomeId));
+            if (InEnclosingBody) _running.Add(Coverage.OutcomeKey.At(at, kind, outcomeId));
         }
 
         /// <summary>Notes that a sample passed the checks of the running
         /// function and runs its body.</summary>
-        public void MarkBodyEntered() => _bodyEntered |= InEnclosingBody;
+        public void MarkBodyEntered() => _runEntered |= InEnclosingBody;
+
+        /// <summary>Starts a run an assertion judges: what ran before it
+        /// (a <c>where</c> filter, an alias check, a row a check rejected) is
+        /// not the run's.</summary>
+        public void BeginJudgedRun()
+        {
+            _running.Clear();
+            _runEntered = false;
+        }
+
+        /// <summary>The assertion judged the run: what it ran is credited.</summary>
+        public void CommitJudgedRun()
+        {
+            _taken.UnionWith(_running);
+            _bodyEntered |= _runEntered;
+            BeginJudgedRun();
+        }
 
         /// <summary>The outcomes of the enclosing body a sample ran, in
         /// source order; null when no sample ran the body.</summary>
