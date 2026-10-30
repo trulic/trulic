@@ -2526,8 +2526,10 @@ internal sealed class SmtExprEncoder
     /// names the pattern introduces.
     /// </summary>
     /// <remarks>
-    /// Four forms are encoded: the wildcard, a literal, a bare variant, and a
-    /// variant with payload bindings in either spelling. A payload sub-pattern
+    /// Five forms are encoded: the wildcard, a literal, a bare variant, a
+    /// variant with payload bindings in either spelling, and a field pattern
+    /// over a built-in scalar, whose fields read the member as its member
+    /// access does. A payload sub-pattern
     /// that is itself a pattern — a nested variant, a literal inside a payload —
     /// is NOT encoded: matching it needs a recogniser over the payload's own
     /// sort, which this tier does not mint, so it refuses with the form named
@@ -2562,6 +2564,23 @@ internal sealed class SmtExprEncoder
             var recogniser = (BoolExpr)_ctx.MkApp(RecogniserFor(subject, owner, variant), subject);
             BindPayload(subject, owner, variant, payload, bindings);
             return recogniser;
+        }
+
+        // A field over a built-in scalar reads its member as `subject.member`
+        // does, and refuses where that read refuses (#1249).
+        if (ScalarMemberPatterns.IsScalarPattern(pattern))
+        {
+            var fields = new List<BoolExpr>();
+            foreach (var field in ((ConstructExpr)pattern).Assignments)
+            {
+                if (ExpressionTypes.IsWildcard(field.Value)) continue;
+                var member = EncodeProjection(subject, field.Path[^1]);
+                if (field.Value is IdentifierExpr binder && ExpressionTypes.IsBinder(binder))
+                    bindings[binder.Name] = member;
+                else
+                    fields.Add(PatternPredicate(field.Value, member, bindings));
+            }
+            return fields.Count == 0 ? _ctx.MkTrue() : _ctx.MkAnd(fields);
         }
 
         throw new EncoderUnknownException(

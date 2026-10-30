@@ -3522,6 +3522,8 @@ public static class TransitionAnalyzer
             var pattern when Binding.ExpressionTypes.TopBinder(pattern) is { } binder =>
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
             SomeExpr or NoneExpr => $"arms 1-{closingIndex + 1} already cover every Option value",
+            var pattern when ScalarMemberPatterns.MatchesEveryValue(Binding.ExpressionTypes.CaseOf(pattern)) =>
+                $"arm {closingIndex + 1} binds every field it reads, which matches all values",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
         };
 

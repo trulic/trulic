@@ -480,6 +480,11 @@ internal static class MatchArmSubsumption
             if (ExpressionTypes.IsWildcard(arm.Pattern) || !handled && ExpressionTypes.TopBinder(arm.Pattern) is not null)
                 return i;
 
+            // A field pattern over a built-in scalar whose every field binds
+            // matches every value of it (#1249).
+            if (!handled && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
+                return i;
+
             // Option arms that close the Option layer by layer close the match,
             // as the host switch sees, so a later arm is unreachable there.
             if (ExpressionTypes.CaseOf(arm.Pattern) is SomeExpr or NoneExpr)
@@ -565,7 +570,7 @@ internal static class MatchArmSubsumption
     /// </para>
     /// </summary>
     public static bool ExhaustsEmittedSwitch(MatchExpr match) =>
-        ClosedByUnguardedArms(match, subjectVariants: null, subjectIsBoolean: false);
+        ClosedByUnguardedArms(match, subjectVariants: null, subjectIsBoolean: false, emitted: true);
 
     /// <summary>
     /// The reachable prefix of a match: every arm up to and <b>including</b> an
@@ -594,7 +599,9 @@ internal static class MatchArmSubsumption
             yield return (match.Arms[i], i);
             if (match.Arms[i].Guard is null
                 && (ExpressionTypes.IsWildcard(match.Arms[i].Pattern)
-                    || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null))
+                    || RejectionSites.HandlingOf(match) is null
+                       && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
+                           || ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(match.Arms[i].Pattern)))))
                 yield break;
         }
     }
@@ -931,7 +938,11 @@ internal static class MatchArmSubsumption
     /// counted towards the cover; when nothing else closes the match, every guard
     /// being false leaves no arm to run and the emitted <c>switch</c> throws.
     /// <para>
-    /// Five closers, all decidable: an unguarded wildcard <c>_</c>; an unguarded
+    /// Six closers, all decidable: an unguarded wildcard <c>_</c>; a field
+    /// pattern over a built-in scalar whose every field binds
+    /// (<see cref="ScalarMemberPatterns.MatchesEveryValue"/>), which closes the
+    /// <paramref name="emitted"/> switch only where it reads no member, since
+    /// that switch tests a bound member in a <c>when</c>; an unguarded
     /// <b>total</b> arm for every variant of the subject's union
     /// (<paramref name="subjectVariants"/>, null when the subject is not a
     /// union); both Boolean literals when the subject is Boolean
@@ -977,7 +988,8 @@ internal static class MatchArmSubsumption
         IReadOnlyCollection<string>? subjectVariants,
         bool subjectIsBoolean,
         PayloadResolver? payloadOf = null,
-        System.Func<string, string>? caseName = null)
+        System.Func<string, string>? caseName = null,
+        bool emitted = false)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
@@ -1020,6 +1032,15 @@ internal static class MatchArmSubsumption
             // a name at the top, which binds the value (#1241, D16).
             if (ExpressionTypes.IsWildcard(arm.Pattern)
                 || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(arm.Pattern) is not null)
+                return true;
+
+            // So does a field pattern over a built-in scalar whose every
+            // field binds (#1249). The emitted arm tests a bound member in a
+            // `when`, which the host switch cannot read as total.
+            if (RejectionSites.HandlingOf(match) is null
+                && (emitted
+                    ? ScalarMemberPatterns.ReadsNoMember(ExpressionTypes.CaseOf(arm.Pattern))
+                    : ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern))))
                 return true;
 
             // The two domain-specific closers accumulate only when the caller

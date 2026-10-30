@@ -3154,13 +3154,24 @@ internal static class UfcsRewriter
     {
         if (ctor is { Bare: true, Type.Name.Length: 0 })
             ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
-        if (_moduleAnalysis is not { } analysis
-            || aggregate.Identity is not BoundTypeIdentity.Declared declared
-            || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
-            || analysis.DeclarationOf(aggregate)?.Declaration is not (ShapeDecl or EntityDecl))
+        if (_moduleAnalysis is not { } analysis)
+            return ctor;
+        // A field over a built-in scalar is one of its members (#1249).
+        var scalar = ScalarMemberPatterns.IsScalarPattern(ctor)
+            ? ScalarMemberPatterns.ScalarOf(aggregate, analysis)
+            : null;
+        if (scalar is null
+            && (aggregate.Identity is not BoundTypeIdentity.Declared declared
+                || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
+                || analysis.DeclarationOf(aggregate)?.Declaration is not (ShapeDecl or EntityDecl)))
         {
             return ctor;
         }
+        BoundType? FieldType(string name) =>
+            scalar is null ? analysis.MemberTypeOf(aggregate, name)
+            : ScalarMemberPatterns.Reads(scalar, name)
+                ? ScalarMemberPatterns.MemberTypeOf(aggregate, name, ctor.Location, analysis)
+                : null;
         return ctor with
         {
             Assignments = ctor.Assignments
@@ -3169,7 +3180,7 @@ internal static class UfcsRewriter
                                      or BindingPattern
                                  || IsCaseName(a.Value)
                                  || PatternNeedsPrimitiveSubject(a.Value))
-                             && analysis.MemberTypeOf(aggregate, a.Path[0]) is { } fieldType
+                             && FieldType(a.Path[0]) is { } fieldType
                     ? a with { Value = QualifySubPattern(a.Value, fieldType) }
                     : a)
                 .ToList(),

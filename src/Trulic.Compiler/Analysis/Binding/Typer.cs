@@ -2913,10 +2913,19 @@ internal sealed partial class Typer
                         : variantHead is not null
                         ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
                         : _analysis.ConstructFields(construct.Type);
+                    // A field over a built-in scalar reads a member of it
+                    // (#1249), typed as the member access is.
+                    var scalar = typeCase is null && variantHead is null
+                        ? ScalarMemberPatterns.ScalarOf(owner, _analysis)
+                        : null;
                     foreach (var assignment in construct.Assignments)
                     {
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
                         var slot = name is null ? null
+                            : scalar is not null
+                                ? ScalarMemberPatterns.Reads(scalar, name)
+                                    ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
+                                    : null
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 // A generic union's payload is read at the
                                 // instance the arm matches.
@@ -2924,10 +2933,6 @@ internal sealed partial class Typer
                                     ? _analysis.Instantiated(fieldType, owner)
                                     : _analysis.BindType(field.Type)
                             : owner is null ? null : _analysis.MemberTypeOf(owner, name);
-                        // A destructure reads the subject's own declared
-                        // fields. A built-in scalar declares none, and its host
-                        // member would answer otherwise than Trulic does
-                        // (`Length` counts UTF-16 units, `.length` code points).
                         var undeclared = slot is null && name is not null && owner is not null;
                         var start = _holes.Count;
                         // A binder reads the payload field of the instance the
@@ -2948,10 +2953,14 @@ internal sealed partial class Typer
                             for (var i = start; i < _holes.Count; i++)
                                 _followers.Add(_holes[i].Node);
                             Retract(start, _holes.Count);
-                            Hole(assignment, owner!.Identity is BoundTypeIdentity.BuiltIn
-                                ? $"`{owner.Type.Name}` declares no field `{name}` to match; read the subject in a guard instead: `_ when … => …`"
-                                : $"`{owner.Type.Name}` declares no field `{name}` to match",
-                                DiagnosticCodes.UndeclaredMember);
+                            if (scalar is not null)
+                                Hole(assignment, ScalarMemberPatterns.Refusal(scalar, name!),
+                                    ScalarMemberPatterns.TakesArguments(scalar, name!)
+                                        ? DiagnosticCodes.IntrinsicCallTypeMismatch
+                                        : DiagnosticCodes.UndeclaredMember);
+                            else
+                                Hole(assignment, $"`{owner!.Type.Name}` declares no field `{name}` to match",
+                                    DiagnosticCodes.UndeclaredMember);
                         }
                     }
                     if (headMisfit)

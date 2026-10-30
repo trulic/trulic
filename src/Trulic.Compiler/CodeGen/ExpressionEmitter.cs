@@ -1024,7 +1024,10 @@ public static partial class ExpressionEmitter
     private static string EmitArmSelector(MatchExpr match)
     {
         var arms = LiveArms(match).Select(live =>
-            $"{EmitArmPattern(match, live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+        {
+            var (pattern, when) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
+            return $"{pattern}{when} => {live.Index}";
+        });
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
         return $"({EmitMatchSubject(match)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
@@ -1680,7 +1683,11 @@ public static partial class ExpressionEmitter
 
     /// <summary>Resets the <c>__seqN</c> temp counter so a fresh emit produces
     /// deterministic names (golden stability). Called at each emit entry.</summary>
-    public static void ResetSeqCounter() => _seqTempCounter = 0;
+    public static void ResetSeqCounter()
+    {
+        _seqTempCounter = 0;
+        _scalarPatternCounter = 0;
+    }
 
     /// <summary>
     /// A <c>RecordBinding</c>/<c>RecordBindingPii</c> instrumentation call
@@ -5492,8 +5499,8 @@ public static partial class ExpressionEmitter
                 // expression (CS0103), unlike a switch expression where the
                 // discard pattern is spelled `_`. A subject is never null, so the
                 // type pattern over `object` matches every value.
-                var pattern = isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern);
-                var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
+                var (pattern, guard) = EmitArm(
+                    () => isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern), arm.Guard);
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
             sb.AppendLine($"{indent}    {{");
@@ -5749,9 +5756,7 @@ public static partial class ExpressionEmitter
         sb.AppendLine("        {");
         foreach (var (arm, armIndex) in liveArms)
         {
-            var hasGuard = arm.Guard is not null;
-            var pattern = EmitArmPattern(match, arm.Pattern);
-            var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
+            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
             var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
@@ -5844,6 +5849,7 @@ public static partial class ExpressionEmitter
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
         // type was qualified to the backing record `Union.Variants.Variant` by
         // UfcsRewriter. A wildcard binding (`_`) stays a discard.
+        ConstructExpr ctor when EmitScalarMemberPattern(ctor, target) is { } scalar => scalar,
         ConstructExpr ctor => EmitVariantPropertyPattern(ctor),
         // `Option` is consumed by `match` (§3.9.6), but it is a STRUCT with
         // `IsSome`/`Value` rather than a generated union with backing records —
@@ -6148,6 +6154,87 @@ public static partial class ExpressionEmitter
         _ => null,
     };
 
+    /// <summary>
+    /// The member tests of the field patterns over a built-in scalar in the
+    /// arm being emitted (#1249). A C# pattern cannot call the member a field
+    /// reads, so the pattern binds the scalar and the arm's <c>when</c> tests
+    /// each member. Null outside an arm.
+    /// </summary>
+    [System.ThreadStatic]
+    private static List<string>? _armMemberTests;
+
+    [System.ThreadStatic]
+    private static int _scalarPatternCounter;
+
+    /// <summary>An arm's pattern, emitted by <paramref name="emit"/>, and
+    /// its <c>when</c> clause: the member tests its scalar field patterns
+    /// add, then <paramref name="guard"/>.</summary>
+    private static (string Pattern, string When) EmitArm(Func<string> emit, AstNode? guard)
+    {
+        var outer = _armMemberTests;
+        _armMemberTests = [];
+        try
+        {
+            var pattern = emit();
+            var tests = _armMemberTests;
+            if (guard is not null)
+                tests.Add(tests.Count == 0 ? EmitGuard(guard) : $"({EmitGuard(guard)})");
+            return (pattern, tests.Count == 0 ? "" : $" when {string.Join(" && ", tests)}");
+        }
+        finally
+        {
+            _armMemberTests = outer;
+        }
+    }
+
+    /// <summary>
+    /// A field pattern over a built-in scalar, <c>String { length: 0 }</c>
+    /// (#1249): a binder of the scalar, with one test in the arm's
+    /// <c>when</c> for each field. Each field reads the member as its member
+    /// access emits it, never the host member. Null for any other pattern.
+    /// </summary>
+    private static string? EmitScalarMemberPattern(ConstructExpr ctor, Analysis.BoundType? target)
+    {
+        if (!Analysis.ScalarMemberPatterns.IsScalarPattern(ctor) || _typeAnalysis is not { } analysis)
+            return null;
+        var tests = _armMemberTests
+            ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
+        var written = analysis.Typed.TypeOf(ctor) ?? target;
+        var scalar = analysis.BuiltInType(ctor.Type.Name, ctor.Location);
+        var value = $"__m{_scalarPatternCounter++}";
+        var receiver = UnwrapAlias(
+            value, written is null ? 0 : analysis.ResolveBaseType(written)?.AliasHops ?? 0);
+        foreach (var assignment in ctor.Assignments)
+        {
+            if (assignment.Value is IdentifierExpr { Name: "_" })
+                continue;
+            var member = assignment.Path[^1];
+            var read = EmitScalarMember(receiver, scalar, member);
+            var pattern = assignment.Value is IdentifierExpr binder
+                          && Analysis.Binding.ExpressionTypes.IsBinder(binder)
+                ? BinderPattern(binder, CommonEmitter.EscapeCSharpIdentifier(binder.Name))
+                : EmitPattern(assignment.Value,
+                    Analysis.ScalarMemberPatterns.MemberTypeOf(scalar, member, assignment.Location, analysis));
+            tests.Add($"{read} is {pattern}");
+        }
+        return $"var {value}";
+    }
+
+    /// <summary>The member <paramref name="member"/> of a scalar
+    /// <paramref name="receiver"/>, lowered as its member access lowers: a time
+    /// member through its table, <c>length</c> and <c>text</c> through their
+    /// helpers.</summary>
+    private static string EmitScalarMember(string receiver, Analysis.BoundType scalar, string member) =>
+        Analysis.TemporalMembers.Of(scalar.Type.Name, member) is { Arity: 0 } temporal
+            ? FormatTemporal(temporal.Shape, receiver)
+            : member switch
+            {
+                "length" => EmitLength(receiver, scalar),
+                "text" => EmitTextProjection(receiver, scalar),
+                _ => throw new InvalidOperationException(
+                    $"a pattern reads no member `{member}` of a `{scalar.Type.Name}`"),
+            };
+
     private static string EmitVariantPropertyPattern(ConstructExpr ctor)
     {
         var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
@@ -6257,14 +6344,17 @@ public static partial class ExpressionEmitter
         for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             var row = table.Rows[rowIndex];
-            var patterns = row.Patterns
-                .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
-                .ToList();
-            var patternStr = patterns.Count == 1
-                ? patterns[0]
-                : $"({string.Join(", ", patterns)})";
+            var (patternStr, when) = EmitArm(() =>
+            {
+                var patterns = row.Patterns
+                    .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
+                    .ToList();
+                return patterns.Count == 1
+                    ? patterns[0]
+                    : $"({string.Join(", ", patterns)})";
+            }, null);
             var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result, emitResult);
-            sb.AppendLine($"            {patternStr} => {recordedResult},");
+            sb.AppendLine($"            {patternStr}{when} => {recordedResult},");
         }
         sb.Append("        }");
         return sb.ToString();

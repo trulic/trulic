@@ -111,6 +111,9 @@ internal sealed partial class DocBuilder
 
     private Doc BuildBinary(BinaryExpr b)
     {
+        // A comparison pattern in a field or payload position, `Width: > 3`.
+        if (ComparisonPatterns.IsLeadingOperatorPattern(b))
+            return BuildPattern(b);
         var p = OpPrec(b.Operator);
         var left = ParenIf(b.Left, Prec(b.Left) < p || IsBlockBodied(b.Left) || IsAdditiveRoundedOperand(b, b.Left));
         var right = ParenIf(b.Right, Prec(b.Right) <= p || IsBlockBodied(b.Right) || IsAdditiveRoundedOperand(b, b.Right));

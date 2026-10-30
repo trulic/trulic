@@ -50,7 +50,9 @@ public static class TemporalMembers
     /// the C# needs is doubled, because the shape is a format string. A shape
     /// that needs its receiver two times binds it with a <c>switch</c> pattern
     /// rather than writing it two times: the receiver may be a call, and a
-    /// <c>contextual</c> call that <c>emit</c>s must run one time.
+    /// <c>contextual</c> call that <c>emit</c>s must run one time. The binding
+    /// starts with <c>__</c>, which no Trulic name can (TRULIC1008), so it
+    /// cannot hide a value of the rule.
     /// </para>
     /// <para>
     /// <paramref name="Rejects"/> names the error union a rejecting member's
@@ -78,14 +80,14 @@ public static class TemporalMembers
         new("Date", "DayOfWeek", "DayOfWeek", 0,
             CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
         new("Date", "startOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(d.Year, d.Month, 1) }}}})"),
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(__d.Year, __d.Month, 1) }}}})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
         // adopters write. Neither of the next two needs a `CalendarDuration`.
         new("Date", "endOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
-            + $"d.Year, d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month)) }}}})"),
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
+            + $"__d.Year, __d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month)) }}}})"),
         new("Date", "daysInMonth", "Integer", 0,
-            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month) }}}})"),
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} __d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
         // Total and exact. A day number runs from year 1 to year 9999. So the
         // difference of two of them cannot overflow, and the proof tier
         // discharges it (#796).
