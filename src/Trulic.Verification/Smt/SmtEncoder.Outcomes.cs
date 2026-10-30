@@ -87,7 +87,15 @@ internal sealed partial class SmtEncoder
                 var aliasEnv = new Environment();
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
+                var aliasObligations = _exprEncoder.OverflowObligations.Count;
                 AssumeChecks(_analysis.CollectInheritedChecks(type.Name), aliasEnv, checks);
+                // An alias check's arithmetic stays in range for every value
+                // of the alias, as the proof assumes: one it overflows on
+                // never passes the check. It is the alias's, so a dead
+                // outcome's reason names the alias.
+                for (var i = aliasObligations; i < _exprEncoder.OverflowObligations.Count; i++)
+                    checks.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+                _exprEncoder.DropObligationsSince(aliasObligations);
                 aliases.AddRange(checks.Select(c => (c, type.Name)));
             }
             domain.AddRange(_representableInputBounds);
@@ -104,6 +112,11 @@ internal sealed partial class SmtEncoder
             // input one rejects is outside the claim. A row's own callee
             // checks are its outcomes' facts, past each row's mark.
             domain.AddRange(_calleeCheckAssumptions);
+            // So does the arithmetic of the `where`: an input on which the
+            // antecedent overflows is outside the domain, as the proof
+            // assumes it (AssumeAntecedentObligations), so no model of it
+            // credits or reaches an outcome.
+            AssumeAntecedentObligations(0, domain);
         }
         catch (EncoderUnknownException)
         {

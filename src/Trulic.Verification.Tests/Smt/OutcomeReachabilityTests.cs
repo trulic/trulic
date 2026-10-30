@@ -304,6 +304,68 @@ public class OutcomeReachabilityTests
             reached);
     }
 
+    // Line numbers are load-bearing. `n * 2` throws above half the maximum,
+    // so the claim's domain stops there, as its proof assumes.
+    private const string WhereThatOverflowsSource = """
+        module Test.Reach
+
+        pure Cap(n: Integer): Integer
+          verify "a positive input passes through" forall (n: Integer) where n * 2 > 0 {
+            (n) == n
+          }
+        {
+          if (n > 4611686018427387903) {
+            return 0;
+          }
+          return n;
+        }
+        """;
+
+    [Fact]
+    public void ClaimWhoseWhereOverflows_IsNotCreditedWithWhatOnlyTheOverflowReaches()
+    {
+        var (module, fn, analysis) = Parse(WhereThatOverflowsSource);
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void ClaimWhoseWhereStaysInRange_IsCreditedWithBothSides()
+    {
+        var (module, fn, analysis) = Parse(WhereThatOverflowsSource.Replace("n > 4611686018427387903", "n > 4611686018427387902", System.StringComparison.Ordinal));
+        var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
+
+        Assert.Equal(
+            [new OutcomeKey(8, 3, BranchSiteKind.If, 0), new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            reached);
+    }
+
+    [Fact]
+    public void BranchOnlyAnOverflowingAliasCheckAdmits_IsDead()
+    {
+        var dead = Dead("""
+            module Test.Reach
+
+            error E { NotPositive }
+
+            type Half: Integer
+              check value * 2 > 0 rejects E.NotPositive
+
+            pure Label(h: Half): Integer {
+              if (h.Value > 4611686018427387903) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+
+        var outcome = Assert.Single(dead);
+        Assert.Equal(
+            (new OutcomeKey(9, 3, BranchSiteKind.If, 1), (OutcomeKey?)null, "9", "", "Half"),
+            (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
+    }
+
     private const string RoundedSumSource = """
         module Test.Reach
 

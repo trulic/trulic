@@ -67,6 +67,15 @@ A line takes the strongest evidence of the paths that reach it.
   (`TrulicCoverageTests.ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly`,
   `TrulicCoverageTests.ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly`,
   `OutcomeReachabilityTests.ProvenClaim_ReachesExactlyTheOutcomesItsWhereAdmits`).
+  The domain is the one the claim's proof assumes: the values its inputs'
+  types hold (an `Integer` is a 64-bit value), its `where` with the checks of
+  the functions the `where` calls, and its inputs' alias checks, on no input
+  where their arithmetic overflows. The dead-outcome rule asks over the same
+  values
+  (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes`,
+  `OutcomeReachabilityTests.ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits`,
+  `OutcomeReachabilityTests.ClaimWhoseWhereOverflows_IsNotCreditedWithWhatOnlyTheOverflowReaches`,
+  `OutcomeReachabilityTests.BranchOnlyAnOverflowingAliasCheckAdmits_IsDead`).
 - A `Failed` claim credits nothing: its counterexample is a missing row
   (`TrulicCoverageTests.FailedForallClaim_CreditsNothing`). Nor does a claim
   whose domain no input passes
