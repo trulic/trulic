@@ -33,8 +33,9 @@ namespace Trulic.Verification;
 /// reject, and arithmetic can overflow or divide by zero, so dropping either
 /// would drop a rejection or a defect. Such an outcome keeps its diagnostic
 /// without a fix.</para>
-/// <para>Each removal is checked: the system is analyzed again with it, and a
-/// removal that adds an error (a match left without its catch-all, a body
+/// <para>A system with an analysis error is left as written. Each removal is
+/// checked: the system is analyzed again with it, and a removal that adds an
+/// error (a match left without its catch-all, a body
 /// left without a return) is not applied, so the diagnostic stays without a
 /// fix. Any other dead outcome (a side of an <c>if</c> expression, a guard
 /// leaf, the code after an <c>if</c>) is the author's to remove.</para>
@@ -77,7 +78,11 @@ public static class DeadOutcomeRemoval
         var refused = new HashSet<(int Source, string Text)>();
         for (var pass = 0; pass < MaxPasses; pass++)
         {
-            if (Analyze(current, config, paths, configDirectory) is not { } baseline)
+            // A system that does not analyze is not rewritten: the rule's
+            // answer can rest on a declaration the author has not settled (a
+            // name declared twice), and the editor asks only a clean stage.
+            if (Analyze(current, config, paths, configDirectory) is not { } baseline
+                || baseline.Errors > 0)
                 break;
             var findings = DeadOutcomeRule.Run(baseline.Analysis.Modules, cancellationToken: cancellationToken).Findings;
             var changed = false;
@@ -93,7 +98,7 @@ public static class DeadOutcomeRemoval
                     var trial = current.ToList();
                     trial[index] = output;
                     if (Analyze(trial, config, paths, configDirectory) is not { } after
-                        || after.Errors > baseline.Errors)
+                        || after.Errors > 0)
                         continue;
                     current[index] = output;
                     applied[index]++;
@@ -145,8 +150,10 @@ public static class DeadOutcomeRemoval
 
     /// <summary>
     /// Whether <paramref name="after"/>, in place of <paramref name="before"/>
-    /// among <paramref name="others"/>, adds no analysis error: the check a
-    /// removal passes before it is applied.
+    /// among <paramref name="others"/>, analyzes with no error where
+    /// <paramref name="before"/> did: the check a removal passes before it is
+    /// applied. A system that does not analyze is not rewritten, as
+    /// <see cref="Rewrite"/> leaves it.
     /// </summary>
     public static bool KeepsAnalysis(
         string before,
@@ -164,7 +171,7 @@ public static class DeadOutcomeRemoval
             modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
             return SemanticAnalyzer.Analyze(modules, config).Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
         }
-        return Errors(before) is { } baseline && Errors(after) is { } changed && changed <= baseline;
+        return Errors(before) == 0 && Errors(after) == 0;
     }
 
     /// <summary>A replacement of the text from <c>Start</c> to <c>End</c>

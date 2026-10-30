@@ -1853,8 +1853,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
             if (coordinator.DeadOutcomeFindingAt(uri, line, column, diagnostic.Message) is not var (report, finding))
                 continue;
-            var function = module.Declarations.OfType<FunctionDecl>()
-                .FirstOrDefault(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal));
+            // By name, as the rule names its function: a name declared twice
+            // is neither one, as the rule leaves both out.
+            var named = module.Declarations.OfType<FunctionDecl>()
+                .Where(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal))
+                .Take(2)
+                .ToList();
+            var function = named.Count == 1 ? named[0] : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
                 continue;
             var current = finding with { Function = function };

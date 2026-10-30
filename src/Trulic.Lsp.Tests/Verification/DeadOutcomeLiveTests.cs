@@ -179,6 +179,26 @@ public class DeadOutcomeLiveTests
     }
 
     [Fact]
+    public async Task QuickFix_IsNotOffered_OnceTheModuleDeclaresTheFunctionTwice()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+        Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
+
+        // A second `Sign` below the first leaves the first as Z3 answered it,
+        // but the module no longer analyzes (TRULIC2003), and `trulic compile
+        // fix` leaves such a system as written
+        // (DeadOutcomeRemovalTests.ASystemThatDoesNotAnalyze_IsLeftAsWritten).
+        var sign = DeadElse["module M\n".Length..];
+        workspace.UpdateDocument(Uri, DeadElse + sign);
+
+        Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
+    }
+
+    [Fact]
     public async Task QuickFix_IsNotOffered_WhenTrulicJsonLowersTheCode()
     {
         var workspace = new TrulicWorkspace();

@@ -149,8 +149,14 @@ left out of the report and out of `lines-valid`
 (`TrulicCoverageTests.DeadOutcome_IsCountedOutOfTheTotals_AndItsLineIsDead`,
 `TrulicCoverageTests.CoberturaReport_OmitsTheDeadLine_AndTheDeadOutcome`).
 
-`trulic compile fix` removes a dead outcome where the system still analyzes
-without a new error: a dead `else` goes, and an `if` that ends its block with
+`trulic compile fix` removes a dead outcome only in a system that analyzes
+with no error, and only where it still does after the removal. A system with
+an analysis error (a name declared twice, whose callers the rule may answer
+from either body) is left as written, and the editor's quick fix is not
+offered there either
+(`DeadOutcomeRemovalTests.ASystemThatDoesNotAnalyze_IsLeftAsWritten`,
+`DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheModuleDeclaresTheFunctionTwice`).
+A dead `else` goes, and an `if` that ends its block with
 one side dead becomes its live side, so the last `else { if … }` reads as
 `else`; a dead `then` of an `if` without an `else` takes the statement; a
 dead match arm goes. A removal that would add an error is left to the author,
