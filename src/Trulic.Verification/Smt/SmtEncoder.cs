@@ -184,6 +184,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            RecordOf = RecordsOf(analysis),
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -289,6 +290,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            RecordOf = RecordsOf(analysis),
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -1311,9 +1313,28 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
+    /// <summary>The shape or the entity with checks a type name resolves to
+    /// in <paramref name="analysis"/>, or null (#751).</summary>
+    private static Func<string, CheckedType?> RecordsOf(ModuleAnalysis analysis) => name =>
+    {
+        try
+        {
+            return analysis.BindType(TypeRef.Simple(name)) is { } bound
+                && analysis.ResolvedDeclarationOf(bound) is { } declared
+                ? CheckedType.OfRecord(declared.Declaration)
+                : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    };
+
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
+    // A record's checks hold of it too (#751): no path builds one its checks
+    // refuse, so they are domain axioms of the binding.
     private void AssumeBindingAliasChecks(
         ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
@@ -1325,6 +1346,7 @@ internal sealed class SmtEncoder : IDisposable
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
             AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
+            _exprEncoder.AssumeRecordChecks(z3Const, BaseTypeOrName(typeName));
         }
 
         foreach (var binding in proof.Bindings)
@@ -1337,6 +1359,18 @@ internal sealed class SmtEncoder : IDisposable
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
             AssumeFor(param.Name, param.Type.Name);
+        }
+    }
+
+    private string BaseTypeOrName(string typeName)
+    {
+        try
+        {
+            return _analysis.BaseTypeName(TypeRef.Simple(typeName));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return typeName;
         }
     }
 

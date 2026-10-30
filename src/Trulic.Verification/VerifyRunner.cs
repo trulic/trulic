@@ -374,12 +374,15 @@ public static class VerifyRunner
     }
 
     private static readonly System.Text.RegularExpressions.Regex ThrownLanding = new(
-        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails",
+        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails"
+        // A record's guard (#751): RecordValidationException.
+        + @"|^Not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b",
         System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A landing that threw when a row or the sampler ran (R2.4, #751), read
-    /// by one rule wherever rows run, the command line and the editor alike.
+    /// by one rule wherever rows run, the command line and the editor alike;
+    /// an alias's throw and a record's guard ("Not a valid T") alike.
     /// A row whose own input fails the alias of the parameter it is passed to
     /// fails on every run, before the function does anything: a sure failure
     /// at that input (TRULIC2173), as a constant that fails its alias is. A

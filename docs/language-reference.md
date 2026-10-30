@@ -2121,10 +2121,16 @@ landing the gate proved, the proof and the run disagree. The build then
 reports **`TRULIC3021`**, an error that `trulic.json` cannot lower: it is a
 soundness defect of the gate, to report rather than to work around. The alarm
 needs a proof to accuse: the gate proved every landing of that alias in that
-function. The command line and the editor read a throw by the same rule.
+function. A record's guard throws as an alias does (`Not a valid Account: …`),
+and the build reads its throw by the same rule. The command line and the
+editor read a throw by the same rule.
 Mutation
 analysis judges the landings of each variant, so a variant that leaves a
 landing unproven does not build, and it counts as distinguished by analysis.
+A variant of an alias, or of a shape or an entity with checks, is judged by
+every landing its type reaches, in its module and in each module that imports
+it; a variant of a shape or an entity also owes its transition arrows' proofs
+(§3.6.1, item 16).
 
 `AliasValidationException` is an `ArgumentException` subtype. Its `Error` holds
 the `ValidationError` path, code, and message. `RejectionKind` holds the
@@ -7682,6 +7688,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 - **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against the 64-bit `Integer` range: an `Instant` holds far less than an `Integer`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole 64-bit tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.Length` non-negative.
 - **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.
+- **A record carries its type's checks the same way (#751).** No path builds a shape or an entity its checks refuse: the guard runs at every literal, every `with` and every host entry. So a record parameter, a `forall` binding of a record type and a field that holds a record each carry their type's `check` clauses as domain facts, and a claim over `a.Limit - a.Balance` with `check Balance <= Limit` is not answered with `Account { Balance: 1, Limit: 0 }`. A check reads the record through its fields, so each fact is stated over the projections the check reads, and a record nested in a field carries its own checks to a depth of three. A check this tier does not read gives no fact and refuses nothing, and a record without checks carries none.
 
 `at.in(zone)` refuses: a `Zone` carries a table of transition dates, and no term over an instant's ticks gives the civil label.
 
@@ -7765,7 +7772,8 @@ the term left, so a timeline term reads `Instant`, not `Integer`.
 **A claim's own antecedent raises no obligation, because it states the DOMAIN.**
 A quantified claim says which inputs it is about in three positions: the `where`
 clause, the refined-alias `check` clauses each binding's type carries, and the
-`check` clauses carried by the type of a FIELD the claim projects. The third is
+`check` clauses carried by the type of a FIELD the claim projects, a record's
+own checks among them. The third is
 Z3-only, and for a reason worth stating: the sampler cannot draw a shape, so it
 never reaches a field projection (§6.10 names two positions for that reason,
 not by omission). That domain

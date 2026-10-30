@@ -13,10 +13,10 @@ namespace Trulic.Verification.Tests.Smt;
 /// the arrow's <c>when</c> guard and its own checks as passed, and each field
 /// as the value the update sets it to. A proven arrow owes nothing, and an
 /// arrow guard or an arrow check that restates the record check discharges it.
-/// A fact the gate cannot prove is <c>TRULIC3020</c>: what happened is never
-/// refused by a record check implicitly, only by the arrow's own
-/// <c>check … rejects</c>. A command the gate cannot prove is
-/// <c>TRULIC3020</c> too, until a command can carry the check's rejection.
+/// A command and a fact follow one rule: a record check never refuses an
+/// arrow by itself, only the arrow's own <c>check … rejects</c> does, so an
+/// arrow the gate cannot prove is <c>TRULIC3020</c>, whose remedies are the
+/// arrow's <c>when</c> or its own check against the block's error union.
 /// This replaces the pending stub of <c>vc.invariant</c>, which left every
 /// such arrow Unverified.
 /// </summary>
