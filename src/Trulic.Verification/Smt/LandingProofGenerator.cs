@@ -66,13 +66,13 @@ internal static class LandingProofGenerator
     /// <paramref name="Carried"/> landing owes none, because the clause
     /// carries each rejection it can raise; Z3 only asks whether it fails on
     /// every path (TRULIC2173), and <paramref name="Checks"/> holds every
-    /// check of the alias. A <paramref name="Restated"/> landing owes none,
+    /// check of the type. A <paramref name="Restated"/> landing owes none,
     /// because a guard on its path restates each check; its
     /// <paramref name="Checks"/> is empty.</summary>
     internal sealed record Owed(
         AstNode Node,
         AstNode Value,
-        TypeAliasDecl Alias,
+        CheckedType Type,
         ModuleDecl Declaring,
         IReadOnlyList<CheckClause> Checks,
         bool InLambda,
@@ -144,7 +144,7 @@ internal static class LandingProofGenerator
     }
 
     private static string EntryName(CodeRoot root, Owed landing) =>
-        $"vc.landing.{root.ContextName}.{landing.Alias.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
+        $"vc.landing.{root.ContextName}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
 
     /// <summary>The landings of a root that owe a proof, in the binder's
     /// order, lambdas included, each with its site.</summary>
@@ -155,76 +155,116 @@ internal static class LandingProofGenerator
         var channels = function is null ? ChannelSet.Empty : RejectionChannels.Of(function, analysis.RejectionDomains);
         foreach (var site in sites.Landings)
         {
-            foreach (var (alias, declaring) in site.Aliases)
+            foreach (var (type, declaring) in site.Types)
             {
-                if (owed.Any(o => ReferenceEquals(o.Landing.Node, site.Known) && ReferenceEquals(o.Landing.Alias, alias)))
+                if (owed.Any(o => ReferenceEquals(o.Landing.Node, site.Known) && o.Landing.Type.Equals(type)))
                     continue;
-                var value = ValueOf(site.Known, alias, analysis);
-                var reached = ValueOf(site.Site.Node, alias, site.Known, analysis);
-                if (ResultFlow.Leaves(reached).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
+                var value = ValueOf(site.Known, type, analysis);
+                var reached = ValueOf(site.Site.Node, type, site.Known, analysis);
+                if (ResultFlow.Leaves(reached).All(leaf => JudgedWithoutZ3(leaf, type, analysis)))
                     continue;
                 // A check a guard on the path restates holds there: it owes
                 // no proof and cannot fail on every path.
                 var holding = RestatedGuards.HoldingConditions(site.Site.Guards);
-                var bindings = new Dictionary<string, AstNode>(StringComparer.Ordinal) { ["value"] = value };
-                var open = alias.Checks.Where(check => !RestatedGuards.Restates(check.Condition, bindings, holding)).ToList();
+                var bindings = CheckBindings(type, value);
+                var open = type.Checks.Where(check => !RestatedGuards.Restates(check.Condition, bindings, holding)).ToList();
                 if (open.Count == 0)
                 {
-                    owed.Add((new Owed(site.Known, value, alias, declaring, [], site.InLambda, function,
+                    owed.Add((new Owed(site.Known, value, type, declaring, [], site.InLambda, function,
                         owed.Count, Restated: true), site));
                     continue;
                 }
-                var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, alias, declaring, analysis);
+                var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, type, declaring, analysis);
                 var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
                 var checks = open
-                    .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is not { } kind
+                    .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, type, scope) is not { } kind
                         || !accepted.Any(k => k.SameAs(kind)))
                     .ToList();
                 if (checks.Count == 0)
                 {
                     // Carried: a failure rejects through the clause, unless it
                     // fails on every path.
-                    owed.Add((new Owed(site.Known, value, alias, declaring, open, site.InLambda, function,
+                    owed.Add((new Owed(site.Known, value, type, declaring, open, site.InLambda, function,
                         owed.Count, Carried: true), site));
                     continue;
                 }
-                owed.Add((new Owed(site.Known, value, alias, declaring, checks, site.InLambda, function, owed.Count), site));
+                owed.Add((new Owed(site.Known, value, type, declaring, checks, site.InLambda, function, owed.Count), site));
             }
         }
         return owed;
     }
 
-    /// <summary>The value a landing node lands at <paramref name="alias"/>:
+    /// <summary>
+    /// What each name a check of <paramref name="type"/> reads stands for at
+    /// a landing of <paramref name="value"/>: an alias's <c>value</c> is the
+    /// value; a record's field is the value a literal or a <c>with</c> sets
+    /// it to, or, for a field a <c>with</c> leaves, the base's own field. A
+    /// field a literal leaves to its default binds nothing.
+    /// </summary>
+    internal static Dictionary<string, AstNode> CheckBindings(CheckedType type, AstNode value)
+    {
+        var bindings = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        if (!type.IsRecord)
+        {
+            bindings["value"] = value;
+            return bindings;
+        }
+        var (assignments, copied) = value switch
+        {
+            ConstructExpr construct => (construct.Assignments, (AstNode?)null),
+            WithExpr with => (with.Assignments.OfType<FieldAssignment>().ToList(), with.Base),
+            _ => ((IReadOnlyList<FieldAssignment>)[], null),
+        };
+        foreach (var field in type.Fields)
+        {
+            if (assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
+                bindings[field.Name] = set.Value;
+            else if (copied is not null && !assignments.Any(a => string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)))
+                bindings[field.Name] = copied switch
+                {
+                    IdentifierExpr name => new QualifiedIdentifierExpr([name.Name, field.Name], copied.Location),
+                    QualifiedIdentifierExpr dotted => new QualifiedIdentifierExpr([.. dotted.Parts, field.Name], copied.Location),
+                    _ => new MemberAccessExpr(copied, field.Name, copied.Location),
+                };
+        }
+        return bindings;
+    }
+
+    /// <summary>The value a landing node lands at <paramref name="type"/>:
     /// the argument of an explicit alias call, else the node.</summary>
-    private static AstNode ValueOf(AstNode node, TypeAliasDecl alias, ModuleAnalysis analysis) =>
-        ValueOf(node, alias, node, analysis);
+    private static AstNode ValueOf(AstNode node, CheckedType type, ModuleAnalysis analysis) =>
+        ValueOf(node, type, node, analysis);
 
     /// <summary>The same, for a node of the binder's tree whose typed-table
     /// counterpart is <paramref name="known"/>.</summary>
-    private static AstNode ValueOf(AstNode node, TypeAliasDecl alias, AstNode known, ModuleAnalysis analysis) =>
-        LandingSites.AliasCalled(known, analysis) is { } called && ReferenceEquals(called.Alias, alias)
+    private static AstNode ValueOf(AstNode node, CheckedType type, AstNode known, ModuleAnalysis analysis) =>
+        type.Alias is { } alias
+            && LandingSites.AliasCalled(known, analysis) is { } called && ReferenceEquals(called.Alias, alias)
             && node is CallExpr { Arguments.Count: 1 } call
             ? call.Arguments[0]
             : node;
 
     /// <summary>Whether the build judges this landing without Z3: a constant
-    /// <see cref="LandingConstantJudge"/> evaluates every check of. It passes,
-    /// or the build reports it (TRULIC2173). Any other value, a call over
+    /// <see cref="LandingConstantJudge"/> evaluates every check of, or a
+    /// record whose checks it evaluates over the fields set. It passes, or
+    /// the build reports it (TRULIC2173). Any other value, a call over
     /// constants among them, is the gate's.</summary>
-    private static bool JudgedWithoutZ3(AstNode value, TypeAliasDecl alias, ModuleAnalysis analysis) =>
-        LandingConstantJudge.Judges(value, alias, analysis.BaseTypeName(alias.BaseType) is "Decimal");
+    private static bool JudgedWithoutZ3(AstNode value, CheckedType type, ModuleAnalysis analysis) =>
+        type.Alias is { } alias
+            ? LandingConstantJudge.Judges(value, alias, analysis.BaseTypeName(alias.BaseType) is "Decimal")
+            : LandingConstantJudge.JudgesRecord(value, type.Checks);
 
     // ---------------------------------------------------------------------
     // Sites
     // ---------------------------------------------------------------------
 
     /// <summary>One node that lands: its site, the node the typed table knows
-    /// at that place, the aliases it lands at, whether it runs in a lambda,
-    /// and its place in the binder's order.</summary>
+    /// at that place, the types with checks it lands at, whether it runs in a
+    /// lambda, and its place in the binder's order.</summary>
     private sealed record LandingSite(
         BoundSite Site,
         AstNode Known,
-        IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> Aliases,
+        IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> Types,
         bool InLambda,
         int Order);
 
@@ -286,11 +326,11 @@ internal static class LandingProofGenerator
                 }
                 if (sites._handled.Contains(site.Node))
                     continue;
-                var aliases = LandingSites.LandingsAt(sites.Known(site.Node), analysis);
-                if (aliases.Count == 0)
+                var types = LandingSites.TypesAt(sites.Known(site.Node), analysis);
+                if (types.Count == 0)
                     continue;
                 var inLambda = sites.Lambdas.Any(l => sites.Within(site.Node, l.Lambda));
-                sites.Landings.Add(new LandingSite(site, sites.Known(site.Node), aliases, inLambda, order));
+                sites.Landings.Add(new LandingSite(site, sites.Known(site.Node), types, inLambda, order));
             }
             return sites;
         }
@@ -310,11 +350,11 @@ internal static class LandingProofGenerator
                 return true;
             if (_handled.Contains(node))
                 return false;
-            var landings = LandingSites.LandingsAt(Known(node), _analysis);
+            var landings = LandingSites.TypesAt(Known(node), _analysis);
             if (landings.Count == 0)
                 return false;
-            foreach (var (alias, _) in landings)
-                foreach (var leaf in ResultFlow.Leaves(ValueOf(node, alias, Known(node), _analysis)))
+            foreach (var (type, _) in landings)
+                foreach (var leaf in ResultFlow.Leaves(ValueOf(node, type, Known(node), _analysis)))
                     if (!ReferenceEquals(leaf, node))
                         _results.Add(leaf);
             return true;
@@ -427,7 +467,7 @@ internal static class LandingProofGenerator
         {
             if (landing.Restated)
                 return new Outcome(Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
-            var value = ValueOf(site.Site.Node, landing.Alias, site.Known, _analysis);
+            var value = ValueOf(site.Site.Node, landing.Type, site.Known, _analysis);
             var leaves = ResultFlow.Leaves(value).ToList();
             if (leaves.Count == 1 && ReferenceEquals(leaves[0], value))
                 return ProveAt(landing, landing.Value, site.Site, site.Order, value, sourceFile);
@@ -438,7 +478,7 @@ internal static class LandingProofGenerator
             Outcome? proved = null;
             foreach (var leaf in leaves)
             {
-                if (JudgedWithoutZ3(leaf, landing.Alias, _analysis))
+                if (JudgedWithoutZ3(leaf, landing.Type, _analysis))
                     continue;
                 var shown = _sites.Known(leaf);
                 var outcome = _sites.ByNode.TryGetValue(leaf, out var at)
@@ -481,7 +521,7 @@ internal static class LandingProofGenerator
             {
                 if (landing.Carried)
                     return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
-                return CannotProve(landing, shown, sourceFile, target, Unreadable(landing.Alias.Name, ex),
+                return CannotProve(landing, shown, sourceFile, target, Unreadable(landing.Type.Name, ex),
                     VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
             facts.AddRange(StandingAxioms());
@@ -555,8 +595,8 @@ internal static class LandingProofGenerator
             var passes = new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
             if (reading.Unread.Count > 0)
                 return passes;
-            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
-            var checks = landing.Alias.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
+            var env = CheckEnv(landing.Type, term);
+            var checks = landing.Type.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
             facts.AddRange(StandingAxioms());
             using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
@@ -604,15 +644,15 @@ internal static class LandingProofGenerator
                 if (!inside && (earlier.Order >= order || _sites.Within(site.Node, earlier.Site.Node)))
                     continue;
                 var facts = new List<BoolExpr>();
-                foreach (var (alias, _) in earlier.Aliases)
+                foreach (var (type, _) in earlier.Types)
                 {
-                    var value = ValueOf(earlier.Site.Node, alias, earlier.Known, _analysis);
+                    var value = ValueOf(earlier.Site.Node, type, earlier.Known, _analysis);
                     var reading = Read(earlier.Site, value);
                     if (reading.Term is not { } term)
                         continue;
                     try
                     {
-                        var passes = AllChecks(alias, term);
+                        var passes = AllChecks(type, term);
                         facts.AddRange(reading.Facts);
                         facts.Add(passes);
                     }
@@ -1024,7 +1064,42 @@ internal static class LandingProofGenerator
                     _encoder.TrimPath(depth);
                 }
             }
+            // A record passed its checks where it was built: every construction
+            // runs them (§3.6), and a host entry re-checks a record it is
+            // handed, so each is a fact about its fields.
+            if (RecordOf(type) is { } record)
+            {
+                foreach (var check in record.Checks)
+                {
+                    var depth = _encoder.PathDepth;
+                    try
+                    {
+                        if (_encoder.Encode(check.Condition, CheckEnv(record, input)) is BoolExpr holds)
+                            facts.Add(holds);
+                    }
+                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    {
+                        _encoder.TrimPath(depth);
+                    }
+                }
+            }
             return (input, facts);
+        }
+
+        /// <summary>The shape or the entity with checks <paramref name="type"/>
+        /// names, or null.</summary>
+        private CheckedType? RecordOf(TypeRef type)
+        {
+            try
+            {
+                return _analysis.BindType(type) is { } bound && _analysis.ResolvedDeclarationOf(bound) is { } declared
+                    ? CheckedType.OfRecord(declared.Declaration)
+                    : null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -1106,22 +1181,39 @@ internal static class LandingProofGenerator
             }
         }
 
-        private BoolExpr AllChecks(TypeAliasDecl alias, Expr term)
+        private BoolExpr AllChecks(CheckedType type, Expr term)
         {
-            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
-            var holds = alias.Checks.Select(check => _encoder.EncodeBool(check.Condition, env)).ToArray();
+            var env = CheckEnv(type, term);
+            var holds = type.Checks.Select(check => _encoder.EncodeBool(check.Condition, env)).ToArray();
             return holds.Length == 1 ? holds[0] : _ctx.MkAnd(holds);
+        }
+
+        /// <summary>The names a check of <paramref name="type"/> reads, over
+        /// the value <paramref name="term"/>: an alias's <c>value</c>, or
+        /// each field of the record, read as the projection a member access
+        /// reads.</summary>
+        private Dictionary<string, Expr> CheckEnv(CheckedType type, Expr term)
+        {
+            var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
+            if (!type.IsRecord)
+            {
+                env["value"] = term;
+                return env;
+            }
+            foreach (var field in type.Fields)
+                env[field.Name] = _encoder.Project(term, field.Name);
+            return env;
         }
 
         /// <summary>The checks the landing owes, each read where every check
         /// before it passed, as the emitted validator reads them.</summary>
         private (BoolExpr Holds, List<(CheckClause, BoolExpr)> Checks) OwedCondition(Owed landing, Expr term)
         {
-            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
+            var env = CheckEnv(landing.Type, term);
             var passed = new List<BoolExpr>();
             var owed = new List<BoolExpr>();
             var checks = new List<(CheckClause, BoolExpr)>();
-            foreach (var check in landing.Alias.Checks)
+            foreach (var check in landing.Type.Checks)
             {
                 var holds = _encoder.EncodeBool(check.Condition, env);
                 if (landing.Checks.Contains(check))
@@ -1188,23 +1280,28 @@ internal static class LandingProofGenerator
     private static Outcome Counterexample(
         Owed landing, AstNode shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, CheckClause check)
     {
-        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
+        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Type.Name);
         var spelled = Describe(shown);
         // An element of an uninterpreted sort (a `String` Z3 holds as an
-        // opaque value) names nothing the author can write, so the message
-        // says a value was found without showing Z3's internal name for it.
-        var found = SmtEncoder.Readable(value) is null
+        // opaque value, a record) names nothing the author can write, so the
+        // message says a value was found without showing Z3's internal name
+        // for it.
+        var found = landing.Type.IsRecord && bindings.Count > 0
+            ? $"Z3 found that for {string.Join(", ", bindings)} it fails"
+            : landing.Type.IsRecord || SmtEncoder.Readable(value) is null
             ? bindings.Count == 0
-                ? "Z3 found a value of it"
-                : $"Z3 found that for {string.Join(", ", bindings)} it has a value"
+                ? "Z3 found a value of it, which fails"
+                : $"Z3 found that for {string.Join(", ", bindings)} it has a value, which fails"
             : shown is IdentifierExpr || bindings.Count == 0
-            ? $"Z3 found it can be {value}"
-            : $"Z3 found that for {string.Join(", ", bindings)} it is {value}";
+            ? $"Z3 found it can be {value}, which fails"
+            : $"Z3 found that for {string.Join(", ", bindings)} it is {value}, which fails";
         var message =
-            $"`{spelled}` may not be a valid {landing.Alias.Name}: "
-            + $"{found}, which fails `{Describe(check.Condition)}`"
+            $"`{spelled}` may not be a valid {landing.Type.Name}: "
+            + $"{found} `{Describe(check.Condition)}`"
             + (rejection is null ? "." : $" ({rejection}).");
-        return Report(landing, sourceFile, target, VerificationState.Failed, VerificationFailureReason.ProofDisproven, message);
+        // A record's remedies name the check Z3 found failing.
+        var help = landing.Type.IsRecord ? RecordRemedies(landing, check) : null;
+        return Report(landing, sourceFile, target, VerificationState.Failed, VerificationFailureReason.ProofDisproven, message, help);
     }
 
     private static Outcome CannotProve(
@@ -1212,7 +1309,7 @@ internal static class LandingProofGenerator
         VerificationState state, VerificationFailureReason reason)
     {
         var message =
-            $"cannot prove that `{Describe(shown)}` is a valid {landing.Alias.Name}: "
+            $"cannot prove that `{Describe(shown)}` is a valid {landing.Type.Name}: "
             + $"Z3 does not read {unread}.";
         return Report(landing, sourceFile, target, state, reason, message);
     }
@@ -1221,9 +1318,9 @@ internal static class LandingProofGenerator
     /// every path (TRULIC2173).</summary>
     private static Outcome SureFailure(Owed landing, AstNode shown, string sourceFile, string target, CheckClause check)
     {
-        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
+        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Type.Name);
         var message =
-            $"`{Describe(shown)}` is never a valid {landing.Alias.Name}: it fails "
+            $"`{Describe(shown)}` is never a valid {landing.Type.Name}: it fails "
             + $"`{Describe(check.Condition)}`"
             + (rejection is null ? "" : $" ({rejection})")
             + " wherever the code reaches it. "
@@ -1269,7 +1366,7 @@ internal static class LandingProofGenerator
         Owed landing, string sourceFile, string target, VerificationState state, string? message,
         VerificationFailureReason? reason) =>
         new(
-            EntryName: $"vc.landing.{target}.{landing.Alias.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}",
+            EntryName: $"vc.landing.{target}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}",
             SourceFile: sourceFile,
             Line: landing.Value.Location.Line,
             Column: landing.Value.Location.Column,
@@ -1294,7 +1391,7 @@ internal static class LandingProofGenerator
     {
         if (reason != SureFailureReason)
             return Remedies(landing);
-        var rejection = LandingConstantJudge.RejectionSpelling(landing.Checks[0], landing.Alias);
+        var rejection = LandingConstantJudge.RejectionSpelling(landing.Checks[0], landing.Type.Name);
         return rejection is null
             ? "land a value the checks accept."
             : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
@@ -1302,10 +1399,12 @@ internal static class LandingProofGenerator
 
     internal static string Remedies(Owed landing)
     {
-        var alias = landing.Alias.Name;
+        if (landing.Type.IsRecord)
+            return RecordRemedies(landing);
+        var alias = landing.Type.Name;
         var value = Describe(landing.Value);
         var check = landing.Checks[0];
-        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
+        var rejection = LandingConstantJudge.RejectionSpelling(check, alias);
         var remedies = new List<string>
         {
             landing.Value is IdentifierExpr id
@@ -1316,6 +1415,26 @@ internal static class LandingProofGenerator
                 ? $"handle it with `match {alias}({value}) {{ … }}`"
                 : $"handle it with `match {alias}({value}) {{ {rejection} => …  w => … }}`",
         };
+        if (!landing.InLambda && rejection is not null)
+            remedies.Add($"declare the rejection: `rejects {rejection}`");
+        return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";
+    }
+
+    /// <summary>
+    /// The remedies for a record: guard the fields the first owed check
+    /// reads, the check spelled over the values the record is built from;
+    /// take the record as a parameter, so the caller builds it; or declare
+    /// the rejection. A record has no handling form.
+    /// </summary>
+    private static string RecordRemedies(Owed landing, CheckClause? failing = null)
+    {
+        var record = landing.Type.Name;
+        var check = failing ?? landing.Checks[0];
+        var rejection = LandingConstantJudge.RejectionSpelling(check, record);
+        var remedies = new List<string>();
+        if (RestatedGuards.Spelled(check.Condition, CheckBindings(landing.Type, landing.Value)) is { } guard)
+            remedies.Add($"guard the landing with `if ({guard}) {{ … }}`");
+        remedies.Add($"take the record as a `{record}` parameter, so the caller builds it");
         if (!landing.InLambda && rejection is not null)
             remedies.Add($"declare the rejection: `rejects {rejection}`");
         return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";

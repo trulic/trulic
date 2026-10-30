@@ -487,6 +487,24 @@ public sealed record Basket(
         return this;
     }
 
+    /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Basket __Land(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity, global::System.Func<object, bool> __accepts)
+    {
+        try { return new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity); }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Basket __Landed(global::System.Func<object, bool> __accepts)
+    {
+        try { __Guard(this.Owner, this.Lines, this.Labels, this.Note, this.Pay, this.PlacedAt, this.Count, this.Capacity); return this; }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
     /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
     [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     public static Basket __Unguarded(global::System.Func<Basket> build)

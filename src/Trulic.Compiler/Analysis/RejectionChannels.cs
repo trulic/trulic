@@ -162,6 +162,12 @@ internal static class AliasRejectionKinds
         CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope) =>
         KindOf(check, declaringModule, alias.Name, alias.Checks, ownerScope);
 
+    /// <summary>The rejection a check of a checked type (an alias, a shape or
+    /// an entity) names, as for an alias.</summary>
+    public static RejectionKind? KindOf(
+        CheckClause check, string declaringModule, CheckedType type, RejectionScope ownerScope) =>
+        KindOf(check, declaringModule, type.Name, type.Checks, ownerScope);
+
     /// <summary>The rejection a check of <paramref name="owner"/> (an alias,
     /// a shape or an entity) names, as for an alias.</summary>
     public static RejectionKind? KindOf(
@@ -379,12 +385,19 @@ internal static class RejectionChannels
     /// </para>
     /// </summary>
     public static IReadOnlyList<RejectionKind> AcceptedAt(
-        ChannelSet channels, TypeAliasDecl alias, ModuleDecl aliasModule, ModuleAnalysis analysis)
+        ChannelSet channels, TypeAliasDecl alias, ModuleDecl aliasModule, ModuleAnalysis analysis) =>
+        AcceptedAt(channels, CheckedType.Of(alias), aliasModule, analysis);
+
+    /// <summary>The kinds the clause carries of those a landing at
+    /// <paramref name="type"/>, an alias, a shape or an entity, can reject
+    /// with, as for an alias.</summary>
+    public static IReadOnlyList<RejectionKind> AcceptedAt(
+        ChannelSet channels, CheckedType type, ModuleDecl typeModule, ModuleAnalysis analysis)
     {
         var kinds = new List<RejectionKind>();
         if (channels.IsEmpty)
             return kinds;
-        foreach (var kind in LandingKinds(alias, aliasModule.Name, ScopeOf(aliasModule, analysis)))
+        foreach (var kind in LandingKinds(type, typeModule.Name, ScopeOf(typeModule, analysis)))
             if (channels.Kinds.FirstOrDefault(k => k.SameAs(kind)) is { } carried
                 && !kinds.Any(k => k.SameAs(carried)))
                 kinds.Add(carried);
@@ -408,16 +421,17 @@ internal static class RejectionChannels
     }
 
     /// <summary>
-    /// The kinds a landing at <paramref name="alias"/> can reject with: one per
-    /// check, through the alias chain is the caller's concern. Resolved in the
-    /// scope of the module that declares the alias.
+    /// The kinds a landing at <paramref name="type"/> (an alias, a shape or an
+    /// entity) can reject with: one per check, through the alias chain is the
+    /// caller's concern. Resolved in the scope of the module that declares
+    /// the type.
     /// </summary>
     public static IReadOnlyList<RejectionKind> LandingKinds(
-        TypeAliasDecl alias, string declaringModule, RejectionScope ownerScope)
+        CheckedType type, string declaringModule, RejectionScope ownerScope)
     {
         var kinds = new List<RejectionKind>();
-        foreach (var check in alias.Checks)
-            if (AliasRejectionKinds.KindOf(check, declaringModule, alias, ownerScope) is { } kind
+        foreach (var check in type.Checks)
+            if (AliasRejectionKinds.KindOf(check, declaringModule, type, ownerScope) is { } kind
                 && !kinds.Any(k => k.SameAs(kind)))
                 kinds.Add(kind);
         return kinds;

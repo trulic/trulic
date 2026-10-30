@@ -563,6 +563,24 @@ public sealed record Amount(
         return this;
     }
 
+    /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Amount __Land(long V, global::System.Func<object, bool> __accepts)
+    {
+        try { return new Amount(V); }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Amount __Landed(global::System.Func<object, bool> __accepts)
+    {
+        try { __Guard(this.V); return this; }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
     /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
     [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
     public static Amount __Unguarded(global::System.Func<Amount> build)

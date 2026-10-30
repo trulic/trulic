@@ -170,6 +170,31 @@ internal static class LandingConstantJudge
         node is ListExpr or SomeExpr
             or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
 
+    /// <summary>Whether this judge decides the record a literal or a
+    /// <c>with</c> builds: every check of <paramref name="checks"/> evaluates
+    /// over the fields it sets. Such a landing needs no proof: it passes, or
+    /// the build reports it (<see cref="Analyze"/>).</summary>
+    internal static bool JudgesRecord(AstNode value, IReadOnlyList<CheckClause> checks)
+    {
+        var fields = value switch
+        {
+            ConstructExpr construct => construct.Assignments,
+            WithExpr with => with.Assignments.OfType<FieldAssignment>().ToList(),
+            _ => null,
+        };
+        if (fields is null)
+            return false;
+        var environment = FieldsOf(fields);
+        foreach (var check in checks)
+        {
+            if (Evaluate(check.Condition, environment) is not bool holds)
+                return false;
+            if (!holds)
+                return true;
+        }
+        return true;
+    }
+
     /// <summary>Whether this judge decides <paramref name="value"/> at
     /// <paramref name="alias"/>: a constant every check of which it
     /// evaluates. Such a landing needs no proof: it passes, or the build

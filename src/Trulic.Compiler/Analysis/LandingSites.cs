@@ -3,9 +3,11 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// The alias landings a body makes (#751): every place a value enters an alias
+/// The landings a body makes (#751): every place a value enters an alias
 /// slot and runs the alias's checks, read off the typing pass's conversions,
-/// plus every explicit alias call. A landing is a call that can reject, so the
+/// plus every explicit alias call, and every record literal or <c>with</c> of
+/// a shape or an entity that has checks, which builds the record and runs its
+/// checks wherever it stands. A landing is a call that can reject, so the
 /// contract obligations count the rejections a landing leaves the function as
 /// (<see cref="RejectionChannels.AcceptedAt"/>) exactly as they count a
 /// <c>reject</c> statement.
@@ -19,11 +21,11 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class LandingSites
 {
-    /// <summary>One landing: the node that lands, and the alias it lands at
-    /// with the module that declares it.</summary>
-    internal readonly record struct Landing(AstNode Node, TypeAliasDecl Alias, ModuleDecl Declaring)
+    /// <summary>One landing: the node that lands, and the type with checks
+    /// it lands at with the module that declares it.</summary>
+    internal readonly record struct Landing(AstNode Node, CheckedType Type, ModuleDecl Declaring)
     {
-        /// <summary>The name of the module that declares the alias.</summary>
+        /// <summary>The name of the module that declares the type.</summary>
         public string Module => Declaring.Name;
     }
 
@@ -121,7 +123,42 @@ internal static class LandingSites
             ? (called, declaration.Module)
             : null;
 
-    /// <summary>The landings under <paramref name="root"/> at an alias with a
+    /// <summary>
+    /// The shape or the entity with checks that <paramref name="node"/>
+    /// builds, with the module that declares it: a record literal, and a
+    /// <c>with</c>, which builds a new record from its base and re-runs every
+    /// check. Null for any other node. A record is built wherever its literal
+    /// stands, so one in a comparison lands too.
+    /// </summary>
+    public static (CheckedType Record, ModuleDecl Declaring)? RecordLandingAt(AstNode node, ModuleAnalysis analysis)
+    {
+        var built = node switch
+        {
+            ConstructExpr { OptionAliasWrap: false } construct => analysis.Typed.TypeOf(construct),
+            WithExpr with => analysis.Typed.TypeOf(with.Base),
+            _ => null,
+        };
+        return built is not null
+            && analysis.DeclarationOf(built) is { } declaration
+            && CheckedType.OfRecord(declaration.Declaration) is { } record
+                ? (record, declaration.Module)
+                : null;
+    }
+
+    /// <summary>Every type with checks <paramref name="node"/> lands at: each
+    /// alias (<see cref="LandingsAt"/>) and the record it builds
+    /// (<see cref="RecordLandingAt"/>).</summary>
+    public static IReadOnlyList<(CheckedType Type, ModuleDecl Declaring)> TypesAt(AstNode node, ModuleAnalysis analysis)
+    {
+        var found = new List<(CheckedType, ModuleDecl)>();
+        foreach (var (alias, declaring) in LandingsAt(node, analysis))
+            found.Add((CheckedType.Of(alias), declaring));
+        if (RecordLandingAt(node, analysis) is { } record)
+            found.Add(record);
+        return found;
+    }
+
+    /// <summary>The landings under <paramref name="root"/> at a type with a
     /// check, in source order.</summary>
     public static IReadOnlyList<Landing> In(AstNode? root, ModuleAnalysis analysis)
     {
@@ -136,16 +173,16 @@ internal static class LandingSites
             if (node is LambdaExpr)
                 return;
             if (!IsHandledMatch(node, analysis))
-                foreach (var (alias, declaring) in LandingsAt(node, analysis))
-                    Add(node, alias, declaring);
+                foreach (var (type, declaring) in TypesAt(node, analysis))
+                    Add(node, type, declaring);
             foreach (var child in Children(node, analysis))
                 Walk(child);
         }
 
-        void Add(AstNode node, TypeAliasDecl alias, ModuleDecl declaring)
+        void Add(AstNode node, CheckedType type, ModuleDecl declaring)
         {
-            if (!landings.Any(l => ReferenceEquals(l.Node, node) && ReferenceEquals(l.Alias, alias)))
-                landings.Add(new Landing(node, alias, declaring));
+            if (!landings.Any(l => ReferenceEquals(l.Node, node) && l.Type.Equals(type)))
+                landings.Add(new Landing(node, type, declaring));
         }
     }
 

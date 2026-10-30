@@ -1911,9 +1911,9 @@ internal sealed class SmtEncoder : IDisposable
     {
         foreach (var landing in LandingSites.InFunction(fn, _analysis))
             if (!_modelledLandings.Contains(landing.Node)
-                && RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Declaring, _analysis).Count > 0)
+                && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
                 throw new EncoderUnknownException(
-                    $"a landing at `{landing.Alias.Name}` that rejects is in a position the SMT tier does not encode");
+                    $"a landing at `{landing.Type.Name}` that rejects is in a position the SMT tier does not encode");
     }
 
     private Expr? EncodeBlock(Block block, Environment env, string? resultBaseType = null)
@@ -1945,7 +1945,7 @@ internal sealed class SmtEncoder : IDisposable
     /// <summary>
     /// The rejections a landing of <paramref name="value"/> (encoded as
     /// <paramref name="encoded"/>) adds (#751): for each alias the node lands
-    /// at, each check whose rejection the innermost clause carries rejects
+    /// at, and the record it builds, each check whose rejection the innermost clause carries rejects
     /// where it fails and every check before it passed. A check the clause does
     /// not carry throws, which a row does not model; it adds nothing. The
     /// expression encoder calls it for every node it encodes, so a `let`, a
@@ -1957,21 +1957,27 @@ internal sealed class SmtEncoder : IDisposable
             return;
         var channels = _channelFrames[^1];
         var guard = _exprEncoder.CurrentPathGuard();
-        foreach (var (alias, declaring) in LandingSites.LandingsAt(value, _analysis))
+        foreach (var (type, declaring) in LandingSites.TypesAt(value, _analysis))
         {
-            var accepted = RejectionChannels.AcceptedAt(channels, alias, declaring, _analysis);
+            var accepted = RejectionChannels.AcceptedAt(channels, type, declaring, _analysis);
             if (accepted.Count == 0)
                 continue;
             _modelledLandings.Add(value);
+            // An alias's check reads `value`; a record's reads its fields, each
+            // the field of the record the landing builds.
             var checkEnv = new Environment();
-            checkEnv.Bind("value", encoded);
+            if (type.IsRecord)
+                foreach (var field in type.Fields)
+                    checkEnv.Bind(field.Name, _exprEncoder.Project(encoded, field.Name));
+            else
+                checkEnv.Bind("value", encoded);
             BoolExpr passed = _ctx.MkTrue();
             var scope = RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
-            foreach (var check in alias.Checks)
+            foreach (var check in type.Checks)
             {
                 if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
-                    throw new EncoderUnknownException("an alias check at a landing did not encode as Boolean");
-                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope);
+                    throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
                 var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
                 if (carried is not null)
                 {

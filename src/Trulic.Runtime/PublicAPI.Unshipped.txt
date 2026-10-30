@@ -357,6 +357,7 @@ Trulic.Runtime.Landing
 static Trulic.Runtime.Landing.Land<TValue, TAlias>(TValue value, System.Func<TValue, TAlias>! land, System.Func<object!, bool>! accepts) -> TAlias
 Trulic.Runtime.LandingRejectionException
 Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.AliasValidationException! failure) -> void
+Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.RecordValidationException! failure) -> void
 Trulic.Runtime.LandingRejectionException.Kind.get -> object!
 Trulic.Runtime.IRejectionUnion
 Trulic.Runtime.IRejectionUnion.Kind.get -> object!

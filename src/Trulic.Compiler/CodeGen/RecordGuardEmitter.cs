@@ -107,6 +107,32 @@ internal static class RecordGuardEmitter
         sb.AppendLine("        return this;");
         sb.AppendLine("    }");
         sb.AppendLine();
+        // A record built in a function whose clause carries a rejection its
+        // checks name lands there (#751): the guard's failure with such a
+        // rejection leaves the function as its error. The arguments, and a
+        // `with`'s fields, are evaluated before the guard runs, so a callee's
+        // throw is never converted.
+        var accepts = $"global::System.Func<object, bool> __accepts";
+        var landed = $"catch ({EmittedTypeNames.RecordValidationException} __failed) when (__failed.Rejection is {{ }} __kind && __accepts(__kind))";
+        var rethrow = $"throw new {EmittedTypeNames.LandingRejectionException}(__kind, __failed);";
+        sb.AppendLine("    /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>");
+        sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+        sb.AppendLine($"    public static {type} __Land({(parameters.Length == 0 ? accepts : $"{parameters}, {accepts}")})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        try {{ return new {type}({arguments}); }}");
+        sb.AppendLine($"        {landed}");
+        sb.AppendLine($"        {{ {rethrow} }}");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>");
+        sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
+        sb.AppendLine($"    public {type} __Landed({accepts})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        try {{ __Guard({own}); return this; }}");
+        sb.AppendLine($"        {landed}");
+        sb.AppendLine($"        {{ {rethrow} }}");
+        sb.AppendLine("    }");
+        sb.AppendLine();
         sb.AppendLine("    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>");
         sb.AppendLine("    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
         sb.AppendLine($"    public static {type} __Unguarded(global::System.Func<{type}> build)");

@@ -5270,11 +5270,19 @@ public static partial class ExpressionEmitter
     /// is a shape or an entity with checks: C#'s copy runs no constructor, and
     /// Trulic's <c>with</c> re-runs every check (§3.6).
     /// </summary>
-    internal static string Rechecked(string built, Analysis.BoundType? type) =>
-        type is not null
-        && _typeAnalysis?.DeclarationOf(type)?.Declaration is ShapeDecl { Checks.Count: > 0 } or EntityDecl { Checks.Count: > 0 }
-            ? $"{built}.__Rechecked()"
-            : built;
+    internal static string Rechecked(string built, Analysis.BoundType? type, bool land = true)
+    {
+        if (type is null
+            || _typeAnalysis?.DeclarationOf(type)?.Declaration is not (ShapeDecl { Checks.Count: > 0 } or EntityDecl { Checks.Count: > 0 }))
+            return built;
+        // Where the function's clause carries a rejection the checks name,
+        // the `with` lands through `__Landed` (#751).
+        var accepted = land ? AcceptedRecordPatterns(type) : [];
+        if (accepted.Count == 0)
+            return $"{built}.__Rechecked()";
+        _landingEmitted = true;
+        return $"{built}.__Landed(static (object __k) => __k is {string.Join(" or ", accepted)})";
+    }
 
     private static TypeRef? ResolvePathType(
         Analysis.BoundType? root, IReadOnlyList<string> path)
@@ -5500,7 +5508,9 @@ public static partial class ExpressionEmitter
         var inner = path.Count == 2
             ? $"{path[1]} = {value}"
             : BuildDeepWith(fieldRoot, fieldType, path.Skip(1).ToList(), value);
-        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", fieldType);
+        // A record a nested path rebuilds is no landing of the body: it
+        // keeps its throw.
+        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", fieldType, land: false);
         return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 
@@ -6559,7 +6569,16 @@ public static partial class ExpressionEmitter
             if (fieldType is not null)
                 fieldType = FieldTypeAt(ctor, a.Path[0], fieldType);
             return $"{path}: {emitValue(a.Value, fieldType)}";
-        });
+        }).ToList();
+        // A record whose checks name a rejection the function's clause
+        // carries lands through its own `__Land` (#751).
+        var accepted = AcceptedRecordPatterns(resolvedConstruct);
+        if (accepted.Count > 0)
+        {
+            _landingEmitted = true;
+            assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
+            return $"{typeName}.__Land({string.Join(", ", assignments)})";
+        }
         return $"new {typeName}({string.Join(", ", assignments)})";
     }
 

@@ -117,7 +117,7 @@ public class LiteralLandingTests
 
         var at = At(Sites, line, literal);
         var landing = Assert.Single(landings, l => (l.Node.Location.Line, l.Node.Location.Column) == at);
-        Assert.Equal(alias, landing.Alias.Name);
+        Assert.Equal(alias, landing.Type.Name);
     }
 
     [Fact]

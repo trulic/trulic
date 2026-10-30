@@ -2081,6 +2081,29 @@ fails `Balance >= 0 - Limit` (Account.Overdrawn) ``). A check that reads a field
 the build does not read, or calls a function, leaves the record to the gate.
 A row's expectation is not judged, because the emitted row guards it.
 
+**A record is a landing too.** A record literal or a `with` of a shape or an
+entity that has checks builds the record, and its guard runs the checks
+there, wherever it stands, a comparison included (§3.6). So it lands as an
+alias value does: in a function whose `rejects` clause carries the rejection a
+failed check names, the function returns it; the obligations count it, so the
+clause owes a row for it (`TRULIC3002`) and a carried rejection no landing
+raises is dead (`TRULIC3003`); elsewhere a failed check throws
+`RecordValidationException`. A record built in a lambda keeps its throw, and
+a record a nested path rebuilds (`with { A.B: v }`) is no landing of the body.
+The gate proves each check the clause does not carry. A check reads the
+record's fields, so Z3 reads each one as the value the literal sets it to, or,
+for a field a `with` keeps, as the base's own; and a record the function is
+given passed its checks, since every construction runs them and a host entry
+re-checks a record it is handed, so they are facts about its fields. A guard
+that restates a check with the fields read as those values proves it:
+`if (n >= 0) { return Account { Balance: n, Limit: 10 }; }` proves
+`Balance >= 0`. Where Z3 cannot prove a check, the build fails with
+`TRULIC3020` at the literal or the `with`:
+`` `Account { Balance: n, Limit: 10 }` may not be a valid Account: Z3 found
+that for n = -1 it fails `Balance >= 0` (Account.Negative). `` The help line
+names the remedies: guard the fields the failing check reads, take the record
+as a parameter, so the caller builds it, or declare the rejection.
+
 A landing whose rejection the clause carries owes no proof. But Z3 also asks
 whether any value that the landing can take passes the alias's checks. When
 the code reaches the landing and none does, as for

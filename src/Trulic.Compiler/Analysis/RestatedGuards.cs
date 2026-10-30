@@ -58,6 +58,14 @@ internal static class RestatedGuards
         return bound is not null && holding.Contains(TrulicExpressionFormatter.Format(bound));
     }
 
+    /// <summary><paramref name="check"/> as source, with
+    /// <paramref name="bindings"/> read for the names it reads: the guard
+    /// that restates it. Null where a form is not read here.</summary>
+    public static string? Spelled(AstNode check, IReadOnlyDictionary<string, AstNode> bindings) =>
+        Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal)) is { } bound
+            ? TrulicExpressionFormatter.Format(bound)
+            : null;
+
     private static bool Mentions(AstNode node, string name) => node switch
     {
         IdentifierExpr id => string.Equals(id.Name, name, StringComparison.Ordinal),

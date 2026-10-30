@@ -758,6 +758,11 @@ internal static class GateProvenanceAudit
                 "the literal forms and the landing positions are hand-kept lists (#751); each "
                 + "cell is one function in one compiled fixture, and each test invokes it and "
                 + "asserts the exact value, rejection or throw"),
+            ["RecordLandingE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape whose checks name rejections (#751); each "
+                + "test invokes one function that builds or copies the record at one landing "
+                + "position and asserts the exact Result, rejection or throw"),
             ["RecursiveAliasLoadE2ETests"] = new(
                 NoClaim, "",
                 "hand-kept aliases that name themselves through an inline generic value type "

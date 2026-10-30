@@ -71,6 +71,21 @@ public class LandingQuickFixTests
     }
 
     [Fact]
+    public void ARecordsCounterexample_IsRead()
+    {
+        // A record's counterexample names the inputs and the check it fails,
+        // not the record Z3 built (#751).
+        var reading = LandingQuickFixes.Read(
+            "`Account { Balance: n, Limit: 10 }` may not be a valid Account: Z3 found that for n = -1 it fails `Balance >= 0` (Account.Negative).");
+
+        Assert.NotNull(reading);
+        Assert.Equal("Account { Balance: n, Limit: 10 }", reading.Expression);
+        Assert.Equal("Account", reading.Alias);
+        Assert.Equal("Account.Negative", reading.Rejection);
+        Assert.Equal("-1", reading.Inputs["n"]);
+    }
+
+    [Fact]
     public void ALandingZ3CannotRead_HasNoRejectionToDeclare()
     {
         var reading = LandingQuickFixes.Read(
