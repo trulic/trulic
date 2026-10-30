@@ -78,6 +78,38 @@ public class DeadOutcomeLiveTests
     }
 
     [Fact]
+    public async Task DeadElse_LoweredInTrulicJson_IsPublishedAtTheLoweredSeverity()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        // `trulic compile` reads the same override and reports a warning
+        // (CompileCommandTests.DeadOutcome_LoweredToAWarning_…).
+        workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.Warning);
+        var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.Equal(
+            ("TRULIC3022", Message, OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Warning, 13, 15),
+            (dead.Code!.Value.String, dead.Message, dead.Severity, dead.Range.Start.Line, dead.Range.Start.Character));
+
+        workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.None);
+        Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+    }
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig Lowered(Trulic.Compiler.Config.ConfigSeverityOverride severity) =>
+        Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                [DiagnosticCodes.UnreachableOutcome] = severity,
+            },
+        };
+
+    [Fact]
     public async Task AnEditThatMakesTheElseLive_ClearsTheFinding()
     {
         var workspace = new TrulicWorkspace();

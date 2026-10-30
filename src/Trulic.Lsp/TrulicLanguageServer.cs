@@ -15,6 +15,7 @@ using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
 namespace Trulic.Lsp;
@@ -405,20 +406,28 @@ public static class TrulicLanguageServer
     /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
     /// can be asserted directly in a test rather than only the converter in
     /// isolation.
+    /// <para>Every channel's diagnostics pass the project's <c>trulic.json</c>
+    /// <c>diagnostics</c> overrides before conversion, through the loader
+    /// <c>trulic compile</c> applies them with: a silenced code is not
+    /// published and a lowered one is published at its configured severity.</para>
     /// </summary>
     internal static List<LspDiagnostic> BuildMergedDiagnostics(
         TrulicWorkspace workspace,
         LiveVerificationCoordinator? coordinator,
         string uri)
     {
+        var config = workspace.ProjectConfig;
+        IReadOnlyList<CompilerDiagnostic> Configured(IReadOnlyList<CompilerDiagnostic> diagnostics) =>
+            config is null ? diagnostics : TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config);
+
         var parseDiags = workspace.GetDiagnostics(uri);
-        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(parseDiags).ToList();
+        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(Configured(parseDiags)).ToList();
 
         if (coordinator is not null)
         {
             var verifyDiags = VerifyDiagnosticsConverter.Convert(
                 coordinator.States.SnapshotForFile(uri));
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(verifyDiags)));
             // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
             // that the workspace's static analysis doesn't produce. The
             // resolution closure is the WORKSPACE's parsed file set, not the
@@ -430,19 +439,19 @@ public static class TrulicLanguageServer
             // Passed as a factory: this is the per-publish path, and the
             // coordinator returns without a closure for any file it does not
             // track or has no results for, which is most of them.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
                 coordinator.ExtraDiagnosticsForFile(
                     uri,
-                    () => CollectWorkspaceModules(workspace).Select(m => m.Module).ToList())));
+                    () => CollectWorkspaceModules(workspace).Select(m => m.Module).ToList()))));
             // Tool-internal diagnostics from the discharge (generated-C#
             // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
             // no other channel publishes.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-                coordinator.RunDiagnosticsForFile(uri)));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+                coordinator.RunDiagnosticsForFile(uri))));
             // Dead outcomes (TRULIC3022, #1276), as the file's DeadOutcomes
             // entries last found them on the proof lane.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-                coordinator.DeadOutcomeDiagnosticsForFile(uri)));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+                coordinator.DeadOutcomeDiagnosticsForFile(uri))));
         }
 
         // A written type the compiler would infer is greyed, with no code:
@@ -454,8 +463,8 @@ public static class TrulicLanguageServer
 
         // The survivors the last `trulic compile` reported (#922): the editor
         // runs no mutation, so it shows the build's own TRULIC3017.
-        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-            [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)]));
+        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+            [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)])));
 
         // De-dupe: the same code/range/message can arrive from more than one
         // channel (e.g. a parse error the workspace and a driver run both saw).

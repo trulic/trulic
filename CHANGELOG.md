@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The editor reads `trulic.json` severity overrides (#979, #1276).** The language server applied no `diagnostics` override, so a code a project silenced was still underlined, and a lowered one (a `TRULIC3022` kept on purpose) still showed as an error. Every diagnostic it publishes now passes the loader's overrides, as `trulic compile` applies them.
 - **A calendar member beside a value named `d` compiles (#1249).** `StartOfMonth`, `EndOfMonth` and `DaysInMonth` lowered through a pattern that bound `d`, so a rule with a parameter or a `let` named `d` failed in the generated C# (CS0136).
 - **A comparison on a deep expectation path reads the member it names (#1249).** `is { In.S.length: > 0 }` and `is { In.Items: { length: > 1 } }` read the member of `In.S`, not of the whole path, which the typing table had stored at the same place: the row was `TRULIC2122` ("not a member of 'Integer'").
 - **The formatter keeps a nested comparison pattern (#1249).** `is { Size: { Width: > 3 } }` printed as `Width: _ > 3`, which reads as another pattern.

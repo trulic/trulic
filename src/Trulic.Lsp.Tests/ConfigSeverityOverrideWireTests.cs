@@ -1,78 +1,79 @@
 using System.IO;
 using Trulic.Compiler.Config;
+using LspSeverity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity;
 
 namespace Trulic.Lsp.Tests;
 
 /// <summary>
-/// Turnstile pin for #979: <c>trulic.json</c> severity overrides do not reach
-/// the editor. Analysis runs the loader's <c>ApplyOverrides</c>
-/// over its diagnostics; nothing in <c>src/Trulic.Lsp</c> calls it, so a
-/// project that has silenced a code still sees it underlined.
+/// <c>trulic.json</c> severity overrides reach the editor as they reach
+/// <c>trulic compile</c> (retires the #979 turnstile pin): the publish payload,
+/// <c>TrulicLanguageServer.BuildMergedDiagnostics</c>, runs every channel's
+/// diagnostics through the loader's <c>TryApplyOverride</c>, so a silenced
+/// code is not underlined and a lowered one is shown at the severity the
+/// project gave it.
 ///
-/// <para>The assertion is taken on
-/// <c>TrulicLanguageServer.BuildMergedDiagnostics</c>, which is the whole
-/// publish payload — the only thing between it and the client is the facade
-/// call that hands the list to <c>PublishDiagnostics</c>. That matters for
-/// retirement: it is also the seam a fix would apply the overrides at, so
-/// applying them there turns this pin red, which reading the workspace and
-/// converting one diagnostic by hand would not.</para>
-///
-/// <para>The paired assertion is what makes a green run mean something: the
-/// same config, applied through the loader the CLI uses, DROPS the
-/// diagnostic. So a silent publish here would mean the override arrived, not
-/// that the code stopped being raised. Retire by asserting the published set
-/// no longer carries the code.</para>
+/// <para>The assertions are taken on that method because it is the whole
+/// payload: the only thing between it and the client is the facade call that
+/// hands the list to <c>PublishDiagnostics</c>. The paired assertion, the
+/// same document with no config, publishes the code at Error, so its absence
+/// means the override arrived, not that the code stopped being raised. The
+/// coordinator's channels are pinned by
+/// <c>DeadOutcomeLiveTests.DeadElse_LoweredInTrulicJson_IsPublishedAtTheLoweredSeverity</c>.</para>
 /// </summary>
 public class ConfigSeverityOverrideWireTests
 {
+    private const string Source = """
+        module Audit.Silenced
+
+        pure Double(n: Integer): Integer
+        {
+          return n * 2;
+        }
+        """;
+
     [Fact]
-    public void SilencedCode_StillReachesThePublishedSet_ThoughTheLoaderWouldDropIt()
+    public void SilencedCode_IsLeftOutOfThePublishedSet_AsTheLoaderLeavesItOut()
+    {
+        Assert.Equal(
+            [(DiagnosticCodes.MissingHappyPathVerification, LspSeverity.Error, 2)],
+            Published(config: null));
+        Assert.Empty(Published("""{ "diagnostics": { "TRULIC3001": "none" } }"""));
+    }
+
+    [Fact]
+    public void LoweredCode_IsPublishedAtTheSeverityTheProjectGaveIt()
+    {
+        Assert.Equal(
+            [(DiagnosticCodes.MissingHappyPathVerification, LspSeverity.Warning, 2)],
+            Published("""{ "diagnostics": { "TRULIC3001": "warning" } }"""));
+    }
+
+    /// <summary>The published set of <see cref="Source"/>, as (code,
+    /// severity, line), with <paramref name="config"/> as its project's
+    /// <c>trulic.json</c>, loaded by the loader the CLI uses.</summary>
+    private static List<(string, LspSeverity, int)> Published(string? config)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-lsp-severity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            File.WriteAllText(
-                Path.Combine(root, "trulic.json"),
-                """{ "diagnostics": { "TRULIC3001": "none" } }""");
-
-            var source = """
-                module Audit.Silenced
-
-                pure Double(n: Integer): Integer
-                {
-                  return n * 2;
-                }
-                """;
-            var path = Path.Combine(root, "Silenced.trulic");
-            File.WriteAllText(path, source);
-
-            var configPath = TrulicProjectConfigLoader.FindConfigFile(root);
-            var (config, loaderDiagnostics) = TrulicProjectConfigLoader.Load(configPath!);
-            Assert.Empty(loaderDiagnostics);
-            Assert.True(config.Diagnostics.ContainsKey(DiagnosticCodes.MissingHappyPathVerification));
-
             var workspace = new TrulicWorkspace();
-            workspace.ProjectConfig = config;
+            if (config is not null)
+            {
+                File.WriteAllText(Path.Combine(root, "trulic.json"), config);
+                var (loaded, loaderDiagnostics) = TrulicProjectConfigLoader.Load(TrulicProjectConfigLoader.FindConfigFile(root)!);
+                Assert.Empty(loaderDiagnostics);
+                workspace.ProjectConfig = loaded;
+            }
+            var path = Path.Combine(root, "Silenced.trulic");
+            File.WriteAllText(path, Source);
             var uri = TrulicWorkspace.PathToUri(path);
-            workspace.OpenDocument(uri, source);
+            workspace.OpenDocument(uri, Source);
 
-            // The payload the server publishes, built by the same method the
-            // publish path calls. No coordinator: this document has no live
-            // verification run, so the workspace's own diagnostics are the set.
-            var published = TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, uri);
-            var silenced = Assert.Single(
-                published, d => d.Code!.Value.String == DiagnosticCodes.MissingHappyPathVerification);
-            Assert.Equal(
-                OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
-                silenced.Severity);
-
-            // The override the editor ignored is real: the loader the CLI runs
-            // over the same diagnostics with the same config removes it.
-            var afterOverride = TrulicProjectConfigLoader.ApplyOverrides(
-                workspace.GetDiagnostics(uri), config);
-            Assert.DoesNotContain(
-                afterOverride, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+            // No coordinator: this document has no live verification run, so
+            // the workspace's own diagnostics are the set.
+            return [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, uri)
+                .Select(d => (d.Code!.Value.String!, d.Severity!.Value, d.Range.Start.Line))];
         }
         finally
         {
