@@ -164,13 +164,13 @@ public class GuardTraceCoverageTests : IDisposable
         var sites = run.BranchTables["Test.GuardTrace.Pick"];
         Assert.Equal(2, sites.Count);
 
-        var match = sites.Single(s => s.Kind == "match");
+        var match = sites.Single(s => s.Kind == Trulic.Compiler.CodeGen.BranchSiteKind.Match);
         Assert.Equal(0, match.BranchId);
         Assert.Equal(new[] { 0, 1 }, match.Outcomes.Select(o => o.OutcomeId));
 
         // One site for the guard, two outcomes per short-circuit leaf
         // (false = 2i, true = 2i+1) over the guard's seven operands.
-        var guard = sites.Single(s => s.Kind == "guard");
+        var guard = sites.Single(s => s.Kind == Trulic.Compiler.CodeGen.BranchSiteKind.Guard);
         Assert.Equal(1, guard.BranchId);
         Assert.Equal(Enumerable.Range(0, 14), guard.Outcomes.Select(o => o.OutcomeId));
     }

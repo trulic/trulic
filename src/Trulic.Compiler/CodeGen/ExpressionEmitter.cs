@@ -80,7 +80,7 @@ public static partial class ExpressionEmitter
     /// same (branchId → arm span) shape for coverage.
     /// </summary>
     private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
-        BranchTableCollector.Record(new EmittedBranchSite(branchId, "match", match.Location,
+        BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Match, match.Location,
             [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
 
     /// <summary>
@@ -176,7 +176,7 @@ public static partial class ExpressionEmitter
         var guardBranchId = NextBranchId();
         var leaves = new List<AstNode>();
         CollectGuardLeaves(guard, leaves);
-        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, "guard", guard.Location,
+        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, BranchSiteKind.Guard, guard.Location,
         [
             .. leaves.SelectMany((leaf, i) => new[]
             {
@@ -2693,7 +2693,7 @@ public static partial class ExpressionEmitter
                 var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
                 if (_emitBranchTracking)
                 {
-                    BranchTableCollector.Record(new EmittedBranchSite(ifBranchId, "if", ifs.Location,
+                    BranchTableCollector.Record(new EmittedBranchSite(ifBranchId, BranchSiteKind.If, ifs.Location,
                     [
                         new BranchOutcome(1, ifs.ThenBlock.Location, ifs.ThenBlock.End),
                         new BranchOutcome(0, ifs.ElseBlock?.Location ?? ifs.Location, ifs.ElseBlock?.End),
@@ -5787,7 +5787,7 @@ public static partial class ExpressionEmitter
         // Allocated before emitting children so nested decisions get larger
         // IDs, same as the if-statement and match lowerings.
         var branchId = NextBranchId();
-        BranchTableCollector.Record(new EmittedBranchSite(branchId, "if", ife.Location,
+        BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.If, ife.Location,
         [
             new BranchOutcome(1, ife.ThenBranch.Location, ife.ThenBranch.End),
             new BranchOutcome(0, ife.ElseBranch.Location, ife.ElseBranch.End),
@@ -6440,7 +6440,7 @@ public static partial class ExpressionEmitter
         var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
         if (_emitBranchTracking)
         {
-            BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, "table", table.Location,
+            BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, BranchSiteKind.Table, table.Location,
                 [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Location, row.End))]));
         }
         var inputs = table.InputVars.Select(Emit).ToList();

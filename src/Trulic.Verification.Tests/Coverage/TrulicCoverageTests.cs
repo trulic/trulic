@@ -288,6 +288,27 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void FailedRow_CountsAsExecuted()
+    {
+        // The `(true)` row runs the then side and fails its assertion; its
+        // path still ran, so it credits the line and the outcome.
+        var source = IfExpressionSource.Replace(
+            "(true) == 1", "(true) == 99\n    (false) == 2", StringComparison.Ordinal);
+        var run = RunSource("IfExprFailed.trulic", source);
+        Assert.Equal(
+            new[] { VerificationState.Verified, VerificationState.Failed },
+            run.Results.Where(r => r.TargetFunction == "Test.CoverageIfExpr.Pick")
+                .Select(r => r.State).OrderBy(s => s));
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+
+        Assert.Equal(
+            new[] { (9, 2, 2, 2) },
+            fn.Lines.Select(l => (l.Line, l.Hits, l.CoveredOutcomes, l.TotalOutcomes)));
+    }
+
+    [Fact]
     public void CoberturaReport_PinsTheWholeDocument()
     {
         var run = RunSource("Partial.trulic", PartialSource);
@@ -320,9 +341,43 @@ public class TrulicCoverageTests : IDisposable
                 </package>
               </packages>
             </coverage>
-            """.Replace("SOURCES_ROOT", _dir, StringComparison.Ordinal).ReplaceLineEndings("\n");
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
 
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ProvenForallClaim_CreditsNoLine()
+    {
+        // The else side is stated only by a `forall` claim Z3 proves; the
+        // engine credits executed rows alone, so the line reads unhit.
+        var run = RunSource("Abs.trulic", """
+            module Test.CoverageForall
+
+            pure Abs(n: Integer): Integer
+              verify "negative input flips sign" {
+                (-5) == 5
+              }
+              verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+                (n) == n
+              }
+            {
+              if (n < 0) {
+                return 0 - n;
+              } else {
+                return n;
+              }
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r) && VerificationStatePolicy.IsProven(r));
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+
+        Assert.Equal(
+            new[] { (11, 1, 1, 2), (12, 1, 0, 0), (14, 0, 0, 0) },
+            fn.Lines.Select(l => (l.Line, l.Hits, l.CoveredOutcomes, l.TotalOutcomes)));
     }
 
     [Fact]

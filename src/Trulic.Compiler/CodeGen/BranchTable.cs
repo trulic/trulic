@@ -21,9 +21,24 @@ public sealed record BranchOutcome(int OutcomeId, SourceLocation Location, Sourc
 /// a caller's verify row can never alias the caller's own decisions. Because
 /// the emitter itself records these as it allocates the ids, the table is
 /// authoritative by construction — there is no mirror walker to drift.
-/// <c>Kind</c> is <c>"if"</c>, <c>"match"</c>, or <c>"table"</c>.
 /// </summary>
-public sealed record EmittedBranchSite(int BranchId, string Kind, SourceLocation Location, IReadOnlyList<BranchOutcome> Outcomes);
+public sealed record EmittedBranchSite(int BranchId, BranchSiteKind Kind, SourceLocation Location, IReadOnlyList<BranchOutcome> Outcomes);
+
+/// <summary>The construct an <see cref="EmittedBranchSite"/> instruments.</summary>
+public enum BranchSiteKind
+{
+    /// <summary>An <c>if</c> statement or if-expression: outcome 1 is then, 0 is else.</summary>
+    If,
+
+    /// <summary>A <c>match</c>: one outcome per emitted arm (<see cref="Analysis.MatchArmSubsumption.LiveArms"/>), numbered by source index.</summary>
+    Match,
+
+    /// <summary>A match-arm <c>when</c> guard (#403): a false/true pair per <c>&amp;&amp;</c>/<c>||</c> leaf.</summary>
+    Guard,
+
+    /// <summary>A decision <c>table</c>: one outcome per row, in source order.</summary>
+    Table,
+}
 
 /// <summary>
 /// Collects, during emission, the branch-instrumentation table for every
