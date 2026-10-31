@@ -350,6 +350,7 @@ public static class FunctionEmitter
     /// without catching it. <c>__stage</c> is the <c>check</c> clause the
     /// call is at, or the clause count once the body began, and
     /// <c>__line</c> the source line of the last body statement it began.
+    /// A contextual function's call also passes its capabilities, by name.
     /// </summary>
     private static void EmitCallRecordFrame(
         StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context,
@@ -361,7 +362,14 @@ public static class FunctionEmitter
         var arguments = decl.Params.Count == 0
             ? "global::System.Array.Empty<object?>()"
             : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))} }}";
-        sb.AppendLine($"{indent}long __call = {vc}.Current is null ? -1 : {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments});");
+        // A contextual call's capabilities are inputs too (ADR-0011): the
+        // record names each with the value the call runs with, so the call
+        // can be replayed from it.
+        var capabilities = decl.Kind == FunctionKind.Contextual && decl.Capabilities.Count > 0
+            ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CommonEmitter.EscapeStringLiteral(c)}\""))} }}"
+              + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CommonEmitter.CapabilityReference))} }}"
+            : "";
+        sb.AppendLine($"{indent}long __call = {vc}.Current is null ? -1 : {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities});");
         sb.AppendLine($"{indent}long __stage = 0;");
         sb.AppendLine($"{indent}long __line = 0;");
         sb.AppendLine($"{indent}try");

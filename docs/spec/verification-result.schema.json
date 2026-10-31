@@ -316,7 +316,7 @@
     },
     "callRecord": {
       "type": "object",
-      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
+      "required": ["Function", "Arguments", "Capabilities", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
       "additionalProperties": false,
       "properties": {
         "Function": {
@@ -327,6 +327,11 @@
           "type": "array",
           "items": { "type": "string" },
           "description": "Each argument, rendered, in parameter order."
+        },
+        "Capabilities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/callCapability" },
+          "description": "A contextual function's capabilities, in declaration order, each with the value the call ran with; empty for any other function."
         },
         "ChecksReached": {
           "type": "integer",
@@ -365,6 +370,22 @@
         }
       },
       "description": "One call's body-entry record (#1281)."
+    },
+    "callCapability": {
+      "type": "object",
+      "required": ["Name", "Value"],
+      "additionalProperties": false,
+      "properties": {
+        "Name": {
+          "type": "string",
+          "description": "The capability, as the function's `using` list spells it: `Moment`, `CauseId` or `Collation`."
+        },
+        "Value": {
+          "type": "string",
+          "description": "The value the call ran with, rendered."
+        }
+      },
+      "description": "One capability a contextual call ran with (#1281)."
     }
   }
 }

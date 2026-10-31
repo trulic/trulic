@@ -97,11 +97,11 @@ internal sealed class CapturingRunContext : IVerificationRunContext
     public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
         _bindings?.Add(new BindingValue(bindingId, name, renderedValue, pii));
 
-    public int EnterCall(string function, int checks, object?[] arguments)
+    public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
         // The values are kept, not rendered: the record renders them when
         // read (CallRecord).
-        _calls.Add(new OpenCall(function, checks, arguments, pathFrom: _branchPath.Count));
+        _calls.Add(new OpenCall(function, checks, arguments, capabilityNames, capabilities, pathFrom: _branchPath.Count));
         return _calls.Count - 1;
     }
 
@@ -118,11 +118,14 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
     /// null until <see cref="ExitCall"/> names it.</summary>
-    private sealed class OpenCall(string function, int checks, object?[] arguments, int pathFrom)
+    private sealed class OpenCall(
+        string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities, int pathFrom)
     {
         public string Function { get; } = function;
         public int Checks { get; } = checks;
         public object?[] Arguments { get; } = arguments;
+        public string[] CapabilityNames { get; } = capabilityNames;
+        public object?[] Capabilities { get; } = capabilities;
         public int PathFrom { get; } = pathFrom;
         public int? PathTo { get; set; }
         public int Stage { get; set; }
@@ -142,7 +145,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                     Function, Arguments,
                     checksReached: 0, bodyEntered: false, lastLine: 0,
                     exit: null, resultValue: null,
-                    pathFrom: PathFrom, pathTo: pathEnd);
+                    pathFrom: PathFrom, pathTo: pathEnd,
+                    capabilityNames: CapabilityNames, capabilityValues: Capabilities);
             }
             var bodyEntered = Stage >= Checks;
             return new CallRecord(
@@ -153,7 +157,9 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                 exit: exit,
                 resultValue: Result,
                 pathFrom: PathFrom,
-                pathTo: PathTo ?? pathEnd);
+                pathTo: PathTo ?? pathEnd,
+                capabilityNames: CapabilityNames,
+                capabilityValues: Capabilities);
         }
     }
 

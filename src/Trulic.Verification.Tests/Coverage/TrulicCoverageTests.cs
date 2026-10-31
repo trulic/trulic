@@ -1609,6 +1609,43 @@ public class TrulicCoverageTests : IDisposable
             Calls(Row(run, "Test.CoverageThroughCallee.Cap", 12)));
     }
 
+    [Fact]
+    public void EntryRecord_OfAContextualFunction_CarriesItsCapabilities()
+    {
+        // Review N6: a contextual call's record holds the capabilities it
+        // ran with, in declaration order, beside its arguments, so the call
+        // can be replayed from its record. A row that states no moment runs
+        // with the run's canonical one.
+        var run = RunSource("Contextual.trulic", """
+            module Test.CoverageContextual
+
+            contextual IsLate(deadline: Instant): Boolean
+              using [Moment, CauseId]
+              verify "late" {
+                ("2026-03-01T00:00:00Z", moment: "2026-03-02T00:00:00Z") == true
+                ("2026-03-01T00:00:00Z") == false
+              }
+            {
+              let cause = CauseId;
+              return Moment > deadline;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        string Record(int line)
+        {
+            var call = Assert.Single(Row(run, "Test.CoverageContextual.IsLate", line).Calls!);
+            return $"{string.Join(", ", call.Arguments)} | {string.Join(", ", call.Capabilities.Select(c => $"{c.Name}={c.Value}"))}";
+        }
+
+        Assert.Equal(
+            "03/01/2026 00:00:00 +00:00 | Moment=03/02/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
+            Record(6));
+        Assert.Equal(
+            "03/01/2026 00:00:00 +00:00 | Moment=01/01/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
+            Record(7));
+    }
+
     // Line numbers are load-bearing. The -5000000000 row takes the then side
     // and overflows at line 10.
     private const string UnverifiedSource = """

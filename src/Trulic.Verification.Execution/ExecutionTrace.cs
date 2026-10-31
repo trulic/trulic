@@ -36,7 +36,9 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// </summary>
 public sealed class CallRecord
 {
+    private readonly IReadOnlyList<string> _capabilityNames;
     private IReadOnlyList<string>? _arguments;
+    private IReadOnlyList<CallCapability>? _capabilities;
     private string? _result;
 
     /// <param name="function">The function called, <c>Module.Function</c>.</param>
@@ -62,6 +64,11 @@ public sealed class CallRecord
     /// <param name="pathTo">The index just past the last step this call
     /// recorded: the path's length when the call left, or its whole length for
     /// a call no exit names.</param>
+    /// <param name="capabilityNames">A contextual function's capabilities, in
+    /// declaration order; empty for any other function.</param>
+    /// <param name="capabilityValues">The value of each capability the call
+    /// ran with: <paramref name="capabilityValues"/>[i] is
+    /// <paramref name="capabilityNames"/>[i]'s.</param>
     public CallRecord(
         string function,
         IReadOnlyList<object?> argumentValues,
@@ -71,8 +78,14 @@ public sealed class CallRecord
         Trulic.Runtime.Verification.CallExit? exit,
         object? resultValue,
         int pathFrom,
-        int pathTo)
+        int pathTo,
+        IReadOnlyList<string>? capabilityNames = null,
+        IReadOnlyList<object?>? capabilityValues = null)
     {
+        _capabilityNames = capabilityNames ?? System.Array.Empty<string>();
+        CapabilityValues = capabilityValues ?? System.Array.Empty<object?>();
+        if (_capabilityNames.Count != CapabilityValues.Count)
+            throw new System.ArgumentException("Each capability needs one value.", nameof(capabilityValues));
         Function = function;
         ArgumentValues = argumentValues;
         ChecksReached = checksReached;
@@ -94,6 +107,17 @@ public sealed class CallRecord
 
     /// <summary>Each argument, rendered, in parameter order.</summary>
     public IReadOnlyList<string> Arguments => _arguments ??= RenderArguments();
+
+    /// <summary>The value of each capability the call ran with, in the
+    /// order of <see cref="Capabilities"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<object?> CapabilityValues { get; }
+
+    /// <summary>A contextual function's capabilities, in declaration order,
+    /// each with the value the call ran with, rendered; empty for any other
+    /// function. With <see cref="Arguments"/> they are all the call's
+    /// inputs, so a call can be replayed from its record.</summary>
+    public IReadOnlyList<CallCapability> Capabilities => _capabilities ??= RenderCapabilities();
 
     /// <summary>How many of the function's <c>check</c> clauses the call
     /// evaluated: all of them once the body began; the clause that rejected or
@@ -146,6 +170,14 @@ public sealed class CallRecord
         return rendered;
     }
 
+    private CallCapability[] RenderCapabilities()
+    {
+        var rendered = new CallCapability[_capabilityNames.Count];
+        for (var i = 0; i < rendered.Length; i++)
+            rendered[i] = new CallCapability(_capabilityNames[i], Render(CapabilityValues[i]));
+        return rendered;
+    }
+
     private string RenderResult() =>
         Exit == Trulic.Runtime.Verification.CallExit.Threw && ResultValue is System.Exception thrown
             ? thrown.Message
@@ -154,6 +186,13 @@ public sealed class CallRecord
     private static string Render(object? value) =>
         Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
 }
+
+/// <summary>
+/// One capability a contextual call ran with (#1281): its name, as the
+/// function's <c>using</c> list spells it (<c>Moment</c>, <c>CauseId</c>,
+/// <c>Collation</c>), and its value, rendered.
+/// </summary>
+public sealed record CallCapability(string Name, string Value);
 
 /// <summary>
 /// The value-level execution trace captured when a verify entry is re-run on

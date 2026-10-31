@@ -31,7 +31,9 @@ travel together.
   of the function, with its arguments, how many `check` clauses it evaluated,
   the last body statement it began and how it left (the value, the rejection
   or the exception)
-  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`).
+  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
+  and, for a contextual function, the capabilities it ran with
+  (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
 - **`check` lines**: a `check` line counts the rows that reached it. A row
   the first clause rejects counts on the first clause's line and not on the
   next (`TrulicCoverageTests.CheckLine_IsCreditedOnlyByTheRowsThatReachedIt`).

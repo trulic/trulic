@@ -365,9 +365,10 @@ Trulic.Runtime.Verification.CallExit
 Trulic.Runtime.Verification.CallExit.Rejected = 1 -> Trulic.Runtime.Verification.CallExit
 Trulic.Runtime.Verification.CallExit.Returned = 0 -> Trulic.Runtime.Verification.CallExit
 Trulic.Runtime.Verification.CallExit.Threw = 2 -> Trulic.Runtime.Verification.CallExit
-Trulic.Runtime.Verification.IVerificationRunContext.EnterCall(string! function, int checks, object?[]! arguments) -> int
+Trulic.Runtime.Verification.IVerificationRunContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> int
 Trulic.Runtime.Verification.IVerificationRunContext.ExitCall(int call, int stage, int line, Trulic.Runtime.Verification.CallExit exit, object? value) -> void
 static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments) -> long
+static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> long
 static Trulic.Runtime.Verification.VerificationContext.Rejected(long call, long stage, long line, object? error) -> void
 static Trulic.Runtime.Verification.VerificationContext.Returned(long call, long stage, long line, object? value) -> void
 static Trulic.Runtime.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool

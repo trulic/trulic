@@ -281,13 +281,13 @@ public class CapturingRunContextTests
         var ctx = new Internal.CapturingRunContext(
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
         ctx.RecordBranch(9, 0);
-        var first = ctx.EnterCall("M.F", 0, [1L]);
+        var first = ctx.EnterCall("M.F", 0, [1L], [], []);
         ctx.RecordBranch(0, 1);
-        var callee = ctx.EnterCall("M.G", 0, []);
+        var callee = ctx.EnterCall("M.G", 0, [], [], []);
         ctx.RecordBranch(5, 0);
         ctx.ExitCall(callee, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 0L);
         ctx.ExitCall(first, 0, 4, Trulic.Runtime.Verification.CallExit.Returned, 1L);
-        ctx.EnterCall("M.F", 0, [7L]);
+        ctx.EnterCall("M.F", 0, [7L], [], []);
         ctx.RecordBranch(0, 0);
         ctx.Pass();
 
@@ -306,8 +306,8 @@ public class CapturingRunContextTests
         // "none", and it claims no clause or line it was not seen to reach.
         var ctx = new Internal.CapturingRunContext(
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
-        ctx.EnterCall("M.F", 1, [1L]);
-        var thrown = ctx.EnterCall("M.G", 0, []);
+        ctx.EnterCall("M.F", 1, [1L], [], []);
+        var thrown = ctx.EnterCall("M.G", 0, [], [], []);
         ctx.ExitCall(thrown, 0, 0, Trulic.Runtime.Verification.CallExit.Threw, new InvalidOperationException("none"));
         ctx.Pass();
 
@@ -330,7 +330,7 @@ public class CapturingRunContextTests
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
         var argument = new CountedRender("arg");
         var value = new CountedRender("out");
-        var call = ctx.EnterCall("M.F", 0, [argument]);
+        var call = ctx.EnterCall("M.F", 0, [argument], [], []);
         ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
         ctx.Pass();
 

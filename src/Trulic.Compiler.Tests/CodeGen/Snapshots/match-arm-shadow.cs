@@ -1338,7 +1338,7 @@ public static class MatchArmShadowFunctions
     public static long Stamp(this Shape s, long fallback, global::System.DateTimeOffset moment)
     {
         moment = moment.ToUniversalTime();
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Stamp", 0, new object?[] { s, fallback });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Stamp", 0, new object?[] { s, fallback }, new string[] { "Moment" }, new object?[] { moment });
         long __stage = 0;
         long __line = 0;
         try

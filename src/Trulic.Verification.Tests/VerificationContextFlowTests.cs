@@ -82,6 +82,8 @@ public class VerificationContextFlowTests
             filter = VerificationContext.Threw(call, 0, 0, new System.InvalidOperationException("boom"));
             // A call -1 names (no context when it began) records nothing.
             VerificationContext.Returned(-1, 0, 0, 3L);
+            // A contextual call passes its capabilities, name by name.
+            VerificationContext.EnterCall("M.C", 0, [1L], ["Moment", "CauseId"], ["t0", "c0"]);
         }
         finally
         {
@@ -96,6 +98,7 @@ public class VerificationContextFlowTests
                 "exit 0 stage=1 line=0 Rejected TooBig",
                 "exit 0 stage=2 line=14 Returned 9",
                 "exit 0 stage=0 line=0 Threw boom",
+                "enter M.C checks=0 args=1 caps=Moment=t0,CauseId=c0",
             ],
             stub.CallLog);
     }
@@ -191,9 +194,12 @@ public class VerificationContextFlowTests
 
         public System.Collections.Generic.List<string> CallLog { get; } = new();
 
-        public int EnterCall(string function, int checks, object?[] arguments)
+        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
         {
-            CallLog.Add($"enter {function} checks={checks} args={string.Join(",", arguments)}");
+            var caps = capabilityNames.Length == 0
+                ? ""
+                : $" caps={string.Join(",", capabilityNames.Select((n, i) => $"{n}={capabilities[i]}"))}";
+            CallLog.Add($"enter {function} checks={checks} args={string.Join(",", arguments)}{caps}");
             return CallLog.Count - 1;
         }
 

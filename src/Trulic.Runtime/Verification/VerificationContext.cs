@@ -137,7 +137,21 @@ public static class VerificationContext
     /// than Trulic's own.
     /// </summary>
     public static long EnterCall(string function, int checks, object?[] arguments) =>
-        _current.Value?.EnterCall(function, checks, arguments) ?? -1;
+        _current.Value?.EnterCall(function, checks, arguments, NoCapabilityNames, NoCapabilities) ?? -1;
+
+    /// <summary>
+    /// Records that a call of a contextual function began (#1281), with the
+    /// capabilities it runs with: <paramref name="capabilityNames"/>[i]
+    /// names <paramref name="capabilities"/>[i], in declaration order, so a
+    /// call can be replayed from its record. Otherwise as
+    /// <see cref="EnterCall(string, int, object?[])"/>.
+    /// </summary>
+    public static long EnterCall(
+        string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) =>
+        _current.Value?.EnterCall(function, checks, arguments, capabilityNames, capabilities) ?? -1;
+
+    private static readonly string[] NoCapabilityNames = Array.Empty<string>();
+    private static readonly object?[] NoCapabilities = Array.Empty<object?>();
 
     /// <summary>
     /// Records that call <paramref name="call"/> returned
