@@ -29,7 +29,9 @@ namespace Trulic.Verification.Smt;
 /// </para>
 /// <para>
 /// A check that a condition holding on the arrow restates over the updated
-/// fields (<see cref="RestatedGuards"/>) is discharged without Z3.
+/// fields (<see cref="RestatedGuards"/>) is discharged without Z3. A field
+/// the arrow rebuilds with no value read here (a nested path, an inherited
+/// arrow's state) has no spelling, so a check that reads it is left to Z3.
 /// </para>
 /// </summary>
 internal static partial class LandingProofGenerator
@@ -196,6 +198,24 @@ internal static partial class LandingProofGenerator
         return bindings;
     }
 
+    /// <summary>
+    /// The fields of the record the arrow rebuilds that have no value read
+    /// here: each a nested path of its <c>with</c> rebuilds
+    /// (<see cref="RestatedGuards.RebuiltFields"/>), and the governed field
+    /// where the arrow is inherited, whose state the union's block computes.
+    /// <see cref="ArrowBindings"/> gives such a field no value, and read bare
+    /// it is the field before the update, so a check that reads it is
+    /// restated by no guard (Codex P1 on #1286, the rule review N3 set for a
+    /// function's <c>with</c>).
+    /// </summary>
+    private static HashSet<string> ArrowUnbound(ArrowObligation arrow)
+    {
+        var unbound = RestatedGuards.RebuiltFields(arrow.Arrow.WithUpdates);
+        if (arrow.TargetField is { } governed && arrow.Arrow.Inherited && !arrow.Arrow.IsUnchanged)
+            unbound.Add(governed);
+        return unbound;
+    }
+
     private static ArrowCheckAnswer Unproven(
         ArrowObligation arrow, CheckClause check, string message, VerificationState state, VerificationFailureReason reason) =>
         new(state, reason, message, ArrowRemedies(arrow, check));
@@ -209,7 +229,9 @@ internal static partial class LandingProofGenerator
     /// </summary>
     internal static string ArrowRemedies(ArrowObligation arrow, CheckClause check)
     {
-        var spelled = RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow)) is { } bound ? Written(bound) : null;
+        var spelled = RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)) is { } bound
+            ? Written(bound)
+            : null;
         var when = spelled is null
             ? $"a `when` under which `{Written(check.Condition)}` holds after the update"
             : $"`when {spelled}`";
@@ -238,17 +260,19 @@ internal static partial class LandingProofGenerator
             var fieldNames = host.Fields.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
             var hostFields = _root.HostFields ?? new HashSet<string>(StringComparer.Ordinal);
             var bindings = ArrowBindings(arrow);
+            var unbound = ArrowUnbound(arrow);
 
             // A field the check reads is the field itself where nothing on the
-            // arrow shadows its name, so a restated guard reads the same value.
+            // arrow shadows its name and the arrow does not rebuild it, so a
+            // restated guard reads the same value.
             var read = new HashSet<string>(StringComparer.Ordinal);
             FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
             read.IntersectWith(fieldNames);
             // Analysis reads a field as `self.Field` in the arrow's code, and
             // the check reads it bare, so both are compared as written.
             var holding = RestatedGuards.HoldingConditions(site.Guards).Select(Written).ToHashSet(StringComparer.Ordinal);
-            if (read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field))
-                && RestatedGuards.Spelled(check.Condition, bindings) is { } restated
+            if (read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field) && !unbound.Contains(field))
+                && RestatedGuards.Spelled(check.Condition, bindings, unbound) is { } restated
                 && holding.Contains(Written(restated)))
                 return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
 

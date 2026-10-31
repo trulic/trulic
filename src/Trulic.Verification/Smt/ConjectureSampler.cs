@@ -378,7 +378,9 @@ public sealed class ConjectureSampler
             if (!Generators.ContainsKey(baseName) && baseName != "String"
                 && RecordDeclarationOf(typeRef, analysis) is not null)
             {
-                var built = GenFor(typeRef, analysis, NoSubstitution, depth: 0);
+                var built = analysis.BindType(typeRef) is { } boundType
+                    ? GenFor(boundType, analysis, depth: 0)
+                    : (Gen: null, WhyNot: "for which no generator exists yet");
                 if (built.Gen is null)
                 {
                     return new Result(Outcome.Refused,
@@ -403,7 +405,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
                     seed, 0, Decline.BindingDomain);
             }
-            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.CollectInheritedChecks(typeRef.Name)));
+            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.AliasChecksOf(typeRef)));
         }
 
         // XOR-fold the 64-bit seed before casting to int so the upper
@@ -1240,19 +1242,13 @@ public sealed class ConjectureSampler
     /// a cross-field check is filtered rather than solved.</summary>
     internal const int RecordDrawBudget = 256;
 
-    private static readonly IReadOnlyDictionary<string, TypeRef> NoSubstitution =
-        new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-
     /// <summary>The shape or the entity <paramref name="type"/> names, through
     /// any alias; null for every other type.</summary>
     private static AstNode? RecordDeclarationOf(TypeRef type, ModuleAnalysis analysis)
     {
         try
         {
-            return analysis.BindType(type) is { } bound
-                && analysis.ResolvedDeclarationOf(bound)?.Declaration is (ShapeDecl or EntityDecl) and var declaration
-                    ? declaration
-                    : null;
+            return analysis.BindType(type) is { } bound ? RecordDeclarationOf(bound, analysis) : null;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -1260,63 +1256,80 @@ public sealed class ConjectureSampler
         }
     }
 
-    private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> substitution) =>
-        type.TypeArgs.Count == 0
-            ? substitution.TryGetValue(type.Name, out var argument) ? argument : type
-            : type with { TypeArgs = [.. type.TypeArgs.Select(arg => Substitute(arg, substitution))] };
+    /// <summary>The same, of a type the binder resolved.</summary>
+    private static AstNode? RecordDeclarationOf(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolvedDeclarationOf(type)?.Declaration is (ShapeDecl or EntityDecl) and var declaration
+            ? declaration
+            : null;
+
+    /// <summary>The fields a value of a shape or an entity compares by
+    /// (§3.7.5), read off its declaration: every field of a shape, an
+    /// entity's identity.</summary>
+    internal static IReadOnlyList<string> EqualityFieldsOf(AstNode declaration) => declaration switch
+    {
+        EntityDecl entity => EntityIdentityAnalyzer.ResolveForCodeGen(entity),
+        ShapeDecl shape => shape.Fields.Select(f => f.Name).ToList(),
+        _ => [],
+    };
 
     /// <summary>
     /// The generator for a value of <paramref name="type"/>, or why there is
-    /// none, phrased to follow "binding `b` is of type `T`, ". The type
-    /// parameters a generic record declares take its arguments, so
-    /// <c>Box&lt;Integer&gt;</c>'s <c>Item: T</c> draws an <c>Integer</c>, and
-    /// one with no generator refuses as any field does.
+    /// none, phrased to follow "binding `b` is of type `T`, ". The type is the
+    /// one the binder resolves, and a record's field is the type its own
+    /// declaration names, read in its own module at the record's type
+    /// arguments (<see cref="ModuleAnalysis.MemberTypeOf"/>): an imported
+    /// <c>Account</c>'s <c>Amount: Signed</c> draws its module's
+    /// <c>Signed</c>, never this module's alias of that name (Codex P2 on
+    /// #1286), and <c>Box&lt;Integer&gt;</c>'s <c>Item: T</c> draws an
+    /// <c>Integer</c>. One with no generator refuses as any field does.
     /// </summary>
-    private static (ValueGen? Gen, string? WhyNot) GenFor(
-        TypeRef type, ModuleAnalysis analysis, IReadOnlyDictionary<string, TypeRef> substitution, int depth)
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth)
     {
-        type = Substitute(type, substitution);
-        if (type.Name == "List" && type.TypeArgs.Count == 1)
+        if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
         {
-            if (RecordDeclarationOf(type.TypeArgs[0], analysis) is not null && depth >= MaxRecordDepth)
+            var elementType = type.TypeArguments[0];
+            if (RecordDeclarationOf(elementType, analysis) is not null && depth >= MaxRecordDepth)
                 return (new ListGen(null), null);
-            var element = GenFor(type.TypeArgs[0], analysis, NoSubstitution, depth);
+            var element = GenFor(elementType, analysis, depth);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
-        var baseName = analysis.BaseTypeName(type);
+        if (analysis.ResolveBaseType(type) is not { } resolved)
+            return (null, "for which no generator exists yet");
+        var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
-        if (Generators.ContainsKey(baseName))
+        if (baseName is not null && Generators.ContainsKey(baseName))
         {
-            var aliasChecks = analysis.CollectInheritedChecks(type.Name);
+            var aliasChecks = analysis.AliasChecksOf(type);
             return (new ScalarGen(baseName, aliasChecks, BoundariesFor(baseName, aliasChecks)), null);
         }
-        var (fields, checks, typeParams, name) = RecordDeclarationOf(type, analysis) switch
+        var declaration = RecordDeclarationOf(type, analysis);
+        var (fields, checks, typeParams, name) = declaration switch
         {
             ShapeDecl shape => (shape.Fields, shape.Checks, shape.TypeParams, shape.Name),
             EntityDecl entity => (entity.Fields, entity.Checks, entity.TypeParams, entity.Name),
             _ => (null, null, null, null),
         };
-        if (fields is null || checks is null || typeParams is null || name is null)
+        if (declaration is null || fields is null || checks is null || typeParams is null || name is null)
             return (null, "for which no generator exists yet");
         if (depth >= MaxRecordDepth)
             return (null, $"which nests records deeper than {MaxRecordDepth}, past which the sampler draws none");
-        if (typeParams.Count != type.TypeArgs.Count)
+        if (typeParams.Count != resolved.Base.TypeArguments.Count)
             return (null, $"which names `{name}` without its {typeParams.Count} type argument(s)");
-        var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        for (var i = 0; i < typeParams.Count; i++)
-            arguments[typeParams[i]] = type.TypeArgs[i];
 
         var drawnFields = new List<(string, ValueGen)>();
         foreach (var field in fields)
         {
-            var fieldGen = GenFor(field.Type, analysis, arguments, depth + 1);
+            var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
+            var fieldGen = fieldType is null
+                ? (null, "for which no generator exists yet")
+                : GenFor(fieldType, analysis, depth + 1);
             if (fieldGen.Gen is null)
             {
                 // Each record on the way out names the field that holds the
                 // type with no generator.
                 return (null,
-                    $"whose field `{field.Name}` is of type `{Substitute(field.Type, arguments).Format()}`, {fieldGen.WhyNot}");
+                    $"whose field `{field.Name}` is of type `{(fieldType?.Type ?? field.Type).Format()}`, {fieldGen.WhyNot}");
             }
             // A record's own check literals are boundaries of the fields it
             // reads, so a check's edge is drawn rather than missed. Over-
@@ -1325,14 +1338,9 @@ public sealed class ConjectureSampler
                 fieldGen = (scalar with { Boundaries = BoundariesFor(scalar.BaseType, [.. scalar.AliasChecks, .. checks]) }, null);
             drawnFields.Add((field.Name, fieldGen.Gen!));
         }
-        var equality = analysis.AggregateEqualityFor(name)?.EqualityFields
-            ?? fields.Select(f => f.Name).ToList();
         // A type that names the record through an alias narrows it with the
         // alias's own checks, each alias on the chain's.
-        var recordAliasChecks = string.Equals(type.Name, name, StringComparison.Ordinal)
-            ? []
-            : analysis.CollectInheritedChecks(type.Name);
-        return (new RecordGen(name, drawnFields, checks, equality, recordAliasChecks), null);
+        return (new RecordGen(name, drawnFields, checks, EqualityFieldsOf(declaration), analysis.AliasChecksOf(type)), null);
     }
 
     /// <summary>
@@ -1477,7 +1485,7 @@ public sealed class ConjectureSampler
 
         var location = function.Location;
         var bindings = function.Params
-            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.CollectInheritedChecks(p.Type.Name)))
+            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.AliasChecksOf(p.Type)))
             .ToList();
         var scope = new ForallBlock(
             "row",
@@ -1800,7 +1808,7 @@ public sealed class ConjectureSampler
                         ? Eval(fallback, new Dictionary<string, object>(StringComparer.Ordinal))
                         : throw new InterpreterUnknownException($"record literal leaves `{field.Name}` unset");
             }
-            return new RecordValue(name, values, _analysis!.AggregateEqualityFor(name)?.EqualityFields);
+            return new RecordValue(name, values, EqualityFieldsOf(declaration));
         }
 
         /// <summary>A <c>with</c> over a record: the base's fields, the named
@@ -2118,7 +2126,13 @@ public sealed class ConjectureSampler
                 return EvalSort(member.Object, call.Arguments, env);
             // An explicit alias call `WireId(i)` is its argument's value; the
             // landing it makes runs where the call node is evaluated.
-            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is not null)
+            // In a check another module declares, a name is that module's:
+            // an alias call is one where its scope names the same alias, and
+            // a function answers the call only where that module declares it
+            // (Codex P2 on #1286).
+            var foreign = _analysis?.ForeignCheckOwner(call);
+            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
+                && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
                 return Eval(call.Arguments[0], env);
             var name = call.Target switch
             {
@@ -2129,6 +2143,11 @@ public sealed class ConjectureSampler
             if (!_functionsByName.TryGetValue(name, out var callee))
             {
                 throw new InterpreterUnknownException($"call to `{name}` not in module");
+            }
+            if (foreign is not null && !foreign.Declarations.Any(d => ReferenceEquals(d, callee)))
+            {
+                throw new InterpreterUnknownException(
+                    $"call to `{name}` in a check of `{foreign.Name}`: no function this module reads by that name is that module's");
             }
             if (callee.Body is null)
             {

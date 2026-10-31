@@ -391,7 +391,7 @@ internal static class LandingConstantJudge
     /// <see cref="Analyze"/> reports at build time.
     /// </summary>
     internal static bool NeedsRunJudgement(
-        AstNode owner, IReadOnlyList<FieldAssignment> fields, Func<string, bool> isCheckedRecord)
+        AstNode owner, IReadOnlyList<FieldAssignment> fields, Func<ConstructExpr, bool> isCheckedRecord)
     {
         if (CheckedRecord.Of(owner) is { } record)
         {
@@ -403,21 +403,21 @@ internal static class LandingConstantJudge
     }
 
     /// <summary>
-    /// <see cref="NeedsRunJudgement(AstNode, IReadOnlyList{FieldAssignment}, Func{string, bool})"/>,
-    /// with the records that have checks named as <paramref name="analysis"/>
-    /// resolves them.
+    /// <see cref="NeedsRunJudgement(AstNode, IReadOnlyList{FieldAssignment}, Func{ConstructExpr, bool})"/>,
+    /// with the records that have checks as <paramref name="analysis"/>
+    /// binds each literal's type where it is written, a qualified one
+    /// (<c>L.Pt { … }</c>) through its import, not by its bare name.
     /// </summary>
     internal static bool NeedsRunJudgement(
         AstNode owner, IReadOnlyList<FieldAssignment> fields, ModuleAnalysis? analysis) =>
-        NeedsRunJudgement(owner, fields, name =>
-            analysis?.BindType(TypeRef.Simple(name)) is { } bound
-            && analysis.ResolvedDeclarationOf(bound) is { } declared
-            && CheckedType.OfRecord(declared.Declaration) is not null);
+        NeedsRunJudgement(owner, fields, construct =>
+            analysis?.ConstructType(construct.Type) is { } bound
+            && analysis.RecordOf(bound) is not null);
 
-    private static bool BuildsCheckedRecord(AstNode node, Func<string, bool> isCheckedRecord) =>
+    private static bool BuildsCheckedRecord(AstNode node, Func<ConstructExpr, bool> isCheckedRecord) =>
         node switch
         {
-            ConstructExpr construct when isCheckedRecord(construct.Type.Name) => true,
+            ConstructExpr construct when isCheckedRecord(construct) => true,
             WithExpr => true,
             _ => AstWalk.Children(node).Any(child => BuildsCheckedRecord(child, isCheckedRecord)),
         };

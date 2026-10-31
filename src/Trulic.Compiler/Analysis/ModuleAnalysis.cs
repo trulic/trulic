@@ -2044,6 +2044,110 @@ internal sealed class ModuleAnalysis
         return aliases;
     }
 
+    /// <summary>
+    /// The checks a value of <paramref name="type"/> carries: each alias's on
+    /// its bound path (<see cref="ResolveBaseType"/>), each read in the module
+    /// that declares it. Unlike <see cref="CollectInheritedChecks"/>, which
+    /// reads a bare name in this module, a type another module writes (an
+    /// imported record's <c>Amount: Signed</c>) carries its own module's
+    /// alias's checks, not those of an alias of this module spelled alike
+    /// (Codex P2 on #1286).
+    /// </summary>
+    public IReadOnlyList<CheckClause> AliasChecksOf(BoundType type)
+    {
+        if (ResolveBaseType(type) is not { } resolved)
+            return Array.Empty<CheckClause>();
+        var checks = new List<CheckClause>();
+        foreach (var hop in resolved.AliasPath)
+            if (DeclarationOf(hop)?.Declaration is TypeAliasDecl alias)
+                checks.AddRange(alias.Checks);
+        return checks;
+    }
+
+    /// <summary><see cref="AliasChecksOf(BoundType)"/> of a type as written,
+    /// bound in the scope it is written in.</summary>
+    public IReadOnlyList<CheckClause> AliasChecksOf(TypeRef type)
+    {
+        try
+        {
+            return BindType(type) is { } bound ? AliasChecksOf(bound) : Array.Empty<CheckClause>();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return Array.Empty<CheckClause>();
+        }
+    }
+
+    private Dictionary<AstNode, ModuleDecl>? _foreignCheckNodes;
+
+    /// <summary>
+    /// The module whose check holds <paramref name="node"/>, where that is a
+    /// module other than this one: an alias's, a shape's or an entity's check,
+    /// which the gate and the domain facts read here. A name such a check
+    /// writes is that module's, so this module's lookup by name does not
+    /// answer it (Codex P1 and P2 on #1286). Null for every other node.
+    /// </summary>
+    internal ModuleDecl? ForeignCheckOwner(AstNode node)
+    {
+        if (_foreignCheckNodes is null)
+        {
+            var nodes = new Dictionary<AstNode, ModuleDecl>(NodeIdentity.Instance);
+            void Collect(AstNode at, ModuleDecl owner)
+            {
+                if (nodes.ContainsKey(at))
+                    return;
+                nodes[at] = owner;
+                foreach (var child in AstWalk.Children(at))
+                    Collect(child, owner);
+            }
+            foreach (var module in BuiltOver.Concat(VisibleModules))
+            {
+                if (string.Equals(module.Name, _module.Name, StringComparison.Ordinal))
+                    continue;
+                foreach (var declaration in module.Declarations)
+                {
+                    var checks = declaration switch
+                    {
+                        TypeAliasDecl alias => alias.Checks,
+                        ShapeDecl shape => shape.Checks,
+                        EntityDecl entity => entity.Checks,
+                        _ => [],
+                    };
+                    foreach (var check in checks)
+                        Collect(check.Condition, module);
+                }
+            }
+            _foreignCheckNodes = nodes;
+        }
+        return _foreignCheckNodes.TryGetValue(node, out var found) ? found : null;
+    }
+
+    /// <summary>Whether the call target <paramref name="target"/>, as
+    /// <paramref name="scope"/> binds its spelling, names the alias
+    /// <paramref name="alias"/>: an alias call this module resolves for a
+    /// check of <paramref name="scope"/> is that check's only then.</summary>
+    internal bool NamesAliasIn(AstNode target, BoundType alias, ModuleDecl scope)
+    {
+        var spelled = target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr dotted => string.Join(".", dotted.Parts),
+            _ => null,
+        };
+        return spelled is not null
+            && BindType(TypeRef.Simple(spelled, target.Location), scope) is { } there
+            && SameIdentity(there, alias);
+    }
+
+    /// <summary>Reference identity over nodes. netstandard2.0 has no
+    /// <c>ReferenceEqualityComparer</c>.</summary>
+    private sealed class NodeIdentity : IEqualityComparer<AstNode>
+    {
+        public static readonly NodeIdentity Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
     public VariantDomain? VariantDomainOf(
         BoundType type, VariantDomains.InjectionScope injectionScope)
     {
@@ -2657,12 +2761,42 @@ internal sealed class ModuleAnalysis
     /// primitive or an unrefined alias. A projection <c>order.Total</c> over
     /// <c>Total: Money</c> with <c>type Money: Decimal check value &gt;= 0.0</c>
     /// otherwise ranges over the whole base sort, and the solver answers with
-    /// a total the type excludes (#946).
+    /// a total the type excludes (#946). The field's type is read where its
+    /// declaration writes it (<see cref="AliasChecksOf(TypeRef)"/>): an
+    /// imported record's <c>Amount: Signed</c> carries its own module's
+    /// alias's checks, never those of this module's alias of that name
+    /// (Codex P2 on #1286).
     /// </summary>
     public IReadOnlyList<CheckClause> MemberAliasChecks(string typeName, string memberName) =>
-        MemberDeclaredTypeName(typeName, memberName) is { } declared
-            ? CollectInheritedChecks(declared)
+        MemberDeclaredTypeRef(typeName, memberName) is { } declared
+            ? AliasChecksOf(declared)
             : Array.Empty<CheckClause>();
+
+    /// <summary>The shape or the entity with checks a member of
+    /// <paramref name="typeName"/> holds, read where its declaration writes
+    /// the field's type; null for any other member (#751).</summary>
+    internal CheckedType? MemberRecordOf(string typeName, string memberName) =>
+        MemberDeclaredTypeRef(typeName, memberName) is { } declared ? RecordOf(declared) : null;
+
+    /// <summary>The shape or the entity with checks a type the binder
+    /// resolved names through any alias; null for any other type.</summary>
+    internal CheckedType? RecordOf(BoundType type) =>
+        ResolvedDeclarationOf(type) is { } declared ? CheckedType.OfRecord(declared.Declaration) : null;
+
+    /// <summary>The shape or the entity with checks <paramref name="type"/>
+    /// names through any alias, bound where it is written; null for any other
+    /// type (#751).</summary>
+    internal CheckedType? RecordOf(TypeRef type)
+    {
+        try
+        {
+            return BindType(type) is { } bound ? RecordOf(bound) : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// The <em>declared</em> type name of a union variant's payload field at
@@ -3105,21 +3239,23 @@ internal sealed class ModuleAnalysis
     /// base alias's check, so any satisfiability discharge against
     /// <c>Quantity</c> must assert <c>value &gt; 0</c> on the base
     /// <strong>and</strong> any check on <c>Quantity</c> itself.
+    /// <para>
+    /// Only the first name is read here, as this module spells it. Each link
+    /// after it is the base its alias's declaration writes, bound in the
+    /// module that writes it (<see cref="AliasChecksOf(BoundType)"/>): an
+    /// imported <c>type Mid: Base</c> reads its own module's <c>Base</c>, never
+    /// this module's alias of that name (the sweep after Codex P2 on #1286).
+    /// A caller that holds the type itself asks <see cref="AliasChecksOf(TypeRef)"/>.
+    /// </para>
     /// </summary>
     public IReadOnlyList<CheckClause> CollectInheritedChecks(string typeName, int maxDepth = 32)
     {
-        var current = typeName;
-        var result = new List<CheckClause>();
-        for (int i = 0; i < maxDepth; i++)
-        {
-            var alias = LookupAlias(current);
-            if (alias is null) break;
-            // Order doesn't matter for the conjunction, but walking
-            // base-first preserves the source ordering when a debugger
-            // inspects the list.
-            result.AddRange(alias.Checks);
-            current = alias.BaseType.Name;
-        }
+        var alias = LookupAlias(typeName);
+        if (alias is null)
+            return Array.Empty<CheckClause>();
+        var result = new List<CheckClause>(alias.Checks);
+        if (maxDepth > 1)
+            result.AddRange(AliasChecksOf(alias.BaseType));
         return result;
     }
 }

@@ -252,8 +252,9 @@ internal static partial class LandingProofGenerator
     /// a landing of <paramref name="value"/>: an alias's <c>value</c> is the
     /// value; a record's field is the value a literal or a <c>with</c> sets
     /// it to, or, for a field a <c>with</c> leaves, the base's own field. A
-    /// field a <c>with</c>'s nested path rebuilds (<c>p with { Home.City: "" }</c>)
-    /// binds nothing (<see cref="UnboundFields"/>).
+    /// field a <c>with</c>'s nested path rebuilds (<c>p with { Home.City: "" }</c>,
+    /// <see cref="RestatedGuards.RebuiltFields"/>) binds nothing
+    /// (<see cref="UnboundFields"/>).
     /// </summary>
     internal static Dictionary<string, AstNode> CheckBindings(CheckedType type, AstNode value)
     {
@@ -269,11 +270,14 @@ internal static partial class LandingProofGenerator
             WithExpr with => (with.Assignments.OfType<FieldAssignment>().ToList(), with.Base),
             _ => ((IReadOnlyList<FieldAssignment>)[], null),
         };
+        var rebuilt = RestatedGuards.RebuiltFields(assignments);
         foreach (var field in type.Fields)
         {
+            if (rebuilt.Contains(field.Name))
+                continue;
             if (assignments.FirstOrDefault(a => a.Path.Count == 1 && string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)) is { } set)
                 bindings[field.Name] = set.Value;
-            else if (copied is not null && !assignments.Any(a => string.Equals(a.Path[0], field.Name, StringComparison.Ordinal)))
+            else if (copied is not null)
                 bindings[field.Name] = copied switch
                 {
                     IdentifierExpr name => new QualifiedIdentifierExpr([name.Name, field.Name], copied.Location),
@@ -804,7 +808,7 @@ internal static partial class LandingProofGenerator
                 {
                     if (!reading.Env.TryGetValue(name, out var bound))
                         continue;
-                    var expected = TypeAt(site, name) is { } type ? BaseTypeName(type) : null;
+                    var expected = TypeAt(site, name) is { } type ? BaseTypeName(type, BoundAt(site, name)) : null;
                     if (TryEncode(initializer, reading.Env, expected, out var term, out var failure))
                         reading.Facts.Add(Equal(bound, term!));
                     else
@@ -1115,20 +1119,42 @@ internal static partial class LandingProofGenerator
         /// </summary>
         private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, TypeRef type)
         {
+            var bound = BoundAt(site, name);
             if (site.BindingInitializers.TryGetValue(name, out var initializer))
             {
                 if (!_lets.TryGetValue(initializer, out var let))
-                    _lets[initializer] = let = Bind(name, type);
+                    _lets[initializer] = let = Bind(name, type, bound);
                 return let;
             }
             if (IsInput(name) && !site.Lets.ContainsKey(name))
             {
                 if (!_inputs.TryGetValue(name, out var input))
-                    _inputs[name] = input = Bind(name, type);
+                    _inputs[name] = input = Bind(name, type, bound);
                 return input;
             }
-            return Bind(name, type);
+            return Bind(name, type, bound);
         }
+
+        /// <summary>The type the binder resolved for a name at a site, or
+        /// null where it has none.</summary>
+        private static BoundType? BoundAt(BoundSite site, string name) =>
+            site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
+
+        /// <summary>
+        /// The base a type ends on, by its identity where the binder resolved
+        /// it: a <c>let</c> typed off an imported function's result is that
+        /// module's alias, never this module's alias spelled alike (Codex P2
+        /// on #1286). A type the binder has not resolved is read by its name.
+        /// </summary>
+        private string BaseTypeName(TypeRef type, BoundType? bound) =>
+            bound is not null && _analysis.ResolveBaseType(bound)?.Base.Identity is { } identity
+                ? identity switch
+                {
+                    BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                    BoundTypeIdentity.Declared declared => declared.Name,
+                    _ => BaseTypeName(type),
+                }
+                : BaseTypeName(type);
 
         private string BaseTypeName(TypeRef type)
         {
@@ -1144,13 +1170,17 @@ internal static partial class LandingProofGenerator
 
         /// <summary>A fresh term of <paramref name="type"/>, with its range
         /// and its alias checks as facts; null where the tier has no sort.</summary>
-        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, TypeRef type)
+        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, TypeRef type, BoundType? bound = null)
         {
             Expr input;
             string baseName;
+            // The type as the binder resolved it, else as written, bound
+            // where it is written: its checks are those of the declarations
+            // it names (Codex P2 on #1286).
+            bound ??= TryBind(type);
             try
             {
-                baseName = _analysis.BaseTypeName(type);
+                baseName = BaseTypeName(type, bound);
                 input = _ctx.MkConst($"{name}!{_fresh++}", SmtTypeMapping.SortFor(_ctx, baseName));
             }
             catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception or ArgumentException)
@@ -1162,7 +1192,7 @@ internal static partial class LandingProofGenerator
             _encoder.SeedIntWidth(input, SmtExprEncoder.WidthForBaseType(baseName));
             if (_encoder.RepresentableRange(input, baseName) is { } range)
                 facts.Add(range);
-            foreach (var check in _analysis.CollectInheritedChecks(type.Name))
+            foreach (var check in bound is null ? [] : _analysis.AliasChecksOf(bound))
             {
                 var depth = _encoder.PathDepth;
                 try
@@ -1180,7 +1210,7 @@ internal static partial class LandingProofGenerator
             // A record passed its checks where it was built: every construction
             // runs them (§3.6), and a host entry re-checks a record it is
             // handed, so each is a fact about its fields.
-            if (RecordOf(type) is { } record)
+            if ((bound is null ? null : _analysis.RecordOf(bound)) is { } record)
             {
                 foreach (var check in record.Checks)
                 {
@@ -1199,15 +1229,13 @@ internal static partial class LandingProofGenerator
             return (input, facts);
         }
 
-        /// <summary>The shape or the entity with checks <paramref name="type"/>
-        /// names, or null.</summary>
-        private CheckedType? RecordOf(TypeRef type)
+        /// <summary><paramref name="type"/> as the binder resolves it where
+        /// it is written, or null.</summary>
+        private BoundType? TryBind(TypeRef type)
         {
             try
             {
-                return _analysis.BindType(type) is { } bound && _analysis.ResolvedDeclarationOf(bound) is { } declared
-                    ? CheckedType.OfRecord(declared.Declaration)
-                    : null;
+                return _analysis.BindType(type);
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {

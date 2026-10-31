@@ -184,7 +184,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
-            RecordOf = RecordsOf(analysis),
+            MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -290,7 +290,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
-            RecordOf = RecordsOf(analysis),
+            MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -1313,23 +1313,6 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
-    /// <summary>The shape or the entity with checks a type name resolves to
-    /// in <paramref name="analysis"/>, or null (#751).</summary>
-    private static Func<string, CheckedType?> RecordsOf(ModuleAnalysis analysis) => name =>
-    {
-        try
-        {
-            return analysis.BindType(TypeRef.Simple(name)) is { } bound
-                && analysis.ResolvedDeclarationOf(bound) is { } declared
-                ? CheckedType.OfRecord(declared.Declaration)
-                : null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            return null;
-        }
-    };
-
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
@@ -1339,38 +1322,30 @@ internal sealed class SmtEncoder : IDisposable
         ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
-        void AssumeFor(string name, string? typeName)
+        // Each type is bound where it is written, so its checks are those of
+        // the declarations it names (Codex P2 on #1286).
+        void AssumeFor(string name, BoundType? type)
         {
-            if (typeName is null) return;
+            if (type is null) return;
             if (!env.TryGet(name, out var z3Const)) return;
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
-            _exprEncoder.AssumeRecordChecks(z3Const, BaseTypeOrName(typeName));
+            AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, assumptions, tracked: tracked);
+            _exprEncoder.AssumeRecordChecks(z3Const, _analysis.RecordOf(type));
         }
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, ResolveBindingType(binding)?.Name);
+            AssumeFor(binding.Name, Function.Params.FirstOrDefault(p => p.Name == binding.Name) is { } param
+                ? _analysis.BindType(param.Type)
+                : binding.Type is { } written ? _analysis.BindType(written) : _analysis.Typed.TypeOf(binding));
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
         foreach (var param in Function.Params)
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
-            AssumeFor(param.Name, param.Type.Name);
-        }
-    }
-
-    private string BaseTypeOrName(string typeName)
-    {
-        try
-        {
-            return _analysis.BaseTypeName(TypeRef.Simple(typeName));
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            return typeName;
+            AssumeFor(param.Name, _analysis.BindType(param.Type));
         }
     }
 
@@ -2248,53 +2223,6 @@ internal sealed class SmtEncoder : IDisposable
             $"`{member}` is refused: its count does not encode as an integer",
             VerificationFailureReason.RefusedOperator);
 
-    private HashSet<AstNode>? _foreignCheckCalls;
-
-    /// <summary>Whether <paramref name="call"/> stands in a check that a
-    /// module other than this one declares: an alias's, a shape's or an
-    /// entity's, as the gate and the domain facts read them.</summary>
-    private bool IsForeignCheckCall(CallExpr call)
-    {
-        if (_foreignCheckCalls is null)
-        {
-            var calls = new HashSet<AstNode>(ByIdentity.Instance);
-            void Collect(AstNode node)
-            {
-                if (node is CallExpr && !calls.Add(node))
-                    return;
-                foreach (var child in AstWalk.Children(node))
-                    Collect(child);
-            }
-            var own = _analysis.Module.Name;
-            foreach (var module in _analysis.BuiltOver.Concat(_analysis.VisibleModules))
-            {
-                if (string.Equals(module.Name, own, StringComparison.Ordinal))
-                    continue;
-                foreach (var declaration in module.Declarations)
-                {
-                    var checks = declaration switch
-                    {
-                        TypeAliasDecl alias => alias.Checks,
-                        ShapeDecl shape => shape.Checks,
-                        EntityDecl entity => entity.Checks,
-                        _ => [],
-                    };
-                    foreach (var check in checks)
-                        Collect(check.Condition);
-                }
-            }
-            _foreignCheckCalls = calls;
-        }
-        return _foreignCheckCalls.Contains(call);
-    }
-
-    private sealed class ByIdentity : IEqualityComparer<AstNode>
-    {
-        public static readonly ByIdentity Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
     private Expr EncodeCall(CallExpr call, Environment env)
     {
         // A member intrinsic (`xs.take(n)`) reaches here with a member-access
@@ -2314,14 +2242,18 @@ internal sealed class SmtEncoder : IDisposable
 
         // An explicit alias call `WireId(i)` is the value of its argument; the
         // landing it makes is read off the encoded node (#751).
-        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan)
+        // In a check another module declares, the call is an alias call only
+        // where that module's own scope names the same alias (Codex P2 on #1286).
+        var foreign = _analysis.ForeignCheckOwner(call);
+        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
+            && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasPlan.AliasType, foreign)))
             return Encode(call.Arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
 
         // A check another module declares (an imported alias's or record's)
         // calls a function of its own module, and a function of this module
         // spelled alike is another function (Codex P1 on #1286): the call is
         // read as no function of this module answers it.
-        if (_functionsByName.ContainsKey(name) && IsForeignCheckCall(call))
+        if (_functionsByName.ContainsKey(name) && foreign is not null)
         {
             throw new EncoderUnknownException(
                 $"call to `{name}` is not encoded by the SMT expression encoder: a check of another module "

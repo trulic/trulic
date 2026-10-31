@@ -557,7 +557,10 @@ public static class VerifyRunner
         var said = thrown[prefix.Length..].TrimEnd('.');
         if (said.StartsWith(": ", StringComparison.Ordinal) && said.Length > 2)
             return said[2..];
-        var checks = new[] { module }.Concat(modules)
+        // The guard says the record only by its name, so a name two modules
+        // declare says no one record's check (the sweep after Codex P2 on
+        // #1286).
+        var named = new[] { module }.Concat(modules)
             .SelectMany(m => m.Declarations)
             .Select(d => d switch
             {
@@ -565,7 +568,10 @@ public static class VerifyRunner
                 EntityDecl entity when entity.Name == type => entity.Checks,
                 _ => null,
             })
-            .FirstOrDefault(found => found is not null);
+            .Where(found => found is not null)
+            .Distinct()
+            .ToList();
+        var checks = named.Count == 1 ? named[0] : null;
         if (checks is not { Count: 1 })
             return $"it fails one of {type}'s checks";
         var rejection = LandingConstantJudge.RejectionSpelling(checks[0], type);

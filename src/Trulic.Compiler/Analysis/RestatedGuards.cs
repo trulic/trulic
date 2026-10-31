@@ -34,6 +34,23 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class RestatedGuards
 {
+    /// <summary>
+    /// The fields a <c>with</c> rebuilds through a nested path:
+    /// <c>with { Home.City: city }</c> rebuilds <c>Home</c>. Such a field is
+    /// neither a value the <c>with</c> writes nor the field as it was, so a
+    /// check that reads it has no spelling a guard can restate, on a
+    /// function's <c>with</c> and on an arrow's alike (review N3, and Codex P1
+    /// on #1286). Each restated-guard shortcut reads it here, as unbound.
+    /// </summary>
+    public static HashSet<string> RebuiltFields(IEnumerable<FieldAssignment> assignments)
+    {
+        var rebuilt = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in assignments)
+            if (assignment.Path.Count > 1)
+                rebuilt.Add(assignment.Path[0]);
+        return rebuilt;
+    }
+
     /// <summary>The conditions that hold where <paramref name="guards"/> do,
     /// formatted: each boolean guard on its true side split at <c>&amp;&amp;</c>,
     /// and the operand of a negated <c>!</c> guard. A pattern guard or a

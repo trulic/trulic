@@ -729,14 +729,17 @@ internal sealed class SmtExprEncoder
     public Func<AstNode, bool>? CallsFunction { get; init; }
 
     /// <summary>
-    /// The shape or the entity with checks a type name names, or null (#751,
-    /// plan step 5). A record no path builds invalid: the guard runs at every
-    /// construction, every Trulic <c>with</c> and every host entry. So an
-    /// input of its type (a parameter, a <c>forall</c> binding, a field read
-    /// off an input) passes its checks, and <see cref="AssumeRecordChecks"/>
-    /// states them. Null leaves records unassumed.
+    /// The shape or the entity with checks a member of a type holds, by the
+    /// type's name and the member's, or null (#751, plan step 5). A record no
+    /// path builds invalid: the guard runs at every construction, every
+    /// Trulic <c>with</c> and every host entry. So an input of its type (a
+    /// parameter, a <c>forall</c> binding, a field read off an input) passes
+    /// its checks, and <see cref="AssumeRecordChecks"/> states them. The
+    /// member's type is the one its declaration writes, read in the module
+    /// that writes it, never a record of this module spelled alike (Codex P2
+    /// on #1286). Null leaves fields' records unassumed.
     /// </summary>
-    public Func<string, Trulic.Compiler.Analysis.CheckedType?>? RecordOf { get; init; }
+    public Func<string, string, Trulic.Compiler.Analysis.CheckedType?>? MemberRecordOf { get; init; }
 
     // How deep a record's checks are being stated: a check that reads a field
     // holding a record of its own type would otherwise state them forever.
@@ -744,7 +747,7 @@ internal sealed class SmtExprEncoder
     private const int MaxRecordDepth = 3;
 
     /// <summary>
-    /// States the checks of <paramref name="typeName"/>'s record of
+    /// States the checks of <paramref name="recordType"/>, the record of
     /// <paramref name="record"/> as domain axioms, each field the checks read
     /// as the projection a member access encodes, when the term is an input.
     /// A value the body computed is what the computation produced, and its
@@ -752,11 +755,10 @@ internal sealed class SmtExprEncoder
     /// not read gives no fact, and its arithmetic is assumed in range, as a
     /// field's alias check is: the guard evaluated it.
     /// </summary>
-    internal void AssumeRecordChecks(Expr record, string? typeName)
+    internal void AssumeRecordChecks(Expr record, Trulic.Compiler.Analysis.CheckedType? recordType)
     {
-        if (RecordOf is null || typeName is null || !IsInput(record) || _recordDepth >= MaxRecordDepth)
-            return;
-        if (RecordOf(typeName) is not { IsRecord: true, Checks.Count: > 0 } type
+        if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
+            || !IsInput(record) || _recordDepth >= MaxRecordDepth
             || !_domainAxiomSeen.Add(("record", record.Id)))
             return;
         var outerPath = _pathStack.ToList();
@@ -1977,7 +1979,7 @@ internal sealed class SmtExprEncoder
             app, memberName, baseTypeName, width, nonNegative,
             _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
         // A field that holds a record holds a valid one (#751).
-        AssumeRecordChecks(projected, baseTypeName);
+        AssumeRecordChecks(projected, MemberRecordOf?.Invoke(receiverBase, memberName));
         return projected;
     }
 

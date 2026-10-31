@@ -14,8 +14,8 @@ namespace Trulic.Verification.Tests.Smt;
 /// from (review N3). A field the landing does not set to a value read here,
 /// as a <c>with</c> whose nested path rebuilds it, has no spelling: the check
 /// is not restated by a guard that names the field bare, which would read a
-/// name of the function, and no remedy spells it so. The arrow path already
-/// reads such a field as the record's own.
+/// name of the function, and no remedy spells it so. The arrow path reads
+/// such a field by the same rule (<see cref="NestedArrowUpdateProofTests"/>).
 /// </summary>
 public sealed class RestatedGuardBindingTests
 {
