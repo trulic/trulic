@@ -212,6 +212,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -275,7 +276,7 @@ internal sealed partial class SmtEncoder : IDisposable
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?>? memberType = null,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
+        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks = null,
         bool withMemberChecks = true,
         ModuleDecl? roundingIn = null)
     {
@@ -293,7 +294,7 @@ internal sealed partial class SmtEncoder : IDisposable
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?> memberType,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
+        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks,
         ModuleDecl? roundingIn)
     {
         _function = null;
@@ -317,6 +318,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -1346,29 +1348,42 @@ internal sealed partial class SmtEncoder : IDisposable
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
+    // The chain is the BOUND one (ModuleAnalysis.BoundAliasChecks, #1276): an
+    // imported alias's base is the alias its own module names, never one this
+    // module declares under the same name, so the proof assumes exactly what
+    // the reachability domain assumes.
     private void AssumeBindingAliasChecks(
         ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
-        void AssumeFor(string name, string? typeName)
+        void AssumeFor(string name, BoundType? type, string written)
         {
-            if (typeName is null) return;
             if (!env.TryGet(name, out var z3Const)) return;
+            var checks = (type is null ? null : _analysis.BoundAliasChecks(type))
+                ?? throw new EncoderUnknownException(
+                    $"the alias checks of `{written}` do not read in this module");
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
+            AssumeChecks(checks, aliasEnv, assumptions, tracked: tracked);
         }
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, ResolveBindingType(binding)?.Name);
+            var param = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
+            if (param is not null)
+                AssumeFor(binding.Name, _analysis.BindType(param.Type), param.Type.Name);
+            else if (binding.Type is { } written)
+                AssumeFor(binding.Name, _analysis.BindType(written), written.Name);
+            // A binding its uses type (#1241, D12) reads the typing pass.
+            else if (_analysis.Typed.TypeOf(binding) is { } typed)
+                AssumeFor(binding.Name, typed, typed.Type.Name);
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
         foreach (var param in Function.Params)
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
-            AssumeFor(param.Name, param.Type.Name);
+            AssumeFor(param.Name, _analysis.BindType(param.Type), param.Type.Name);
         }
     }
 

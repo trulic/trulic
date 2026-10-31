@@ -98,7 +98,9 @@ internal sealed partial class SmtEncoder
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
-                AssumeChecks(AliasChecksOf(type), aliasEnv, checks);
+                AssumeChecks(_analysis.BoundAliasChecks(type)
+                    ?? throw new EncoderUnknownException($"the alias checks of `{type.Name}` do not read in this module"),
+                    aliasEnv, checks);
                 // An alias check's arithmetic stays in range for every value
                 // of the alias, as the proof assumes: one it overflows on
                 // never passes the check. It is the alias's, so a dead
@@ -313,52 +315,8 @@ internal sealed partial class SmtEncoder
         aliases.AddRange(stated.Select(c => (c, name)));
     }
 
-    /// <summary>
-    /// The <c>check</c> clauses of every alias on <paramref name="type"/>'s
-    /// bound chain (#1241): each hop is the declaration the module that
-    /// declares the previous one names, so an alias this module declares under
-    /// a hop's name is never read in its place. A type that does not bind,
-    /// and a check of another module's alias that reads a name besides
-    /// <c>value</c>, stop the encoding.
-    /// </summary>
-    private List<CheckClause> AliasChecksOf(TypeRef type)
-    {
-        if (_analysis.BindType(type) is null)
-            throw new EncoderUnknownException($"`{type.Name}` does not bind");
-        var checks = new List<CheckClause>();
-        foreach (var hop in _analysis.AliasDeclarationsOf(type))
-        {
-            var alias = (TypeAliasDecl)hop.Declaration;
-            if (!ReferenceEquals(hop.Module, _analysis.Module)
-                && alias.Checks.Any(check => ReadsBeyond(check.Condition, ["value"])))
-                throw new EncoderUnknownException($"the checks of `{alias.Name}` read names of `{hop.Module.Name}`");
-            checks.AddRange(alias.Checks);
-        }
-        return checks;
-    }
-
     private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>
-        ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
-
-    /// <summary>Whether <paramref name="condition"/> reads a name other than
-    /// one of <paramref name="names"/>, or calls anything.</summary>
-    private static bool ReadsBeyond(AstNode condition, IReadOnlyList<string> names)
-    {
-        var stack = new Stack<AstNode>([condition]);
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            switch (node)
-            {
-                case CallExpr or QualifiedIdentifierExpr:
-                    return true;
-                case IdentifierExpr id when !names.Contains(id.Name, StringComparer.Ordinal):
-                    return true;
-            }
-            foreach (var child in AstWalk.Children(node)) stack.Push(child);
-        }
-        return false;
-    }
+        ModuleAnalysis.ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
 
     /// <summary>A check of <paramref name="solver"/> that reads its model
     /// against the host's rounding, as a discharge does (R2.11).</summary>
