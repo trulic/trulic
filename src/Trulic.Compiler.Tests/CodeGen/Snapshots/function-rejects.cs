@@ -98,32 +98,19 @@ public static class FunctionsFunctions
         long __line = 0;
         try
         {
-            global::Trulic.Runtime.Result<decimal, DivisionError> __return = __Body();
-            if (__call >= 0)
-            {
-                if (__return.IsError)
-                    global::Trulic.Runtime.Verification.VerificationContext.Rejected(__call, __stage, __line, __return.Error);
-                else
-                    global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return.Value);
-            }
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        global::Trulic.Runtime.Result<decimal, DivisionError> __Body()
-        {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
             if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0))))
             {
-                return global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<decimal, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator)));
             }
             __stage = 1;
             __line = 20;
-            return global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<decimal, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator))));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

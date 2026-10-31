@@ -32,18 +32,6 @@ public static class ObligationPolicyFunctions
         long __line = 0;
         try
         {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        long __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
@@ -56,8 +44,12 @@ public static class ObligationPolicyFunctions
             #line default
             __line = 35;
             #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return checked(1 + extra);
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(1 + extra));
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -74,18 +66,6 @@ public static class ObligationPolicyFunctions
         long __stage = 0;
         long __line = 0;
         try
-        {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        long __Body()
         {
             #line default
             #line default
@@ -117,7 +97,7 @@ public static class ObligationPolicyFunctions
                     #line default
                     __line = 55;
                     #line 55 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                    return scaled;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, scaled);
                 }
                 else
                 {
@@ -127,7 +107,7 @@ public static class ObligationPolicyFunctions
                 #line default
                 __line = 57;
                 #line 57 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return tableComplexity;
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, tableComplexity);
             }
             else
             {
@@ -137,8 +117,12 @@ public static class ObligationPolicyFunctions
             #line default
             __line = 59;
             #line 59 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return TccScaledTraces(tcc);
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, TccScaledTraces(tcc));
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -156,18 +140,6 @@ public static class ObligationPolicyFunctions
         long __line = 0;
         try
         {
-            TraceObligation __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        TraceObligation __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "happyPaths", happyPaths);
@@ -183,7 +155,7 @@ public static class ObligationPolicyFunctions
                 #line default
                 __line = 75;
                 #line 75 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return TraceObligation.MissingHappyPath;
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.MissingHappyPath);
             }
             else
             {
@@ -200,7 +172,7 @@ public static class ObligationPolicyFunctions
                 #line default
                 __line = 78;
                 #line 78 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return TraceObligation.InsufficientTraces(required);
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.InsufficientTraces(required));
             }
             else
             {
@@ -210,8 +182,12 @@ public static class ObligationPolicyFunctions
             #line default
             __line = 80;
             #line 80 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return TraceObligation.Satisfied;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.Satisfied);
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

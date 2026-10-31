@@ -18,22 +18,14 @@ public static class FunctionsFunctions
         long __line = 0;
         try
         {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
+            __line = 11;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(a + b));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        long __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
-            __line = 11;
-            return checked(a + b);
         }
     }
 

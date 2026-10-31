@@ -155,28 +155,38 @@ public static class VerificationContext
 
     /// <summary>
     /// Records that call <paramref name="call"/> returned
-    /// <paramref name="value"/> (a rejecting function's success value) at
-    /// <paramref name="stage"/>, from the statement on <paramref name="line"/>.
-    /// Not generic, so the emitted call spells no type argument (#1241);
-    /// emitted code calls it only for a call it opened, so a value is boxed
-    /// only during verification.
+    /// <paramref name="value"/> at <paramref name="stage"/>, from the
+    /// statement on <paramref name="line"/>, and returns the value unchanged:
+    /// each <c>return</c> of a function that records its calls passes its
+    /// value through here, in the function's own method, so its stack frame
+    /// stays the only one. Emitted code spells the type argument (#1241). The
+    /// value is boxed only for a call the frame opened.
     /// </summary>
-    public static void Returned(long call, long stage, long line, object? value)
+    public static T Exited<T>(long call, long stage, long line, T value)
     {
         if (call >= 0)
             _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
+        return value;
     }
 
     /// <summary>
-    /// Records that call <paramref name="call"/> rejected with
-    /// <paramref name="error"/> at <paramref name="stage"/>, from the statement
-    /// on <paramref name="line"/>: a <c>check</c> clause's rejection when the
-    /// stage is below the clause count, else the body's.
+    /// Records how call <paramref name="call"/> of a rejecting function left,
+    /// and returns <paramref name="value"/> unchanged: rejected with its
+    /// error, or returned its success value. Otherwise as
+    /// <see cref="Exited{T}(long, long, long, T)"/>; a <c>check</c> clause's
+    /// rejection when <paramref name="stage"/> is below the clause count, else
+    /// the body's.
     /// </summary>
-    public static void Rejected(long call, long stage, long line, object? error)
+    public static Result<T, E> Exited<T, E>(long call, long stage, long line, Result<T, E> value)
     {
         if (call >= 0)
-            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, error);
+        {
+            if (value.IsError)
+                _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
+            else
+                _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value.Value);
+        }
+        return value;
     }
 
     /// <summary>

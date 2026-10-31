@@ -21,21 +21,13 @@ public static class CapabilitiesFunctions
         long __line = 0;
         try
         {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
+            __line = 25;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, label);
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        string __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
-            __line = 25;
-            return label;
         }
     }
 

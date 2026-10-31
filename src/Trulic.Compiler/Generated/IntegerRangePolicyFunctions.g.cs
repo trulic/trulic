@@ -27,18 +27,6 @@ public static class IntegerRangePolicyFunctions
         long __line = 0;
         try
         {
-            RangeJudgment __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        RangeJudgment __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "outsideHostRange", outsideHostRange);
@@ -47,13 +35,17 @@ public static class IntegerRangePolicyFunctions
             #line default
             __line = 26;
             #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
-            return (outsideHostRange, deadBoundary) switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (outsideHostRange, deadBoundary) switch
         {
             (true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 0) ? RangeJudgment.Unrepresentable : default!),
             (false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 1) ? RangeJudgment.DeadBoundary : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 2) ? RangeJudgment.Accepted : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

@@ -30,33 +30,25 @@ public static class ConfigSeverityPolicyFunctions
         long __line = 0;
         try
         {
-            SeverityParse __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        SeverityParse __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "token", token);
             #line default
             __line = 53;
             #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return token switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, token switch
         {
             "error" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!),
             "warning" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!),
             "info" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!),
             "none" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 4) ? SeverityParse.Unrecognized : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -73,31 +65,23 @@ public static class ConfigSeverityPolicyFunctions
         long __line = 0;
         try
         {
-            RenderedSeverity __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        RenderedSeverity __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ConfigSeverity>(0, "o", o);
             #line default
             __line = 73;
             #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return o switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, o switch
         {
             ConfigSeverity.Variants.Error => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 0) ? RenderedSeverity.Error : default!),
             ConfigSeverity.Variants.Warning => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 1) ? RenderedSeverity.Warning : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 2) ? RenderedSeverity.Info : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -112,30 +96,22 @@ public static class ConfigSeverityPolicyFunctions
         long __line = 0;
         try
         {
-            OverrideEffect __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        OverrideEffect __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ConfigSeverity>(0, "o", o);
             #line default
             __line = 89;
             #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return o switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, o switch
         {
             ConfigSeverity.Variants.Suppressed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? OverrideEffect.Dropped : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -168,18 +144,6 @@ public static class ConfigSeverityPolicyFunctions
         long __line = 0;
         try
         {
-            bool __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        bool __Body()
-        {
             #line default
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "band", band);
@@ -188,7 +152,7 @@ public static class ConfigSeverityPolicyFunctions
             #line default
             __line = 145;
             #line 145 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return (band, code) switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (band, code) switch
         {
             (1, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 0) ? false : default!),
             (2, "TRULIC2030") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 1) ? true : default!),
@@ -201,8 +165,12 @@ public static class ConfigSeverityPolicyFunctions
             (_, "TRULIC3020") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 8) ? false : default!),
             (_, "TRULIC3021") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 9) ? false : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 10) ? true : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

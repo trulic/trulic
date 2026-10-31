@@ -122,27 +122,19 @@ public static class TableUnionFunctions
         long __line = 0;
         try
         {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        string __Body()
-        {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Signal>(0, "signal", signal);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
             __line = 23;
-            return (signal, urgent) switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (signal, urgent) switch
         {
             (Signal.Variants.Green, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "go" : default!),
             (Signal.Variants.Amber, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "go" : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "stop" : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

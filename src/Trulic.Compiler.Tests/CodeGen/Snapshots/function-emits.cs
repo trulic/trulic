@@ -141,18 +141,6 @@ public static class EventsFunctions
         long __line = 0;
         try
         {
-            global::Trulic.Runtime.DomainOutcome<string> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        global::Trulic.Runtime.DomainOutcome<string> __Body()
-        {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "sku", sku);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "quantity", quantity);
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
@@ -165,7 +153,11 @@ public static class EventsFunctions
             }
 
             string __result = __Inner();
-            return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

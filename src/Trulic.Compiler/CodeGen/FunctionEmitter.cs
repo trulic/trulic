@@ -292,23 +292,21 @@ public static class FunctionEmitter
         {
             if (trackBranches)
             {
-                EmitCallRecordFrame(sb, decl, indent, context, returnType, targetFqn);
-                sb.AppendLine($"{indent}{returnType} __Body()");
-                sb.AppendLine($"{indent}{{");
+                var exitOpen = EmitCallRecordFrameOpen(sb, decl, indent, context, returnType, targetFqn, emitsType is not null);
                 ExpressionEmitter.SetStatementLineRecording(true);
                 try
                 {
-                    EmitFunctionBodyCore(sb, decl, indent + "    ", rejectingFunctions, emitsType, context, recordsCall: true);
+                    EmitFunctionBodyCore(sb, decl, indent + "    ", rejectingFunctions, emitsType, context, exitOpen);
                 }
                 finally
                 {
                     ExpressionEmitter.SetStatementLineRecording(false);
                 }
-                sb.AppendLine($"{indent}}}");
+                EmitCallRecordFrameClose(sb, indent);
             }
             else
             {
-                EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context, recordsCall: false);
+                EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context, exitOpen: null);
             }
         }
         finally
@@ -342,19 +340,23 @@ public static class FunctionEmitter
     /// <summary>
     /// Opens the frame that writes a function's body-entry record (#1281):
     /// the call's arguments when it begins, and the value, rejection or
-    /// exception it leaves with, with how far it got. A function that rejects
-    /// (<see cref="ErrorTypeOf"/>) returns a <c>Result</c>, whose error is
-    /// the rejection. The body runs in the
-    /// local function <c>__Body</c> that follows, so every <c>return</c> in it
-    /// leaves through one place; the exception filter records a throw
-    /// without catching it. <c>__stage</c> is the <c>check</c> clause the
-    /// call is at, or the clause count once the body began, and
-    /// <c>__line</c> the source line of the last body statement it began.
-    /// A contextual function's call also passes its capabilities, by name.
+    /// exception it leaves with, with how far it got. The body runs inside
+    /// the frame's <c>try</c>, in the function's own method, and each
+    /// <c>return</c> that leaves the function passes its value through
+    /// <c>VerificationContext.Exited</c>, whose operand the result is the
+    /// opening of: a function that rejects (<see cref="ErrorTypeOf"/>)
+    /// returns a <c>Result</c>, whose error is the rejection. So a stack
+    /// trace shows one frame per function, under its own name, at its
+    /// <c>.trulic</c> line. <see cref="EmitCallRecordFrameClose"/> closes the
+    /// frame with an exception filter that records a throw without catching
+    /// it. <c>__stage</c> is the <c>check</c> clause the call is at, or the
+    /// clause count once the body began, and <c>__line</c> the source line of
+    /// the last body statement it began. A contextual function's call also
+    /// passes its capabilities, by name.
     /// </summary>
-    private static void EmitCallRecordFrame(
+    private static string EmitCallRecordFrameOpen(
         StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context,
-        string returnType, string targetFqn)
+        string returnType, string targetFqn, bool emits)
     {
         const string vc = EmittedTypeNames.VerificationContext;
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
@@ -374,28 +376,29 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}long __line = 0;");
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    {returnType} __return = __Body();");
-        sb.AppendLine($"{indent}    if (__call >= 0)");
-        if (ErrorTypeOf(decl, context) is null)
+        // Explicit type arguments (#1241): the value is target-typed by them.
+        if (ErrorTypeOf(decl, context) is { } error)
         {
-            sb.AppendLine($"{indent}        {vc}.Returned(__call, __stage, __line, __return);");
+            var ok = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
+            if (emits)
+                ok = $"{EmittedTypeNames.DomainOutcome}<{ok}>";
+            return $"{vc}.Exited<{ok}, {error}>(__call, __stage, __line, ";
         }
-        else
-        {
-            sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        if (__return.IsError)");
-            sb.AppendLine($"{indent}            {vc}.Rejected(__call, __stage, __line, __return.Error);");
-            sb.AppendLine($"{indent}        else");
-            sb.AppendLine($"{indent}            {vc}.Returned(__call, __stage, __line, __return.Value);");
-            sb.AppendLine($"{indent}    }}");
-        }
-        sb.AppendLine($"{indent}    return __return;");
+        return $"{vc}.Exited<{returnType}>(__call, __stage, __line, ";
+    }
+
+    /// <summary>Closes the frame <see cref="EmitCallRecordFrameOpen"/>
+    /// opened: the filter records the exception and returns false, so it
+    /// passes on unchanged.</summary>
+    private static void EmitCallRecordFrameClose(StringBuilder sb, string indent)
+    {
+        // The body sealed its line mapping (#line default) already.
+        const string vc = EmittedTypeNames.VerificationContext;
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __thrown) when ({vc}.Threw(__call, __stage, __line, __thrown))");
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{indent}    throw;");
         sb.AppendLine($"{indent}}}");
-        sb.AppendLine();
     }
 
     /// <summary>
@@ -411,10 +414,17 @@ public static class FunctionEmitter
             sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
     }
 
+    /// <param name="exitOpen">The opening of the record call each
+    /// <c>return</c> that leaves the function passes its value through
+    /// (<see cref="EmitCallRecordFrameOpen"/>), or null when the function
+    /// records no call.</param>
     private static void EmitFunctionBodyCore(StringBuilder sb, FunctionDecl decl,
         string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
-        string? emitsType, EmitContext? context, bool recordsCall)
+        string? emitsType, EmitContext? context, string? exitOpen)
     {
+        var recordsCall = exitOpen is not null;
+        // A return that leaves the function itself, through the record call.
+        string Leave(string value) => exitOpen is null ? value : $"{exitOpen}{value})";
         // Extern functions never reach here: `Emit` emits a body-less partial
         // declaration for them (ADR-0005) and returns before any body is built.
 
@@ -456,7 +466,9 @@ public static class FunctionEmitter
         ExpressionEmitter.SetCallerChannels(channels, isUnion);
         // `okType` is the success type the wrapped code's `return` builds: the
         // body's, or the outer one the check guards return through.
-        string LandingCatch(string body, string bodyIndent, string? okType)
+        // `leaves` is whether the wrapped code returns from the function
+        // itself, rather than from the emits body's `__Inner`.
+        string LandingCatch(string body, string bodyIndent, string? okType, bool leaves)
         {
             if (!ExpressionEmitter.TakeLandingEmitted() || okType is null || resultErrorType is null)
                 return body;
@@ -475,7 +487,8 @@ public static class FunctionEmitter
             wrapped.AppendLine($"{bodyIndent}}}");
             wrapped.AppendLine($"{bodyIndent}catch ({EmittedTypeNames.LandingRejectionException} __landing)");
             wrapped.AppendLine($"{bodyIndent}{{");
-            wrapped.AppendLine($"{bodyIndent}    return {EmittedTypeNames.Result}.Error<{okType}, {resultErrorType}>({kind});");
+            var rejection = $"{EmittedTypeNames.Result}.Error<{okType}, {resultErrorType}>({kind})";
+            wrapped.AppendLine($"{bodyIndent}    return {(leaves ? Leave(rejection) : rejection)};");
             wrapped.AppendLine($"{bodyIndent}}}");
             return wrapped.ToString();
         }
@@ -513,13 +526,13 @@ public static class FunctionEmitter
             }
             else
             {
-                guards.AppendLine($"{indent}    return {rejectExpr};");
+                guards.AppendLine($"{indent}    return {Leave(rejectExpr)};");
             }
             guards.AppendLine($"{indent}}}");
         }
         if (recordsCall && decl.Checks.Count > 0)
             guards.AppendLine($"{indent}__stage = {decl.Checks.Count};");
-        sb.Append(LandingCatch(guards.ToString(), indent, guardReturnType));
+        sb.Append(LandingCatch(guards.ToString(), indent, guardReturnType, leaves: true));
         ExpressionEmitter.SetBranchTrackingEnabled(bodyTracking);
 
         if (emitsType is not null)
@@ -535,9 +548,10 @@ public static class FunctionEmitter
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
+            // The body's returns leave `__Inner`, not the function.
             sb.Append(LandingCatch(
                 ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions),
-                indent + "    ", resultReturnType));
+                indent + "    ", resultReturnType, leaves: false));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
@@ -549,21 +563,29 @@ public static class FunctionEmitter
                 // succeeds.
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
                 var e = resultErrorType;
-                sb.AppendLine($"{indent}return __result.IsOk");
-                sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Ok<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(new {EmittedTypeNames.DomainOutcome}<{t}>(__result.Value, __intents))");
-                sb.AppendLine($"{indent}    : {EmittedTypeNames.Result}.Error<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(__result.Error);");
+                sb.AppendLine($"{indent}return {Leave($"__result.IsOk\n{indent}    ? {EmittedTypeNames.Result}.Ok<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(new {EmittedTypeNames.DomainOutcome}<{t}>(__result.Value, __intents))\n{indent}    : {EmittedTypeNames.Result}.Error<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(__result.Error)")};");
             }
             else
             {
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
-                sb.AppendLine($"{indent}return new {EmittedTypeNames.DomainOutcome}<{t}>(__result, __intents);");
+                sb.AppendLine($"{indent}return {Leave($"new {EmittedTypeNames.DomainOutcome}<{t}>(__result, __intents)")};");
             }
         }
         else
         {
-            sb.Append(LandingCatch(
-                ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions),
-                indent, resultReturnType));
+            // The body's returns leave the function: each passes through the
+            // record call.
+            ExpressionEmitter.SetReturnExit(exitOpen);
+            string body;
+            try
+            {
+                body = ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions);
+            }
+            finally
+            {
+                ExpressionEmitter.SetReturnExit(null);
+            }
+            sb.Append(LandingCatch(body, indent, resultReturnType, leaves: true));
         }
         ExpressionEmitter.SetCallerChannels(null, isUnion: false);
 
