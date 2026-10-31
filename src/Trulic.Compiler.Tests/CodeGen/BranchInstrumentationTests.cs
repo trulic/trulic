@@ -40,7 +40,7 @@ public class BranchInstrumentationTests
     }
 
     [Fact]
-    public void Function_Without_Verify_Skips_Instrumentation()
+    public void Function_Without_Verify_Is_Instrumented()
     {
         var code = EmitFunctionBodies("""
             module Test.B
@@ -52,9 +52,12 @@ public class BranchInstrumentationTests
             }
             """);
 
-        // No verify blocks → trace instrumentation is off; production
-        // callers pay nothing.
-        Assert.DoesNotContain("RecordBranch(", code);
+        // A row counts wherever it runs (#1278 D): a function with no verify
+        // block of its own still records its branches, so a caller's row
+        // credits them. Outside a verify run a record reads one AsyncLocal
+        // and does nothing (VerificationContext.RecordBranch).
+        Assert.Contains("VerificationContext.RecordBranch(0, 1)", code);
+        Assert.Contains("VerificationContext.RecordBranch(0, 0)", code);
     }
 
     [Fact]

@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Formatting;
+using Trulic.Runtime.Verification;
+
+namespace Trulic.Verification.Coverage;
+
+/// <summary>
+/// How the rows of other functions read where they credit a function (#1278
+/// D): a row counts wherever it runs, and its credit there is a labelled
+/// sub-count of by example, never a kind of its own. A row is named by its
+/// function and its verify block, <c>Price "Price"</c>.
+/// </summary>
+public static class CallerRows
+{
+    /// <summary>
+    /// The evidence mix of <paramref name="fn"/> as one line, with the outcomes
+    /// only callers' rows took named as a sub-count of by example:
+    /// <c>2 outcomes · 2 by example (1 through callers: Checkout "Checkout")</c>.
+    /// </summary>
+    public static string Summary(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(modules);
+        var mix = fn.Mix;
+        var parts = new List<string> { Count(mix.Outcomes, "outcome", "outcomes") };
+        if (mix.ByExample > 0)
+        {
+            var example = $"{mix.ByExample} by example";
+            if (mix.ThroughCallers > 0)
+            {
+                var labels = fn.Outcomes
+                    .SelectMany(o => o.ThroughCallers)
+                    .Select(row => Label(modules, row))
+                    .Distinct(StringComparer.Ordinal);
+                example += $" ({mix.ThroughCallers} through callers: {string.Join(", ", labels)})";
+            }
+            parts.Add(example);
+        }
+        if (mix.ByProofOnly > 0) parts.Add($"{mix.ByProofOnly} by proof only");
+        if (mix.SampledOnly > 0) parts.Add($"{mix.SampledOnly} sampled only");
+        if (mix.UnverifiedOnly > 0) parts.Add($"{mix.UnverifiedOnly} unverified only");
+        if (mix.Dead > 0) parts.Add($"{mix.Dead} dead");
+        if (mix.None > 0) parts.Add($"{mix.None} untaken");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// Each call of <paramref name="fn"/> that a caller's row made, where that
+    /// row took an outcome no row of <paramref name="fn"/>'s own took, as the
+    /// call and what it gave, and the row:
+    /// <c>Clamp(3) → 3 (via Price "Price": (3) == 30)</c>. A rejection reads
+    /// by its qualified kind, <c>rejects GateError.TooBig</c>, as a verify
+    /// row states it. Rows in the order they ran the body, calls in the order
+    /// they began.
+    /// </summary>
+    public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(modules);
+        var credited = new HashSet<VerificationResult>(
+            fn.Outcomes.SelectMany(o => o.ThroughCallers), ReferenceEqualityComparer.Instance);
+        if (credited.Count == 0) return [];
+        var decl = FunctionOf(modules, fn.Target);
+        var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
+        var quotes = new List<string>();
+        foreach (var (row, calls) in fn.Runs)
+        {
+            if (!credited.Contains(row)) continue;
+            var via = $"via {Label(modules, row)}" + (RowText(modules, row) is { } text ? $": {text}" : "");
+            foreach (var call in calls)
+            {
+                var quote = $"{name}({string.Join(", ", call.Arguments)}) → {Gave(call, decl, modules)} ({via})";
+                if (!quotes.Contains(quote, StringComparer.Ordinal)) quotes.Add(quote);
+            }
+        }
+        return quotes;
+    }
+
+    /// <summary>What each function's doc page shows of the callers' rows
+    /// that took its outcomes, keyed <c>Module.Function</c>: only functions
+    /// such a row credited.</summary>
+    public static IReadOnlyDictionary<string, DocCallerCredit> DocCredit(VerifyRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var credit = new Dictionary<string, DocCallerCredit>(StringComparer.Ordinal);
+        foreach (var fn in TrulicCoverage.Compute(run))
+        {
+            var quotes = Quotes(fn, run.Modules);
+            if (quotes.Count > 0)
+                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes);
+        }
+        return credit;
+    }
+
+    /// <summary>The name a row reads by: its function (or the declaration
+    /// that owns its <c>transitions</c> block) and its verify block,
+    /// <c>Price "Price"</c>. A row whose block is not found reads by its
+    /// owner alone.</summary>
+    public static string Label(IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(row);
+        var owner = row.TargetFunction[(row.TargetFunction.LastIndexOf('.') + 1)..];
+        return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
+    }
+
+    private static string? RowText(IReadOnlyList<ModuleDecl> modules, VerificationResult row) =>
+        Locate(modules, row) is { } at ? Formatter.FormatVerifyRow(at.Row, at.Function) : null;
+
+    /// <summary>What the call gave: the value it returned, the qualified
+    /// kind it rejected with, or the exception that left it.</summary>
+    private static string Gave(CallRecord call, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules) => call.Exit switch
+    {
+        CallExit.Returned => call.Result,
+        CallExit.Rejected => "rejects " + QualifiedRejection(call.Result, decl, modules),
+        _ => "throws " + call.Result,
+    };
+
+    /// <summary><c>TooBig { }</c> as <c>GateError.TooBig</c>: the kind
+    /// qualified by the error type of the function's <c>rejects</c> clause
+    /// that declares it, its payload kept when it has one.</summary>
+    private static string QualifiedRejection(string rendered, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules)
+    {
+        var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
+        var kind = brace < 0 ? rendered : rendered[..brace];
+        var payload = brace < 0 ? "" : rendered[brace..];
+        if (payload.Replace(" ", "", StringComparison.Ordinal) == "{}") payload = "";
+        var channels = decl?.RejectsChannels.Select(c => c.Name[(c.Name.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal)
+            ?? [];
+        var error = modules
+            .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
+            .FirstOrDefault(e => channels.Contains(e.Name) && e.Variants.Any(v => v.Name == kind));
+        return (error is null ? kind : $"{error.Name}.{kind}") + payload;
+    }
+
+    private static FunctionDecl? FunctionOf(IReadOnlyList<ModuleDecl> modules, string fqn)
+    {
+        var dot = fqn.LastIndexOf('.');
+        if (dot < 0) return null;
+        var module = modules.FirstOrDefault(m => m.Name == fqn[..dot]);
+        return module?.Declarations.OfType<FunctionDecl>().FirstOrDefault(f => f.Name == fqn[(dot + 1)..]);
+    }
+
+    /// <summary>The verify block and row a result reports, by the row's
+    /// position, and whether it is a function's row (rather than a
+    /// transition's).</summary>
+    private static (VerifyBlock Block, VerifyAssertion Row, bool Function)? Locate(
+        IReadOnlyList<ModuleDecl> modules, VerificationResult row)
+    {
+        var dot = row.TargetFunction.LastIndexOf('.');
+        if (dot < 0) return null;
+        var moduleName = row.TargetFunction[..dot];
+        var owner = row.TargetFunction[(dot + 1)..];
+        foreach (var module in modules.Where(m => m.Name == moduleName))
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                var (name, blocks, function) = declaration switch
+                {
+                    FunctionDecl f => (f.Name, f.VerifyBlocks, true),
+                    ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks, false),
+                    EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks, false),
+                    UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks, false),
+                    _ => (null, (IReadOnlyList<VerifyBlock>)[], false),
+                };
+                if (name != owner) continue;
+                foreach (var block in blocks)
+                    foreach (var assertion in block.Assertions)
+                        if (assertion.Location.Line == row.Line && assertion.Location.Column == row.Column)
+                            return (block, assertion, function);
+            }
+        }
+        return null;
+    }
+
+    private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
+}

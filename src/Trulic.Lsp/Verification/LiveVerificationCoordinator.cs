@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Verification;
@@ -477,6 +478,39 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// analysis's). Until then the function shows no TRULIC3005.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The functions with a body that call each function of
+    /// <paramref name="closure"/>, directly or through others: the functions
+    /// whose rows can run it. Keyed <c>Module.Function</c>.
+    /// </summary>
+    private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
+    {
+        var bodied = closure
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+                .Where(f => f.Body is not null)
+                .Select(f => $"{m.Name}.{f.Name}"))
+            .ToHashSet(StringComparer.Ordinal);
+        var edges = CallGraph.Build(closure).Edges;
+        var callers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var caller in bodied)
+        {
+            // Everything the caller reaches, by a walk of the call edges.
+            var reached = new HashSet<string>(StringComparer.Ordinal);
+            var pending = new Stack<string>([caller]);
+            while (pending.Count > 0)
+                foreach (var callee in edges.GetValueOrDefault(pending.Pop()) ?? [])
+                    if (reached.Add(callee)) pending.Push(callee);
+            foreach (var callee in reached)
+            {
+                if (callee == caller) continue;
+                if (!callers.TryGetValue(callee, out var of))
+                    callers[callee] = of = new HashSet<string>(StringComparer.Ordinal);
+                of.Add(caller);
+            }
+        }
+        return callers;
+    }
+
     private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
     {
         DriverPool? pool;
@@ -526,6 +560,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
             judged.Add(target);
             claims.AddRange(credits);
         }
+        if (judged.Count == 0) return [];
+
+        // A row of any function that calls the target credits it (#1278 D),
+        // so the target waits until every caller's rows ran against the
+        // current text: each caller with a body has a current report.
+        var callers = CallersOf(closure);
+        foreach (var target in judged.ToList())
+            if (callers.GetValueOrDefault(target) is { } of && of.Any(caller => !current.ContainsKey(caller)))
+                judged.Remove(target);
         if (judged.Count == 0) return [];
 
         // A row credits a judged function only when the build it ran against

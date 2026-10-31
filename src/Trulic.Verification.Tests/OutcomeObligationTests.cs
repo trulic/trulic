@@ -334,7 +334,20 @@ public sealed class OutcomeObligationTests : IDisposable
                 "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row",
             ],
             Errors(run).Where(e => e.StartsWith("TRULIC3005", StringComparison.Ordinal)));
-        Assert.Contains("11:17:Guard#2 Dead", Outcomes(run, "Test.StillOwed.Pick"));
+        // The compound guard is one site: `a` false and true, then `b` false
+        // (which leaves the match, so dead) and true.
+        Assert.Equal(
+            [
+                "9:10:Match#0 ByExample",
+                "9:10:Match#1 ByExample",
+                "10:12:Guard#0 ByExample",
+                "10:12:Guard#1 ByExample",
+                "11:12:Guard#0 None",
+                "11:12:Guard#1 ByExample",
+                "11:12:Guard#2 Dead",
+                "11:12:Guard#3 None",
+            ],
+            Outcomes(run, "Test.StillOwed.Pick"));
     }
 
     /// <summary>

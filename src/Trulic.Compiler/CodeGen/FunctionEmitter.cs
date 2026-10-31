@@ -262,21 +262,26 @@ public static class FunctionEmitter
         string? emitsType, EmitContext? context, string? sourceFile,
         string returnType, string targetFqn)
     {
-        // #42 branch instrumentation: enabled for any function with verify
-        // blocks (a function under verification, where trace fingerprinting
-        // matters). Inside a project emission (CodeGenPipeline.EmitProject)
-        // the id counter runs continuously so ids are unique project-wide —
-        // required for coverage attribution when instrumented functions call
-        // each other. Outside a session (direct emission, tests) ids stay
-        // stable 0-based per function.
-        var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
+        // #42 branch instrumentation, and the body-entry record (#1281):
+        // enabled for every function with a body, since a verify row credits
+        // every outcome its path takes in every function it runs, whether the
+        // function declares rows of its own or not (#1278 D). Outside a
+        // verification run the frame reads `VerificationContext.Current` once
+        // and records nothing. Inside a project emission
+        // (CodeGenPipeline.EmitProject) the id counter runs continuously so
+        // ids are unique project-wide — required for coverage attribution when
+        // instrumented functions call each other. Outside a session (direct
+        // emission, tests) ids stay stable 0-based per function.
+        var trackBranches = decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
             ExpressionEmitter.ResetBranchCounter();
-        // #344: binding instrumentation is enabled for the same set (functions
-        // under verification) so a failed entry can be re-run to capture values.
-        ExpressionEmitter.SetBindingTrackingEnabled(trackBranches);
-        if (trackBranches) ExpressionEmitter.ResetBindingCounter();
+        // #344: binding instrumentation stays on the functions under
+        // verification (those with verify blocks), so a failed entry of
+        // theirs can be re-run to capture values.
+        var trackBindings = trackBranches && decl.VerifyBlocks.Count > 0;
+        ExpressionEmitter.SetBindingTrackingEnabled(trackBindings);
+        if (trackBindings) ExpressionEmitter.ResetBindingCounter();
         // #344: source mapping for this body. Statement emission emits
         // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);

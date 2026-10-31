@@ -120,6 +120,12 @@ public static class Formatter
     /// <summary>A table row as one line of canonical source.</summary>
     public static string FormatTableRow(Ast.TableRow row) => FormatLine(builder => builder.BuildTableRow(row));
 
+    /// <summary>A verify row as one line of canonical source
+    /// (<c>(3) == 30</c>); a transition's row with <paramref name="function"/>
+    /// false.</summary>
+    public static string FormatVerifyRow(Ast.VerifyAssertion row, bool function = true) =>
+        FormatLine(builder => builder.BuildRowLine(row, function));
+
     private static string FormatLine(System.Func<DocBuilder, Doc> build)
     {
         var cursor = new TriviaCursor(System.Array.Empty<TriviaToken>(), System.Array.Empty<Token>());

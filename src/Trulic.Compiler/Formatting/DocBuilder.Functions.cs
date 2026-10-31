@@ -188,6 +188,11 @@ internal sealed partial class DocBuilder
             BracedMembers(header, v.Location.Line, assertions, v.End?.Line ?? v.Location.Line));
     }
 
+    /// <summary>A verify row as its block prints it: a function's row, or,
+    /// with <paramref name="function"/> false, a transition's.</summary>
+    internal Doc BuildRowLine(VerifyAssertion a, bool function) =>
+        BuildAssertion(a, function ? VerifyInputStyle.Function : VerifyInputStyle.Transition);
+
     private Doc BuildAssertion(VerifyAssertion a, VerifyInputStyle style)
     {
         Doc inputs;
