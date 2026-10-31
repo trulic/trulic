@@ -1660,7 +1660,7 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
-    public void CoberturaReport_CountsAnUnverifiedRowInHits()
+    public void CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine()
     {
         var run = RunSource("Unverified.trulic", UnverifiedSource);
 
@@ -1679,7 +1679,7 @@ public class TrulicCoverageTests : IDisposable
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
-                        <line number="10" hits="1" branch="false" />
+                        <line number="10" hits="1" branch="false" unverified="true" />
                         <line number="11" hits="0" branch="false" />
                         <line number="13" hits="1" branch="false" />
                       </lines>

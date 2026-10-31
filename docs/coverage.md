@@ -70,9 +70,10 @@ travel together.
 - An `Unverified` row (one whose run threw) counts on the lines and outcomes
   it reached, up to the statement it threw from, and its evidence is
   *unverified only*: the report counts it, in `hits` and in
-  `condition-coverage`, and it meets no coverage obligation
+  `condition-coverage`, a line only such rows reach carries
+  `unverified="true"`, and it meets no coverage obligation
   (`TrulicCoverageTests.UnverifiedRow_CreditsTheLinesAndOutcomesItRan_AndMeetsNoObligation`,
-  `TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits`). Which
+  `TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine`). Which
   kinds the report counts and which meet an obligation are `CountsInReport`
   and `MeetsObligation` in `src/Trulic.Verification/CoveragePolicy.trulic`
   (`CoverageEvidencePolicyTests.ReportAndObligation_SplitEveryKind_AnUnverifiedRowCountsInTheReportOnly`).
@@ -184,10 +185,12 @@ generated from it
 **Cobertura.** A line's `hits` counts the rows, the proven claims and the
 sampled claims that reach it, so a tool that reads only `hits` reads no false
 red. A line no row reaches carries `proven="true"` when a proof reaches it,
-or `sampled="true"` when only a sample ran it; an outcome a proof or a sample
+or `sampled="true"` when only a sample ran it, or `unverified="true"` when
+only an `Unverified` row ran it; an outcome a proof or a sample
 establishes counts as covered in `condition-coverage` and `branches-covered`
 (`TrulicCoverageTests.CoberturaReport_CountsAProofInHits_AndMarksTheProofOnlyLine`,
 `TrulicCoverageTests.CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine`,
+`TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine`,
 `CompileCommandTests.Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine`).
 
 **Dead outcomes.** An outcome Z3 proves unreachable (an `else` the guards

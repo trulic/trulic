@@ -25,7 +25,9 @@ namespace Trulic.Verification.Coverage;
 /// <c>Unverified</c> one included, #1281), the proven claims and the sampled
 /// claims that reach it, so a tool that reads only <c>hits</c> reads no false
 /// red; a line no row reaches carries <c>proven="true"</c> when a proof
-/// reaches it, else <c>sampled="true"</c> when a sample ran it. An outcome is
+/// reaches it, else <c>sampled="true"</c> when a sample ran it, else
+/// <c>unverified="true"</c> when only an <c>Unverified</c> row ran it (#1281),
+/// so a reader can tell why the line counts. An outcome is
 /// covered when the report counts its evidence
 /// (<see cref="OutcomeCoverage.CountsInReport"/>). A dead line (Z3 proves no input reaches it) is
 /// omitted, and a dead outcome is in neither <c>branches-valid</c> nor a
@@ -116,6 +118,8 @@ public static class CoberturaExporter
             element.Add(new XAttribute("proven", "true"));
         else if (line.Evidence == CoverageEvidence.SampledOnly)
             element.Add(new XAttribute("sampled", "true"));
+        else if (line.Evidence == CoverageEvidence.UnverifiedOnly)
+            element.Add(new XAttribute("unverified", "true"));
         return element;
     }
 
