@@ -68,12 +68,12 @@ public static class FunctionEmitter
         ExpressionEmitter.SetIntentsBagInScope(emitsType is not null);
         try
         {
-            EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
+            EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile,
+                returnType, TargetFqn(decl, moduleName));
         }
         finally
         {
-            BranchTableCollector.EndFunction(
-                string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+            BranchTableCollector.EndFunction(TargetFqn(decl, moduleName));
             ExpressionEmitter.SetCapabilityContext(null, null);
             ExpressionEmitter.SetOwnEmits(null);
             ExpressionEmitter.SetIntentsBagInScope(false);
@@ -252,9 +252,15 @@ public static class FunctionEmitter
         sb.AppendLine($"{indent}}}");
     }
 
+    /// <summary>The key a function's verify rows, branch table and body-entry
+    /// record name it by: <c>Module.Function</c>.</summary>
+    private static string TargetFqn(FunctionDecl decl, string? moduleName) =>
+        string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}";
+
     private static void EmitFunctionBody(StringBuilder sb, FunctionDecl decl,
-        string indent = "        ", IReadOnlyDictionary<string, string>? rejectingFunctions = null,
-        string? emitsType = null, EmitContext? context = null, string? sourceFile = null)
+        string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
+        string? emitsType, EmitContext? context, string? sourceFile,
+        string returnType, string targetFqn)
     {
         // #42 branch instrumentation: enabled for any function with verify
         // blocks (a function under verification, where trace fingerprinting
@@ -284,7 +290,26 @@ public static class FunctionEmitter
 
         try
         {
-            EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context);
+            if (trackBranches)
+            {
+                EmitCallRecordFrame(sb, decl, indent, context, returnType, targetFqn);
+                sb.AppendLine($"{indent}{returnType} __Body()");
+                sb.AppendLine($"{indent}{{");
+                ExpressionEmitter.SetStatementLineRecording(true);
+                try
+                {
+                    EmitFunctionBodyCore(sb, decl, indent + "    ", rejectingFunctions, emitsType, context, recordsCall: true);
+                }
+                finally
+                {
+                    ExpressionEmitter.SetStatementLineRecording(false);
+                }
+                sb.AppendLine($"{indent}}}");
+            }
+            else
+            {
+                EmitFunctionBodyCore(sb, decl, indent, rejectingFunctions, emitsType, context, recordsCall: false);
+            }
         }
         finally
         {
@@ -314,9 +339,73 @@ public static class FunctionEmitter
         }
     }
 
+    /// <summary>
+    /// Opens the frame that writes a function's body-entry record (#1281):
+    /// the call's arguments when it begins, and the value, rejection or
+    /// exception it leaves with, with how far it got. A function that rejects
+    /// (<see cref="ErrorTypeOf"/>) returns a <c>Result</c>, whose error is
+    /// the rejection. The body runs in the
+    /// local function <c>__Body</c> that follows, so every <c>return</c> in it
+    /// leaves through one place; the exception filter records a throw
+    /// without catching it. <c>__stage</c> is the <c>check</c> clause the
+    /// call is at, or the clause count once the body began, and
+    /// <c>__line</c> the source line of the last body statement it began.
+    /// </summary>
+    private static void EmitCallRecordFrame(
+        StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context,
+        string returnType, string targetFqn)
+    {
+        const string vc = EmittedTypeNames.VerificationContext;
+        sb.Append(ExpressionEmitter.ResetLineMapping(indent));
+        EmitParameterNormalization(sb, decl, indent);
+        var arguments = decl.Params.Count == 0
+            ? "global::System.Array.Empty<object?>()"
+            : $"new object?[] {{ {string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)))} }}";
+        sb.AppendLine($"{indent}long __call = {vc}.Current is null ? -1 : {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments});");
+        sb.AppendLine($"{indent}long __stage = 0;");
+        sb.AppendLine($"{indent}long __line = 0;");
+        sb.AppendLine($"{indent}try");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}    {returnType} __return = __Body();");
+        sb.AppendLine($"{indent}    if (__call >= 0)");
+        if (ErrorTypeOf(decl, context) is null)
+        {
+            sb.AppendLine($"{indent}        {vc}.Returned(__call, __stage, __line, __return);");
+        }
+        else
+        {
+            sb.AppendLine($"{indent}    {{");
+            sb.AppendLine($"{indent}        if (__return.IsError)");
+            sb.AppendLine($"{indent}            {vc}.Rejected(__call, __stage, __line, __return.Error);");
+            sb.AppendLine($"{indent}        else");
+            sb.AppendLine($"{indent}            {vc}.Returned(__call, __stage, __line, __return.Value);");
+            sb.AppendLine($"{indent}    }}");
+        }
+        sb.AppendLine($"{indent}    return __return;");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __thrown) when ({vc}.Threw(__call, __stage, __line, __thrown))");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}    throw;");
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// The offset comes from the value, never from the machine (#724): a
+    /// parameter is a generated ingress, so it is normalized before the body,
+    /// before the binding records and before the body-entry record, which
+    /// then hold the value the body actually reads.
+    /// </summary>
+    private static void EmitParameterNormalization(StringBuilder sb, FunctionDecl decl, string indent)
+    {
+        sb.Append(CommonEmitter.EmitInstantParameterNormalization(decl.Params, indent));
+        if (decl.Kind == FunctionKind.Contextual)
+            sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
+    }
+
     private static void EmitFunctionBodyCore(StringBuilder sb, FunctionDecl decl,
         string indent, IReadOnlyDictionary<string, string>? rejectingFunctions,
-        string? emitsType, EmitContext? context)
+        string? emitsType, EmitContext? context, bool recordsCall)
     {
         // Extern functions never reach here: `Emit` emits a body-less partial
         // declaration for them (ADR-0005) and returns before any body is built.
@@ -329,13 +418,9 @@ public static class FunctionEmitter
         // plumbing below are compiler-synthesized — reset them to #line default
         // so they claim no .trulic location. User statements re-assert #line N.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
-        // The offset comes from the value, never from the machine (#724): a
-        // parameter is a generated ingress, so it is normalized before the body
-        // — and before the binding records, which then trace the value the body
-        // actually reads.
-        sb.Append(CommonEmitter.EmitInstantParameterNormalization(decl.Params, indent));
-        if (decl.Kind == FunctionKind.Contextual)
-            sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
+        // A frame that records the call has normalized the parameters already.
+        if (!recordsCall)
+            EmitParameterNormalization(sb, decl, indent);
         // #344: record the input parameters first (binding ids 0..n-1) so the
         // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent, context);
@@ -396,18 +481,19 @@ public static class FunctionEmitter
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
         // Check guards are preconditions, not body decisions: TCC does not
-        // count them, the coverage walker does not gate on them, and the
-        // rejects-row heuristic relies on "no recorded branches ⇒ the body
-        // never ran" — a decision expression inside a check must therefore
-        // not be branch-instrumented, or a check-tripped row would carry
-        // branch evidence and credit body lines that never executed.
+        // count them and the coverage walker does not gate on them, so a
+        // decision expression inside a check is not branch-instrumented. The
+        // clause a call reached is the body-entry record's `__stage`.
         var bodyTracking = ExpressionEmitter.BranchTrackingEnabled;
         ExpressionEmitter.SetBranchTrackingEnabled(false);
         // A landing in a check's condition rejects on the clause as one in
         // the body does (#751), so the guards get the body's catch too.
         var guards = new StringBuilder();
-        foreach (var check in decl.Checks)
+        for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
+            var check = decl.Checks[clause];
+            if (recordsCall && clause > 0)
+                guards.AppendLine($"{indent}__stage = {clause};");
             var condition = ExpressionEmitter.Emit(check.Condition);
             var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
             guards.AppendLine($"{indent}if (!({condition}))");
@@ -423,6 +509,8 @@ public static class FunctionEmitter
             }
             guards.AppendLine($"{indent}}}");
         }
+        if (recordsCall && decl.Checks.Count > 0)
+            guards.AppendLine($"{indent}__stage = {decl.Checks.Count};");
         sb.Append(LandingCatch(guards.ToString(), indent, guardReturnType));
         ExpressionEmitter.SetBranchTrackingEnabled(bodyTracking);
 

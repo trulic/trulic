@@ -178,23 +178,49 @@ public static class EventsFunctions
 {
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        if (!(isDraft))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.Confirm", 1, new object?[] { orderId, isDraft });
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.AlreadyConfirmed);
+            global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> __return = __Body();
+            if (__call >= 0)
+            {
+                if (__return.IsError)
+                    global::Trulic.Runtime.Verification.VerificationContext.Rejected(__call, __stage, __line, __return.Error);
+                else
+                    global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return.Value);
+            }
+            return __return;
         }
-        global::Trulic.Runtime.Result<string, OrderError> __Inner()
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
-            __intents.Add(OrderEvent.OrderConfirmed(orderId));
-            return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
+            throw;
         }
 
-        global::Trulic.Runtime.Result<string, OrderError> __result = __Inner();
-        return __result.IsOk
-            ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
-            : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
+        global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            if (!(isDraft))
+            {
+                return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.AlreadyConfirmed);
+            }
+            __stage = 1;
+            global::Trulic.Runtime.Result<string, OrderError> __Inner()
+            {
+                __line = 26;
+                __intents.Add(OrderEvent.OrderConfirmed(orderId));
+                __line = 27;
+                return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
+            }
+
+            global::Trulic.Runtime.Result<string, OrderError> __result = __Inner();
+            return __result.IsOk
+                ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
+                : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
+        }
     }
 
 }

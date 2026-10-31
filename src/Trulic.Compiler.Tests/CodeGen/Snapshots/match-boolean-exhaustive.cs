@@ -19,12 +19,31 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long Pick(bool n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
-        return n switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Pick", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
+            __line = 13;
+            return n switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
     /// <summary>
@@ -34,13 +53,32 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long PickGuardedExtra(bool n, bool p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
-        return n switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickGuardedExtra", 0, new object?[] { n, p });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
+            __line = 28;
+            return n switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
     /// <summary>
@@ -49,12 +87,31 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long PickTrueOnly(bool n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
-        return n switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickTrueOnly", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
+            __line = 42;
+            return n switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
+        }
     }
 
     /// <summary>
@@ -64,21 +121,42 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long Route(bool n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
-        switch (n)
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Route", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            case true:
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
+            __line = 56;
+            switch (n)
             {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
-                return 1;
+                case true:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+                    __line = 57;
+                    return 1;
+                }
+                case false:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                    __line = 58;
+                    return 2;
+                }
+                default:
+                    throw new global::System.InvalidOperationException("Non-exhaustive match");
             }
-            case false:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
-                return 2;
-            }
-            default:
-                throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
     }
 

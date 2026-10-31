@@ -79,14 +79,52 @@ public static class MatchUfcsSubjectFunctions
 {
     public static bool Positive(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return (n > 0);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Positive", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 11;
+            return (n > 0);
+        }
     }
 
     public static Flag Flagged(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return (global::Test.MatchUfcsSubject.Flag)((n > 0));
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Flagged", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            Flag __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        Flag __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 20;
+            return (global::Test.MatchUfcsSubject.Flag)((n > 0));
+        }
     }
 
     /// <summary>
@@ -95,12 +133,31 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Direct(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return Positive(n) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Direct", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 31;
+            return Positive(n) switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
     /// <summary>
@@ -112,12 +169,31 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Ufcs(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return Positive(n) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Ufcs", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 48;
+            return Positive(n) switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
     /// <summary>
@@ -127,22 +203,60 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long DirectAlias(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return Flagged(n).Value switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.DirectAlias", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 63;
+            return Flagged(n).Value switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
     public static long UfcsAlias(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return Flagged(n).Value switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.UfcsAlias", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 75;
+            return Flagged(n).Value switch
         {
             true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
             false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
+        }
     }
 
 }

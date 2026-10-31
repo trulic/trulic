@@ -16,8 +16,27 @@ public static class CapabilitiesFunctions
     public static string Stamp(string label, global::System.DateTimeOffset moment, global::System.Guid causeId)
     {
         moment = moment.ToUniversalTime();
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
-        return label;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Capabilities.Stamp", 0, new object?[] { label });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
+            __line = 25;
+            return label;
+        }
     }
 
 }

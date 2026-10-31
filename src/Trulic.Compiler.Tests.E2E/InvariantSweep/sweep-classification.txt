@@ -667,6 +667,7 @@ receiver/union/constructor-path | clean
 runtime/AliasValidationException | clean
 runtime/CalendarDuration | rejected [TRULIC2003]
 runtime/CalendarShiftFault | rejected [TRULIC2003]
+runtime/CallExit | clean
 runtime/CanonicalCapabilityDefaults | clean
 runtime/ClaimDescriptor | clean
 runtime/ClaimKind | clean

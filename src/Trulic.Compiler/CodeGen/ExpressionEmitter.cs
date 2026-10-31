@@ -140,6 +140,25 @@ public static partial class ExpressionEmitter
     public static string ResetLineMapping(string indent) =>
         _sourceFile is null ? string.Empty : $"{indent}#line default\n";
 
+    /// <summary>
+    /// Whether each body statement stores its source line in the enclosing
+    /// call frame's <c>__line</c> before it runs (#1281), so a call's
+    /// body-entry record names the statement it left from.
+    /// <see cref="FunctionEmitter"/> sets it around a body it records.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _recordStatementLines;
+
+    /// <summary>Turns <see cref="_recordStatementLines"/> on or off.</summary>
+    internal static void SetStatementLineRecording(bool enabled) => _recordStatementLines = enabled;
+
+    /// <summary>The <c>__line</c> store for a statement at
+    /// <paramref name="location"/>, or empty when lines are not recorded.</summary>
+    private static string StatementLineStore(SourceLocation location, string indent) =>
+        _recordStatementLines && location.Line > 0
+            ? $"{ResetLineMapping(indent)}{indent}__line = {location.Line};\n"
+            : string.Empty;
+
     private static string EscapeLinePath(string path) =>
         path.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
@@ -2556,6 +2575,7 @@ public static partial class ExpressionEmitter
         if (block.TrailingExpr is not null)
         {
             // #344: map the trailing/return expression to its .trulic line.
+            sb.Append(StatementLineStore(block.TrailingExpr.Location, indent));
             sb.Append(LineDirective(block.TrailingExpr.Location, indent));
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
@@ -2591,6 +2611,7 @@ public static partial class ExpressionEmitter
         // instrumentation (RecordBranch, below) re-asserts #line default, and
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
+        sb.Append(StatementLineStore(node.Location, indent));
         sb.Append(LineDirective(node.Location, indent));
         // The hoist reads the statement's straight-line expression positions;
         // the blocks an `if` or a statement-shaped `match` carries hoist inside

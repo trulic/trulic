@@ -39,6 +39,9 @@ internal sealed class CapturingRunContext : IVerificationRunContext
     private readonly List<BranchStep> _branchPath = new();
     private readonly List<BindingValue>? _bindings;
 
+    // The body-entry record of each call (#1281), in call order.
+    private readonly List<OpenCall> _calls = new();
+
     public CapturingRunContext(
         DateTimeOffset now,
         Guid causeId,
@@ -93,6 +96,53 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
         _bindings?.Add(new BindingValue(bindingId, name, renderedValue, pii));
+
+    public int EnterCall(string function, int checks, object?[] arguments)
+    {
+        var rendered = new string[arguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
+            rendered[i] = Render(arguments[i]);
+        _calls.Add(new OpenCall(function, checks, rendered));
+        return _calls.Count - 1;
+    }
+
+    public void ExitCall(int call, int stage, int line, CallExit exit, object? value)
+    {
+        if (call < 0 || call >= _calls.Count || _calls[call].Exit is not null) return;
+        var open = _calls[call];
+        open.Stage = stage;
+        open.Line = line;
+        open.Exit = exit;
+        open.Result = exit == CallExit.Threw && value is Exception thrown ? thrown.Message : Render(value);
+    }
+
+    private static string Render(object? value) => Trulic.Runtime.TrulicRender.Describe(value) ?? "none";
+
+    /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
+    /// null until <see cref="ExitCall"/> names it.</summary>
+    private sealed class OpenCall(string function, int checks, string[] arguments)
+    {
+        public string Function { get; } = function;
+        public int Checks { get; } = checks;
+        public string[] Arguments { get; } = arguments;
+        public int Stage { get; set; }
+        public int Line { get; set; }
+        public CallExit? Exit { get; set; }
+        public string? Result { get; set; }
+
+        public CallRecord ToRecord()
+        {
+            // A call no exit names counts as one that threw at its stage.
+            var bodyEntered = Stage >= Checks;
+            return new CallRecord(
+                Function, Arguments,
+                ChecksReached: bodyEntered ? Checks : Stage + 1,
+                BodyEntered: bodyEntered,
+                LastLine: bodyEntered ? Line : 0,
+                Exit: Exit ?? CallExit.Threw,
+                Result: Result ?? "none");
+        }
+    }
 
     /// <summary>
     /// Once-only outcome set. If a Run delegate reports multiple
@@ -149,6 +199,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             TraceHashes: hashes,
             TargetFunction: entry.TargetFunction,
             BranchPath: _branchPath.Count > 0 ? _branchPath : null,
-            Trace: trace);
+            Trace: trace,
+            Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord()) : null);
     }
 }

@@ -44,10 +44,30 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfType(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 102 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            ScalarClass __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        ScalarClass __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 102;
+            #line 102 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return name switch
         {
             "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 0) ? ScalarClass.Bool : default!),
             "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 1) ? ScalarClass.Integral : default!),
@@ -63,7 +83,8 @@ public static class MatchPatternPolicyFunctions
             "CalendarDuration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 11) ? ScalarClass.Opaque : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 12) ? ScalarClass.Unclassified : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -75,10 +96,30 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfLiteral(string kind)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-        #line 133 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return kind switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral", 0, new object?[] { kind });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            ScalarClass __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        ScalarClass __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
+            #line default
+            __line = 133;
+            #line 133 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return kind switch
         {
             "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 0) ? ScalarClass.Bool : default!),
             "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 1) ? ScalarClass.Integral : default!),
@@ -87,7 +128,8 @@ public static class MatchPatternPolicyFunctions
             "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 4) ? ScalarClass.Text : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 5) ? ScalarClass.Unclassified : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -111,12 +153,32 @@ public static class MatchPatternPolicyFunctions
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "literal", literal);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(1, "subject", subject);
-        #line 201 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return (literal, subject) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern", 0, new object?[] { literal, subject });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            LiteralPatternFit __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        LiteralPatternFit __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "literal", literal);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(1, "subject", subject);
+            #line default
+            __line = 201;
+            #line 201 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? LiteralPatternFit.Undetermined : default!),
             (_, ScalarClass.Variants.Unclassified) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? LiteralPatternFit.Undetermined : default!),
@@ -127,7 +189,8 @@ public static class MatchPatternPolicyFunctions
             (ScalarClass.Variants.Text, ScalarClass.Variants.Text) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? LiteralPatternFit.Compatible : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? LiteralPatternFit.Incompatible : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -148,15 +211,36 @@ public static class MatchPatternPolicyFunctions
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
-        #line 237 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return subject switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard", 0, new object?[] { subject });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
+            #line default
+            __line = 237;
+            #line 237 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return subject switch
         {
             ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(24, 0) ? false : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(24, 1) ? true : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -182,10 +266,30 @@ public static class MatchPatternPolicyFunctions
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
-        #line 275 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return subject switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor", 0, new object?[] { subject });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            LiteralRemedy __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        LiteralRemedy __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
+            #line default
+            __line = 275;
+            #line 275 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            return subject switch
         {
             ScalarClass.Variants.Integral => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 0) ? LiteralRemedy.LiteralOrComparison : default!),
             ScalarClass.Variants.Fractional => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 1) ? LiteralRemedy.LiteralOrComparison : default!),
@@ -193,7 +297,8 @@ public static class MatchPatternPolicyFunctions
             ScalarClass.Variants.Text => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 3) ? LiteralRemedy.LiteralOnly : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 4) ? LiteralRemedy.NoLiteral : default!),
         };
-        #line default
+            #line default
+        }
     }
 
 }

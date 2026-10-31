@@ -705,13 +705,32 @@ public static class ReadModelMatchFunctions
     /// </summary>
     public static long TablePassed(this Grade g, Phase phase)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
-        return (g, phase) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TablePassed", 0, new object?[] { g, phase });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
+            __line = 119;
+            return (g, phase) switch
         {
             (Grade.Variants.Pass, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
         };
+        }
     }
 
     /// <summary>
@@ -719,13 +738,32 @@ public static class ReadModelMatchFunctions
     /// </summary>
     public static long TableFailed(this Grade g, Phase phase)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
-        return (g, phase) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TableFailed", 0, new object?[] { g, phase });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
+            __line = 133;
+            return (g, phase) switch
         {
             (Grade.Variants.Fail, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
         };
+        }
     }
 
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 
 namespace Trulic.Runtime.Verification;
@@ -125,6 +126,56 @@ public static class VerificationContext
         var ctx = _current.Value;
         if (ctx is null || !ctx.CapturesBindings) return;
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
+    }
+
+    /// <summary>
+    /// Records that a call of an instrumented function began (#1281) and
+    /// returns its handle, or -1 when no verification is in flight. Emitted
+    /// code calls it only when <see cref="Current"/> is set, so the argument
+    /// array is built only then. The handle and the positions are
+    /// <c>long</c> in the emitted frame, which spells no narrower integer
+    /// than Trulic's own.
+    /// </summary>
+    public static long EnterCall(string function, int checks, object?[] arguments) =>
+        _current.Value?.EnterCall(function, checks, arguments) ?? -1;
+
+    /// <summary>
+    /// Records that call <paramref name="call"/> returned
+    /// <paramref name="value"/> (a rejecting function's success value) at
+    /// <paramref name="stage"/>, from the statement on <paramref name="line"/>.
+    /// Not generic, so the emitted call spells no type argument (#1241);
+    /// emitted code calls it only for a call it opened, so a value is boxed
+    /// only during verification.
+    /// </summary>
+    public static void Returned(long call, long stage, long line, object? value)
+    {
+        if (call >= 0)
+            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
+    }
+
+    /// <summary>
+    /// Records that call <paramref name="call"/> rejected with
+    /// <paramref name="error"/> at <paramref name="stage"/>, from the statement
+    /// on <paramref name="line"/>: a <c>check</c> clause's rejection when the
+    /// stage is below the clause count, else the body's.
+    /// </summary>
+    public static void Rejected(long call, long stage, long line, object? error)
+    {
+        if (call >= 0)
+            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, error);
+    }
+
+    /// <summary>
+    /// Records that <paramref name="exception"/> left call
+    /// <paramref name="call"/> at <paramref name="stage"/>, in the statement on
+    /// <paramref name="line"/>. Returns false, so an exception filter that
+    /// calls it lets the exception pass unchanged.
+    /// </summary>
+    public static bool Threw(long call, long stage, long line, Exception exception)
+    {
+        if (call >= 0)
+            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Threw, exception);
+        return false;
     }
 
     private static string FormatValue<T>(T value) => value switch

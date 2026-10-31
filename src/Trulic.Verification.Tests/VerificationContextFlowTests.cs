@@ -55,6 +55,52 @@ public class VerificationContextFlowTests
     }
 
     [Fact]
+    public void CallRecording_With_No_Current_Context_Is_NoOp()
+    {
+        VerificationContext.SetCurrent(null);
+
+        Assert.Equal(-1L, VerificationContext.EnterCall("M.F", 0, [1L]));
+        VerificationContext.Returned(-1, 0, 0, 7L);
+        VerificationContext.Rejected(-1, 0, 0, "TooBig");
+        Assert.False(VerificationContext.Threw(-1, 0, 0, new System.InvalidOperationException("boom")));
+    }
+
+    [Fact]
+    public void CallRecording_Forwards_EachExit_To_Current_Context()
+    {
+        // A return reports its value, a rejection its error; a throw
+        // reports the exception and lets it pass (false).
+        var stub = new StubRunContext(onRecord: (_, _) => { });
+        VerificationContext.SetCurrent(stub);
+        bool filter;
+        try
+        {
+            var call = VerificationContext.EnterCall("M.F", 2, [5L, "x"]);
+            VerificationContext.Returned(call, 2, 12, 5L);
+            VerificationContext.Rejected(call, 1, 0, "TooBig");
+            VerificationContext.Returned(call, 2, 14, 9L);
+            filter = VerificationContext.Threw(call, 0, 0, new System.InvalidOperationException("boom"));
+            // A call -1 names (no context when it began) records nothing.
+            VerificationContext.Returned(-1, 0, 0, 3L);
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+        }
+
+        Assert.False(filter);
+        Assert.Equal(
+            [
+                "enter M.F checks=2 args=5,x",
+                "exit 0 stage=2 line=12 Returned 5",
+                "exit 0 stage=1 line=0 Rejected TooBig",
+                "exit 0 stage=2 line=14 Returned 9",
+                "exit 0 stage=0 line=0 Threw boom",
+            ],
+            stub.CallLog);
+    }
+
+    [Fact]
     public async Task Context_Flows_Across_Awaits()
     {
         // AsyncLocal flows through await boundaries — important because
@@ -142,5 +188,16 @@ public class VerificationContextFlowTests
         public void RecordBranch(int branchId, int outcomeId) => _onRecord(branchId, outcomeId);
         public bool CapturesBindings => false;
         public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+
+        public System.Collections.Generic.List<string> CallLog { get; } = new();
+
+        public int EnterCall(string function, int checks, object?[] arguments)
+        {
+            CallLog.Add($"enter {function} checks={checks} args={string.Join(",", arguments)}");
+            return CallLog.Count - 1;
+        }
+
+        public void ExitCall(int call, int stage, int line, CallExit exit, object? value) =>
+            CallLog.Add($"exit {call} stage={stage} line={line} {exit} {(value is System.Exception e ? e.Message : value)}");
     }
 }

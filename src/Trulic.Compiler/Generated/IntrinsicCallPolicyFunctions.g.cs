@@ -18,10 +18,30 @@ public static class IntrinsicCallPolicyFunctions
     public static SignatureLookup Lookup(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 130 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            SignatureLookup __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        SignatureLookup __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 130;
+            #line 130 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return name switch
         {
             "startsWith" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(17, 0) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith"))) : default!),
             "endsWith" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(17, 1) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith"))) : default!),
@@ -34,16 +54,37 @@ public static class IntrinsicCallPolicyFunctions
             "remove" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(17, 8) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(17, 9) ? SignatureLookup.Unknown : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 430 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            CollectionOperationLookup __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        CollectionOperationLookup __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 430;
+            #line 430 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return name switch
         {
             "add" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 0) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false)) : default!),
             "set" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 1) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false)) : default!),
@@ -71,7 +112,8 @@ public static class IntrinsicCallPolicyFunctions
             "max" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 23) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false)) : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 24) ? CollectionOperationLookup.Unknown : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -80,13 +122,34 @@ public static class IntrinsicCallPolicyFunctions
     public static bool IsCollatedSort(string name, long arity)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "arity", arity);
-        #line 611 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2)));
-        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort", 0, new object?[] { name, arity });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "arity", arity);
+            #line default
+            __line = 611;
+            #line 611 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2)));
+            #line default
+        }
     }
 
     /// <summary>
@@ -97,12 +160,32 @@ public static class IntrinsicCallPolicyFunctions
     public static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
-        #line 654 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return (kind, member) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf", 0, new object?[] { kind, member });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            ArgumentLookup __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        ArgumentLookup __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
+            #line default
+            __line = 654;
+            #line 654 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return (kind, member) switch
         {
             ("String", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 0) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!),
             ("String", "startsWith") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 1) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!),
@@ -131,7 +214,8 @@ public static class IntrinsicCallPolicyFunctions
             ("Duration", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 24) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Duration"))) : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 25) ? ArgumentLookup.Unknown : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -142,12 +226,32 @@ public static class IntrinsicCallPolicyFunctions
     public static ResultLookup ResultOf(string kind, string member)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
-        #line 709 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-        return (kind, member) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf", 0, new object?[] { kind, member });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            ResultLookup __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        ResultLookup __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
+            #line default
+            __line = 709;
+            #line 709 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return (kind, member) switch
         {
             ("String", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 0) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
             ("String", "toLower") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 1) ? ResultLookup.Found(ResultContract.Exact("String")) : default!),
@@ -162,7 +266,8 @@ public static class IntrinsicCallPolicyFunctions
             ("Duration", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 10) ? ResultLookup.Found(ResultContract.Exact("Duration")) : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 11) ? ResultLookup.Unknown : default!),
         };
-        #line default
+            #line default
+        }
     }
 
 }

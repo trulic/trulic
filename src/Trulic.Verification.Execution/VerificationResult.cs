@@ -134,6 +134,14 @@ public sealed record ProofEvidenceReport(
 /// and <see cref="GetHashCode"/> so a captured trace never perturbs the
 /// #42 distinct-trace dedup or #207's cache identity.
 /// </param>
+/// <param name="Calls">
+/// The body-entry record of every call of an instrumented function the
+/// entry's run made, in call order (#1281); null when the run called none
+/// (a row whose input fails its alias before the call) or never executed.
+/// Source-level coverage reads from it which functions a row ran, and how
+/// far. Excluded from equality for the same reason as
+/// <paramref name="BranchPath"/>.
+/// </param>
 /// <param name="SampledCases">
 /// The cases the sampler ran for a forall claim Z3 refused; null when Z3
 /// answered the claim, and on every other row. Its presence is what makes a
@@ -159,7 +167,8 @@ public sealed record VerificationResult(
     VcTier? Tier = null,
     IReadOnlyList<BranchStep>? BranchPath = null,
     ExecutionTrace? Trace = null,
-    int? SampledCases = null)
+    int? SampledCases = null,
+    IReadOnlyList<CallRecord>? Calls = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of

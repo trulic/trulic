@@ -93,13 +93,38 @@ public static class FunctionsFunctions
 {
     public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
-        if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0))))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Divide", 1, new object?[] { numerator, denominator });
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            return global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
+            global::Trulic.Runtime.Result<decimal, DivisionError> __return = __Body();
+            if (__call >= 0)
+            {
+                if (__return.IsError)
+                    global::Trulic.Runtime.Verification.VerificationContext.Rejected(__call, __stage, __line, __return.Error);
+                else
+                    global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return.Value);
+            }
+            return __return;
         }
-        return global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        global::Trulic.Runtime.Result<decimal, DivisionError> __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
+            if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0))))
+            {
+                return global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
+            }
+            __stage = 1;
+            __line = 20;
+            return global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator)));
+        }
     }
 
 }

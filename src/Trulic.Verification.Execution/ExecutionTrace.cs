@@ -23,6 +23,33 @@ public sealed record BindingValue(int BindingId, string Name, string RenderedVal
 public sealed record BranchStep(int BranchId, int OutcomeId);
 
 /// <summary>
+/// The body-entry record of one call of an instrumented function during a
+/// verify entry's run (#1281): what the call was given, how far it got, and
+/// how it left. A row's records say which functions it ran, in call order, so
+/// that the body ran is observed, not inferred from a recorded branch.
+/// </summary>
+/// <param name="Function">The function called, <c>Module.Function</c>.</param>
+/// <param name="Arguments">Each argument, rendered, in parameter order.</param>
+/// <param name="ChecksReached">How many of the function's <c>check</c>
+/// clauses the call evaluated: all of them once the body began; the clause
+/// that rejected or threw, and those before it, otherwise.</param>
+/// <param name="BodyEntered">True when every <c>check</c> clause held and the
+/// body began.</param>
+/// <param name="LastLine">The source line of the last body statement the call
+/// began, the one it left from; 0 when the body did not begin.</param>
+/// <param name="Exit">How the call left.</param>
+/// <param name="Result">The value returned, the rejection, or the exception's
+/// message, rendered.</param>
+public sealed record CallRecord(
+    string Function,
+    IReadOnlyList<string> Arguments,
+    int ChecksReached,
+    bool BodyEntered,
+    int LastLine,
+    Trulic.Runtime.Verification.CallExit Exit,
+    string Result);
+
+/// <summary>
 /// The value-level execution trace captured when a verify entry is re-run on
 /// failure (#344): the ordered binding values (the headline "why did this
 /// produce that") and the ordered branch path taken. Bindings are

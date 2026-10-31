@@ -424,14 +424,33 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Area(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Area", 0, new object?[] { s });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 25;
+            return s switch
         {
             Shape.Variants.Circle { Radius: long r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(checked(r * r) * 3) : default!),
             Shape.Variants.Rect { Width: long w, Height: long h } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? checked(w * h) : default!),
             Shape.Variants.Point => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? 0 : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
+        }
     }
 
     /// <summary>
@@ -443,8 +462,26 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string Label(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Label", 0, new object?[] { s });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 46;
+            return s switch
         {
             Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "big circle" : default!),
             Shape.Variants.Circle { Radius: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "circle" : default!),
@@ -453,6 +490,7 @@ public static class MatchDestructureFunctions
             Shape.Variants.Point => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 4) ? "point" : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
+        }
     }
 
     /// <summary>
@@ -461,38 +499,63 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string Describe(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        switch (s)
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Describe", 0, new object?[] { s });
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            case Shape.Variants.Circle { Radius: 0 }:
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 67;
+            switch (s)
             {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
-                return "flat";
-            }
-            case Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)):
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
-                return "big";
-            }
-            case Shape.Variants.Circle { Radius: _ }:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
-                return "small";
-            }
-            case Shape.Variants.Rect { Width: long w, Height: long h } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (h > w)):
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 3);
-                return "tall";
-            }
-            case Shape.Variants.Rect { Width: _, Height: _ }:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 4);
-                return "wide";
-            }
-            default:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 5);
-                return "dot";
+                case Shape.Variants.Circle { Radius: 0 }:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+                    __line = 69;
+                    return "flat";
+                }
+                case Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)):
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                    __line = 72;
+                    return "big";
+                }
+                case Shape.Variants.Circle { Radius: _ }:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
+                    __line = 75;
+                    return "small";
+                }
+                case Shape.Variants.Rect { Width: long w, Height: long h } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (h > w)):
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 3);
+                    __line = 78;
+                    return "tall";
+                }
+                case Shape.Variants.Rect { Width: _, Height: _ }:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 4);
+                    __line = 81;
+                    return "wide";
+                }
+                default:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 5);
+                    __line = 84;
+                    return "dot";
+                }
             }
         }
     }
@@ -503,14 +566,33 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string BlobKind(this Blob b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Blob>(0, "b", b);
-        return b switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.BlobKind", 0, new object?[] { b });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Blob>(0, "b", b);
+            __line = 110;
+            return b switch
         {
             Blob.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "wide blob" : default!),
             Blob.Variants.Circle { Radius: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "blob" : default!),
             Blob.Variants.Blank => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "blank" : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
+        }
     }
 
     /// <summary>
@@ -520,8 +602,27 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static Box Wrap(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        return new Box(Content: s);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Wrap", 0, new object?[] { s });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            Box __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        Box __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 135;
+            return new Box(Content: s);
+        }
     }
 
     /// <summary>
@@ -533,15 +634,34 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Score(this Shape s, bool urgent)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
-        return (s, urgent) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Score", 0, new object?[] { s, urgent });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
+            __line = 151;
+            return (s, urgent) switch
         {
             (Shape.Variants.Circle { Radius: long r }, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(r * 2) : default!),
             (Shape.Variants.Circle { Radius: long r }, false) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
             (Shape.Variants.Rect { Width: long w, Height: long h }, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(w * h) : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? 0 : default!),
         };
+        }
     }
 
 }

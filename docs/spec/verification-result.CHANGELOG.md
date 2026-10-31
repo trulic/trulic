@@ -24,7 +24,20 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.8 — 2026-10 (current)
+## 0.9 — 2026-10 (current)
+
+The body-entry record (#1281). Source coverage credits a line by what a row
+ran, so each row now records the calls its run made.
+
+- **`Calls` (new, nullable).** One `callRecord` per call of an instrumented
+  function (one that declares verify blocks) the entry's run made, in call
+  order: the function, its rendered arguments, how many `check` clauses it
+  evaluated, whether the body began, the last body line it began, how it left
+  and the rendered result. Null when the run called none or never executed.
+  Excluded from record equality, like `Trace`.
+- **`callExit` (new enum).** `Returned`, `Rejected`, `Threw`.
+
+## 0.8 — 2026-10
 
 The landing gate (#751). One claim family for a value that lands at a
 constrained alias.

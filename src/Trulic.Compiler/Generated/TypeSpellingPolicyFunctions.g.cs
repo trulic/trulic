@@ -27,10 +27,30 @@ public static class TypeSpellingPolicyFunctions
     public static string ForeignSpellingAdvice(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 45 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 45;
+            #line 45 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+            return name switch
         {
             "Int64" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 0) ? "write `Integer`; bound it with a `check` clause" : default!),
             "Int32" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 1) ? "write `Integer`; bound it with a `check` clause" : default!),
@@ -49,7 +69,8 @@ public static class TypeSpellingPolicyFunctions
             "float" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 14) ? "Trulic has no floating point (ADR-0007); write `Decimal`" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 15) ? "" : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -62,15 +83,36 @@ public static class TypeSpellingPolicyFunctions
     public static string FixedSpelling(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 78 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 78;
+            #line 78 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
+            return name switch
         {
             "DateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 0) ? "LocalDateTime" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 1) ? "" : default!),
         };
-        #line default
+            #line default
+        }
     }
 
 }

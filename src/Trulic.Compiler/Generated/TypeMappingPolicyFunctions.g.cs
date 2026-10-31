@@ -31,10 +31,30 @@ public static class TypeMappingPolicyFunctions
     public static string CsType(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 42 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 42;
+            #line 42 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+            return name switch
         {
             "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 0) ? "long" : default!),
             "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 1) ? "decimal" : default!),
@@ -54,7 +74,8 @@ public static class TypeMappingPolicyFunctions
             "Bytes" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 15) ? "TrulicBytes" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 16) ? name : default!),
         };
-        #line default
+            #line default
+        }
     }
 
     /// <summary>
@@ -64,10 +85,30 @@ public static class TypeMappingPolicyFunctions
     public static bool IsOrderable(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 86 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable", 0, new object?[] { name });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 86;
+            #line 86 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+            return name switch
         {
             "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 0) ? true : default!),
             "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 1) ? true : default!),
@@ -81,7 +122,8 @@ public static class TypeMappingPolicyFunctions
             "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 9) ? true : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 10) ? false : default!),
         };
-        #line default
+            #line default
+        }
     }
 
 }

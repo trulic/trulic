@@ -836,8 +836,27 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool Validate(this Point p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
-        return ((p.X > 0) && (p.Y > 0));
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Validate", 0, new object?[] { p });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
+            __line = 46;
+            return ((p.X > 0) && (p.Y > 0));
+        }
     }
 
     /// <summary>
@@ -846,8 +865,27 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool StrictlyPositive(this Point p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
-        return (Validate(p) && (p.X > 1));
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.StrictlyPositive", 0, new object?[] { p });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Point>(0, "p", p);
+            __line = 57;
+            return (Validate(p) && (p.X > 1));
+        }
     }
 
     /// <summary>
@@ -855,8 +893,27 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool Positive(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return (n > 0);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Positive", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 67;
+            return (n > 0);
+        }
     }
 
     /// <summary>
@@ -865,8 +922,27 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool BigEnough(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return (n > 100);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.BigEnough", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            bool __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        bool __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 78;
+            return (n > 100);
+        }
     }
 
     /// <summary>
@@ -874,8 +950,27 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static long Double(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return checked(n * 2);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Double", 0, new object?[] { n });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            long __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        long __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 87;
+            return checked(n * 2);
+        }
     }
 
 }

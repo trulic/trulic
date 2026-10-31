@@ -117,14 +117,33 @@ public static class TableUnionFunctions
 {
     public static string Advice(this Signal signal, bool urgent)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Signal>(0, "signal", signal);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
-        return (signal, urgent) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.TableUnion.Advice", 0, new object?[] { signal, urgent });
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            string __return = __Body();
+            if (__call >= 0)
+                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
+            return __return;
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+
+        string __Body()
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Signal>(0, "signal", signal);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
+            __line = 23;
+            return (signal, urgent) switch
         {
             (Signal.Variants.Green, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "go" : default!),
             (Signal.Variants.Amber, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "go" : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "stop" : default!),
         };
+        }
     }
 
 }
