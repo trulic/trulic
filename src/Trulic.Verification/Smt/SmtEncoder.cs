@@ -509,7 +509,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // The width is the slot's obligation; the NAME is what the timeline
             // rules read (ADR-0029). `BindIntoSlot` owns the first and is the
             // only seeder of it, so the second is seeded beside the call.
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(resolvedType));
+            SeedInputBaseType(z3Const, resolvedType);
             AddInputWidthBound(z3Const, bindWidth);
             AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
@@ -525,7 +525,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(param.Type));
+            SeedInputBaseType(z3Const, param.Type);
             AddInputWidthBound(z3Const, paramWidth);
             AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
@@ -2430,6 +2430,20 @@ internal sealed partial class SmtEncoder : IDisposable
     //
     // A binding that names no parameter keeps its written type. That is the
     // only case where the binding is the sole source.
+    /// <summary>
+    /// Tags an input with the name of its type's base, which every read off
+    /// the input looks up in this module. A base of another module that this
+    /// module's name gives to a declaration that does not read alike would
+    /// read that declaration's fields, equality or variants, so the input
+    /// refuses (<see cref="ModuleAnalysis.InputReadRefusal"/>, #1276, B9).
+    /// </summary>
+    private void SeedInputBaseType(Expr z3Const, TypeRef type)
+    {
+        if (_analysis.BindType(type) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
+            throw new EncoderUnknownException(reason);
+        _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
+    }
+
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
         var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);

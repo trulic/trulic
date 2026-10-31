@@ -2905,6 +2905,8 @@ internal sealed class SmtExprEncoder
     /// </remarks>
     private Expr BindPayloadField(Expr subject, string union, string variant, string field)
     {
+        if (_variants?.PayloadReadRefusal(union, variant, field) is { } misread)
+            throw new EncoderUnknownException($"match arm binds `{union}.{variant}.{field}`: {misread}");
         if (_variants?.PayloadBaseType(union, variant, field) is not { } baseType)
         {
             throw new EncoderUnknownException(
@@ -2930,7 +2932,9 @@ internal sealed class SmtExprEncoder
             // A payload field is a declared field, never a built-in size
             // projection, so it carries no non-negativity of its own.
             nonNegative: false,
-            _variants.PayloadAliasChecks(union, variant, field));
+            _variants.PayloadAliasChecks(union, variant, field)
+                ?? throw new EncoderUnknownException(
+                    $"the alias checks of `{union}.{variant}.{field}` do not read in this module"));
     }
 
     /// <summary>
@@ -2953,6 +2957,8 @@ internal sealed class SmtExprEncoder
     /// </remarks>
     private Expr CaseValue(Expr subject, string union, string caseName, string caseBase)
     {
+        if (_variants?.TypeCaseReadRefusal(union, caseName) is { } misread)
+            throw new EncoderUnknownException($"the case `{union}.{caseName}`: {misread}");
         var app = _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
         if (!IsInput(subject))
         {
@@ -2968,7 +2974,11 @@ internal sealed class SmtExprEncoder
             WidthForBaseType(caseBase),
             // A held value is a declared type's value, never a size.
             nonNegative: false,
-            _variants?.TypeCaseAliasChecks(union, caseName) ?? Array.Empty<CheckClause>());
+            _variants is null
+                ? Array.Empty<CheckClause>()
+                : _variants.TypeCaseAliasChecks(union, caseName)
+                    ?? throw new EncoderUnknownException(
+                        $"the alias checks of the case `{union}.{caseName}` do not read in this module"));
     }
 
     private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)

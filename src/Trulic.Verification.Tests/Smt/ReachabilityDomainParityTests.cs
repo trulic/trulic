@@ -156,12 +156,24 @@ public class ReachabilityDomainParityTests
         shape Bag {
           Quantity: Qty
         }
+
+        entity Tag(Id) {
+          Id: Integer
+          Level: Qty
+        }
+
+        type Crate: Bag
+
+        union Ev {
+          Add(N: Qty)
+          Clear
+        }
         """;
 
     private const string CollisionApp = """
         module Test.App
 
-        import Test.Lib { Stock, Bag }
+        import Test.Lib { Stock, Bag, Tag, Crate, Ev }
 
         error F {
           Small
@@ -201,6 +213,48 @@ public class ReachabilityDomainParityTests
           }
           return b.Quantity;
         }
+
+        pure Marked(t: Tag): Integer
+          verify "hundred" {
+            (Tag { Id: 1, Level: 100 }) == 1
+          }
+          verify "never negative" forall (t: Tag) {
+            (t) >= 0
+          }
+        {
+          if (t.Level >= 100) {
+            return 1;
+          }
+          return t.Level;
+        }
+
+        pure Packed(c: Crate): Integer
+          verify "hundred" {
+            (Bag { Quantity: 100 }) == 1
+          }
+          verify "never negative" forall (c: Crate) {
+            (c) >= 0
+          }
+        {
+          if (c.Quantity >= 100) {
+            return 1;
+          }
+          return c.Quantity;
+        }
+
+        pure Counted(e: Ev): Integer
+          verify "clear" {
+            (Ev.Clear) == 1
+          }
+          verify "never negative" forall (e: Ev) {
+            (e) >= 0
+          }
+        {
+          return match e {
+            Ev.Add(n) => if (n >= 100) { 1 } else { n }
+            Ev.Clear => 1
+          };
+        }
         """;
 
     [Fact]
@@ -217,8 +271,11 @@ public class ReachabilityDomainParityTests
         var fixtureClaims = new List<string>();
         var collisionClaims = new List<string>();
         foreach (var system in Corpus(fixtures, collisions))
-        foreach (var module in system)
+        foreach (var index in Enumerable.Range(0, system.Count))
         {
+            // Each module as the dispatcher reads it: lowered and rewritten
+            // against the system, so a match arm's variant reads as there.
+            var module = ProofClaimKeys.Normalize(system, index, UfcsRewriter.BuildCalleeEmits(system));
             var analysis = ModuleAnalysis.Build(module, system);
             foreach (var fn in module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null))
             foreach (var claim in fn.ForallBlocks)
@@ -235,14 +292,21 @@ public class ReachabilityDomainParityTests
 
         Assert.Empty(missing);
         // Both sides, whole: the check of the library's `Qty`, never this
-        // module's, over the input and over the field the body reads. The
-        // comparison above runs one way, so it is this pin that turns red
+        // module's, over an alias input, a shape's field, an entity's field,
+        // a field read through an alias over a shape, and a union payload.
+        // The comparison above runs one way, so it is this pin that turns red
         // when the domain reads a name in this module.
+        static string Range(string term) =>
+            $"(and (>= {term} (- 9223372036854775808)) (<= {term} 9223372036854775807))";
+        static string Both(string stated) => $"proof {stated} | domain {stated}";
         Assert.Equal(
             [
                 "Level: proof (>= s 0) | domain (>= s (- 9223372036854775808)) ; (<= s 9223372036854775807) ; (>= s 0)",
-                "Held: proof (and (>= (Field_Quantity b) (- 9223372036854775808)) (<= (Field_Quantity b) 9223372036854775807)) ; (>= (Field_Quantity b) 0)"
-                    + " | domain (and (>= (Field_Quantity b) (- 9223372036854775808)) (<= (Field_Quantity b) 9223372036854775807)) ; (>= (Field_Quantity b) 0)",
+                "Held: " + Both($"{Range("(Field_Quantity b)")} ; (>= (Field_Quantity b) 0)"),
+                "Marked: " + Both($"{Range("(Field_Level t)")} ; (>= (Field_Level t) 0)"),
+                "Packed: " + Both($"{Range("(Field_Quantity c)")} ; (>= (Field_Quantity c) 0)"),
+                "Counted: " + Both("(or (is_Ev_Add e) (is_Ev_Clear e)) ; (not (and (is_Ev_Add e) (is_Ev_Clear e))) ; "
+                    + $"{Range("(Ev_Add_N e)")} ; (>= (Ev_Add_N e) 0)"),
             ],
             collisionClaims);
         // Every fixture claim is compared, over each assumption its proof
