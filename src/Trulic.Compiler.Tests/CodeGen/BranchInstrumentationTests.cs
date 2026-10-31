@@ -85,12 +85,11 @@ public class BranchInstrumentationTests
     [Fact]
     public void Guarded_Match_Records_A_Guard_Outcome_Per_Short_Circuit_Leaf()
     {
-        // #403: guard outcomes are part of the trace fingerprint. The match
-        // takes branch id 0; the guard on its first arm takes id 1 and records
-        // one outcome per leaf of its short-circuit spine — leaf i reports
-        // outcome 2i when false and 2i+1 when true. Without this a 2-arm
-        // guarded match could only ever produce 2 fingerprints while its
-        // guard-inflated TCC demands more.
+        // #403: guard outcomes are recorded. The match takes branch id 0; the
+        // guard on its first arm takes id 1 and records one outcome per leaf
+        // of its short-circuit spine — leaf i reports outcome 2i when false
+        // and 2i+1 when true. Each is an outcome a row owes (#302), so
+        // recording the arm alone would leave the guard's sides unjudged.
         var code = EmitFunctionBodies("""
             module Test.B
 

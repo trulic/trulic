@@ -171,15 +171,13 @@ public static partial class ExpressionEmitter
     /// Emits a match-arm <c>when</c> guard, instrumented so its outcome is
     /// part of the trace fingerprint (#403). A guard is its own decision
     /// point: it gets one branch id, and every leaf of its
-    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands TCC counts — reports
+    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands CC counts — reports
     /// an outcome (<c>2i</c> false / <c>2i+1</c> true for leaf <c>i</c>)
     /// through <c>VerificationContext.RecordGuard</c>, which returns the leaf
     /// value unchanged so short-circuiting is untouched.
     /// <para>
-    /// Recording the guard is what keeps the TCC-derived distinct-trace
-    /// obligation satisfiable: TCC charges the guard and each of its
-    /// short-circuit operators, so a guarded match must contribute
-    /// fingerprints per (arm index × guard outcome path), not one per arm.
+    /// Each side of each leaf is an outcome a verify row owes (TRULIC3005,
+    /// #302), so the guard is recorded per leaf, not once per arm.
     /// Because a guard is evaluated while probing an arm the row may not
     /// take, its site is gated by the enclosing decision chain rather than by
     /// the arm — see <c>TrulicCoverage</c>.
@@ -211,7 +209,7 @@ public static partial class ExpressionEmitter
     /// The operands of a guard's top-level <c>&amp;&amp;</c>/<c>||</c> spine,
     /// in evaluation order. Exactly the leaves
     /// <c>CyclomaticComplexity.CountBranchingInCondition</c> stops at, so the
-    /// recorded outcome paths and the TCC charge are derived from one
+    /// recorded outcome paths and the CC charge are derived from one
     /// decomposition — a boolean operator under a <c>!</c> or inside a call
     /// argument is a leaf to both.
     /// </summary>

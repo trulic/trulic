@@ -480,7 +480,7 @@ public static class FunctionEmitter
         var guardReturnType = resultReturnType is not null && emitsType is not null
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
-        // Check guards are preconditions, not body decisions: TCC does not
+        // Check guards are preconditions, not body decisions: CC does not
         // count them and the coverage walker does not gate on them, so a
         // decision expression inside a check is not branch-instrumented. The
         // clause a call reached is the body-entry record's `__stage`.

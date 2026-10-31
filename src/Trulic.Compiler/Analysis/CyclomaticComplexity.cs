@@ -1,27 +1,31 @@
-using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Computes Trulic Cyclomatic Complexity (TCC), a reported figure.
+/// Cyclomatic complexity (CC), strict McCabe over Trulic source: a property
+/// of the text, which no obligation scales with (#302: every outcome is owed
+/// a row instead).
 /// </summary>
 public static class CyclomaticComplexity
 {
     /// <summary>
-    /// Computes TCC for a function body.
-    /// Start TCC = 1, +1 for each if/else-if (statement or expression form),
-    /// +1 for each &amp;&amp;/|| in conditions, +(arms-1) for match expressions.
-    /// Table expressions do NOT add to TCC.
+    /// The cyclomatic complexity of a function body: 1, plus 1 for each
+    /// <c>if</c> / <c>else if</c> (statement or expression form), each
+    /// <c>when</c> guard and each <c>&amp;&amp;</c> / <c>||</c> in a condition
+    /// or guard, plus (arms − 1) for each <c>match</c> and (rows − 1) for each
+    /// <c>table</c> (language reference §6.6.2). An extern is 1.
     /// <para>
     /// The walk descends through <see cref="AstWalk.EvaluatedChildren"/>, so
     /// every evaluated position counts, including a <c>LambdaExpr</c> body
-    /// (#659), and no pattern position does. It is kept in lockstep with
-    /// <see cref="BranchSites"/> (invariant test
-    /// <c>Site_Count_Aligns_With_ComputeTCC</c>).
+    /// (#659), and no pattern position does. A dead outcome still counts:
+    /// CC is the text's, and TRULIC3022 is that outcome's diagnostic. It is
+    /// kept in lockstep with <see cref="BranchSites"/> (invariant test
+    /// <c>Site_Count_Aligns_With_CyclomaticComplexity</c>:
+    /// <c>cc == 1 + nonTableSites + tableRowSites − tables</c>).
     /// </para>
     /// </summary>
-    public static int ComputeTCC(FunctionDecl func)
+    public static int Of(FunctionDecl func)
     {
         if (func.Body is null) return 1;
         return 1 + ComputeNodeComplexity(func.Body);
@@ -29,7 +33,7 @@ public static class CyclomaticComplexity
 
     /// <summary>
     /// The counting walk. It classifies the decision points and leaves every
-    /// other node, <c>table</c> included, to <see cref="AstWalk.EvaluatedChildren"/>.
+    /// other node to <see cref="AstWalk.EvaluatedChildren"/>.
     /// </summary>
     private static int ComputeNodeComplexity(AstNode node)
     {
@@ -61,6 +65,14 @@ public static class CyclomaticComplexity
                 }
                 return mc;
 
+            case TableExpr table:
+                // A table of n rows is an n-way decision, like a match of n
+                // arms: n − 1 beyond the first row.
+                int tc = table.Rows.Count > 0 ? table.Rows.Count - 1 : 0;
+                foreach (var child in AstWalk.EvaluatedChildren(table))
+                    tc += ComputeNodeComplexity(child);
+                return tc;
+
             default:
                 // A bare `&&` / `||` outside a condition adds nothing; a call's
                 // arguments count, its callee's body does not (#42 grilling Q5).
@@ -74,7 +86,7 @@ public static class CyclomaticComplexity
     /// <summary>
     /// Counts branching constructs reachable from an <c>if</c> condition
     /// or match arm guard: each <c>&amp;&amp;</c>/<c>||</c> adds 1, and any
-    /// nested branching expressions (match, if-expression, etc.) inside
+    /// nested branching expressions (match, if-expression, table) inside
     /// non-boolean operands contribute via <see cref="ComputeNodeComplexity"/>.
     /// </summary>
     private static int CountBranchingInCondition(AstNode condition)
@@ -86,9 +98,9 @@ public static class CyclomaticComplexity
                 + CountBranchingInCondition(bin.Left)
                 + CountBranchingInCondition(bin.Right);
         }
-        // Non-logical condition — walk it with the general node walker so
+        // Non-logical condition: walk it with the general node walker so a
         // nested match / if-expression / table inside `if (f(match x …))`
-        // still contributes to TCC.
+        // still counts.
         return ComputeNodeComplexity(condition);
     }
 }

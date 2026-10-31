@@ -5,14 +5,16 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Contract verification obligations:
-/// - Every function with a body must have at least 1 happy-path verification,
-///   scaled by complexity (TCC) — see <see cref="CyclomaticComplexity"/>
+/// - Every public function with a body must have at least 1 happy-path
+///   verification of its own (ObligationPolicy.JudgeOwnRows); whether every
+///   outcome of the body is taken is judged after the rows ran
+///   (OutcomeObligationRule, TRULIC3005)
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
 /// - Dead contract members: warn if a rejection variant is declared but never used
 /// - Every transition entry whose arrows carry a guard or `with` update must have
 ///   at least one happy-path verify, plus a rejection verify per declared check.
-///   No TCC scaling — an arrow is structurally bounded.
+///   An arrow is structurally bounded, so the count is fixed.
 /// - Every fact that moves the state must be taken by at least one verify row,
 ///   plus a rejection row per rejection its checks name; a rejection row
 ///   credits only the facts up to the first that can reject.
@@ -178,7 +180,7 @@ public sealed class ContractValidator
     /// if any of its arrows carries a <c>check</c> clause or a <c>with</c>
     /// update — only these introduce behavior that example-based verification
     /// can guard against drift. Pure arrows like <c>Draft =&gt; Submitted</c>
-    /// are tautological and produce no obligation. No TCC scaling: a
+    /// are tautological and produce no obligation. The count is fixed: a
     /// transition arrow is structurally bounded (a few checks plus one
     /// <c>with</c>), so a single happy-path verify per non-trivial entry
     /// plus one verify per declared rejection kind gives strong coverage

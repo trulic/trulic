@@ -14,7 +14,8 @@ public class ContractValidatorTests
     private static Block BlockWithStatements(params AstNode[] stmts) =>
         new(stmts, null, Loc);
 
-    /// <summary>A body with TCC &gt;= 5 (nested if/else), requiring 2+ happy paths.</summary>
+    /// <summary>A body of cyclomatic complexity 5 (nested if/else): before
+    /// #302 it owed two happy paths, and now one row of its own.</summary>
     private static Block DeeplyBranchingBody()
     {
         var loc = Loc;

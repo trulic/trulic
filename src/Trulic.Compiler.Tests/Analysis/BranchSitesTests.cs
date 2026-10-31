@@ -125,7 +125,7 @@ public class BranchSitesTests
 
         var sites = BranchSites.Enumerate(func).ToList();
 
-        // 3 arms → 2 MatchArm sites (TCC counts arms - 1)
+        // 3 arms → 2 MatchArm sites (CC counts arms - 1)
         Assert.Equal(2, sites.Count);
         Assert.All(sites, s => Assert.Equal(BranchKind.MatchArm, s.Kind));
     }
@@ -158,10 +158,11 @@ public class BranchSitesTests
     /// <summary>
     /// BranchSites and the complexity count must agree at every shape, so
     /// every decision the count charges is one whose outcomes are recorded
-    /// (#42): <c>tcc == nonTableSites + 1</c>. Each fixture also pins
-    /// the exact TCC, so two walks that skip the same subtree cannot satisfy
-    /// the equality by both measuring nothing there (#659): the lambda fixture
-    /// holds all of its branching inside <c>LambdaExpr.Body</c>.
+    /// (#42): <c>cc == 1 + nonTableSites + tableRowSites − tables</c>, a
+    /// table charging (rows − 1) as a match charges (arms − 1). Each fixture
+    /// also pins the exact CC, so two walks that skip the same subtree cannot
+    /// satisfy the equality by both measuring nothing there (#659): the lambda
+    /// fixture holds all of its branching inside <c>LambdaExpr.Body</c>.
     /// </summary>
     [Theory]
     [InlineData("statements", 5, """
@@ -186,15 +187,39 @@ public class BranchSitesTests
           });
         }
         """)]
-    public void Site_Count_Aligns_With_ComputeTCC(string shape, int expectedTcc, string source)
+    [InlineData("tables", 5, """
+        module Test.B
+        pure Bucket(n: Integer, m: Integer): Integer
+        {
+          let a = table (n) {
+            (0) => 0
+            (1) => 1
+            (_) => -1
+          };
+          if (m > 0) { return a; }
+          return table (m) {
+            (0) => 5
+            (_) => 6
+          };
+        }
+        """)]
+    public void Site_Count_Aligns_With_CyclomaticComplexity(string shape, int expectedCc, string source)
     {
         var func = ParseFunction(source);
 
-        var siteCount = BranchSites.Enumerate(func).Count(s => s.Kind != BranchKind.TableRow);
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var sites = BranchSites.Enumerate(func).ToList();
+        var nonTableSites = sites.Count(s => s.Kind != BranchKind.TableRow);
+        var tableRowSites = sites.Count(s => s.Kind == BranchKind.TableRow);
+        var cc = CyclomaticComplexity.Of(func);
 
-        Assert.Equal((shape, expectedTcc, expectedTcc), (shape, tcc, siteCount + 1));
+        Assert.Equal(
+            (shape, expectedCc, expectedCc),
+            (shape, cc, 1 + nonTableSites + tableRowSites - Tables(func.Body!)));
     }
+
+    /// <summary>The tables in evaluated positions under <paramref name="node"/>.</summary>
+    private static int Tables(AstNode node) =>
+        (node is TableExpr ? 1 : 0) + AstWalk.EvaluatedChildren(node).Sum(Tables);
 
     [Fact]
     public void Table_Expression_Produces_One_Site_Per_Row()
@@ -213,8 +238,8 @@ public class BranchSitesTests
 
         var sites = BranchSites.Enumerate(func).ToList();
 
-        // 3 rows → 3 TableRow sites. Unlike match, table counts every row
-        // (no "natural through-path" deduction).
+        // 3 rows → 3 TableRow sites: every row is an outcome. CC counts
+        // (rows - 1), the first row being the natural through-path.
         Assert.Equal(3, sites.Count);
         Assert.All(sites, s => Assert.Equal(BranchKind.TableRow, s.Kind));
     }
@@ -291,7 +316,7 @@ public class BranchSitesTests
     {
         // Regression for the Gemini-flagged traversal gap: a match
         // expression passed as a call argument must contribute its arms
-        // to the caller's branch site count (and to ComputeTCC).
+        // to the caller's branch site count (and to CyclomaticComplexity.Of).
         var func = ParseFunction("""
             module Test.B
             pure Pick(n: Integer): Option<Integer>
@@ -305,12 +330,12 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
         // 3 arms → 2 MatchArm sites
         Assert.Equal(2, sites.Count(s => s.Kind == BranchKind.MatchArm));
-        // Invariant must still hold: TCC == sites + 1
-        Assert.Equal(tcc, sites.Count + 1);
+        // Invariant must still hold: CC == sites + 1
+        Assert.Equal(cc, sites.Count + 1);
     }
 
     [Fact]
@@ -333,12 +358,12 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
         // 1 If site + 1 MatchArm site (2 arms - 1) = 2 total.
         Assert.Contains(sites, s => s.Kind == BranchKind.If);
         Assert.Contains(sites, s => s.Kind == BranchKind.MatchArm);
-        Assert.Equal(tcc, sites.Count + 1);
+        Assert.Equal(cc, sites.Count + 1);
     }
 
     [Fact]
@@ -367,16 +392,16 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
-        Assert.Equal(tcc, sites.Count + 1);
+        Assert.Equal(cc, sites.Count + 1);
     }
 
     [Fact]
-    public void Site_Count_Aligns_With_ComputeTCC_For_Nested_Container_Shapes()
+    public void Site_Count_Aligns_With_CyclomaticComplexity_For_Nested_Container_Shapes()
     {
-        // Invariant: the equality `tcc == branchSites + 1` must hold even
+        // Invariant: the equality `cc == branchSites + 1` must hold even
         // after extending traversal to container expressions. If either
         // walker drifts (one walks a node the other doesn't), the runtime
         // can never satisfy the analyzer's required-distinct-traces count.
@@ -399,9 +424,9 @@ public class BranchSitesTests
             """);
 
         var siteCount = BranchSites.Enumerate(func).Count();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
-        Assert.Equal(tcc, siteCount + 1);
+        Assert.Equal(cc, siteCount + 1);
     }
 
     [Fact]
@@ -438,13 +463,13 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
-        // No branching constructs → 0 sites and TCC=1. The test exists to
+        // No branching constructs → 0 sites and CC=1. The test exists to
         // exercise the container-recursion code paths; if any container
         // case throws or under-walks, this fails or drifts.
         Assert.Empty(sites);
-        Assert.Equal(1, tcc);
+        Assert.Equal(1, cc);
     }
 
     [Fact]
@@ -474,13 +499,13 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
         // IfExpr (+1) + MatchExpr 2 arms (+1) = 2 branch sites.
         Assert.Equal(2, sites.Count);
         Assert.Contains(sites, s => s.Kind == BranchKind.If);
         Assert.Contains(sites, s => s.Kind == BranchKind.MatchArm);
-        Assert.Equal(tcc, sites.Count + 1);
+        Assert.Equal(cc, sites.Count + 1);
     }
 
     [Fact]
@@ -509,15 +534,15 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
-        // No branching constructs → 0 sites, TCC=1. The test exists to
+        // No branching constructs → 0 sites, CC=1. The test exists to
         // exercise the recursion paths for IndexedFieldAssignment and
         // ListExpr; if either is missed (no recursion into the segment
         // index or list elements), the walker silently drops nested
         // branches in real code.
         Assert.Empty(sites);
-        Assert.Equal(1, tcc);
+        Assert.Equal(1, cc);
     }
 
     [Fact]
@@ -544,11 +569,11 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = CyclomaticComplexity.ComputeTCC(func);
+        var cc = CyclomaticComplexity.Of(func);
 
         // 2 arms → 1 MatchArm site. Confirms RejectStatement walked into.
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
-        Assert.Equal(tcc, sites.Count + 1);
+        Assert.Equal(cc, sites.Count + 1);
     }
 
     [Fact]

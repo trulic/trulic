@@ -4,64 +4,55 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// What kind of branch decision a <see cref="BranchSite"/> represents.
-/// Two groups:
-/// <list type="bullet">
-///   <item>TCC-counted decision points (<see cref="If"/>,
-///   <see cref="AndOperator"/>, <see cref="OrOperator"/>,
-///   <see cref="MatchArm"/>, <see cref="MatchGuard"/>) — these satisfy
-///   the invariant <c>(siteCount excluding TableRow) + 1 == TCC</c>,
-///   verified by the <c>Site_Count_Aligns_With_ComputeTCC</c> test.</item>
-///   <item>Table rows (<see cref="TableRow"/>) — recorded at run time, and
-///   NOT counted by <see cref="CyclomaticComplexity.ComputeTCC"/>.</item>
-/// </list>
+/// What kind of branch decision a <see cref="BranchSite"/> represents. Each
+/// kind is counted by <see cref="CyclomaticComplexity.Of"/>: every site but a
+/// table's first row adds 1, so
+/// <c>cc == 1 + nonTableSites + tableRowSites − tables</c>, verified by the
+/// <c>Site_Count_Aligns_With_CyclomaticComplexity</c> test.
 /// </summary>
 public enum BranchKind
 {
-    /// <summary>An <c>if</c> or <c>else if</c> condition (statement or expression form). Counted by TCC.</summary>
+    /// <summary>An <c>if</c> or <c>else if</c> condition (statement or
+    /// expression form). Counted by CC; its two sides are outcomes a row owes
+    /// (TRULIC3005, #302).</summary>
     If,
 
     /// <summary>
     /// An <c>&amp;&amp;</c> short-circuit operator in a condition. Counted by
-    /// TCC but NOT separately recorded at runtime — the enclosing
-    /// <see cref="If"/>'s outcome captures enough discrimination to
-    /// satisfy <c>RequiredDistinctTraces</c> for realistic shapes.
+    /// CC but NOT separately recorded at runtime: only the enclosing
+    /// <see cref="If"/>'s two sides are outcomes (its leaves join with #1279).
     /// </summary>
     AndOperator,
 
     /// <summary>
     /// An <c>||</c> short-circuit operator in a condition. Counted by
-    /// TCC but NOT separately recorded at runtime; see
+    /// CC but NOT separately recorded at runtime; see
     /// <see cref="AndOperator"/>.
     /// </summary>
     OrOperator,
 
     /// <summary>
-    /// A <c>match</c> arm beyond the first. Counted by TCC. At runtime
+    /// A <c>match</c> arm beyond the first. Counted by CC. At runtime
     /// the emitter records ONE branch per match with outcome = arm
-    /// index — that single recording differentiates as many execution
-    /// paths as the match has arms, which is sufficient to satisfy
-    /// <c>RequiredDistinctTraces</c>.
+    /// index, so every live arm is an outcome a row owes.
     /// </summary>
     MatchArm,
 
     /// <summary>
-    /// A <c>when</c>-clause guard on a match arm. Counted by TCC AND
+    /// A <c>when</c>-clause guard on a match arm. Counted by CC AND
     /// recorded at runtime (#403): the emitter gives each guarded arm its
     /// own branch id and records an outcome at every leaf of the guard's
     /// <c>&amp;&amp;</c>/<c>||</c> spine — <c>2i</c> when leaf <c>i</c>
-    /// evaluates false, <c>2i+1</c> when true — so a guarded match
-    /// contributes fingerprints per (arm index × guard outcome path).
-    /// Arm-index recording alone is not enough: TCC charges the guard and
-    /// each of its short-circuit operators, so a 2-arm match with a
-    /// guard-inflated TCC would demand more distinct traces than its two
-    /// arms can ever produce and TRULIC3005 would be unsatisfiable.
+    /// evaluates false, <c>2i+1</c> when true — so each side of each leaf is
+    /// an outcome a row owes, less the sides that leave the match with no arm
+    /// (<c>FallOffOutcomes</c>).
     /// </summary>
     MatchGuard,
 
     /// <summary>
-    /// A row in a <c>table</c> expression. Recorded at run time; table rows
-    /// do NOT contribute to TCC.
+    /// A row in a <c>table</c> expression. Recorded at run time, and each
+    /// row is an outcome a row owes; CC counts (rows − 1) per table, as it
+    /// counts (arms − 1) per match.
     /// </summary>
     TableRow,
 }
@@ -78,10 +69,9 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 /// Enumerator over the branch decision points of a function body.
 /// Single source of truth used by both:
 /// <list type="bullet">
-///   <item><see cref="CyclomaticComplexity"/> — to compute
-///   <c>RequiredDistinctTraces</c> from the TCC-derived formula
-///   (#42 was originally counting scenarios; the renamed obligation
-///   counts distinct execution-trace fingerprints).</item>
+///   <item><see cref="CyclomaticComplexity"/>, which counts the same
+///   decisions, so every decision CC charges is one whose outcomes are
+///   recorded.</item>
 ///   <item>The emitter — to inject <c>ctx.RecordBranch(branchId, outcomeId)</c>
 ///   calls at exactly the points the analyzer counted (a match guard records
 ///   through <c>RecordGuard</c>, one outcome per short-circuit leaf).</item>
@@ -141,11 +131,11 @@ public static class BranchSites
                 break;
 
             case MatchExpr matchExpr:
-                // ComputeTCC counts (live arms - 1) — first arm is the natural
+                // CC counts (live arms - 1) — first arm is the natural
                 // through-path, and statically-dead arms (#377) are dropped by the
-                // emitter, so they neither count toward TCC nor emit a RecordBranch
+                // emitter, so they neither count toward CC nor emit a RecordBranch
                 // outcome. Branch sites mirror LiveArms exactly to keep the
-                // Site_Count_Aligns_With_ComputeTCC invariant.
+                // Site_Count_Aligns_With_CyclomaticComplexity invariant.
                 var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
                 for (int i = 0; i < liveArms.Count - 1; i++)
                 {

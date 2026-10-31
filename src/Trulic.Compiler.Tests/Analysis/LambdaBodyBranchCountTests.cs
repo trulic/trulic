@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #659: a <c>match</c> or <c>table</c> inside <c>LambdaExpr.Body</c> counts
-/// toward TCC and the branch sites exactly like the same logic outside the
+/// toward cyclomatic complexity (CC) and the branch sites exactly like the same logic outside the
 /// lambda. The lambda body is the function's own code and the emitter records
 /// its branches inline, so the outcome obligation applies.
 /// <para>
@@ -102,9 +102,9 @@ public class LambdaBodyBranchCountTests
 
     public static TheoryData<string, string, int, int> Cells() => new()
     {
-        // fixture                        name                        TCC sites
-        { TableInLambda,  "table inside a lambda",                   1, 3 },
-        { TableOutside,   "the same table outside (twin)",           1, 3 },
+        // fixture                        name                         CC sites
+        { TableInLambda,  "table inside a lambda",                   3, 3 },
+        { TableOutside,   "the same table outside (twin)",           3, 3 },
         { MatchInLambda,  "match inside a lambda",                   2, 1 },
         { MatchOutside,   "the same match outside (twin)",           2, 1 },
         { LambdaNoBranch, "lambda with no branch (control)",         1, 0 },
@@ -113,10 +113,10 @@ public class LambdaBodyBranchCountTests
     [Theory]
     [MemberData(nameof(Cells))]
     public void BranchLogicInsideALambda_CountsInBothAnalyzers(
-        string source, string name, int tcc, int sites)
+        string source, string name, int cc, int sites)
     {
         var m = Measure(source);
-        Assert.Equal((name, tcc, sites), (name, m.Tcc, m.Sites));
+        Assert.Equal((name, cc, sites), (name, m.Cc, m.Sites));
     }
 
     /// <summary>The lambda fixture and its twin measure equal on every axis;
@@ -144,8 +144,9 @@ public class LambdaBodyBranchCountTests
     /// branch construct in a table-row pattern or a match-arm pattern changes
     /// no measure.
     /// <para>
-    /// The table-row half pins the traversal choice. <c>ComputeTCC</c> hands a
-    /// <c>table</c> to <see cref="AstWalk.EvaluatedChildren"/>; with
+    /// The table-row half pins the traversal choice.
+    /// <see cref="CyclomaticComplexity.Of"/> walks a <c>table</c> through
+    /// <see cref="AstWalk.EvaluatedChildren"/>; with
     /// <see cref="AstWalk.Children"/> it counts the injected match, and this
     /// test fails. The arm-pattern half, and every <see cref="BranchSites"/>
     /// measure, is a control: explicit <c>match</c> and <c>table</c> cases hold
@@ -195,11 +196,11 @@ public class LambdaBodyBranchCountTests
     private static FunctionDecl ParseFunction(string source) =>
         TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().Single();
 
-    private static (int Tcc, int Sites) Measure(string source) =>
+    private static (int Cc, int Sites) Measure(string source) =>
         Measure(ParseFunction(source));
 
-    private static (int Tcc, int Sites) Measure(FunctionDecl func) =>
-        (CyclomaticComplexity.ComputeTCC(func),
+    private static (int Cc, int Sites) Measure(FunctionDecl func) =>
+        (CyclomaticComplexity.Of(func),
          BranchSites.Enumerate(func).Count());
 
     private static string[] ErrorCodesOf(string source) =>
