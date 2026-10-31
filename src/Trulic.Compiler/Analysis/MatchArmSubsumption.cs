@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 /// The single source of truth for when one <c>match</c> arm subsumes another by
 /// union variant (#377). Shared by <see cref="TransitionAnalyzer"/>'s
 /// redundant-arm warning (TRULIC2086), <c>ExpressionEmitter</c>'s dead-arm drop,
-/// and the verification-obligation counters (<see cref="ComplexityAnalyzer"/> /
+/// and the verification-obligation counters (<see cref="CyclomaticComplexity"/> /
 /// <see cref="BranchSites"/>) so all four reason over exactly the arms codegen
 /// executes — an arm the emitter drops must be one the analyzer flags and one the
 /// obligation count excludes, so codegen never silently deletes a live arm and
@@ -329,9 +329,8 @@ internal static class MatchArmSubsumption
         return LiveArmsUnder(match, subjectIsBoolean || match.SubjectIsBoolean);
     }
 
-    /// <summary>Taken literally, with no union against the tree's annotation:
-    /// <see cref="BooleanClosureUndetermined"/> asks this under both typings to
-    /// compute their difference.</summary>
+    /// <summary>The arm set under <paramref name="subjectIsBoolean"/> taken
+    /// literally, with no union against the tree's annotation.</summary>
     private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
@@ -398,11 +397,8 @@ internal static class MatchArmSubsumption
     /// </para>
     /// <para>
     /// Consumers agree because they are all handed the same typed AST, not
-    /// because the question was made type-free: <c>TraceCoverageChecker</c>
-    /// rewrites the modules it is given before asking, so the emitter's arm set
-    /// and the trace requirement come from one tree. That is what makes the type
-    /// gate affordable here; asking it of a tree that has not been rewritten
-    /// counts arms codegen drops.
+    /// because the question was made type-free; asking it of a tree that has
+    /// not been rewritten counts arms codegen drops.
     /// </para>
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match) =>
@@ -506,55 +502,6 @@ internal static class MatchArmSubsumption
             }
         }
         return -1;
-    }
-
-    /// <summary>
-    /// Whether this match's arm set turns on a Boolean typing the rewrite did
-    /// NOT record — the one input to <see cref="LiveArms"/> that a partial
-    /// module set can leave unanswered, and therefore the one thing that can
-    /// make an arm-derived count (TCC, <c>RequiredDistinctTraces</c>)
-    /// undetermined. <c>ComplexityAnalyzer.RequiredTracesAreDetermined</c>
-    /// then asks whether the requirement itself moves.
-    /// <para>
-    /// Determined by DIFFERENCE over the quantity the count actually consumes:
-    /// <see cref="LiveArms"/> is computed under both typings and the two arm
-    /// sets compared. The requirement is a pure function of that set — TCC
-    /// reads its size and recurses into exactly its members' guards and bodies,
-    /// and the table walk mirrors it — so equal sets mean an equal requirement,
-    /// and this predicate is EXACT rather than a bound.
-    /// </para>
-    /// <para>
-    /// The closing BOUNDARY is not that quantity. A terminal unguarded
-    /// <c>true</c>/<c>false</c> pair moves the boundary (the pair's index
-    /// versus <c>-1</c>) and moves no arm, because nothing sits past it to
-    /// drop; comparing boundaries declines on a requirement that was never in
-    /// doubt. A proxy for the thing is not the thing.
-    /// </para>
-    /// <para>
-    /// <see cref="MatchExpr.SubjectIsBoolean"/> means "not determined" rather
-    /// than "determined not Boolean", so a legal program reaching the
-    /// difference is one whose subject type the caller's module set could not
-    /// resolve.
-    /// </para>
-    /// </summary>
-    public static bool BooleanClosureUndetermined(MatchExpr match)
-    {
-        if (match.SubjectIsBoolean) return false;
-
-        var asBoolean = LiveArmsUnder(match, subjectIsBoolean: true);
-        var asUntyped = LiveArmsUnder(match, subjectIsBoolean: false);
-        if (asBoolean.Count != asUntyped.Count) return true;
-
-        // Arm INDICES, not just the count: the count recurses into each live
-        // arm's own guard and body, so two sets of equal size drawn from
-        // different arms are different requirements.
-        for (var i = 0; i < asBoolean.Count; i++)
-        {
-            if (asBoolean[i].Index != asUntyped[i].Index)
-                return true;
-        }
-
-        return false;
     }
 
     /// <summary>

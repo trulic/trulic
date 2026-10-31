@@ -307,13 +307,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         if (filteredVerify.Count > 0)
             results.AddRange(_stage.Execute(filteredVerify, cancellationToken));
 
-        // TRULIC3005: the cold VerifyRunner enforces distinct happy-path
-        // trace coverage after executing verifies; mirror it here so the
-        // incremental path doesn't report a function as passing when all
-        // its verify rows exercise the same trace. Only functions whose
-        // rows were actually executed are flagged (the check skips the rest),
-        // so it is sound on the affected-only incremental path.
-        diagnostics.AddRange(TraceCoverageChecker.Check(moduleList, results).Select(t => t.Diagnostic));
+        IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> claimOutcomes =
+            new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>(StringComparer.Ordinal);
 
         // Phase E discharge, shared by both lanes. Enumerate the requested
         // modules' subjects with FULL cross-module context (a VC over a field
@@ -382,6 +377,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
+            claimOutcomes = propOutput.ClaimOutcomes;
 
             // Phase E (async lane): discharge the requested module VCs with full
             // proof / witness context.
@@ -431,7 +427,11 @@ public sealed class IncrementalDriver : IIncrementalDriver
             DischargeRequestedModuleVcs();
         }
 
-        return new DriverRun(diagnostics, results) { DeadOutcomes = deadReports };
+        return new DriverRun(diagnostics, results)
+        {
+            DeadOutcomes = deadReports,
+            ClaimOutcomes = claimOutcomes,
+        };
     }
 
     /// <summary>
@@ -460,6 +460,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             .ToList();
         if (pending.Count > 0)
             rows.AddRange(_stage!.Execute(pending, cancellationToken));
+        var rowOutcomes = Coverage.RowOutcomes.Of(rows, _branchTables);
         var output = DeadOutcomeRule.Run(
             moduleList, VerifyRunner.OutcomesTakenByRows(rows, _branchTables),
             maxParallelSmt: 1, targets, cancellationToken);
@@ -477,7 +478,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 .FirstOrDefault();
             reports.Add(new DeadOutcomeReport(
                 descriptor.Name, descriptor.TargetFunction, descriptor.SourceFile, descriptor.LogicHash,
-                function is null ? 0UL : DeadOutcomeRule.Fingerprint(function), findings));
+                function is null ? 0UL : DeadOutcomeRule.Fingerprint(function), findings)
+            {
+                Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
+                Sites = _branchTables,
+                Dead = output.Dead.GetValueOrDefault(descriptor.TargetFunction) ?? new HashSet<Coverage.OutcomeKey>(),
+            });
         }
         return reports;
     }
@@ -572,8 +578,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
             {
                 if (fn.Body is null) continue;
                 var fqn = $"{snapshot.Module.Name}.{fn.Name}";
-                targetHashes.TryGetValue(fqn, out var hash);
-                hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(fqn));
                 entries.Add(new EntryDescriptor(
                     Name: DeadOutcomeEntryName(fn.Name),
                     SourceFile: snapshot.FilePath,
@@ -582,9 +586,38 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.DeadOutcomes,
                     Tier: VcTier.Fast,
-                    LogicHash: LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn))));
+                    LogicHash: DeadOutcomeHash(fn, fqn, targetHashes, rowHashes)));
             }
         }
+    }
+
+    private static ulong DeadOutcomeHash(
+        FunctionDecl fn, string fqn, IReadOnlyDictionary<string, ulong> targetHashes, Dictionary<string, ulong> rowHashes)
+    {
+        targetHashes.TryGetValue(fqn, out var hash);
+        hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(fqn));
+        return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
+    }
+
+    /// <summary>
+    /// The hash each function's <see cref="EntryKind.DeadOutcomes"/> entry
+    /// has over <paramref name="modules"/>, by <c>Module.Function</c>. The
+    /// editor holds a report current while it equals the hash over the
+    /// workspace's modules, whichever tabs are open (#302): the report's rows
+    /// ran against that text, its callees' and its rows'.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ulong> DeadOutcomeHashes(IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var snapshots = modules.Select(m => new ModuleSnapshot(string.Empty, m)).ToList();
+        var targetHashes = LogicHasher.ComputeTargetHashes(modules);
+        var rowHashes = BuildFunctionVerifyHashes(snapshots);
+        var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+                if (fn.Body is not null)
+                    hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(fn, $"{module.Name}.{fn.Name}", targetHashes, rowHashes));
+        return hashes;
     }
 
     /// <summary>
@@ -824,6 +857,12 @@ public sealed record DriverRun(
     /// <summary>One report per requested <see cref="EntryKind.DeadOutcomes"/>
     /// entry the run answered (#1276).</summary>
     public IReadOnlyList<DeadOutcomeReport> DeadOutcomes { get; init; } = [];
+
+    /// <summary>The outcomes each proven claim of the run reaches, by
+    /// <see cref="VerifyRun.ClaimKey"/>, as <see cref="VerifyRun.ClaimOutcomes"/>:
+    /// the editor credits them to the outcome obligation (#302).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -842,4 +881,22 @@ public sealed record DeadOutcomeReport(
     string SourceFile,
     ulong LogicHash,
     ulong FunctionFingerprint,
-    IReadOnlyList<DeadOutcomeRule.Finding> Findings);
+    IReadOnlyList<DeadOutcomeRule.Finding> Findings)
+{
+    /// <summary>
+    /// The function's own verify rows, run against the build that asked, with
+    /// the outcomes each took in every function it ran (#302, #1278). The
+    /// editor judges the outcome obligation (TRULIC3005) from the current
+    /// reports, so the rows it reads ran against the text the report names.
+    /// </summary>
+    public IReadOnlyList<Coverage.RowOutcomes> Rows { get; init; } = [];
+
+    /// <summary>The decisions of every function that build emitted, by
+    /// <c>Module.Function</c>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Sites { get; init; } =
+        new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
+
+    /// <summary>Every outcome of the function Z3 proved dead, nested ones
+    /// included: they owe no row.</summary>
+    public IReadOnlySet<Coverage.OutcomeKey> Dead { get; init; } = new HashSet<Coverage.OutcomeKey>();
+}

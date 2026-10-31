@@ -49,11 +49,25 @@ public class TrulicCoverageTests : IDisposable
         }
         """;
 
+    /// <summary>
+    /// The run's errors are exactly the untaken outcomes listed (TRULIC3005,
+    /// #302): the fixture leaves them untaken on purpose.
+    /// </summary>
+    private static void AssertErrorsAreTheUntakenOutcomes(VerifyRun run, params string[] untaken) =>
+        Assert.Equal(
+            untaken,
+            run.Diagnostics
+                .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
+
     [Fact]
     public void PartiallyVerifiedMatch_ReportsExactlyTheTakenArm()
     {
         var run = RunSource("Partial.trulic", PartialSource);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (10,5): Classify: arm `>= 0 => \"small\"` (line 10) is reached by no verify row",
+            "TRULIC3005 (11,5): Classify: arm `_ => \"negative\"` (line 11) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -95,7 +109,9 @@ public class TrulicCoverageTests : IDisposable
         // If-expressions are decision points (#42): an untaken side must
         // show up as an uncovered outcome, not silently rate 100%.
         var run = RunSource("IfExpr.trulic", IfExpressionSource);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (8,30): Pick: else branch of `if (c)` (line 8) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -148,7 +164,9 @@ public class TrulicCoverageTests : IDisposable
             }
             """;
         var run = RunSource("IfExprMulti.trulic", source);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (11,5): Pick: else branch of `if (c)` (line 11) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -632,7 +650,9 @@ public class TrulicCoverageTests : IDisposable
             "  return [\"b\", \"a\"].sort(", "  return Sorted(x);\n}\n\ncontextual Sorted(x: Decimal): List<String>\n  using [Collation]\n  verify \"sorted\" {\n    (1.0, \"en\") == [\"b\", \"a\"]\n  }\n{\n  return [\"b\", \"a\"].sort(",
             StringComparison.Ordinal);
         var run = RunSource("CalleeLambda.trulic", source);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (21,53): Sorted: then branch of `if (x / 2.0 > 50.0)` (line 21) is reached by no verify row");
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
@@ -967,6 +987,62 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
     }
 
+    /// <summary>
+    /// The false side of the last arm's guard leaves the match with no arm,
+    /// and the match's exhaustiveness proof says no input does (#302,
+    /// FallOffOutcomes). It is a dead outcome like one Z3 proves dead: out of
+    /// the branch totals, so line 11 counts the one side a row can take, and
+    /// the document reads fully covered with two rows. No TRULIC3022 names it,
+    /// since there is no written code to remove.
+    /// </summary>
+    [Fact]
+    public void CoberturaReport_LeavesTheSideThatFallsOffTheMatch_OutOfTheTotals()
+    {
+        var run = RunSource("FallOff.trulic", """
+            module Test.FallOff
+
+            pure Keep(n: Integer): Boolean
+              verify "rows" {
+                (3) == true
+                (-1) == false
+              }
+            {
+              return match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              };
+            }
+            """);
+        Assert.Empty(run.Diagnostics);
+
+        var xml = CoberturaExporter.ToCoberturaXml(TrulicCoverage.Compute(run), _dir);
+
+        var expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="5" branches-valid="5" complexity="0" version="trulic" timestamp="0">
+              <sources>
+                <source>SOURCES_ROOT</source>
+              </sources>
+              <packages>
+                <package name="Test.FallOff" line-rate="1" branch-rate="1" complexity="0">
+                  <classes>
+                    <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="0">
+                      <methods />
+                      <lines>
+                        <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="10" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                        <line number="11" hits="2" branch="true" condition-coverage="100% (1/1)" />
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+
+        Assert.Equal(expected, xml.ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void CheckRejectionRow_DoesNotCreditBodyLines()
     {
@@ -1087,7 +1163,10 @@ public class TrulicCoverageTests : IDisposable
               return 42;
             }
             """);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (8,3): Route: the false side of `if (n > 100)` (line 8) is reached by no verify row",
+            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1137,7 +1216,11 @@ public class TrulicCoverageTests : IDisposable
               };
             }
             """);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row",
+            "TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row",
+            "TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -1193,7 +1276,10 @@ public class TrulicCoverageTests : IDisposable
               };
             }
             """);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row",
+            "TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -1242,7 +1328,12 @@ public class TrulicCoverageTests : IDisposable
         // NOT gated behind the arm it failed to select, otherwise its recorded
         // outcome would be invisible and 100% coverage unreachable.
         var run = RunSource("Guarded.trulic", GuardedSource);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (9,5): Pick: arm `_ when a && b => 1` (line 9) is reached by no verify row",
+            "TRULIC3005 (9,12): Pick: the true side of guard `a` (line 9) is reached by no verify row",
+            "TRULIC3005 (9,17): Pick: the false side of guard `b` (line 9) is reached by no verify row",
+            "TRULIC3005 (9,17): Pick: the true side of guard `b` (line 9) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1287,7 +1378,9 @@ public class TrulicCoverageTests : IDisposable
         // shadow the other, so a guard outcome could sit uncovered while the
         // line reported 100%.
         var run = RunSource("GuardNested.trulic", GuardWithNestedMatchSource);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (10,34): Pick: arm `1 => true` (line 10) is reached by no verify row");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1635,7 +1728,9 @@ public class TrulicCoverageTests : IDisposable
         // and line 10, where it threw, in the report, and not line 11, which
         // it never reached. Its outcome meets no obligation.
         var run = RunSource("Unverified.trulic", UnverifiedSource);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row");
         var crashed = Row(run, "Test.CoverageUnverified.Square", 6);
         Assert.Equal(VerificationState.Unverified, crashed.State);
         Assert.Equal(

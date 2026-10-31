@@ -256,6 +256,11 @@ public sealed partial class PatternPositionGridTests
         var verify =
             $"({Input(cell.Match)}) == 1\n    "
             + $"({Input(cell.Miss)}) == {cell.MissResult}";
+        // A form that matches every payload leaves the fallback only `None`,
+        // whose arm owes a row of its own (#302).
+        var noneRow = payload && cell.MissResult == 1;
+        if (noneRow)
+            verify += "\n    (None) == 0";
         var source = $$"""
             module Test.Grammar
 
@@ -278,7 +283,7 @@ public sealed partial class PatternPositionGridTests
         Assert.True(run.Diagnostics.Count == 0,
             source + "\n" + string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
         var rows = run.Results.Where(row => row.Claim == ModuleVcClaim.None && row.EntryName.StartsWith("F_", StringComparison.Ordinal)).ToList();
-        Assert.Equal(2, rows.Count);
+        Assert.Equal(noneRow ? 3 : 2, rows.Count);
         Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 }

@@ -12,11 +12,8 @@ namespace Trulic.Compiler.Analysis;
 ///   <see cref="MatchArm"/>, <see cref="MatchGuard"/>) — these satisfy
 ///   the invariant <c>(siteCount excluding TableRow) + 1 == TCC</c>,
 ///   verified by the <c>Site_Count_Aligns_With_ComputeTCC</c> test.</item>
-///   <item>Table rows (<see cref="TableRow"/>) — recorded for runtime
-///   trace-fingerprinting but counted on a separate axis by
-///   <see cref="ComplexityAnalyzer.ComputeTableComplexity"/>, NOT by
-///   <see cref="ComplexityAnalyzer.ComputeTCC"/>. The
-///   <c>RequiredDistinctTraces</c> formula combines both axes.</item>
+///   <item>Table rows (<see cref="TableRow"/>) — recorded at run time, and
+///   NOT counted by <see cref="CyclomaticComplexity.ComputeTCC"/>.</item>
 /// </list>
 /// </summary>
 public enum BranchKind
@@ -63,9 +60,8 @@ public enum BranchKind
     MatchGuard,
 
     /// <summary>
-    /// A row in a <c>table</c> expression. Recorded on a separate axis —
-    /// table rows do NOT contribute to TCC; they're counted by
-    /// <see cref="ComplexityAnalyzer.ComputeTableComplexity"/>.
+    /// A row in a <c>table</c> expression. Recorded at run time; table rows
+    /// do NOT contribute to TCC.
     /// </summary>
     TableRow,
 }
@@ -82,7 +78,7 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 /// Enumerator over the branch decision points of a function body.
 /// Single source of truth used by both:
 /// <list type="bullet">
-///   <item><see cref="ComplexityAnalyzer"/> — to compute
+///   <item><see cref="CyclomaticComplexity"/> — to compute
 ///   <c>RequiredDistinctTraces</c> from the TCC-derived formula
 ///   (#42 was originally counting scenarios; the renamed obligation
 ///   counts distinct execution-trace fingerprints).</item>
@@ -90,9 +86,7 @@ public sealed record BranchSite(int Id, BranchKind Kind, SourceLocation Location
 ///   calls at exactly the points the analyzer counted (a match guard records
 ///   through <c>RecordGuard</c>, one outcome per short-circuit leaf).</item>
 /// </list>
-/// Without a shared enumerator the two would drift, and the runtime's
-/// trace-hash count could never satisfy the analyzer's required count —
-/// <see cref="AchievableDistinctTraces"/> is the count side of that contract.
+/// Without a shared enumerator the two would drift.
 /// <para>
 /// Every node that is not a decision point is walked through
 /// <see cref="AstWalk.EvaluatedChildren"/>, so a <c>match</c> or
@@ -121,143 +115,6 @@ public static class BranchSites
         {
             yield return collected[i] with { Id = i };
         }
-    }
-
-    /// <summary>
-    /// A model of how many distinct trace fingerprints a function body
-    /// produces from the sites the emitter records — if/if-expression
-    /// outcomes, match arm indices, table rows, and (since #403) match-guard
-    /// outcome paths. Composition follows control flow: sequential decisions
-    /// multiply, mutually exclusive outcomes add. It answers "does the
-    /// recording model keep up with what TCC charges", which is the question
-    /// <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/> raises for
-    /// TRULIC3005.
-    /// <para>
-    /// <b>Not a bound in either direction</b> — treat the number as a hint,
-    /// never as proof that an obligation is (un)satisfiable:
-    /// </para>
-    /// <list type="bullet">
-    ///   <item>It can <i>undercount</i>. A guarded arm whose pattern is not
-    ///   total also has a pattern-miss path, which records the arm without any
-    ///   guard outcome — a real fingerprint counted here as none. A
-    ///   <see cref="LambdaExpr"/> body is counted as one invocation, but a row
-    ///   whose list holds several elements records it once per element.</item>
-    ///   <item>It can <i>overcount</i>. Statements in a block multiply, so a
-    ///   body of early-return <c>if</c>s is credited combinations that its
-    ///   control flow makes mutually exclusive. Reachability of an individual
-    ///   outcome is assumed, exactly as TCC assumes it.</item>
-    /// </list>
-    /// <para>
-    /// Known recording gap the model does reflect: <c>&amp;&amp;</c>/<c>||</c>
-    /// inside an <c>if</c> condition are counted by TCC but not recorded (see
-    /// <see cref="BranchKind.AndOperator"/>), so a condition-heavy single
-    /// <c>if</c> is charged more than it records. Guards, which are recorded,
-    /// are not affected.
-    /// </para>
-    /// </summary>
-    public static int AchievableDistinctTraces(FunctionDecl func)
-    {
-        if (func is null) throw new System.ArgumentNullException(nameof(func));
-        if (func.Body is null) return 1;
-        return (int)Paths(func.Body);
-    }
-
-    // Path counts multiply, so a pathological body could overflow; saturate at
-    // int.MaxValue instead — every consumer only compares against a required
-    // count that is orders of magnitude smaller.
-    private const long PathCap = int.MaxValue;
-
-    private static long Mul(long a, long b) =>
-        a == 0 || b == 0 ? 0 : a > PathCap / b ? PathCap : a * b;
-
-    private static long Add(long a, long b) => a + b > PathCap ? PathCap : a + b;
-
-    private static long Paths(AstNode node)
-    {
-        switch (node)
-        {
-            case IfStatement ifStmt:
-                return Mul(
-                    Paths(ifStmt.Condition),
-                    Add(Paths(ifStmt.ThenBlock),
-                        ifStmt.ElseBlock is null ? 1 : Paths(ifStmt.ElseBlock)));
-
-            case IfExpr ifExpr:
-                return Mul(
-                    Paths(ifExpr.Condition),
-                    Add(Paths(ifExpr.ThenBranch), Paths(ifExpr.ElseBranch)));
-
-            case MatchExpr matchExpr:
-                return PathsInMatch(matchExpr);
-
-            case TableExpr table:
-                long inputs = 1;
-                foreach (var iv in table.InputVars)
-                    inputs = Mul(inputs, Paths(iv));
-                long rows = 0;
-                foreach (var row in table.Rows)
-                    rows = Add(rows, Paths(row.Result));
-                return Mul(inputs, rows);
-
-            default:
-                long product = 1;
-                foreach (var child in AstWalk.EvaluatedChildren(node))
-                    product = Mul(product, Paths(child));
-                return product;
-        }
-    }
-
-    /// <summary>
-    /// Fingerprints a match can produce: each arm is reached by its own
-    /// guard succeeding after every preceding guard failed, and each guard
-    /// failure has as many recorded outcome paths as its spine has ways to
-    /// short-circuit. An unguarded arm contributes exactly one way, which is
-    /// the pre-#403 arm-index-only count.
-    /// </summary>
-    private static long PathsInMatch(MatchExpr match)
-    {
-        var liveArms = MatchArmSubsumption.LiveArms(match);
-        long total = 0;
-        long fallThrough = 1; // ways the preceding guarded arms were vetoed
-        foreach (var (arm, _) in liveArms)
-        {
-            var (guardTrue, guardFalse) = arm.Guard is null
-                ? (1L, 1L)
-                : GuardPaths(arm.Guard);
-            total = Add(total, Mul(Mul(fallThrough, guardTrue), Paths(arm.Body)));
-            if (arm.Guard is not null)
-                fallThrough = Mul(fallThrough, guardFalse);
-        }
-        return Mul(Paths(match.Subject), total);
-    }
-
-    /// <summary>
-    /// Distinct recorded outcome paths through a guard, split by the value it
-    /// produced. Mirrors the emitter's leaf instrumentation: a leaf records
-    /// true or false, <c>&amp;&amp;</c> only evaluates its right operand when
-    /// the left was true, <c>||</c> only when it was false. A chain of
-    /// <c>k</c> operators therefore has <c>k+2</c> paths — one per conjunct
-    /// that can veto it, plus the all-true path — which is what balances the
-    /// <c>1 + k</c> TCC charge the guard carries.
-    /// </summary>
-    private static (long True, long False) GuardPaths(AstNode guard)
-    {
-        if (guard is BinaryExpr { Operator: "&&" } and)
-        {
-            var (lt, lf) = GuardPaths(and.Left);
-            var (rt, rf) = GuardPaths(and.Right);
-            return (Mul(lt, rt), Add(lf, Mul(lt, rf)));
-        }
-        if (guard is BinaryExpr { Operator: "||" } or)
-        {
-            var (lt, lf) = GuardPaths(or.Left);
-            var (rt, rf) = GuardPaths(or.Right);
-            return (Add(lt, Mul(lf, rt)), Mul(lf, rf));
-        }
-        // A spine leaf: it records either polarity, and any decision nested
-        // inside it (a `match` in a guard operand) records ahead of it.
-        var nested = Paths(guard);
-        return (nested, nested);
     }
 
     private static void CollectFromNode(AstNode node, List<BranchSite> sites)

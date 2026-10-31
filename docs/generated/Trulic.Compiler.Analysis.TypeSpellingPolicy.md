@@ -19,7 +19,7 @@
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

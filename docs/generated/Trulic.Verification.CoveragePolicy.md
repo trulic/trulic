@@ -38,7 +38,7 @@ before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

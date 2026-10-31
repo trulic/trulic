@@ -152,7 +152,7 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Obligations:** Happy paths 2/2 · Rejections 1/1
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `AllocationError`
 
@@ -221,7 +221,5 @@ Kept in the template so the property survives every local edit.
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `Add` | `ParameterTransposition (a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue) #1` | Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money. |
+No trust entries.
 

@@ -210,7 +210,7 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// The operands of a guard's top-level <c>&amp;&amp;</c>/<c>||</c> spine,
     /// in evaluation order. Exactly the leaves
-    /// <c>ComplexityAnalyzer.CountBranchingInCondition</c> stops at, so the
+    /// <c>CyclomaticComplexity.CountBranchingInCondition</c> stops at, so the
     /// recorded outcome paths and the TCC charge are derived from one
     /// decomposition — a boolean operator under a <c>!</c> or inside a call
     /// argument is a leaf to both.

@@ -510,7 +510,7 @@ public class GuardCoverAgreementTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
         Assert.Empty(run.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.GuardedArmCannotCloseMatch)
+            .Where(d => IsErrorBesidesUntakenOutcomes(d) && d.Code != DiagnosticCodes.GuardedArmCannotCloseMatch)
             .Select(d => $"{d.Code}: {d.Message}"));
         var refusals = run.Diagnostics.Count(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
         Assert.Equal(leftToTheProof, refusals == 0);
@@ -621,12 +621,21 @@ public class GuardCoverAgreementTests : IDisposable
         Assert.Equal(VerificationState.Verified, TheProofsAnswer("app", source));
     }
 
+    /// <summary>
+    /// An error other than an untaken outcome (TRULIC3005). These fixtures pin
+    /// the exhaustiveness proof's answer, and several hold a genuine gap no row
+    /// can take without failing, so the rows' reach is not what they measure;
+    /// the outcome obligation is <c>OutcomeObligationTests</c>'.
+    /// </summary>
+    private static bool IsErrorBesidesUntakenOutcomes(Diagnostic d) =>
+        d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UntakenOutcome;
+
     private VerificationState TheProofsAnswer(string name, string source)
     {
         File.WriteAllText(Path.Combine(_tempDir, name + ".trulic"), source);
         var run = VerifyRunner.Run(_tempDir);
         Assert.Empty(run.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(IsErrorBesidesUntakenOutcomes)
             .Select(d => $"{d.Code}: {d.Message}"));
         return Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards).State;
     }

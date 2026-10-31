@@ -245,7 +245,7 @@ public class VariantOwnershipRatchetTests
     /// </summary>
     private static readonly string[] GeneratedVocabularyContainers =
     [
-        "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
+        "LspSymbolKind", "LspCompletionKind", "HappyPathObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
         "ScalarClass", "LiteralPatternFit", "LiteralRemedy", "CaseFit",
     ];

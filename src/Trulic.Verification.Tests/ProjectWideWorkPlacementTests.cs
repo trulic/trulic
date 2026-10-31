@@ -103,7 +103,7 @@ public class ProjectWideWorkPlacementTests
         Assert.NotEmpty(helpers);
 
         var offenders = new List<string>();
-        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(OutcomeObligationRule).Assembly })
         {
             foreach (var type in assembly.GetTypes())
             {
@@ -250,7 +250,7 @@ public class ProjectWideWorkPlacementTests
             .ToList();
 
         var compiler = Methods(typeof(UfcsRewriter).Assembly);
-        var verification = Methods(typeof(TraceCoverageChecker).Assembly);
+        var verification = Methods(typeof(OutcomeObligationRule).Assembly);
         var verificationTokens = verification.Select(m => m.MetadataToken).ToHashSet();
 
         var colliding = compiler.Where(m => verificationTokens.Contains(m.MetadataToken)).ToList();
@@ -343,7 +343,7 @@ public class ProjectWideWorkPlacementTests
         Assert.NotEmpty(apis);
 
         var offenders = new List<string>();
-        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(OutcomeObligationRule).Assembly })
         {
             foreach (var type in assembly.GetTypes())
             {
@@ -433,7 +433,7 @@ public class ProjectWideWorkPlacementTests
         Assert.NotEmpty(apis);
 
         var offenders = new List<string>();
-        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(OutcomeObligationRule).Assembly })
         {
             foreach (var type in assembly.GetTypes())
             {

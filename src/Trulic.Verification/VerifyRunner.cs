@@ -175,6 +175,8 @@ public static class VerifyRunner
             new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> deadOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> untakenOutcomes =
+            new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
@@ -188,6 +190,7 @@ public static class VerifyRunner
                 Analysis = analysisResult,
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
+                UntakenOutcomes = untakenOutcomes,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
@@ -257,13 +260,6 @@ public static class VerifyRunner
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
 
-        // Phase 7: TRULIC3005 runtime check. The analyzer guarantees there
-        // are at least RequiredDistinctTraces verify rows per function; the
-        // runtime verifies the rows actually exercised that many DISTINCT
-        // execution traces (#42, ADR-0002). Without this step a function
-        // satisfies the static check with N identical rows.
-        AddDiagnostics(null, TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
-
         // Phase 7b: the dead-outcome rule (TRULIC3022, #1276). An outcome a
         // row took is reachable, so only the untaken ones are asked of Z3.
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
@@ -316,6 +312,15 @@ public static class VerifyRunner
             merged.AddRange(propertyOutput.Results);
             results = merged;
         }
+
+        // Phase 8b: the outcome obligation (TRULIC3005, #302). Every outcome
+        // of every recorded decision has a row, a proof or a sample that meets
+        // it, so it is judged once the rows, the claims and the dead-outcome
+        // rule have answered.
+        var obligation = OutcomeObligationRule.Check(parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)));
+        AddAttributedDiagnostics(obligation.Select(f =>
+            new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
+        untakenOutcomes = UntakenByTarget(obligation);
 
         // Phase 9: Whole-module verification conditions (#201, ADR-0003).
         // Walk every module and synthesize VCs across the four claim families
@@ -545,24 +550,29 @@ public static class VerifyRunner
         IReadOnlyList<VerificationResult> results,
         IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables)
     {
-        var siteById = new Dictionary<int, (string Target, Trulic.Compiler.CodeGen.EmittedBranchSite Site)>();
-        foreach (var (target, sites) in branchTables)
-            foreach (var site in sites)
-                siteById[site.BranchId] = (target, site);
         var taken = new Dictionary<string, HashSet<Coverage.OutcomeKey>>(StringComparer.Ordinal);
-        foreach (var row in results)
+        foreach (var row in Coverage.RowOutcomes.Of(results, branchTables))
         {
-            if (row.BranchPath is null) continue;
-            foreach (var step in row.BranchPath)
+            foreach (var (target, keys) in row.Taken)
             {
-                if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
-                if (!taken.TryGetValue(at.Target, out var set))
-                    taken[at.Target] = set = new HashSet<Coverage.OutcomeKey>();
-                set.Add(Coverage.OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+                if (!taken.TryGetValue(target, out var set))
+                    taken[target] = set = new HashSet<Coverage.OutcomeKey>();
+                set.UnionWith(keys);
             }
         }
         return taken.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<Coverage.OutcomeKey>)kv.Value, StringComparer.Ordinal);
     }
+
+    /// <summary>The outcomes the obligation findings name, by target.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> UntakenByTarget(
+        IEnumerable<OutcomeObligationRule.Finding> findings) =>
+        findings
+            .Where(f => f.Key is not null)
+            .GroupBy(f => f.Target, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlySet<Coverage.OutcomeKey>)g.Select(f => f.Key!.Value).ToHashSet(),
+                StringComparer.Ordinal);
 
     /// <summary>The functions (<c>Module.Function</c>) with a verify row that failed.</summary>
     private static HashSet<string> FunctionsWithFailedRows(IReadOnlyList<VerificationResult> rows)

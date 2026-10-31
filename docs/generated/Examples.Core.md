@@ -420,7 +420,7 @@ carries the author's chosen error.
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

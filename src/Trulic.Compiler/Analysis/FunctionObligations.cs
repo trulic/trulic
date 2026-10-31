@@ -1,14 +1,14 @@
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// One function's obligation map (#204): its happy-path rows against the
-/// TCC-scaled requirement, and the rejection kinds it can produce against the
+/// One function's obligation map (#204): its happy-path rows of its own
+/// against the rows it owes (one for a public function, #1278), and the rejection kinds it can produce against the
 /// ones a verify row demonstrates. <see cref="ContractValidator.ObligationsOf"/>
 /// counts it the way the obligation diagnostics judge it.
 /// </summary>
 /// <param name="Function">The function's name.</param>
 /// <param name="HappyPathRows">Verify rows that expect a value.</param>
-/// <param name="RequiredHappyPaths">The distinct happy-path traces the function owes.</param>
+/// <param name="RequiredHappyPaths">The happy-path rows of its own the function owes.</param>
 /// <param name="Rejections">The rejection variants the function can produce, in ordinal order.</param>
 /// <param name="Missing">The variants of <paramref name="Rejections"/> no row demonstrates, in ordinal order.</param>
 public sealed record FunctionObligations(

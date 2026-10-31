@@ -66,7 +66,7 @@ Whether the name is one of the numeric scalars.
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -86,7 +86,7 @@ beside a Decimal and section 3.1 says the same. / is real division and
 denotes a Decimal whatever the operands (section 4.8). A sum, difference
 or product over a Decimal is a Decimal, and otherwise an Integer.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -150,7 +150,7 @@ Instant and Duration do, and so do two values of ONE civil name
 (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 no date (#798).
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -172,7 +172,7 @@ side, and two values of one timeline name order. Everything else with a
 temporal operand is refused: Duration + Instant has no meaning, and
 Duration / Integer would round with no rounding mode named.
 
-**Obligations:** Happy paths 5/5
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -231,13 +231,5 @@ round, and the language names no rounding mode there.
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `NumericResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `SumResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. |
-| accepted survivor | `TemporalResult` | `ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1` | TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `TimelineOrderResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+No trust entries.
 

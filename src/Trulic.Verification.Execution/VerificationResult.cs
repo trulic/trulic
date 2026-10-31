@@ -75,9 +75,8 @@ public sealed record ProofEvidenceReport(
 /// xxHash64 trace hashes recorded during execution (#42). <see langword="null"/>
 /// when the Run delegate emitted no <c>RecordBranch</c> calls (a function
 /// without branch sites or whose verify did not trigger any branch).
-/// Used by the <c>InsufficientHappyPathDistinctTraces</c> analyzer when
-/// aggregating across the verify-block siblings sharing the same target
-/// function.
+/// Part of the result's identity; source coverage and the outcome
+/// obligation read <paramref name="BranchPath"/> instead.
 /// </param>
 /// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
 /// <param name="Claim">
@@ -174,10 +173,8 @@ public sealed record VerificationResult(
     /// Value equality on every property, with element-wise comparison of
     /// the collection-typed fields. The compiler-generated record equality
     /// falls back to reference equality on <c>IReadOnlyList&lt;T&gt;</c>,
-    /// which would defeat the <c>InsufficientHappyPathDistinctTraces</c>
-    /// analyzer (#42) when it aggregates results across verify-block
-    /// siblings that produce identical trace sequences in fresh lists, and
-    /// would break #207's cache deduplication of identical
+    /// which would make two rows that recorded identical trace sequences in
+    /// fresh lists unequal, and would break #207's cache deduplication of identical
     /// <see cref="ConsumedSymbols"/> / <see cref="ConsumedProofs"/> sets.
     ///
     /// <para><see cref="TraceHashes"/> is compared as an ordered sequence

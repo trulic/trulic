@@ -37,7 +37,7 @@ The result of a requested proof artifact operation.
 
 The report kind a `--report` name selects. Names are case-sensitive.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

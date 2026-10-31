@@ -6,11 +6,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Tests for <see cref="BranchSites"/>, the shared enumerator of
-/// branch decision points used by both <see cref="ComplexityAnalyzer"/>
-/// (for TCC-derived <c>RequiredDistinctTraces</c> counting) and the
-/// emitter (for injecting <c>ctx.RecordBranch</c> calls at the same
-/// points). Single source of truth so the analyzer's required count
-/// and the runtime's trace recording cannot drift (#42).
+/// branch decision points used by both <see cref="CyclomaticComplexity"/>
+/// (for the complexity count) and the emitter (for injecting
+/// <c>ctx.RecordBranch</c> calls at the same points). Single source of
+/// truth so the count and the recorded outcomes cannot drift (#42).
 /// </summary>
 public class BranchSitesTests
 {
@@ -157,9 +156,9 @@ public class BranchSitesTests
     }
 
     /// <summary>
-    /// BranchSites and ComputeTCC must agree at every shape so that
-    /// RequiredDistinctTraces derived from TCC is satisfiable by trace
-    /// recording (#42): <c>tcc == nonTableSites + 1</c>. Each fixture also pins
+    /// BranchSites and the complexity count must agree at every shape, so
+    /// every decision the count charges is one whose outcomes are recorded
+    /// (#42): <c>tcc == nonTableSites + 1</c>. Each fixture also pins
     /// the exact TCC, so two walks that skip the same subtree cannot satisfy
     /// the equality by both measuring nothing there (#659): the lambda fixture
     /// holds all of its branching inside <c>LambdaExpr.Body</c>.
@@ -192,7 +191,7 @@ public class BranchSitesTests
         var func = ParseFunction(source);
 
         var siteCount = BranchSites.Enumerate(func).Count(s => s.Kind != BranchKind.TableRow);
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         Assert.Equal((shape, expectedTcc, expectedTcc), (shape, tcc, siteCount + 1));
     }
@@ -287,172 +286,6 @@ public class BranchSitesTests
         Assert.Contains(sites, s => s.Kind == BranchKind.AndOperator);
     }
 
-    // -------------------------------------------------------------------------
-    // #403: achievable distinct traces vs the TCC-derived requirement.
-    // -------------------------------------------------------------------------
-
-    [Fact]
-    public void Guard_Heavy_Match_Can_Produce_The_Required_Distinct_Traces()
-    {
-        // The issue's exact shape: a 2-arm match whose first arm carries a
-        // guard with six `&&`. TCC = 1 + 1 (second arm) + 1 (guard) + 6 (&&)
-        // = 9 → 3 required distinct traces. Arm-index recording alone yields
-        // 2 fingerprints — unsatisfiable. Recording the guard's outcome path
-        // yields 8: the all-true path selects arm 0, and each of the seven
-        // conjuncts can veto the guard into arm 1.
-        var func = ParseFunction("""
-            module Test.B
-            pure Pick(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean): Integer
-            {
-              return match a {
-                _ when a && b && c && d && e && f && g => 1
-                _ => 0
-              };
-            }
-            """);
-
-        Assert.Equal(9, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
-        Assert.Equal(8, BranchSites.AchievableDistinctTraces(func));
-    }
-
-    [Fact]
-    public void Unguarded_Match_Achieves_Exactly_Its_Arm_Count()
-    {
-        // Regression: guard recording is additive. A guard-free match still
-        // fingerprints one path per arm, so nothing about existing code's
-        // achievable count (or its recorded traces) moves.
-        var func = ParseFunction("""
-            module Test.B
-            pure Describe(n: Integer): Integer
-            {
-              return match n {
-                0 => 0
-                1 => 1
-                _ => -1
-              };
-            }
-            """);
-
-        Assert.Equal(3, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(1, ComplexityAnalyzer.RequiredDistinctTraces(func));
-        Assert.Equal(3, BranchSites.AchievableDistinctTraces(func));
-    }
-
-    [Theory]
-    // One guard, no boolean operators: true selects arm 0, false falls to
-    // arm 1 → 2 paths (the arm count, since the guard adds no spine leaves).
-    [InlineData("_ when a => 1\n    _ => 0", 3, 2)]
-    // Guard on the last arm: it can be vetoed, but then nothing follows, so
-    // only the arms remain reachable.
-    // (A lowercase name at the top binds the whole value under D16, #1241,
-    // so the first arm is the literal `true`.)
-    [InlineData("true => 1\n    _ when b => 0", 3, 2)]
-    // Two guarded arms: arm 0 (1) + arm 1 (guard-0 false: 1) + arm 2
-    // (both guards false: 1) = 3.
-    [InlineData("_ when a => 1\n    _ when b => 2\n    _ => 0", 5, 3)]
-    // Compound guard: `a && b` has 3 outcome paths (fail at a, fail at b,
-    // both true) → 1 for arm 0 plus 2 fall-throughs into arm 1.
-    [InlineData("_ when a && b => 1\n    _ => 0", 4, 3)]
-    // Nested spine: `a && (b || c)` — two ways to satisfy the guard
-    // (`a,b` / `a,!b,c`) and two ways to veto it (`!a` / `a,!b,!c`).
-    [InlineData("_ when a && (b || c) => 1\n    _ => 0", 5, 4)]
-    public void Guarded_Match_Shapes_Achieve_At_Least_The_Required_Traces(
-        string arms, int expectedTcc, int expectedAchievable)
-    {
-        var func = ParseFunction($$"""
-            module Test.B
-            pure Pick(a: Boolean, b: Boolean, c: Boolean): Integer
-            {
-              return match a {
-                {{arms}}
-              };
-            }
-            """);
-
-        Assert.Equal(expectedTcc, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(expectedAchievable, BranchSites.AchievableDistinctTraces(func));
-        // The invariant #403 exists to restore: the obligation is reachable.
-        Assert.True(
-            ComplexityAnalyzer.RequiredDistinctTraces(func) <= expectedAchievable,
-            $"required {ComplexityAnalyzer.RequiredDistinctTraces(func)} > achievable {expectedAchievable}");
-    }
-
-    [Fact]
-    public void Guard_Containing_A_Match_Multiplies_Its_Outcome_Paths()
-    {
-        // A decision nested inside a guard operand is recorded ahead of the
-        // guard leaf, so its arms multiply the guard's outcome paths rather
-        // than being counted by TCC and then lost.
-        var func = ParseFunction("""
-            module Test.B
-            pure Pick(a: Boolean, n: Integer): Integer
-            {
-              return match a {
-                _ when (match n { 0 => true
-                                  _ => false }) => 1
-                _ => 0
-              };
-            }
-            """);
-
-        // TCC = 1 + 1 (second arm of the outer match) + 1 (guard)
-        //     + 1 (inner match's second arm) = 4.
-        Assert.Equal(4, ComplexityAnalyzer.ComputeTCC(func));
-        // The inner match doubles both guard polarities: 2 ways into arm 0,
-        // 2 ways into arm 1.
-        Assert.Equal(4, BranchSites.AchievableDistinctTraces(func));
-    }
-
-    [Fact]
-    public void And_Operators_In_An_If_Condition_Remain_Unrecorded()
-    {
-        // Documented blind spot, unchanged by #403: `&&` inside an `if`
-        // condition is charged to TCC but never recorded, so a
-        // condition-heavy single `if` is still charged more than it can
-        // produce. Pinned so the gap is visible rather than folklore.
-        var func = ParseFunction("""
-            module Test.B
-            pure Classify(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean): Integer
-            {
-              if (a && b && c && d && e && f && g) { return 1; }
-              return 0;
-            }
-            """);
-
-        Assert.Equal(8, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(2, ComplexityAnalyzer.RequiredDistinctTraces(func));
-        Assert.Equal(2, BranchSites.AchievableDistinctTraces(func));
-    }
-
-    [Fact]
-    public void Sequential_And_Nested_Decisions_Compose_Achievable_Traces()
-    {
-        // Sequential decisions multiply (an if then a match), and a table's
-        // rows are exclusive outcomes that add.
-        var func = ParseFunction("""
-            module Test.B
-            pure Mix(n: Integer, m: Integer): Integer
-            {
-              let bucket = table (m) {
-                (0) => 0
-                (1) => 1
-                (_) => -1
-              };
-              if (n > 0) {
-                return bucket;
-              }
-              return match n {
-                0 => 0
-                _ => bucket
-              };
-            }
-            """);
-
-        // 3 table rows × (if: then + else) × (match: 2 arms) = 3 × 2 × 2 = 12.
-        Assert.Equal(12, BranchSites.AchievableDistinctTraces(func));
-    }
-
     [Fact]
     public void Match_Nested_In_Call_Argument_Is_Counted()
     {
@@ -472,7 +305,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // 3 arms → 2 MatchArm sites
         Assert.Equal(2, sites.Count(s => s.Kind == BranchKind.MatchArm));
@@ -500,7 +333,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // 1 If site + 1 MatchArm site (2 arms - 1) = 2 total.
         Assert.Contains(sites, s => s.Kind == BranchKind.If);
@@ -534,7 +367,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
         Assert.Equal(tcc, sites.Count + 1);
@@ -566,7 +399,7 @@ public class BranchSitesTests
             """);
 
         var siteCount = BranchSites.Enumerate(func).Count();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         Assert.Equal(tcc, siteCount + 1);
     }
@@ -605,7 +438,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // No branching constructs → 0 sites and TCC=1. The test exists to
         // exercise the container-recursion code paths; if any container
@@ -641,7 +474,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // IfExpr (+1) + MatchExpr 2 arms (+1) = 2 branch sites.
         Assert.Equal(2, sites.Count);
@@ -676,7 +509,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // No branching constructs → 0 sites, TCC=1. The test exists to
         // exercise the recursion paths for IndexedFieldAssignment and
@@ -685,9 +518,6 @@ public class BranchSitesTests
         // branches in real code.
         Assert.Empty(sites);
         Assert.Equal(1, tcc);
-        // RequiredDistinctTraces exercises CollectTables on the function body
-        // too, walking the same containers.
-        Assert.True(ComplexityAnalyzer.RequiredDistinctTraces(func) >= 1);
     }
 
     [Fact]
@@ -714,7 +544,7 @@ public class BranchSitesTests
             """);
 
         var sites = BranchSites.Enumerate(func).ToList();
-        var tcc = ComplexityAnalyzer.ComputeTCC(func);
+        var tcc = CyclomaticComplexity.ComputeTCC(func);
 
         // 2 arms → 1 MatchArm site. Confirms RejectStatement walked into.
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));

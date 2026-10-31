@@ -91,11 +91,6 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.InvalidBytesLiteral,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "Bytes.FromHex(\"abc\")", "Bytes.FromHex(\"ab\")"),
-            ["ComplexityAnalyzer"] = new(
-                DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                "pure F(flag: Boolean, c: Color): Integer\n  verify \"one\" {\n    (true, Color.Red) == 1\n  }\n{\n  let probe = {V};\n  return probe;\n}",
-                "if (flag && flag && flag && flag) { 1 } else { 2 }", "1",
-                Marker: "IfExpr"),
             ["ExpressionPositionMatchAnalyzer"] = new(
                 DiagnosticCodes.NonExpressionMatchArm,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",

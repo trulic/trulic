@@ -588,14 +588,16 @@ public class VerifyRunnerTests : IDisposable
             () => VerifyRunner.Run(_tempDir, cancellationToken: cts.Token));
     }
 
+    private static string[] UntakenOutcomes(VerifyRun run) =>
+        [.. run.Diagnostics.Where(d => d.Code == "TRULIC3005")
+            .Select(d => $"({d.Location.Line},{d.Location.Column}) {d.Message}")];
+
     [Fact]
-    public void Distinct_Trace_Aggregation_Fires_TRULIC3005_When_All_Rows_Hit_Same_Branch()
+    public void OutcomeObligation_NamesEachOutcome_NoRowTakes()
     {
-        // Function has TCC=5 (4 if-decisions on n) → RequiredDistinctTraces=2.
-        // The static analyzer sees 2 verify rows and is satisfied. Both
-        // rows pass n=10 → both compute the correct result (Verified) but
-        // exercise the same execution trace. The runtime check must flag
-        // this: distinct traces = 1, required = 2.
+        // Two rows that both take the path of n = 10 pass, and leave the then
+        // branches of the first three `if`s and the false side of the fourth
+        // untaken: one TRULIC3005 each, at the outcome (#302).
         WriteSource("test.trulic", """
             module Test.D
 
@@ -618,26 +620,29 @@ public class VerifyRunnerTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.True(run.HasFailures);
-        Assert.Contains(run.Diagnostics, d =>
-            d.Code == "TRULIC3005"
-            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+        Assert.Equal(new[]
+        {
+            "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row",
+            "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row",
+            "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row",
+            "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row",
+        }, UntakenOutcomes(run));
     }
 
     [Fact]
-    public void Distinct_Trace_Aggregation_Passes_When_Rows_Hit_Distinct_Branches()
+    public void OutcomeObligation_IsMet_WhenRowsTakeEveryOutcome()
     {
-        // Same shape as above but rows pass different inputs (n=10 vs n=200)
-        // that hit different branches. Distinct trace count = 2, meets the
-        // required floor.
+        // The same body, with one row per path through it.
         WriteSource("test.trulic", """
             module Test.D
 
             pure Classify(n: Integer): Integer
-              verify "small" {
-                (10) == 1
-              }
-              verify "large" {
+              verify "paths" {
                 (200) == 4
+                (60) == 3
+                (30) == 2
+                (10) == 1
+                (0) == 0
               }
             {
               if (n > 100) { return 4; }
@@ -651,97 +656,81 @@ public class VerifyRunnerTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.False(run.HasFailures);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+        Assert.Empty(UntakenOutcomes(run));
     }
 
+    private const string StatusMatch = """
+        module Test.M
+
+        union Status {
+          Draft
+          Submitted
+          Paid
+          Refunded
+          Cancelled
+        }
+
+        pure Describe(s: Status): Integer
+        {ROWS}
+        {
+          return match s {
+            Draft => 0
+            Submitted => 1
+            Paid => 2
+            Refunded => 3
+            _ => -1
+          };
+        }
+        """;
+
     [Fact]
-    public void Distinct_Trace_Aggregation_Differentiates_Match_Arms()
+    public void OutcomeObligation_Differentiates_Match_Arms()
     {
-        // Regression for the #42 emitter-instrumentation gap: a function
-        // that branches only via match expressions (no `if`) must still
-        // produce distinct trace hashes per arm, so the runtime check
-        // can satisfy RequiredDistinctTraces. Before MatchArm
-        // instrumentation, all rows produced null/empty traces → distinct
-        // = 1 → false-positive TRULIC3005.
-        WriteSource("match.trulic", """
-            module Test.M
-
-            union Status {
-              Draft
-              Submitted
-              Paid
-              Refunded
-              Cancelled
-            }
-
-            pure Describe(s: Status): Integer
-              verify "draft" {
+        // Regression for the #42 emitter-instrumentation gap: a function that
+        // branches only via match must record the arm each row took, so rows
+        // on every arm meet the obligation.
+        WriteSource("match.trulic", StatusMatch.Replace("{ROWS}", """
+              verify "arms" {
                 (Status.Draft) == 0
-              }
-              verify "submitted" {
                 (Status.Submitted) == 1
+                (Status.Paid) == 2
+                (Status.Refunded) == 3
+                (Status.Cancelled) == -1
               }
-            {
-              return match s {
-                Draft => 0
-                Submitted => 1
-                Paid => 2
-                Refunded => 3
-                _ => -1
-              };
-            }
-            """);
+            """.TrimEnd(), System.StringComparison.Ordinal));
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // Two rows hit different arms → distinct = 2 → required = 2 → no diag.
         var detail = string.Join("; ",
             run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
                 .Concat(run.Results.Select(r => $"{r.EntryName}={r.State} actual={r.Actual} expected={r.Expected}")));
         Assert.False(run.HasFailures, detail);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+        Assert.Empty(UntakenOutcomes(run));
     }
 
     [Fact]
-    public void Distinct_Trace_Aggregation_Fires_When_Match_Rows_Hit_Same_Arm()
+    public void OutcomeObligation_NamesTheArms_RowsOnOneArmLeave()
     {
-        // Counterpart: same TCC, but both verify rows hit the Draft arm.
-        // Runtime check must catch this redundancy.
-        WriteSource("match.trulic", """
-            module Test.M
-
-            union Status {
-              Draft
-              Submitted
-              Paid
-              Refunded
-              Cancelled
-            }
-
-            pure Describe(s: Status): Integer
+        // Counterpart: both rows take the Draft arm, so the other four are named.
+        WriteSource("match.trulic", StatusMatch.Replace("{ROWS}", """
               verify "draft 1" {
                 (Status.Draft) == 0
               }
               verify "draft 2" {
                 (Status.Draft) == 0
               }
-            {
-              return match s {
-                Draft => 0
-                Submitted => 1
-                Paid => 2
-                Refunded => 3
-                _ => -1
-              };
-            }
-            """);
+            """.TrimEnd(), System.StringComparison.Ordinal));
 
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.True(run.HasFailures);
-        Assert.Contains(run.Diagnostics, d =>
-            d.Code == "TRULIC3005"
-            && d.Message.Contains("only 1", System.StringComparison.Ordinal));
+        Assert.Equal(new[]
+        {
+            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row",
+            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row",
+            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row",
+            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row",
+        }, UntakenOutcomes(run));
     }
 
     [Fact]

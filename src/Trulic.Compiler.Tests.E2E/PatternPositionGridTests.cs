@@ -471,8 +471,28 @@ public sealed partial class PatternPositionGridTests : IDisposable
     }
 
     /// <summary>
+    /// The input that leaves each payload position's arm for the fallback
+    /// <c>_ =&gt; 0</c>, which a binding there leaves only to a value of
+    /// another shape: the other variant of <c>Slot</c>, or <c>None</c>. A shape
+    /// destructure that binds matches every <c>Hold</c>, so its match has no
+    /// fallback in <see cref="ABareNameThePositionDoesNotDeclare_Binds"/>: an
+    /// arm no input reaches owes a row no one can write (#302).
+    /// </summary>
+    private static readonly Dictionary<string, string?> FallbackInputs = new(StringComparer.Ordinal)
+    {
+        ["positional payload"] = "Slot.T",
+        ["qualified payload"] = "Slot.T",
+        ["named payload"] = "Slot.T",
+        ["Option payload"] = "None",
+        ["Option in a payload"] = "Slot.T",
+        ["payload in an Option"] = "None",
+        ["Option of an Option"] = "None",
+        ["shape destructure"] = null,
+    };
+
+    /// <summary>
     /// A lowercase name at a payload position binds (#1241, D16), so the arm
-    /// matches both values.
+    /// matches both values; a third row takes the fallback.
     /// </summary>
     [Theory]
     [MemberData(nameof(BindingCells))]
@@ -482,9 +502,14 @@ public sealed partial class PatternPositionGridTests : IDisposable
         var (matching, other) = kind.Takes == Takes.Literal
             ? (LiteralSpellings[0].Matching, LiteralSpellings[0].Other)
             : (kind.Matching, kind.Other);
+        var fallback = FallbackInputs[position.Name];
         var verify =
             $"({InputOf(position, kind, matching)}) == 1\n    "
             + $"({InputOf(position, kind, other)}) == 1";
+        if (fallback is null)
+            position = position with { Template = position.Template.Replace("\n    _ => 0", "", StringComparison.Ordinal) };
+        else
+            verify += $"\n    ({(kind.Intrinsic && OverAnOption(position) ? "[]" : fallback)}) == 0";
         var (source, _) = Program(position, kind, spelling, verify);
 
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
@@ -493,7 +518,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
         Assert.True(run.Diagnostics.Count == 0,
             string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
-        Assert.Equal(2, run.Results.Count(row => row.Claim == ModuleVcClaim.None));
+        Assert.Equal(fallback is null ? 2 : 3, run.Results.Count(row => row.Claim == ModuleVcClaim.None));
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 

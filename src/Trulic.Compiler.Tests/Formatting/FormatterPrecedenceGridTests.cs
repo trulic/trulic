@@ -1276,6 +1276,9 @@ public class FormatterPrecedenceGridTests
                 + "FormatterComparisonInverseGridTests cover it",
             ["BuildNestedEntry"] = NoCell + "it prints one entry of that same block, and the same rows "
                 + "cover it",
+            ["BuildArmLine"] = NoCell + "it quotes one arm in a diagnostic message (TRULIC3005), and "
+                + "prints its pattern, guard and body through BuildPattern and Expr, which the "
+                + "match-arm cells cross; OutcomeObligationTests pin the quoted arms",
         }.AsReadOnly();
 
     /// <summary>

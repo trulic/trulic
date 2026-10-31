@@ -71,7 +71,7 @@ The LSP protocol symbol kinds the outline uses.
 How a completion suggestion renders in the LSP vocabulary. Types map
 to Class — the closest protocol kind for shapes/entities/unions alike.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -90,7 +90,7 @@ error sets are enums (closed variant sets), traits are interfaces,
 aliases borrow TypeParameter and tags borrow Key — the protocol has no
 closer kinds for those two.
 
-**Obligations:** Happy paths 3/3
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

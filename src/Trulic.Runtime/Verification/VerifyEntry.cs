@@ -36,12 +36,9 @@ namespace Trulic.Runtime.Verification;
 /// </param>
 /// <param name="TargetFunction">
 /// Fully-qualified name of the function (or transitions host)
-/// the verify exercises. Used by the runtime distinct-trace aggregator
-/// (#42) to group sibling verify rows under the same obligation:
-/// after execution the runtime checks that the count of distinct
-/// <c>TraceHashes</c> across all entries with the same
-/// <c>TargetFunction</c> meets the analyzer's required-distinct-traces
-/// floor. Empty when not applicable (host-injected entries).
+/// the verify exercises: source coverage and the outcome obligation
+/// (#302) read a row's own function from it. Empty when not applicable
+/// (host-injected entries).
 /// </param>
 public sealed record VerifyEntry(
     string Name,

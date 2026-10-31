@@ -76,6 +76,7 @@ public class VerifySubjectKeywordTests : IDisposable
             pure Clamp(x: Integer, lo: Integer, hi: Integer): Integer
               verify "concrete" {
                 it(15, 0, 10) == 10
+                it(-3, 0, 10) == 0
               }
               verify "clamp is idempotent" forall (x) {
                 it(it(x, 0, 10), 0, 10) == it(x, 0, 10)
@@ -86,7 +87,7 @@ public class VerifySubjectKeywordTests : IDisposable
             """);
 
         Assert.False(run.HasFailures, Detail(run));
-        Assert.Equal(2, run.Results.Count);
+        Assert.Equal(3, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
@@ -100,6 +101,7 @@ public class VerifySubjectKeywordTests : IDisposable
               verify "clamps" {
                 it(15, 0, 10) == 10
                 (5, 0, 10) == 5
+                (-3, 0, 10) == 0
               }
             {
               return if (x < lo) { lo } else { if (x > hi) { hi } else { x } };
@@ -107,7 +109,7 @@ public class VerifySubjectKeywordTests : IDisposable
             """);
 
         Assert.False(run.HasFailures, Detail(run));
-        Assert.Equal(2, run.Results.Count);
+        Assert.Equal(3, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
@@ -284,6 +286,7 @@ public class VerifySubjectKeywordTests : IDisposable
             pure WidthOf(s: Shape): Integer
               verify "bare-name construction and wildcard bind" {
                 it(Rect { Width: 7, Height: 9 }) == 7
+                (Shape.Dot) == 0
               }
             {
               return match s {
@@ -294,8 +297,8 @@ public class VerifySubjectKeywordTests : IDisposable
             """);
 
         Assert.False(run.HasFailures, Detail(run));
-        var r = Assert.Single(run.Results);
-        Assert.Equal(VerificationState.Verified, r.State);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
     [Fact]

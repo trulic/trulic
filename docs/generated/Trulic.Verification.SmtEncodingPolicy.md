@@ -120,7 +120,7 @@ Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
 encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
-**Obligations:** Happy paths 3/3
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -153,7 +153,7 @@ scalar table is reached only for a name nothing declares — deciding by
 name alone would let a hidden entity or a trait borrow the exact `=` of a
 same-named built-in.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -173,7 +173,7 @@ Equality for a name nothing in the parsed module set declares: the
 built-in opaque scalars carry their value in the sort element, everything
 else falls to its sort family.
 
-**Obligations:** Happy paths 3/3
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -215,7 +215,7 @@ element sort is opaque and shared, so that answer would relate two lists
 whose Trulic types differ. Refusing keeps the sort change to the claims it
 was made for (#729, ADR-0028).
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -239,7 +239,7 @@ slot to block. A Decimal result does carry an obligation, against the
 type's value bound rather than a width, and the encoder records that one
 from the RESULT's sort without asking here (#910).
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -270,7 +270,7 @@ unbounded domain must not promise defect-freedom the runtime does not give
 (ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

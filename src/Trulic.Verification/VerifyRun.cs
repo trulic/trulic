@@ -87,6 +87,14 @@ public sealed record VerifyRun(
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
     /// <summary>
+    /// The outcomes the build named in a TRULIC3005 (<see cref="OutcomeObligationRule"/>),
+    /// by target (<c>Module.Function</c>). The mutation step skips the sites
+    /// they hold (#302): one hole, one report.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> UntakenOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>trulic compile</c>'s exit code.
     /// </summary>

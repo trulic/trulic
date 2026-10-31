@@ -370,12 +370,16 @@ public class IncrementalDriverTests : IDisposable
             d.Message.Contains("Lib.Half", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The editor judges the outcome obligation (TRULIC3005, #302) from the
+    /// dead-outcome reports, so a report carries the function's rows, run
+    /// against the build that asked, with the outcomes each took by location,
+    /// and that build's decisions. The driver itself reports no TRULIC3005: it
+    /// holds only the rows a run asked for.
+    /// </summary>
     [Fact]
-    public void ExecuteEntries_FlagsTRULIC3005_WhenVerifyRowsShareTrace()
+    public void ExecuteEntries_DeadOutcomeReport_CarriesTheRowsAndTheOutcomesTheyTook()
     {
-        // Parity with the cold VerifyRunner: two verify rows that pass but
-        // exercise the same execution trace fall short of the function's
-        // TCC-scaled distinct-trace requirement.
         var module = Parse("""
             module Test.Trace
 
@@ -398,7 +402,22 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) });
         var run = driver.ExecuteEntries(driver.ListEntries());
 
-        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3005");
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+        var report = Assert.Single(run.DeadOutcomes);
+        static string Keys(IEnumerable<Trulic.Verification.Coverage.OutcomeKey> keys) =>
+            string.Join(" ", keys.OrderBy(k => k.Line).Select(k => $"{k.Line}:{k.Column}:{k.Kind}#{k.OutcomeId}"));
+        Assert.Equal(
+            new[]
+            {
+                "Classify_row_1: 11:3:If#0 12:3:If#0 13:3:If#0 14:3:If#1",
+                "Classify_row_2: 11:3:If#0 12:3:If#0 13:3:If#0 14:3:If#1",
+            },
+            report.Rows
+                .Select(r => $"{r.Row.EntryName}: {Keys(r.Taken["Test.Trace.Classify"])}")
+                .OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(
+            new[] { "11:3", "12:3", "13:3", "14:3" },
+            report.Sites["Test.Trace.Classify"].Select(site => $"{site.Location.Line}:{site.Location.Column}"));
     }
 
     [Fact]

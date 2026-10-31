@@ -226,6 +226,7 @@ public class MatchEncodingTests
             + "pure Amount(p: Pay): Integer\n"
             + "  verify \"a card\" {\n"
             + "    (Card { Number: 2 }) == 2\n"
+            + "    (Invoice { Total: 7 }) == 7\n"
             + "  }\n"
             + "{\n"
             + "  return match p {\n"

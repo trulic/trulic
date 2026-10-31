@@ -100,7 +100,7 @@ where the original did not; an Unverified row lost to the harness — and
 a Refused row, which declined rather than judged — is evidence of
 nothing.
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -149,7 +149,7 @@ the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -248,7 +248,7 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

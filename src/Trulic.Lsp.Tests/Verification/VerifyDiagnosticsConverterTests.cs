@@ -234,7 +234,7 @@ public class VerifyDiagnosticsConverterTests
             DiagnosticCodes.MissingRejectionVerification,        // TRULIC3002
             DiagnosticCodes.DeadContractMember,                  // TRULIC3003
             DiagnosticCodes.ClosedRejectionSetViolation,         // TRULIC3004
-            DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
+            DiagnosticCodes.UntakenOutcome, // TRULIC3005
         };
         Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
     }

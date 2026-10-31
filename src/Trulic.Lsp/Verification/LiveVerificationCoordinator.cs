@@ -1,5 +1,7 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Verification;
+using Trulic.Verification.Coverage;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Lsp.Verification;
@@ -53,6 +55,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // never points at text an edit has moved or changed.
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
+    // The outcomes each proven claim reached when it last ran, by
+    // VerifyRun.ClaimKey: the outcome obligation (#302) credits them.
+    private readonly Dictionary<string, IReadOnlyList<OutcomeKey>> _claimOutcomes =
+        new(StringComparer.Ordinal);
     private int _disposed;
 
     /// <summary>
@@ -99,11 +105,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     /// <summary>
     /// Diagnostics the LSP must surface that aren't already produced by the
-    /// workspace's own semantic analysis — currently the post-execution
-    /// TRULIC3005 distinct-trace check, computed over the stored verify
-    /// results for <paramref name="filePath"/> and that file's module AST.
+    /// workspace's own semantic analysis — the outcome obligation (TRULIC3005,
+    /// #302) over the rows the current dead-outcome reports ran
+    /// (<see cref="OutcomeObligation"/>), and the landing-run failures.
     /// Recomputed on every diagnostics publish, so it clears automatically
-    /// once the user adds a distinguishing row.
+    /// once the user adds a row that takes the outcome.
     /// </summary>
     /// <param name="resolutionClosure">
     /// Produces the parsed modules the checker resolves imports through — the
@@ -177,9 +183,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             }
         }
 
-        var diagnostics = TraceCoverageChecker.Check(closure, results)
-            .Select(t => t.Diagnostic)
-            .ToList();
+        var diagnostics = OutcomeObligation(closure, filePath);
 
         // A row that threw at a landing (#751, R2.4), by the rule
         // `trulic compile` reads it with: a row input that fails its
@@ -443,8 +447,127 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishResult: OnResult,
             publishRunDiagnostics: OnRunDiagnostics,
             collectProofEvidence: _collectProofEvidence,
-            publishDeadOutcomes: OnDeadOutcomes);
+            publishDeadOutcomes: OnDeadOutcomes,
+            publishCoverage: OnCoverage);
         return _pool;
+    }
+
+    /// <summary>Record the outcomes the run's proven claims reached (#302).</summary>
+    private void OnCoverage(DriverRun run)
+    {
+        lock (_gate)
+            foreach (var (key, reached) in run.ClaimOutcomes)
+                _claimOutcomes[key] = reached;
+    }
+
+    /// <summary>
+    /// The outcome obligation (TRULIC3005, #302) of the functions of
+    /// <paramref name="closure"/>'s first module, as <c>trulic compile</c>
+    /// judges it: over the rows of every current dead-outcome report (each
+    /// ran its function's rows against the text it names, and a row credits
+    /// every function it runs, #1278), the claims that answered, and the
+    /// outcomes Z3 proved dead.
+    /// <para>
+    /// A function is judged only once all of that is current, so the editor
+    /// never names an outcome a row it has not run yet takes: its own report
+    /// is current and was computed from the text in the closure, each of its
+    /// claims has a result, and every row that credits it ran against a build
+    /// whose decisions in it sit where they sit now. A closure that does not
+    /// resolve runs no row, so it reports nothing here (TRULIC3001 is
+    /// analysis's). Until then the function shows no TRULIC3005.
+    /// </para>
+    /// </summary>
+    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
+    {
+        DriverPool? pool;
+        List<DeadOutcomeReport> reports;
+        Dictionary<string, IReadOnlyList<OutcomeKey>> claimOutcomes;
+        lock (_gate)
+        {
+            pool = _pool;
+            reports = [.. _deadOutcomesByFile.Values.SelectMany(byTarget => byTarget.Values)];
+            claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(_claimOutcomes, StringComparer.Ordinal);
+        }
+        if (pool is null || closure.Count == 0) return [];
+
+        // A report is current while its hash is the one its entry has over
+        // the closure, which is the workspace's modules: closing a tab does
+        // not change the text the rows ran against.
+        var entries = pool.CurrentEntries;
+        var deadHashes = IncrementalDriver.DeadOutcomeHashes(closure);
+        var current = new Dictionary<string, DeadOutcomeReport>(StringComparer.Ordinal);
+        foreach (var report in reports)
+            if (deadHashes.TryGetValue(report.TargetFunction, out var hash) && hash == report.LogicHash)
+                current[report.TargetFunction] = report;
+
+        var module = closure[0];
+        var judged = new HashSet<string>(StringComparer.Ordinal);
+        var claims = new List<ClaimCredit>();
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        {
+            var target = $"{module.Name}.{fn.Name}";
+            if (fn.Body is null || !current.TryGetValue(target, out var own)
+                || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
+                continue;
+            var answered = true;
+            var credits = new List<ClaimCredit>();
+            foreach (var entry in entries)
+            {
+                if (entry.Kind != EntryKind.Forall || !string.Equals(entry.TargetFunction, target, StringComparison.Ordinal))
+                    continue;
+                var result = _store.TryGet(entry.SourceFile, entry.Name);
+                if (result is null) { answered = false; break; }
+                if (result.State != VerificationState.Verified) continue;
+                var reached = claimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(target, entry.Name));
+                credits.Add(new ClaimCredit(target, reached?.ToHashSet(),
+                    Sampled: !VerificationStatePolicy.IsProven(result)));
+            }
+            if (!answered) continue;
+            judged.Add(target);
+            claims.AddRange(credits);
+        }
+        if (judged.Count == 0) return [];
+
+        // A row credits a judged function only when the build it ran against
+        // put that function's decisions where they are now; otherwise its
+        // keys name other text, and the function waits for the row to run again.
+        var rows = new List<RowOutcomes>();
+        foreach (var report in current.Values)
+        {
+            foreach (var row in report.Rows)
+            {
+                foreach (var target in row.Taken.Keys)
+                    if (judged.Contains(target)
+                        && !SameDecisions(report.Sites.GetValueOrDefault(target), current[target].Sites.GetValueOrDefault(target)))
+                        judged.Remove(target);
+                rows.Add(row);
+            }
+        }
+        if (judged.Count == 0) return [];
+
+        var sites = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
+        var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+        foreach (var target in judged)
+        {
+            sites[target] = current[target].Sites.GetValueOrDefault(target) ?? [];
+            dead[target] = current[target].Dead;
+        }
+        var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
+        var coverage = TrulicCoverage.Compute(closure, paths, rows, sites, claims, dead)
+            .Where(f => judged.Contains(f.Target))
+            .ToList();
+        return [.. OutcomeObligationRule.Check([module], coverage).Select(f => f.Diagnostic)];
+    }
+
+    private static bool SameDecisions(IReadOnlyList<EmittedBranchSite>? a, IReadOnlyList<EmittedBranchSite>? b)
+    {
+        a ??= [];
+        b ??= [];
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (a[i].Location != b[i].Location || a[i].Kind != b[i].Kind)
+                return false;
+        return true;
     }
 
     /// <summary>

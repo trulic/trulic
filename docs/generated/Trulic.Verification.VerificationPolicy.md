@@ -240,7 +240,7 @@ Documentation badge rendered for a forall claim. A Verified claim is
 "proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
 held; the renderer appends the case count to "sampled".
 
-**Obligations:** Happy paths 3/3
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -289,7 +289,7 @@ Map a proof-discharge engine outcome onto the four-state model.
 ExternTainted is exactly Unverified's documented meaning (ADR-0002):
 the claim is not discharged and never will be by this route.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -349,7 +349,7 @@ caused by a Z3 resource/time abort (retriable — reported at warning as
 TRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).
 Extern taint dominates both.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -377,7 +377,7 @@ construction site is dead by the always-sound syntactic pre-pass; a present
 site is discharged symbolically — SAT is live, UNSAT is a dead contract
 member, unknown is refused with the reason recorded.
 
-**Obligations:** Happy paths 5/5
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -393,7 +393,7 @@ member, unknown is refused with the reason recorded.
 
 The four-state verification outcome for a rejection discharge form.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -411,7 +411,7 @@ treats as failing. Refused defaults to warning-level and only counts
 when explicitly opted in. A sampled claim holds on every case drawn,
 so it counts only when `"sampled"` is opted in too.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

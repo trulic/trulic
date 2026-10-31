@@ -385,7 +385,7 @@ public class ContractValidatorTests
         Assert.DoesNotContain(diagnostics,
             d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
         Assert.DoesNotContain(diagnostics,
-            d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
+            d => d.Code == DiagnosticCodes.UntakenOutcome);
     }
 
     [Fact]
@@ -404,56 +404,30 @@ public class ContractValidatorTests
         Assert.Contains(unverified, d => d.Message.Contains("Beta"));
     }
 
+    /// <summary>
+    /// The outcome obligation is judged after the rows ran (#302), so one row
+    /// of a deeply branching body is no analysis diagnostic at all.
+    /// </summary>
     [Fact]
-    public void Function_WithoutRejects_InsufficientHappyPaths_ProducesTRULIC3005()
+    public void OneRowOfADeeplyBranchingBody_IsNoAnalysisDiagnostic()
     {
-        // A complex non-rejecting function: TCC pushes the happy-path
-        // requirement above 1, so a single happy-path verify is not enough.
         var func = MakeFunction("Branchy", null, DeeplyBranchingBody(),
             [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
 
-        var diagnostics = ValidateModule(func);
-
-        Assert.Contains(diagnostics,
-            d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
+        Assert.Empty(ValidateModule(func));
     }
 
-    // =========================================================================
-    // v0.2: TCC-scaled happy-path verification (TRULIC3005)
-    // =========================================================================
-
+    /// <summary>
+    /// A private function owes no row of its own (#1278): the rows that run
+    /// it are judged after the run. The declaration is the only source of
+    /// visibility, so this builds one the parser cannot yet (#1247).
+    /// </summary>
     [Fact]
-    public void TccScaled_SimpleFunction_OneHappyPathSuffices()
+    public void PrivateFunction_WithoutRows_OwesNoRowOfItsOwn()
     {
-        var error = MakeError("ProcessError", "Invalid");
-        // Simple body — TCC=1, only 1 happy path required
-        var body = BlockWithStatements(
-            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]);
+        var func = MakeFunction("Helper", null, EmptyBlock()) with { IsPublic = false };
 
-        var diagnostics = ValidateModule(error, func);
-
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
-    }
-
-    [Fact]
-    public void TccScaled_ComplexFunction_InsufficientHappyPaths_ProducesTRULIC3005()
-    {
-        var error = MakeError("ProcessError", "Invalid");
-        // Complex body — TCC >= 5, so 2+ happy paths needed
-        var body = DeeplyBranchingBody();
-
-        var func = MakeFunction("Process",
-            TypeRef.Simple("ProcessError"),
-            body,
-            [MakeVerifyBlock("happy", MakeHappyPathAssertion())]); // only 1 happy path
-
-        var diagnostics = ValidateModule(error, func);
-
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
+        Assert.Empty(ValidateModule(func));
     }
 
     // =========================================================================

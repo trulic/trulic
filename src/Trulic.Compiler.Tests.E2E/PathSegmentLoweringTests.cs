@@ -391,11 +391,14 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// <c>Head</c> and <c>FirstOrNone</c> over a <c>List</c> give an
     /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
     /// <c>.Value</c> after one still lower and run, on a value and on a path.
+    /// The match on a path reads a parameter's member rather than an
+    /// example's: over a constant list its <c>None</c> arm is an outcome no
+    /// row can take (#302).
     /// </summary>
     [Fact]
     public void ATypedHeadResult_StillRendersMatchesAndUnwraps()
     {
-        AssertRuns(4, ("M.trulic", """
+        AssertRuns(6, ("M.trulic", """
             module Test.HeadResult
 
             shape Box {
@@ -413,7 +416,10 @@ public sealed class PathSegmentLoweringTests : IDisposable
             }
 
             pure Matched(xs: List<Integer>): Integer
-              verify "a match over the first item" { ([3, 1]) == 3 }
+              verify "a match over the first item" {
+                ([3, 1]) == 3
+                ([]) == 0
+              }
             {
               return match xs.Head {
                 Some(n) => n
@@ -421,10 +427,13 @@ public sealed class PathSegmentLoweringTests : IDisposable
               };
             }
 
-            pure MatchedOnAPath(): Integer
-              verify "a match over the first item on a path" { () == 3 }
+            pure MatchedOnAPath(b: Box): Integer
+              verify "a match over the first item on a path" {
+                (Box.Full) == 3
+                (Box { Items: [] }) == 0
+              }
             {
-              return match Box.Full.Items.FirstOrNone {
+              return match b.Items.FirstOrNone {
                 Some(n) => n
                 None => 0
               };

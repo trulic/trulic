@@ -52,7 +52,7 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -115,7 +115,7 @@ unproven alias landing, #751) is the gate that keeps a landing from
 throwing at run time, so lowering it brings the throw back; and
 TRULIC3021 (a proven landing that threw) reports a wrong proof.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

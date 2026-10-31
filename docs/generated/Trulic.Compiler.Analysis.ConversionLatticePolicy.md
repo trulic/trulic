@@ -75,7 +75,7 @@ for a name that is not a number.
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to a Decimal; every other pair of distinct names is refused.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -93,7 +93,7 @@ widens to a Decimal; every other pair of distinct names is refused.
 
 The step a value takes to fill a slot, by how the two relate.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -129,7 +129,7 @@ Whether a step lets the value fill the slot.
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
 
-**Obligations:** Happy paths 2/2
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -179,9 +179,5 @@ case is the value's own type.
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+No trust entries.
 

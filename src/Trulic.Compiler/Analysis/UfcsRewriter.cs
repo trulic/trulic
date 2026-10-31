@@ -705,15 +705,11 @@ internal static class UfcsRewriter
         // Built on both paths, from the SAME module set on each (#602). The
         // Boolean-subject annotation gates
         // `MatchArmSubsumption.ClosingArmIndex`, and the analysis-path consumers
-        // — TRULIC2049 and `ContractValidator`'s required-trace count — read it
-        // too. Leaving the analysis path with this module's own aliases only is
-        // NOT the conservative choice an unresolved import looks like:
-        // `RequiredDistinctTraces` is then computed over arms
-        // codegen removes, and the same function that passes with a LOCAL
-        // `type Flag: Boolean` failed with an imported one — TRULIC3005
-        // demanding 4 traces for a body the emitted switch runs in 2. A
-        // diagnostic that fires only because a declaration moved modules is not
-        // conservative, it is wrong.
+        // (TRULIC2049) read it too. Leaving the analysis path with this
+        // module's own aliases only is NOT the conservative choice an
+        // unresolved import looks like: the analyzers then read arms codegen
+        // removes, and a diagnostic that fires only because a declaration
+        // moved modules is not conservative, it is wrong.
         _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
 
         if (symbols is null)

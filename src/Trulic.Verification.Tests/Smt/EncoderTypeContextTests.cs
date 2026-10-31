@@ -1129,6 +1129,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Choose(a: {U}, c: Boolean): {U}
               verify "floor" { ("{H}", true) == "{L}" }
+              verify "the other arm" { ("{H}", false) == "{H}" }
               verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a, true) == "{L}"
               }
@@ -1300,6 +1301,7 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Anchor(c: Boolean, a: {U}): {U}
                   verify "anchor" { (true, "{L}") == "{L}" }
+                  verify "the other arm" { (false, "{L}") == "{L}" }
                 {
                   if (c) { return "{L}"; } else { return a; }
                 }
