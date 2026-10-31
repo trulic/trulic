@@ -2248,6 +2248,53 @@ internal sealed class SmtEncoder : IDisposable
             $"`{member}` is refused: its count does not encode as an integer",
             VerificationFailureReason.RefusedOperator);
 
+    private HashSet<AstNode>? _foreignCheckCalls;
+
+    /// <summary>Whether <paramref name="call"/> stands in a check that a
+    /// module other than this one declares: an alias's, a shape's or an
+    /// entity's, as the gate and the domain facts read them.</summary>
+    private bool IsForeignCheckCall(CallExpr call)
+    {
+        if (_foreignCheckCalls is null)
+        {
+            var calls = new HashSet<AstNode>(ByIdentity.Instance);
+            void Collect(AstNode node)
+            {
+                if (node is CallExpr && !calls.Add(node))
+                    return;
+                foreach (var child in AstWalk.Children(node))
+                    Collect(child);
+            }
+            var own = _analysis.Module.Name;
+            foreach (var module in _analysis.BuiltOver.Concat(_analysis.VisibleModules))
+            {
+                if (string.Equals(module.Name, own, StringComparison.Ordinal))
+                    continue;
+                foreach (var declaration in module.Declarations)
+                {
+                    var checks = declaration switch
+                    {
+                        TypeAliasDecl alias => alias.Checks,
+                        ShapeDecl shape => shape.Checks,
+                        EntityDecl entity => entity.Checks,
+                        _ => [],
+                    };
+                    foreach (var check in checks)
+                        Collect(check.Condition);
+                }
+            }
+            _foreignCheckCalls = calls;
+        }
+        return _foreignCheckCalls.Contains(call);
+    }
+
+    private sealed class ByIdentity : IEqualityComparer<AstNode>
+    {
+        public static readonly ByIdentity Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
     private Expr EncodeCall(CallExpr call, Environment env)
     {
         // A member intrinsic (`xs.take(n)`) reaches here with a member-access
@@ -2269,6 +2316,17 @@ internal sealed class SmtEncoder : IDisposable
         // landing it makes is read off the encoded node (#751).
         if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan)
             return Encode(call.Arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
+
+        // A check another module declares (an imported alias's or record's)
+        // calls a function of its own module, and a function of this module
+        // spelled alike is another function (Codex P1 on #1286): the call is
+        // read as no function of this module answers it.
+        if (_functionsByName.ContainsKey(name) && IsForeignCheckCall(call))
+        {
+            throw new EncoderUnknownException(
+                $"call to `{name}` is not encoded by the SMT expression encoder: a check of another module "
+                + $"makes it, and this module's `{name}` is not that function");
+        }
 
         if (!_functionsByName.TryGetValue(name, out var callee))
         {

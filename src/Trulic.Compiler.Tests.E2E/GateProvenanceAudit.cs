@@ -768,6 +768,11 @@ internal static class GateProvenanceAudit
                 "one compiled fixture with an extern module whose host body breaks a record with "
                 + "C# `with` (#751, review B1); each test invokes one extern, bare, Option, Result "
                 + "or unwalked, or its Trulic caller, and asserts the exact Result or Unexpected"),
+            ["GenericEntryCheckE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a generic union and a generic shape whose transitions "
+                + "a host calls at Account (#751, Codex P2); each test invokes one entry with a "
+                + "state or an argument a host copy broke and asserts the exact Result or throw"),
             ["RecursiveAliasLoadE2ETests"] = new(
                 NoClaim, "",
                 "hand-kept aliases that name themselves through an inline generic value type "

@@ -497,7 +497,7 @@ namespace Test.UfcsEmitTarget;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Amount(
-    long V) : global::System.IComparable<Amount>
+    long V) : global::System.IComparable<Amount>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Amount? other)
     {
@@ -599,6 +599,8 @@ public sealed record Amount(
         if (value is null) return;
         value.__Rechecked();
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
     /// <summary>
     /// Example: Good
     /// </summary>

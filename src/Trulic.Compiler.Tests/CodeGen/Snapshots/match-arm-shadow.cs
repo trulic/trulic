@@ -736,7 +736,7 @@ namespace Test.MatchArmShadow;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
-    Shape Content) : global::System.IComparable<Box>
+    Shape Content) : global::System.IComparable<Box>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Box? other)
     {
@@ -846,6 +846,8 @@ public sealed record Box(
         if (value is null) return;
         value.__Rechecked();
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Box> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

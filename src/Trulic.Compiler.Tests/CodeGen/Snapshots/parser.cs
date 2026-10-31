@@ -336,7 +336,7 @@ public sealed record Basket(
     Method Pay,
     global::System.DateTimeOffset PlacedAt,
     long Count,
-    long Capacity) : global::System.IComparable<Basket>
+    long Capacity) : global::System.IComparable<Basket>, global::Trulic.Runtime.IRechecked
 {
     private readonly global::System.DateTimeOffset __utc_PlacedAt = PlacedAt.ToUniversalTime();
     public global::System.DateTimeOffset PlacedAt { get => __utc_PlacedAt; init => __utc_PlacedAt = value.ToUniversalTime(); }
@@ -521,6 +521,8 @@ public sealed record Basket(
         if (value is null) return;
         value.__Rechecked();
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static global::Trulic.Runtime.ParseResult<Basket> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Basket> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);

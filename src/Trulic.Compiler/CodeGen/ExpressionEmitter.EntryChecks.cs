@@ -342,6 +342,25 @@ public static partial class ExpressionEmitter
 
     private static string Spell(BoundType type) => CommonEmitter.SpellBoundType(type, BoundTypeNamespace);
 
+    /// <summary>Whether <paramref name="declaration"/> emits a
+    /// <c>__Verify</c> (<see cref="EmitDeclarationVerify"/>), and so
+    /// implements <c>Trulic.Runtime.IRechecked</c>: a generic entry walks a
+    /// value of its type parameter through it at run time (Codex P2 on
+    /// #1286).</summary>
+    internal static bool DeclarationVerifies(AstNode declaration) =>
+        _typeAnalysis is not null
+        && EmittingModuleName is { } module
+        && OpenInstance(module, declaration) is { } open
+        && CarriesChecks(open, typeParametersCarry: true);
+
+    /// <summary>The runtime interface a value with checks implements.</summary>
+    internal const string RecheckedInterface = "global::Trulic.Runtime.IRechecked";
+
+    /// <summary>The runtime walk of a value whose type an entry knows only
+    /// through a type parameter.</summary>
+    internal static string RuntimeEntryWalk(string value, string indent) =>
+        $"{indent}global::Trulic.Runtime.EntryVerify.Value({value});\n";
+
     /// <summary>
     /// The <c>__Verify</c> of a shape, an entity or a union whose values can
     /// hold a record with checks; nothing for any other. Emitted into the
@@ -407,7 +426,40 @@ public static partial class ExpressionEmitter
                 break;
         }
         sb.AppendLine("    }");
+        // A generic entry knows a value of its type parameter only at run
+        // time: the value walks itself, its own type arguments resolved there.
+        var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
+            $", global::Trulic.Runtime.EntryVerify.For<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>()"));
+        sb.AppendLine();
+        sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }
+
+    /// <summary>The runtime walk of an alias whose values can hold a record
+    /// with checks: <c>Trulic.Runtime.IRechecked</c>, through its value.
+    /// Nothing for any other alias.</summary>
+    internal static void EmitAliasRecheck(StringBuilder sb, TypeAliasDecl alias)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.BindType(TypeRef.Simple(alias.Name)) is not { } type
+            || !CarriesChecks(type))
+            return;
+        var walk = EntryWalk(type, "this", "        ");
+        if (walk.Length == 0)
+            return;
+        sb.AppendLine($"    void {RecheckedInterface}.Recheck()");
+        sb.AppendLine("    {");
+        sb.Append(walk);
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>Whether <paramref name="alias"/> implements
+    /// <c>Trulic.Runtime.IRechecked</c> (<see cref="EmitAliasRecheck"/>).</summary>
+    internal static bool AliasRechecks(TypeAliasDecl alias) =>
+        _typeAnalysis is { } analysis
+        && analysis.BindType(TypeRef.Simple(alias.Name)) is { } type
+        && CarriesChecks(type)
+        && EntryWalk(type, "this", "") is { Length: > 0 };
 }
 
 public static partial class ExpressionEmitter

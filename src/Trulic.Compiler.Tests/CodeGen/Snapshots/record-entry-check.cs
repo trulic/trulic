@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Pile : global::System.IComparable<Pile>
+public readonly record struct Pile : global::System.IComparable<Pile>, global::Trulic.Runtime.IRechecked
 {
     private readonly global::Trulic.Runtime.TrulicMap<Account, Pile> __value;
 
@@ -24,6 +24,21 @@ public readonly record struct Pile : global::System.IComparable<Pile>
     public global::Trulic.Runtime.TrulicMap<Account, Pile> Value { get => __value; init => __value = value; }
 
     public void Deconstruct(out global::Trulic.Runtime.TrulicMap<Account, Pile> Value) => Value = __value;
+
+    void global::Trulic.Runtime.IRechecked.Recheck()
+    {
+        {
+            void __walk0(global::Snapshot.EntryCheck.Pile __alias1)
+            {
+                foreach (global::System.Collections.Generic.KeyValuePair<global::Snapshot.EntryCheck.Account, global::Snapshot.EntryCheck.Pile> __entry2 in (__alias1).Value)
+                {
+                    global::Snapshot.EntryCheck.Account.__Verify(__entry2.Key);
+                    __walk0(__entry2.Value);
+                }
+            }
+            __walk0(this);
+        }
+    }
 
     public static Pile Create(global::Trulic.Runtime.TrulicMap<Account, Pile> value)
     {
@@ -104,7 +119,7 @@ using Trulic.Runtime;
 namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public abstract record Slot : global::System.IComparable<Slot>
+public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.Runtime.IRechecked
 {
     private Slot() { }
 
@@ -228,6 +243,8 @@ public abstract record Slot : global::System.IComparable<Slot>
             global::Snapshot.EntryCheck.Account.__Verify(__case0.Item);
         }
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 }
 
 // ==========================================================================
@@ -298,7 +315,7 @@ namespace Snapshot.EntryCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Account(
     long Balance,
-    long Limit) : global::System.IComparable<Account>
+    long Limit) : global::System.IComparable<Account>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Account? other)
     {
@@ -482,6 +499,8 @@ public sealed record Account(
         value.__Rechecked();
     }
 
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
+
     public static global::Trulic.Runtime.ParseResult<Account> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Account> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
 
@@ -533,7 +552,7 @@ namespace Snapshot.EntryCheck;
 public sealed record Holder(
     Account Main,
     global::Trulic.Runtime.Option<Account> Spare,
-    long Plain) : global::System.IComparable<Holder>
+    long Plain) : global::System.IComparable<Holder>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Holder? other)
     {
@@ -585,6 +604,8 @@ public sealed record Holder(
             global::Snapshot.EntryCheck.Account.__Verify(value.Spare.Value);
         }
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static global::Trulic.Runtime.ParseResult<Holder> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Holder> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -645,7 +666,7 @@ namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box<T>(
-    global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>
+    global::Trulic.Runtime.TrulicList<T> Items) : global::System.IComparable<Box<T>>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Box<T>? other)
     {
@@ -686,6 +707,8 @@ public sealed record Box<T>(
             __verifyT?.Invoke(__item0);
         }
     }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this, global::Trulic.Runtime.EntryVerify.For<T>());
 
     public static global::Trulic.Runtime.ParseResult<Box<T>> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => ParseAt(input, "", false, __parse_T);
     public static global::Trulic.Runtime.ParseResult<Box<T>> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input, global::System.Func<object?, string, bool, global::Trulic.Runtime.ParseResult<T>> __parse_T) => ParseAt(input, "", true, __parse_T);

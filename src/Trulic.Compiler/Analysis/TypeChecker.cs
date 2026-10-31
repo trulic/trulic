@@ -1145,6 +1145,33 @@ public sealed partial class TypeChecker
         }
     }
 
+    /// <summary>
+    /// Whether a value of <paramref name="baseType"/> has no fields a
+    /// <c>with</c> could set: a built-in (a scalar, a collection, an option,
+    /// a result), an enum, an error or a whole union, whose
+    /// <see cref="FieldlessKind"/> names it. A record, a case a pattern binds,
+    /// a type parameter and a type analysis did not resolve are not.
+    /// </summary>
+    private static (bool Fieldless, UnionDecl? Union)? FieldlessKind(ModuleAnalysis analysis, BoundType baseType) =>
+        baseType.Identity switch
+        {
+            BoundTypeIdentity.BuiltIn => (true, null),
+            BoundTypeIdentity.Declared => analysis.DeclarationOf(baseType)?.Declaration switch
+            {
+                UnionDecl union => (true, union),
+                EnumDecl or ErrorDecl => (true, null),
+                _ => null,
+            },
+            _ => null,
+        };
+
+    /// <summary>A case of <paramref name="union"/> a pattern binds with
+    /// fields to copy, for the help line: the first inline case with a
+    /// payload, else the first type case.</summary>
+    private static string? CaseToCopy(UnionDecl union) =>
+        union.Variants.FirstOrDefault(v => v.Fields.Count > 0)?.Name
+        ?? (union.TypeCases.Count > 0 ? union.TypeCases[0].Name : null);
+
     private void CheckWithExpr(WithExpr withExpr)
     {
         // An alias over a record emits as a value that holds the record, with
@@ -1165,6 +1192,32 @@ public sealed partial class TypeChecker
                 withExpr.Location)
             {
                 Help = $"bind the value as the {kind} first (`let r: {recordName} = …;`), then copy `r` with `with`.",
+            });
+            return;
+        }
+
+        // Nor has any other value but a record or the union case a pattern
+        // binds: a scalar, a collection, an option, an enum, a whole union or
+        // an alias over one passed here and failed the host compile.
+        if (_activeAnalysis is { } typed
+            && typed.Typed.TypeOf(withExpr.Base) is { } valueType
+            && typed.ResolveBaseType(valueType) is { } resolvedValue
+            && FieldlessKind(typed, resolvedValue.Base) is { } fieldless)
+        {
+            var aliasClause = resolvedValue.AliasHops > 0
+                ? $", an alias over `{resolvedValue.Base.Type.Format()}`"
+                : fieldless.Union is not null ? ", a union" : string.Empty;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidFieldAccess,
+                $"`with` copies a shape or an entity, and `{TrulicExpressionFormatter.Format(withExpr.Base)}` is a "
+                + $"`{valueType.Type.Format()}`{aliasClause}, which has no fields to set.",
+                DiagnosticSeverity.Error,
+                withExpr.Location)
+            {
+                Help = fieldless.Union is { } union && CaseToCopy(union) is { } caseName
+                    ? $"`with` needs a shape or an entity: match the value and copy the case a pattern binds "
+                      + $"(`{caseName} {char.ToLowerInvariant(caseName[0])} => {char.ToLowerInvariant(caseName[0])} with {{ … }}`)."
+                    : "`with` needs a shape or an entity; build the new value itself.",
             });
             return;
         }

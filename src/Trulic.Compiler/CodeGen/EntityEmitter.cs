@@ -61,6 +61,8 @@ public static class EntityEmitter
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
+        if (ExpressionEmitter.DeclarationVerifies(decl))
+            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
+public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IHeldValues
 {
     private readonly T _value;
     private readonly E _error;
@@ -24,6 +24,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
 
     public bool IsOk => _isOk;
     public bool IsError => !_isOk;
+
+    void IHeldValues.RecheckHeld() => EntryVerify.Value(_isOk ? _value : _error);
 
     public T Value => _isOk
         ? _value

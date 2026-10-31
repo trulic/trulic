@@ -111,18 +111,21 @@ public static class TransitionEmitter
     private sealed record EntryChecks(int TypeParameterCount, bool State, bool Commands)
     {
         /// <summary>The statement that walks <paramref name="value"/>, a
-        /// state of <paramref name="selfType"/>, or nothing.</summary>
+        /// state of <paramref name="selfType"/>, or nothing. A generic
+        /// owner's state walks itself, so the records its type argument holds
+        /// are walked as the host's instantiation has them (Codex P2 on
+        /// #1286).</summary>
         public string StateCheck(string selfType, string value, string indent) =>
-            State
-                ? $"{indent}{ExpressionEmitter.QualifiedInEmittingModule(selfType)}.__Verify({value}{string.Concat(Enumerable.Repeat(", null", TypeParameterCount))});\n"
-                : "";
+            !State ? ""
+            : TypeParameterCount > 0 ? ExpressionEmitter.RuntimeEntryWalk(value, indent)
+            : $"{indent}{ExpressionEmitter.QualifiedInEmittingModule(selfType)}.__Verify({value});\n";
     }
 
     [ThreadStatic] private static EntryChecks? _entryChecks;
 
     private static EntryChecks? EntryChecksOf(IReadOnlyList<string> typeParams, TransitionsBlock transitions)
     {
-        var commands = transitions.Entries.Any(entry => ExpressionEmitter.EntryCheckedParams(entry.Params).Count > 0);
+        var commands = transitions.Entries.Any(entry => CheckedParams(entry.Params).Count > 0);
         var facts = transitions.Handles.Any(group =>
             ExpressionEmitter.TypeAnalysis?.BindType(group.Union) is { } union && ExpressionEmitter.CarriesChecks(union));
         return _ownerVerifies || commands || facts
@@ -130,10 +133,33 @@ public static class TransitionEmitter
             : null;
     }
 
+    /// <summary>The arguments of an entry whose values can hold a record
+    /// with checks, each with whether its walk is known only at run time: a
+    /// type parameter of the owner (<c>v: T</c>, <c>xs: List&lt;T&gt;</c>)
+    /// is the host's instantiation (Codex P2 on #1286).</summary>
+    private static List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
+    {
+        var found = new List<(ParamDecl, BoundType, bool)>();
+        if (ExpressionEmitter.TypeAnalysis is not { } analysis)
+            return found;
+        foreach (var parameter in parameters)
+        {
+            if (analysis.BindType(parameter.Type) is not { } type)
+                continue;
+            if (ExpressionEmitter.CarriesChecks(type))
+                found.Add((parameter, type, false));
+            else if (ExpressionEmitter.CarriesChecks(type, typeParametersCarry: true))
+                found.Add((parameter, type, true));
+        }
+        return found;
+    }
+
     /// <summary>The walk of an entry's own arguments.</summary>
     private static string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
-        string.Concat(ExpressionEmitter.EntryCheckedParams(parameters).Select(entry =>
-            ExpressionEmitter.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
+        string.Concat(CheckedParams(parameters).Select(entry =>
+            entry.AtRunTime
+                ? ExpressionEmitter.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
+                : ExpressionEmitter.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
 
     /// <summary>
     /// The union a shape or entity block governs: the governed field's type,

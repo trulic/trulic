@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 
 namespace Trulic.Verification.Smt;
 
@@ -167,8 +168,10 @@ internal static partial class LandingProofGenerator
                     continue;
                 // A check a guard on the path restates holds there: it owes
                 // no proof and cannot fail on every path.
-                var holding = RestatedGuards.HoldingConditions(site.Site.Guards);
-                var open = type.Checks.Where(check => !Restates(type, value, check, holding)).ToList();
+                var holding = RestatedGuards.HoldingNodes(site.Site.Guards);
+                var open = type.Checks
+                    .Where(check => !Restates(type, value, check, holding, SameName(analysis, declaring)))
+                    .ToList();
                 if (open.Count == 0)
                 {
                     owed.Add((new Owed(site.Known, value, type, declaring, [], site.InLambda, function,
@@ -200,11 +203,43 @@ internal static partial class LandingProofGenerator
     /// <paramref name="value"/>, its names read as
     /// <see cref="CheckBindings"/> reads them. A field the landing leaves
     /// unbound restates nothing (review N3).</summary>
-    internal static bool Restates(CheckedType type, AstNode value, CheckClause check, HashSet<string> holding)
+    internal static bool Restates(
+        CheckedType type, AstNode value, CheckClause check, IReadOnlyDictionary<string, List<AstNode>> holding,
+        Func<AstNode, AstNode, bool> sameName)
     {
         var bindings = CheckBindings(type, value);
-        return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings));
+        return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings), sameName);
     }
+
+    /// <summary>
+    /// Whether a name a check of a type <paramref name="declaring"/> declares
+    /// writes and the name a guard writes at the same place name the same
+    /// thing (Codex P1 on #1286), as the binder resolves the guard's in
+    /// <paramref name="analysis"/>. In the check's own module a name the guard
+    /// reads off the function (a parameter, a <c>let</c>, a binder) is not the
+    /// check's, and anything else resolves as the check's does. In another
+    /// module the guard's name is the check's only where it is a declaration
+    /// of the check's module, or of a type whose variant it names there; any
+    /// other name, a built-in one included, is not shown to be the same.
+    /// </summary>
+    private static Func<AstNode, AstNode, bool> SameName(ModuleAnalysis analysis, ModuleDecl declaring) =>
+        (_, guard) =>
+        {
+            var symbol = guard is QualifiedIdentifierExpr path
+                ? analysis.Typed.SymbolOf(path) ?? analysis.Typed.PathHeadSymbolOf(path)
+                : analysis.Typed.SymbolOf(guard);
+            var local = symbol is BindingSymbol.Parameter or BindingSymbol.Let or BindingSymbol.LambdaParam or BindingSymbol.ArmBinder
+                or BindingSymbol.ForallBinder or BindingSymbol.Field or BindingSymbol.Member;
+            if (string.Equals(analysis.Module.Name, declaring.Name, StringComparison.Ordinal))
+                return !local;
+            return symbol switch
+            {
+                BindingSymbol.Declaration declaration => string.Equals(declaration.Module, declaring.Name, StringComparison.Ordinal),
+                BindingSymbol.Variant { Owner.Identity: BoundTypeIdentity.Declared owner } =>
+                    string.Equals(owner.ModuleName, declaring.Name, StringComparison.Ordinal),
+                _ => false,
+            };
+        };
 
     /// <summary>The fields of a record <paramref name="bindings"/> gives no
     /// value: read bare, a check's name for one would read a name of the

@@ -367,3 +367,8 @@ Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?
 Trulic.Runtime.RecordValidationException.Error.get -> Trulic.Runtime.ValidationError!
 Trulic.Runtime.RecordValidationException.RejectionKind.get -> string!
 Trulic.Runtime.RecordValidationException.Rejection.get -> object?
+Trulic.Runtime.IRechecked
+Trulic.Runtime.IRechecked.Recheck() -> void
+Trulic.Runtime.EntryVerify
+static Trulic.Runtime.EntryVerify.For<T>() -> System.Action<T>?
+static Trulic.Runtime.EntryVerify.Value(object? value) -> void

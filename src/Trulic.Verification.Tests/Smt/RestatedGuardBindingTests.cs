@@ -63,8 +63,12 @@ public sealed class RestatedGuardBindingTests
         var (landing, record) = Landing();
         var bindings = LandingProofGenerator.CheckBindings(record, landing.Value);
         Assert.False(bindings.ContainsKey("Home"));
-        var holding = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { "Home.City != \"\"" };
-        Assert.False(LandingProofGenerator.Restates(record, landing.Value, record.Checks[0], holding));
+        // The guard the check would read as, if the field were read bare.
+        var holding = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<AstNode>>(StringComparer.Ordinal)
+        {
+            ["Home.City != \"\""] = [record.Checks[0].Condition],
+        };
+        Assert.False(LandingProofGenerator.Restates(record, landing.Value, record.Checks[0], holding, (_, _) => true));
     }
 
     [Fact]

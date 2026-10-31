@@ -59,9 +59,13 @@ public static class TypeEmitter
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>");
+        var rechecked = ExpressionEmitter.AliasRechecks(decl);
+        sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
+            + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : ""));
         sb.AppendLine("{");
         EmitValueMember(sb, decl, name, baseType, boxValue);
+        if (rechecked)
+            ExpressionEmitter.EmitAliasRecheck(sb, decl);
 
         // The alias's own rejections (#751), the type its Create rejects
         // with, and the two factories: Create returns the failure, and the

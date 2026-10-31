@@ -40,7 +40,8 @@ public static class UnionEmitter
                 : null;
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
         }
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs);
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
+            rechecked: ExpressionEmitter.DeclarationVerifies(decl));
     }
 
     /// <summary>
@@ -104,6 +105,8 @@ public static class UnionEmitter
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{self}>");
+        if (ExpressionEmitter.DeclarationVerifies(decl))
+            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         // A generic union's wire form is read through its Parse members,
         // which take a parser for each type argument; only a closed union
@@ -377,7 +380,8 @@ public static class UnionEmitter
         DocComment? doc,
         bool isDomainEvent,
         string? extraMembers,
-        IReadOnlyDictionary<string, string>? docCrefs)
+        IReadOnlyDictionary<string, string>? docCrefs,
+        bool rechecked = false)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -388,6 +392,8 @@ public static class UnionEmitter
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
+        if (rechecked)
+            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");

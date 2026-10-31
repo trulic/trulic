@@ -22,6 +22,15 @@ namespace Trulic.Compiler.Analysis;
 /// <c>value &gt;= 0</c>) is left to Z3. A bound value that would be captured
 /// by a lambda in the check leaves the check unrestated.
 /// </para>
+/// <para>
+/// Text alone does not say what a name means: an imported alias's
+/// <c>check Good(value)</c> reads its own module's <c>Good</c>, and a guard
+/// <c>Good(n)</c> in a module with a <c>Good</c> of its own spells the same
+/// (Codex P1 on #1286). So each name the check itself writes, other than a
+/// name it binds or a lambda's parameter, is asked of the caller against the
+/// name at the same place in the guard, as the binder resolves both; a name
+/// it cannot show to be the same declaration leaves the check to Z3.
+/// </para>
 /// </summary>
 internal static class RestatedGuards
 {
@@ -44,6 +53,108 @@ internal static class RestatedGuards
                     holding.Add(TrulicExpressionFormatter.Format(conjunct));
         }
         return holding;
+    }
+
+    /// <summary>The conditions <see cref="HoldingConditions"/> gives, each
+    /// with the guard nodes that spell it, so a name in a restated check can
+    /// be compared with the name the guard writes.</summary>
+    public static Dictionary<string, List<AstNode>> HoldingNodes(IEnumerable<PathGuard> guards)
+    {
+        var holding = new Dictionary<string, List<AstNode>>(StringComparer.Ordinal);
+        void Add(AstNode conjunct)
+        {
+            var text = TrulicExpressionFormatter.Format(conjunct);
+            if (!holding.TryGetValue(text, out var nodes))
+                holding[text] = nodes = [];
+            nodes.Add(conjunct);
+        }
+        foreach (var guard in guards)
+        {
+            if (guard.SubjectVar is not null || guard.RowPatterns is not null || guard.CompanionGuard is not null)
+                continue;
+            if (!guard.Negated)
+                foreach (var conjunct in Conjuncts(guard.Node))
+                    Add(conjunct);
+            else if (guard.Node is UnaryExpr { Operator: "!" } not)
+                foreach (var conjunct in Conjuncts(not.Operand))
+                    Add(conjunct);
+        }
+        return holding;
+    }
+
+    /// <summary>Whether <paramref name="check"/>, with
+    /// <paramref name="bindings"/> read for the names it reads, is one of
+    /// <paramref name="holding"/>, and each name the check writes names what
+    /// the guard's name at the same place does: <paramref name="sameName"/>
+    /// answers for a name of the check and the guard's name. A name in
+    /// <paramref name="unbound"/> restates nothing (review N3).</summary>
+    public static bool Restates(
+        AstNode check, IReadOnlyDictionary<string, AstNode> bindings,
+        IReadOnlyDictionary<string, List<AstNode>> holding, IReadOnlyCollection<string>? unbound,
+        Func<AstNode, AstNode, bool> sameName)
+    {
+        if (holding.Count == 0)
+            return false;
+        var bound = Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal), unbound);
+        if (bound is null || !holding.TryGetValue(TrulicExpressionFormatter.Format(bound), out var guards))
+            return false;
+        var written = new HashSet<AstNode>(ByIdentity.Instance);
+        void Collect(AstNode node)
+        {
+            if (!written.Add(node))
+                return;
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
+        }
+        Collect(check);
+        return guards.Any(guard => Agrees(bound, guard, written, new HashSet<string>(StringComparer.Ordinal), sameName));
+    }
+
+    /// <summary>Whether <paramref name="bound"/> and <paramref name="guard"/>,
+    /// which format alike, name the same things: each name of the check
+    /// (<paramref name="written"/>) that a lambda does not bind is asked of
+    /// <paramref name="sameName"/>. A value the landing gives is the
+    /// function's own, as the guard's is, so it is read as written.</summary>
+    private static bool Agrees(
+        AstNode bound, AstNode guard, HashSet<AstNode> written, HashSet<string> lambdas, Func<AstNode, AstNode, bool> sameName)
+    {
+        bool Recurse(AstNode b, AstNode g) => Agrees(b, g, written, lambdas, sameName);
+        switch (bound)
+        {
+            case IdentifierExpr id:
+                return guard is IdentifierExpr
+                    && (!written.Contains(bound) || lambdas.Contains(id.Name) || sameName(bound, guard));
+            case QualifiedIdentifierExpr dotted:
+                return guard is QualifiedIdentifierExpr
+                    && (!written.Contains(bound) || lambdas.Contains(dotted.Parts[0]) || sameName(bound, guard));
+            case LiteralExpr:
+                return guard is LiteralExpr;
+            case BinaryExpr binary:
+                return guard is BinaryExpr other && other.Operator == binary.Operator
+                    && Recurse(binary.Left, other.Left) && Recurse(binary.Right, other.Right);
+            case UnaryExpr unary:
+                return guard is UnaryExpr otherUnary && otherUnary.Operator == unary.Operator
+                    && Recurse(unary.Operand, otherUnary.Operand);
+            case MemberAccessExpr member:
+                return guard is MemberAccessExpr otherMember
+                    && string.Equals(otherMember.MemberName, member.MemberName, StringComparison.Ordinal)
+                    && Recurse(member.Object, otherMember.Object);
+            case CallExpr call:
+                return guard is CallExpr otherCall && otherCall.Arguments.Count == call.Arguments.Count
+                    && Recurse(call.Target, otherCall.Target)
+                    && call.Arguments.Zip(otherCall.Arguments, (b, g) => (b, g)).All(pair => Recurse(pair.b, pair.g));
+            case LambdaExpr lambda:
+            {
+                if (guard is not LambdaExpr otherLambda
+                    || !string.Equals(otherLambda.Parameter, lambda.Parameter, StringComparison.Ordinal))
+                    return false;
+                var inner = new HashSet<string>(lambdas, StringComparer.Ordinal) { lambda.Parameter };
+                return Agrees(lambda.Body, otherLambda.Body, written, inner, sameName);
+            }
+            default:
+                // A value the landing gives, read as the guard writes it.
+                return !written.Contains(bound);
+        }
     }
 
     /// <summary>Whether <paramref name="check"/>, with
@@ -150,5 +261,14 @@ internal static class RestatedGuards
             default:
                 return null;
         }
+    }
+
+    /// <summary>Reference identity. netstandard2.0 has no
+    /// <c>ReferenceEqualityComparer</c>.</summary>
+    private sealed class ByIdentity : IEqualityComparer<AstNode>
+    {
+        public static readonly ByIdentity Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }
