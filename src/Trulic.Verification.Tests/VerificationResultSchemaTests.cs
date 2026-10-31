@@ -255,7 +255,7 @@ public class VerificationResultSchemaTests
             Tier: VcTier.Fast,
             BranchPath: new[] { new BranchStep(0, 1) },
             Trace: trace,
-            Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom")]);
+            Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom", 1, 3)]);
 
         AssertConformsToSchema(result);
     }

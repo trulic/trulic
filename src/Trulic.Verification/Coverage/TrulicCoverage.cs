@@ -292,12 +292,14 @@ public static class TrulicCoverage
         return coverage;
     }
 
-    private static Dictionary<int, HashSet<int>> IndexOutcomes(IReadOnlyList<BranchStep>? path)
+    /// <summary>The outcomes each branch site took in the steps
+    /// [<paramref name="from"/>, <paramref name="to"/>) of the path.</summary>
+    private static Dictionary<int, HashSet<int>> IndexOutcomes(IReadOnlyList<BranchStep> path, int from, int to)
     {
         var index = new Dictionary<int, HashSet<int>>();
-        if (path is null) return index;
-        foreach (var step in path)
+        for (var i = from; i < to; i++)
         {
+            var step = path[i];
             if (!index.TryGetValue(step.BranchId, out var outcomes))
                 index[step.BranchId] = outcomes = new HashSet<int>();
             outcomes.Add(step.OutcomeId);
@@ -306,34 +308,79 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// What one verify row ran of its target, read from its body-entry
-    /// records: how many of the target's <c>check</c> clauses it reached (the
-    /// most any call of the target reached), the last line of the statement
-    /// it left the body from (<see cref="RanThrough"/>),
-    /// and the outcomes the run took, callees' included (their branch ids
-    /// never alias the target's, <see cref="EmittedBranchSite"/>). A row whose
-    /// run made no call of the target, as when its input fails an alias
-    /// first, reached nothing.
+    /// What one call of the target ran, read from its body-entry record: the
+    /// last line of the statement it left the body from
+    /// (<see cref="RanThrough"/>), the line that statement begins on
+    /// (<see cref="LeftAt"/>), and the outcomes the call took, read from its
+    /// own span of the row's path, callees' steps included (their branch ids
+    /// never alias the target's, <see cref="EmittedBranchSite"/>).
     /// </summary>
-    /// <param name="RanThrough">A body line on the row's path ran when it is
+    /// <param name="RanThrough">A body line on the call's path ran when it is
     /// at or before this line: statements on one path run in source order,
     /// and the call left from inside the statement that ends here. It is 0
-    /// when no call began the body, so such a row runs no body line.</param>
-    private sealed record RowRun(
-        int ChecksReached, int RanThrough, bool Unverified, Dictionary<int, HashSet<int>> Outcomes)
+    /// when the call did not begin the body, so it ran no body line.</param>
+    /// <param name="LeftAt">The line the statement the call left from begins
+    /// on. A decision after it and up to <see cref="RanThrough"/> lies inside
+    /// that statement, where the call may have left before reaching it: the
+    /// call ran such a decision only when it recorded one of its
+    /// outcomes.</param>
+    private sealed record CallRun(int RanThrough, int LeftAt, Dictionary<int, HashSet<int>> Outcomes)
+    {
+        /// <summary>The call ran <paramref name="line"/> and took every
+        /// outcome on <paramref name="chain"/>; when <paramref name="site"/>
+        /// names the decision on that line, the call also reached it.</summary>
+        public bool Ran(int line, List<Step> chain, int? site)
+        {
+            if (line > RanThrough) return false;
+            foreach (var step in chain)
+            {
+                if (!Outcomes.TryGetValue(step.BranchId, out var taken) || !taken.Contains(step.OutcomeId))
+                    return false;
+            }
+            return site is not { } branchId || line <= LeftAt || Outcomes.ContainsKey(branchId);
+        }
+    }
+
+    /// <summary>
+    /// What one verify row ran of its target, read from its body-entry
+    /// records: how many of the target's <c>check</c> clauses it reached (the
+    /// most any call of the target reached), and what each call of the target
+    /// ran (<see cref="Calls"/>). A row runs a line when one call ran it on
+    /// that call's own outcomes: a row that calls the target twice, on two
+    /// paths, runs no line neither call ran. A row whose run made no call of
+    /// the target, as when its input fails an alias first, reached nothing.
+    /// </summary>
+    private sealed record RowRun(int ChecksReached, bool Unverified, IReadOnlyList<CallRun> Calls)
     {
         public static RowRun Of(VerificationResult row, string target, IReadOnlyDictionary<int, int> statementEnds)
         {
             var checks = 0;
-            var ranThrough = 0;
+            var calls = new List<CallRun>();
+            var path = row.BranchPath ?? [];
             foreach (var call in row.Calls ?? [])
             {
                 if (!string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
                 checks = Math.Max(checks, call.ChecksReached);
+                var from = Math.Clamp(call.PathFrom, 0, path.Count);
+                var to = Math.Clamp(call.PathTo, from, path.Count);
                 // A call that did not begin the body records LastLine 0.
-                ranThrough = Math.Max(ranThrough, statementEnds.GetValueOrDefault(call.LastLine, call.LastLine));
+                calls.Add(new CallRun(
+                    statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
+                    call.LastLine,
+                    IndexOutcomes(path, from, to)));
             }
-            return new RowRun(checks, ranThrough, row.State == VerificationState.Unverified, IndexOutcomes(row.BranchPath));
+            return new RowRun(checks, row.State == VerificationState.Unverified, calls);
+        }
+
+        /// <summary>One call of the target ran <paramref name="line"/> on
+        /// <paramref name="chain"/> (<see cref="CallRun.Ran"/>).</summary>
+        public bool Ran(int line, List<Step> chain, int? site)
+        {
+            foreach (var call in Calls)
+            {
+                if (call.Ran(line, chain, site)) return true;
+            }
+            return false;
         }
     }
 
@@ -474,26 +521,17 @@ public static class TrulicCoverage
         return state.Lines.ToLines();
     }
 
-    /// <summary>Rows that ran on into the body as far as
+    /// <summary>Rows with a call that ran on into the body as far as
     /// <paramref name="line"/> and took every outcome on the enclosing
-    /// decision chain: those that finished, and the <c>Unverified</c>
-    /// ones.</summary>
-    private static (int Rows, int Unverified) HitCount(WalkState state, List<Step> chain, int line)
+    /// decision chain, and, when <paramref name="site"/> names the decision
+    /// on the line, reached it (<see cref="CallRun.Ran"/>): those that
+    /// finished, and the <c>Unverified</c> ones.</summary>
+    private static (int Rows, int Unverified) HitCount(WalkState state, List<Step> chain, int line, int? site)
     {
         int rows = 0, unverified = 0;
         foreach (var row in state.Rows)
         {
-            if (line > row.RanThrough) continue;
-            var allTaken = true;
-            foreach (var step in chain)
-            {
-                if (!row.Outcomes.TryGetValue(step.BranchId, out var taken) || !taken.Contains(step.OutcomeId))
-                {
-                    allTaken = false;
-                    break;
-                }
-            }
-            if (!allTaken) continue;
+            if (!row.Ran(line, chain, site)) continue;
             if (row.Unverified) unverified++;
             else rows++;
         }
@@ -509,10 +547,11 @@ public static class TrulicCoverage
             && chain.All(step => reached.Contains(step.Key)));
 
     /// <summary>What reaches <paramref name="line"/> on
-    /// <paramref name="chain"/>.</summary>
-    private static Reach ReachOf(WalkState state, List<Step> chain, int line)
+    /// <paramref name="chain"/>, and the decision <paramref name="site"/>
+    /// names there, if any.</summary>
+    private static Reach ReachOf(WalkState state, List<Step> chain, int line, int? site = null)
     {
-        var (rows, unverified) = HitCount(state, chain, line);
+        var (rows, unverified) = HitCount(state, chain, line, site);
         return new(
             rows,
             unverified,
@@ -671,7 +710,10 @@ public static class TrulicCoverage
         Action<EmittedBranchSite?, List<Step>> walkOutcomes)
     {
         state.SiteByLocation.TryGetValue((location.Line, location.Column, kind), out var site);
-        var reach = ReachOf(state, chain, location.Line);
+        // A row reaches the decision only by a call that recorded one of its
+        // outcomes, when the call left from the statement the decision is
+        // inside of, after that statement's first line (CallRun.LeftAt).
+        var reach = ReachOf(state, chain, location.Line, site?.BranchId);
         if (site is not null)
         {
             // Each outcome takes the strongest evidence of the chain extended

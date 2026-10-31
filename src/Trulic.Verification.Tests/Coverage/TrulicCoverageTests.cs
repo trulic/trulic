@@ -1734,4 +1734,107 @@ public class TrulicCoverageTests : IDisposable
             },
             RowPin(fn));
     }
+
+    [Fact]
+    public void RowThatCallsItsTargetTwice_CreditsOnlyTheLinesOneCallRan()
+    {
+        // Review B1: the third row runs Route(1), which returns from the arm
+        // on line 14, and Route(7), which takes the else side and returns on
+        // line 22. Line 20 (`return 2`) is on Route(1)'s side of the `if`,
+        // after the statement it returned from, and Route(7) never took
+        // that side, so no call ran it.
+        var run = RunSource("TwoCalls.trulic", """
+            module Test.CoverageTwoCalls
+
+            pure Route(n: Integer): Integer
+              verify "route" {
+                (1) == 1
+                (7) == 3
+                (1) == it(7) - 2
+              }
+            {
+              if (n < 5) {
+                match n {
+                  1 => {
+                    let one = n;
+                    return 1;
+                  }
+                  _ => {
+                    let other = n;
+                  }
+                };
+                return 2;
+              }
+              return 3;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+
+        Assert.Equal(
+            new object[]
+            {
+                (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:3:If:1=ByExample 10:3:If:0=ByExample"),
+                (11, 2, 0, 1, 2, CoverageEvidence.ByExample, "11:5:Match:0=ByExample 11:5:Match:1=None"),
+                (12, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (13, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (14, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (16, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (17, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (20, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (22, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            },
+            RowPin(fn));
+    }
+
+    [Fact]
+    public void RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes()
+    {
+        // Review thread 4429899697: the -5000000000 row overflows in `n * n`
+        // on line 15, inside the `let` that begins on line 14, before the
+        // `match` on line 16 of the same statement runs. The row began the
+        // statement, so line 14 counts it; it never reached the match, so
+        // neither line 16 nor an arm does.
+        var run = RunSource("ThrowMidStatement.trulic", """
+            module Test.CoverageThrowMidStatement
+
+            shape Pair {
+              Square: Integer
+              Sign: Integer
+            }
+
+            pure Measure(n: Integer): Integer
+              verify "measure" {
+                (3) == 10
+                (-5000000000) == 0
+              }
+            {
+              let pair = Pair {
+                Square: n * n,
+                Sign: match n {
+                  < 0 => 0 - 1
+                  _ => 1
+                }
+              };
+              return pair.Square + pair.Sign;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(VerificationState.Unverified, Row(run, "Test.CoverageThrowMidStatement.Measure", 11).State);
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+
+        Assert.Equal(
+            new object[]
+            {
+                (14, 1, 1, 0, 0, CoverageEvidence.ByExample, ""),
+                (16, 1, 0, 1, 2, CoverageEvidence.ByExample, "16:11:Match:0=None 16:11:Match:1=ByExample"),
+                (17, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (18, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (21, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            },
+            RowPin(fn));
+    }
 }

@@ -273,6 +273,31 @@ public class CapturingRunContextTests
         }
     }
 
+    [Fact]
+    public void Each_Call_Records_Its_Own_Span_Of_The_Branch_Path()
+    {
+        // Review B1: a call's outcomes are the steps it recorded, callees'
+        // included; a call no exit names runs to the path's end.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        ctx.RecordBranch(9, 0);
+        var first = ctx.EnterCall("M.F", 0, [1L]);
+        ctx.RecordBranch(0, 1);
+        var callee = ctx.EnterCall("M.G", 0, []);
+        ctx.RecordBranch(5, 0);
+        ctx.ExitCall(callee, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 0L);
+        ctx.ExitCall(first, 0, 4, Trulic.Runtime.Verification.CallExit.Returned, 1L);
+        ctx.EnterCall("M.F", 0, [7L]);
+        ctx.RecordBranch(0, 0);
+        ctx.Pass();
+
+        var result = ctx.ToResult(CreateEntry("Spans", _ => { }), exceptionMessage: null);
+
+        Assert.Equal(
+            [("M.F", 1, 3), ("M.G", 2, 3), ("M.F", 3, 4)],
+            result.Calls!.Select(c => (c.Function, c.PathFrom, c.PathTo)));
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

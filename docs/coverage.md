@@ -51,6 +51,16 @@ travel together.
   The same cut holds for a row that returns early: it does not count on the
   lines after the statement it returned from
   (`TrulicCoverageTests.RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch`).
+- **A row that calls the function more than once** counts on a line only when
+  one of its calls ran the line on that call's own outcomes, read from the
+  call's span of the row's branch path: two calls on two paths run no line
+  that neither ran
+  (`TrulicCoverageTests.RowThatCallsItsTargetTwice_CreditsOnlyTheLinesOneCallRan`).
+- **A decision inside the statement a call left from**, after that
+  statement's first line, counts the call only when the call recorded one of
+  the decision's outcomes: a row that throws in an operand before a `match`
+  later in the same statement does not count on the `match`
+  (`TrulicCoverageTests.RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /

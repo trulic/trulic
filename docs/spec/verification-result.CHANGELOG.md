@@ -35,6 +35,11 @@ ran, so each row now records the calls its run made.
   evaluated, whether the body began, the last body line it began, how it left
   and the rendered result. Null when the run called none or never executed.
   Excluded from record equality, like `Trace`.
+- **`callRecord.PathFrom`, `callRecord.PathTo`.** The span of the row's
+  `BranchPath` that the call recorded, callees' steps included, as indexes
+  [`PathFrom`, `PathTo`). A row that calls a function twice credits a line
+  only by a call that ran it on its own outcomes, so coverage reads each
+  call's span, not the whole row's path.
 - **`callExit` (new enum).** `Returned`, `Rejected`, `Threw`.
 
 ## 0.8 — 2026-10

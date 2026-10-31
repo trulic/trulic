@@ -316,7 +316,7 @@
     },
     "callRecord": {
       "type": "object",
-      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "Exit", "Result"],
+      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "Exit", "Result", "PathFrom", "PathTo"],
       "additionalProperties": false,
       "properties": {
         "Function": {
@@ -346,6 +346,16 @@
         "Result": {
           "type": "string",
           "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value)."
+        },
+        "PathFrom": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index in the row's `BranchPath` of the first branch step this call recorded, callees' steps included: the path's length when the call began."
+        },
+        "PathTo": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index just past the last step this call recorded: the path's length when the call left, or the whole path's length for a call no exit names. The call's own outcomes are the steps in [`PathFrom`, `PathTo`)."
         }
       },
       "description": "One call's body-entry record (#1281)."

@@ -40,6 +40,15 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// <param name="Exit">How the call left.</param>
 /// <param name="Result">The value returned, the rejection, or the exception's
 /// message, rendered.</param>
+/// <param name="PathFrom">The index in the row's
+/// <see cref="VerificationResult.BranchPath"/> of the first branch step this
+/// call recorded, callees' steps included: the path's length when the call
+/// began.</param>
+/// <param name="PathTo">The index just past the last step this call
+/// recorded: the path's length when the call left, or its whole length for a
+/// call no exit names. The call's own outcomes are the steps in
+/// [<paramref name="PathFrom"/>, <paramref name="PathTo"/>), so a row that
+/// calls a function twice tells each call's path from the other's.</param>
 public sealed record CallRecord(
     string Function,
     IReadOnlyList<string> Arguments,
@@ -47,7 +56,9 @@ public sealed record CallRecord(
     bool BodyEntered,
     int LastLine,
     Trulic.Runtime.Verification.CallExit Exit,
-    string Result);
+    string Result,
+    int PathFrom,
+    int PathTo);
 
 /// <summary>
 /// The value-level execution trace captured when a verify entry is re-run on

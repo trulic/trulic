@@ -102,7 +102,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         var rendered = new string[arguments.Length];
         for (var i = 0; i < arguments.Length; i++)
             rendered[i] = Render(arguments[i]);
-        _calls.Add(new OpenCall(function, checks, rendered));
+        _calls.Add(new OpenCall(function, checks, rendered, pathFrom: _branchPath.Count));
         return _calls.Count - 1;
     }
 
@@ -113,6 +113,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         open.Stage = stage;
         open.Line = line;
         open.Exit = exit;
+        open.PathTo = _branchPath.Count;
         open.Result = exit == CallExit.Threw && value is Exception thrown ? thrown.Message : Render(value);
     }
 
@@ -120,17 +121,21 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
     /// null until <see cref="ExitCall"/> names it.</summary>
-    private sealed class OpenCall(string function, int checks, string[] arguments)
+    private sealed class OpenCall(string function, int checks, string[] arguments, int pathFrom)
     {
         public string Function { get; } = function;
         public int Checks { get; } = checks;
         public string[] Arguments { get; } = arguments;
+        public int PathFrom { get; } = pathFrom;
+        public int? PathTo { get; set; }
         public int Stage { get; set; }
         public int Line { get; set; }
         public CallExit? Exit { get; set; }
         public string? Result { get; set; }
 
-        public CallRecord ToRecord()
+        /// <param name="pathEnd">The row's whole path length, the end of a
+        /// call no exit names.</param>
+        public CallRecord ToRecord(int pathEnd)
         {
             // A call no exit names counts as one that threw at its stage.
             var bodyEntered = Stage >= Checks;
@@ -140,7 +145,9 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                 BodyEntered: bodyEntered,
                 LastLine: bodyEntered ? Line : 0,
                 Exit: Exit ?? CallExit.Threw,
-                Result: Result ?? "none");
+                Result: Result ?? "none",
+                PathFrom: PathFrom,
+                PathTo: PathTo ?? pathEnd);
         }
     }
 
@@ -200,6 +207,6 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             TargetFunction: entry.TargetFunction,
             BranchPath: _branchPath.Count > 0 ? _branchPath : null,
             Trace: trace,
-            Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord()) : null);
+            Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord(_branchPath.Count)) : null);
     }
 }
