@@ -81,6 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty, the first of equal keys — and order the key as `sort` does, with
   `TRULIC2125` at an unorderable one. §3.12 documents the set; `average` stays
   out — divide a `sum` by a `count`, guarding the divisor (§4.8.3).
+- **Each verify row records the calls it ran (#1281).** A call of a function that declares verify blocks records its arguments, how many `check` clauses it evaluated, the last body statement it began and how it left: the value, the rejection or the exception. Source coverage reads the record, and `verification-result.json` (schema 0.9) carries it on each row as `Calls`. An `Unverified` row, one whose run threw, now counts in source coverage on the lines and outcomes it reached, with the new evidence kind *unverified only*: the Cobertura `hits` and `condition-coverage` count it, and it meets no coverage obligation. `CountsInReport` and `MeetsObligation` in `CoveragePolicy.trulic` decide which kinds do which. See docs/coverage.md.
 
 ### Removed
 
@@ -233,6 +234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of failing in the generated C#. An alias of an alias now converts to
   every type in its chain as well as from it, so a selector that returns a
   two-hop alias totals as its base.
+- **Source coverage credits a line only to the rows that ran it (#1281).** A `check` line counted every executed row; it now counts the rows that reached it, so a row the first clause rejects does not count on the second clause, and a row whose input fails its alias before the call counts on no line. A `rejects` row whose body ran counted on no body line unless it passed a decision; it now counts on the lines it ran, up to the statement it rejected from. A row that returned from a match arm counted on the lines after the match; it no longer does. A row a `check` rejected counted on the body when the clause called another instrumented function; it no longer does.
 
 ### Changed
 

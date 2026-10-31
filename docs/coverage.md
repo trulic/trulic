@@ -26,9 +26,31 @@ travel together.
   many executed verify rows reached the line
   (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`),
   plus, in Cobertura, the claims that reach it (see
-  [What a proof covers](#what-a-proof-covers)). A `check` line counts every
-  executed row, and a row its `check` rejected does not count on the body's
-  lines (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`).
+  [What a proof covers](#what-a-proof-covers)). A line counts the rows that
+  ran it, read from each row's body-entry record (#1281): one record per call
+  of the function, with its arguments, how many `check` clauses it evaluated,
+  the last body statement it began and how it left (the value, the rejection
+  or the exception)
+  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`).
+- **`check` lines**: a `check` line counts the rows that reached it. A row
+  the first clause rejects counts on the first clause's line and not on the
+  next (`TrulicCoverageTests.CheckLine_IsCreditedOnlyByTheRowsThatReachedIt`).
+  A row whose input fails its alias before the call reaches no clause and
+  counts on no line of the function
+  (`TrulicCoverageTests.RowWhoseInputFailsItsAliasBeforeTheCall_CreditsNoCheckLine`).
+  A row a `check` rejected counts on no body line, also when the clause calls
+  another function
+  (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`,
+  `TrulicCoverageTests.CheckRejectedRow_WhoseCheckCallsAnInstrumentedFunction_CreditsNoBodyLine`).
+- **`rejects` rows**: a `rejects` row whose body ran counts on the body lines
+  it ran, up to the statement it rejected from, also when it passed no
+  decision on the way
+  (`TrulicCoverageTests.RejectsRowThatLandsWithoutADecision_CreditsTheBodyLinesItRan`,
+  `TrulicCoverageTests.RejectsRowThatRejectsThroughACallee_CreditsTheBodyLinesItRan`,
+  `TrulicCoverageTests.BodyRejectRow_WithBranchEvidence_StillCreditsBodyLines`).
+  The same cut holds for a row that returns early: it does not count on the
+  lines after the statement it returned from
+  (`TrulicCoverageTests.RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
@@ -45,6 +67,15 @@ travel together.
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
+- An `Unverified` row (one whose run threw) counts on the lines and outcomes
+  it reached, up to the statement it threw from, and its evidence is
+  *unverified only*: the report counts it, in `hits` and in
+  `condition-coverage`, and it meets no coverage obligation
+  (`TrulicCoverageTests.UnverifiedRow_CreditsTheLinesAndOutcomesItRan_AndMeetsNoObligation`,
+  `TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits`). Which
+  kinds the report counts and which meet an obligation are `CountsInReport`
+  and `MeetsObligation` in `src/Trulic.Verification/CoveragePolicy.trulic`
+  (`CoverageEvidencePolicyTests.ReportAndObligation_SplitEveryKind_AnUnverifiedRowCountsInTheReportOnly`).
 
 ## What a proof covers
 
@@ -56,6 +87,7 @@ with the strongest evidence that establishes it, strongest first:
 | by example | an executed verify row (`Verified` or `Failed`) took it |
 | by proof only | no row took it, and Z3 finds an input in the domain of a proven `verify … forall` claim (its bindings, its `where`, their aliases' checks and the function's `check`s) whose path takes it |
 | sampled only | no row took it and no proof reaches it, and a run of a sampled `forall` claim took it |
+| unverified only | none of the above reaches it, and an `Unverified` row took it; the report counts it, and it meets no obligation |
 | dead | Z3 proves that no legal input reaches it |
 
 A line takes the strongest evidence of the paths that reach it. An outcome a

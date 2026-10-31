@@ -942,13 +942,21 @@
       "Logic": "3184c35945dc320f",
       "Rows": "579fdc71438cc72e"
     },
+    "Trulic.Verification.CoveragePolicy.CountsInReport": {
+      "Logic": "16e43cada73cd624",
+      "Rows": "46daf150a6e6452b"
+    },
     "Trulic.Verification.CoveragePolicy.EvidenceOf": {
-      "Logic": "43dc0ddfc1ce17d3",
-      "Rows": "8fbfdef93c946bf8"
+      "Logic": "bfc57a608a61fb96",
+      "Rows": "349e8f4704f3d2c7"
+    },
+    "Trulic.Verification.CoveragePolicy.MeetsObligation": {
+      "Logic": "068c29891283840b",
+      "Rows": "093c2e01ad83b35a"
     },
     "Trulic.Verification.CoveragePolicy.OutcomeEvidence": {
-      "Logic": "7f0e645851108590",
-      "Rows": "8fbfdef93c946bf8"
+      "Logic": "2fda5f84b78e89ac",
+      "Rows": "7865b7ce1a760798"
     },
     "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
       "Logic": "62f26549bc1c3aca",
