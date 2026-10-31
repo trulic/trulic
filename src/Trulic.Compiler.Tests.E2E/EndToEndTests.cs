@@ -56,7 +56,9 @@ public class EndToEndTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
-        Assert.Contains("return GetTotal(order);", code);
+        // The return's operand; the function records its call (#1281), so it
+        // returns through VerificationContext.Exited.
+        Assert.Contains("__line, GetTotal(order));", code);
         Assert.DoesNotContain("order.GetTotal()", code);
     }
 
