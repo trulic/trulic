@@ -106,11 +106,50 @@ generated from it
   (`TrulicCoverageTests.ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly`,
   `TrulicCoverageTests.ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly`,
   `OutcomeReachabilityTests.ProvenClaim_ReachesExactlyTheOutcomesItsWhereAdmits`).
-  The domain is the one the claim's proof assumes: the values its inputs'
-  types hold (an `Integer` is a 64-bit value), its `where` with the checks of
-  the functions the `where` calls, and its inputs' alias checks, on no input
-  where their arithmetic overflows. The dead-outcome rule asks over the same
-  values
+  The domain holds every assumption the claim's proof makes of its inputs:
+  the values its inputs' types hold (an `Integer` is a 64-bit value, a union
+  value is one of its variants), its `where` with the checks of the functions
+  the `where` calls, and its inputs' alias checks, on no input where their
+  arithmetic overflows
+  (`ReachabilityDomainParityTests.EveryInputAssumptionOfAProof_BoundsTheReachabilityDomain`
+  compares the two for every claim of a corpus). It also holds what the
+  language guarantees of an input that a proof need not assume: a shape or
+  entity input, and each record nested in one, passed its type's `check`
+  clauses when it was built. An input or field whose type is an alias over a
+  record holds the record's checks too
+  (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfTheShapeTakes`,
+  `OutcomeReachabilityTests.BranchNoValueOfANestedShapeTakes_IsDead`,
+  `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAnAliasOverTheShapeTakes`,
+  `OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoValueOfAFieldsAliasOverAShapeTakes`).
+- Each of those types is the declaration it binds, under nominal typing: an
+  input's type in the claim's module, a field's type in the module that
+  declares the record, and each alias's base in the module that declares the
+  alias. A name that the claim's module gives another declaration changes
+  nothing. A `Box` imported without the `Bag` inside it still holds the
+  library's `Bag` checks, a local `Bag` with other checks is not read in its
+  place, and a local union named like a shape in another module is read as
+  the union
+  (`OutcomeReachabilityTests.ClaimOverARecordNestingOneThisModuleDoesNotImport_HoldsThatRecordsChecks`,
+  `OutcomeReachabilityTests.FieldOfARecordAStricterLocalRecordIsNamedLike_HoldsTheLibrarysChecks_SoALiveBranchIsNotDead`,
+  `OutcomeReachabilityTests.FieldOfARecordALooserLocalRecordIsNamedLike_HoldsTheLibrarysChecks_SoADeadBranchIsNotCredited`,
+  `OutcomeReachabilityTests.InputOfAUnionARecordElsewhereIsNamedLike_IsCredited`,
+  `OutcomeReachabilityTests.FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported`,
+  `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
+  Some inputs credit nothing and report nothing dead, because their checks
+  cannot be stated:
+  - a type that does not bind;
+  - a name two declarations visible in the claim's module both claim;
+  - a record or alias of another module whose checks read any name besides
+    its own fields or `value` (a call, a constant, a variant), since such a
+    name would be read in the claim's module
+    (`OutcomeReachabilityTests.RecordOfAnotherModuleWhoseCheckCallsAFunction_CreditsNothing_AndReportsNothingDead`);
+  - a union input whose alias chain names another union in the claim's
+    module;
+  - a check that does not encode;
+  - a nesting deeper than three records.
+
+  The dead-outcome rule
+  asks over the same values
   (`OutcomeReachabilityTests.ProvenClaim_IsNotCreditedWithABranchNoIntegerTakes`,
   `OutcomeReachabilityTests.ClaimWhoseWhereCallsACheckedFunction_IsCreditedOnlyWithWhatTheCheckAdmits`,
   `OutcomeReachabilityTests.ClaimWhoseWhereOverflows_IsNotCreditedWithWhatOnlyTheOverflowReaches`,
@@ -181,8 +220,14 @@ left out of the report and out of `lines-valid`
 (`TrulicCoverageTests.DeadOutcome_IsCountedOutOfTheTotals_AndItsLineIsDead`,
 `TrulicCoverageTests.CoberturaReport_OmitsTheDeadLine_AndTheDeadOutcome`).
 
-`trulic compile fix` removes a dead outcome where the system still analyzes
-without a new error: a dead `else` goes, and an `if` that ends its block with
+`trulic compile fix` removes a dead outcome only in a system that analyzes
+with no error, and only where it still does after the removal. A system with
+an analysis error (a name declared twice, whose callers the rule may answer
+from either body) is left as written, and the editor's quick fix is not
+offered there either
+(`DeadOutcomeRemovalTests.ASystemThatDoesNotAnalyze_IsLeftAsWritten`,
+`DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheModuleDeclaresTheFunctionTwice`).
+A dead `else` goes, and an `if` that ends its block with
 one side dead becomes its live side, so the last `else { if … }` reads as
 `else`; a dead `then` of an `if` without an `else` takes the statement; a
 dead match arm goes. A removal that would add an error is left to the author,

@@ -168,6 +168,14 @@ internal sealed partial class SmtEncoder : IDisposable
     internal bool CompareCalleeRejections { get; init; }
 
     /// <summary>
+    /// When set, a discharge hands it every assumption its goal is implied
+    /// by, before the goal is checked. The parity test reads it, to show that
+    /// each one also bounds the reachability domain
+    /// (<see cref="EncodeOutcomes"/>).
+    /// </summary>
+    internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
+
+    /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
     /// from <see cref="ProofConjectureDispatcher.Run"/>, which constructs
     /// the analysis once per module so the encoder doesn't rebuild it for
@@ -615,6 +623,7 @@ internal sealed partial class SmtEncoder : IDisposable
         // assumption side. Gathered after goal encoding so projections in the
         // goals contribute their axioms too.
         assumptions.AddRange(_exprEncoder.DomainAxioms);
+        AntecedentSink?.Invoke(assumptions);
 
         BoolExpr fullGoal = assumptions.Count switch
         {

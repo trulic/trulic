@@ -100,6 +100,7 @@ public sealed class DeadOutcomeRemovalTests
               check n >= 0 rejects E.Negative
               verify "next" {
                 (1) == 2
+                (-1) rejects E.Negative
               }
             {
               if (n < 0) {
@@ -122,6 +123,7 @@ public sealed class DeadOutcomeRemovalTests
               check n >= 0 rejects E.Negative
               verify "next" {
                 (1) == 2
+                (-1) rejects E.Negative
               }
             {
               return n + 1;
@@ -461,6 +463,69 @@ public sealed class DeadOutcomeRemovalTests
               }
             }
             """), Formatted(result.Output));
+    }
+
+    [Fact]
+    public void ASystemThatDoesNotAnalyze_IsLeftAsWritten()
+    {
+        // `Dup` is declared twice (TRULIC2003), once with a check and once
+        // without. The rule answers F's dead then side from the first body;
+        // the author may mean the second, under which `F(-1)` takes it. So a
+        // system with an analysis error is not rewritten, as the editor only
+        // asks a stage that analyzed.
+        const string source = """
+            module Test.Dup
+
+            error E {
+              Negative
+            }
+
+            pure Dup(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "a" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return n;
+            }
+
+            pure Dup(n: Integer): Integer
+              verify "b" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "f" {
+                (1) == 1
+              }
+            {
+              let y = Dup(n);
+              if (n < 0) {
+                return 0;
+              }
+              return y;
+            }
+            """;
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module]);
+        Assert.Equal(
+            ["TRULIC2003 18: Duplicate function declaration 'Dup'"],
+            analysis.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
+        Assert.Equal(
+            ["F: then branch (line 33) is unreachable: the condition on line 33 and the check of `Dup` on line 9 leave no input for it. Remove it."],
+            DeadOutcomeRule.Run(analysis.Modules).Findings.Select(f => f.Diagnostic.Message));
+
+        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+
+        Assert.Equal(0, result.Applied);
+        Assert.Same(source, result.Output);
     }
 
     [Fact]

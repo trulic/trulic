@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Testing;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The reachability domain a proven claim credits outcomes over
+/// (<c>SmtEncoder.EncodeOutcomes</c>) holds every input assumption the
+/// claim's proof assumes (<c>DischargeInternal</c>) (#1276). The two are
+/// built apart: the reachability side keeps the alias and record checks
+/// apart so a dead outcome's reason can name them, and the proof side tracks
+/// its assumptions for the unsat core. So this pins what they must share:
+/// for every claim of the corpus, each assumption of the proof that reads
+/// only the claim's inputs is implied by the reachability query's domain.
+/// An assumption the proof gains and reachability does not turns it red.
+/// </summary>
+public class ReachabilityDomainParityTests
+{
+    private const string Fixtures = """
+        module Test.Parity
+
+        error E {
+          Bad
+        }
+
+        union Color {
+          Red
+          Green
+        }
+
+        type Qty: Integer
+          check value >= 0 rejects E.Bad
+          verify "q" {
+            (-1) rejects E.Bad
+            (0) == 0
+          }
+
+        pure Code(c: Color): Integer
+          verify "red" {
+            (Color.Red) == 0
+          }
+          verify "green" {
+            (Color.Green) == 1
+          }
+          verify "never negative" forall (c: Color) {
+            (c) >= 0
+          }
+        {
+          if (c == Color.Red) {
+            return 0;
+          }
+          if (c == Color.Green) {
+            return 1;
+          }
+          return 2;
+        }
+
+        pure Same(c: Color): Color
+          verify "red" {
+            (Color.Red) == Color.Red
+          }
+          verify "itself" forall (c: Color) {
+            (c) == c
+          }
+        {
+          return c;
+        }
+
+        pure Count(q: Qty): Integer
+          verify "zero" {
+            (0) == 0
+          }
+          verify "never negative" forall (q: Qty) {
+            (q) >= 0
+          }
+        {
+          if (q < 0) {
+            return -1;
+          }
+          return q;
+        }
+
+        pure Id(n: Integer): Integer
+          rejects E
+          check n >= 0 rejects E.Bad
+          verify "id" {
+            (1) == 1
+            (-1) rejects E.Bad
+          }
+        {
+          return n;
+        }
+
+        pure Keep(n: Integer): Integer
+          rejects E
+          verify "kept" {
+            (1) == 1
+          }
+          verify "an input Id passes is kept" forall (n: Integer) where Id(n) == n {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0;
+          }
+          return n;
+        }
+
+        pure Large(n: Integer): Integer
+          verify "small" {
+            (1) == 0
+          }
+          verify "large over a product" forall (n: Integer) where n * 2 > 10 {
+            (n) == 1
+          }
+        {
+          if (n > 5) {
+            return 1;
+          }
+          return 0;
+        }
+        """;
+
+    [Fact]
+    public void EveryInputAssumptionOfAProof_BoundsTheReachabilityDomain()
+    {
+        var fixtures = new List<ModuleDecl> { TrulicParser.Parse(Fixtures) };
+        Assert.Empty(Errors(fixtures));
+
+        var missing = new List<string>();
+        var compared = 0;
+        var assumptions = 0;
+        var fixtureClaims = new List<string>();
+        foreach (var system in Corpus(fixtures))
+        foreach (var module in system)
+        {
+            var analysis = ModuleAnalysis.Build(module, system);
+            foreach (var fn in module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null))
+            foreach (var claim in fn.ForallBlocks)
+            {
+                if (Compare(module, fn, claim, analysis, missing) is not { } stated) continue;
+                compared++;
+                assumptions += stated.Count;
+                if (ReferenceEquals(system, fixtures))
+                    fixtureClaims.Add($"{fn.Name} \"{claim.Name}\": {string.Join(" ; ", stated)}");
+            }
+        }
+
+        Assert.Empty(missing);
+        // Every fixture claim is compared, over each assumption its proof
+        // states of its inputs: the variants of `Color`, the check of `Qty`,
+        // the `where` and the check of the `Id` it calls, and the `where` and
+        // the range of its `n * 2`. A corpus the encoder stops reading cannot
+        // pass by comparing nothing.
+        Assert.Equal(
+            [
+                "Code \"never negative\": (or (is_Color_Red c) (is_Color_Green c)) ; "
+                    + "(not (and (is_Color_Red c) (is_Color_Green c)))",
+                "Same \"itself\": (or (is_Color_Red c) (is_Color_Green c)) ; "
+                    + "(not (and (is_Color_Red c) (is_Color_Green c)))",
+                "Count \"never negative\": (>= q 0)",
+                "Keep \"an input Id passes is kept\": (= n n) ; (>= n 0)",
+                "Large \"large over a product\": (> (* n 2) 10) ; "
+                    + "(and (>= (* n 2) (- 9223372036854775808)) (<= (* n 2) 9223372036854775807))",
+            ],
+            fixtureClaims);
+        Assert.True(compared >= 14, $"only {compared} claims were compared");
+        Assert.True(assumptions >= 90, $"only {assumptions} assumptions were compared");
+    }
+
+    private static IEnumerable<string> Errors(IReadOnlyList<ModuleDecl> system) =>
+        SemanticAnalyzer.Analyze(system).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}");
+
+    /// <summary>The fixtures, the shipped examples, and each end-to-end probe
+    /// that parses and analyzes clean, each as one system.</summary>
+    private static IEnumerable<IReadOnlyList<ModuleDecl>> Corpus(IReadOnlyList<ModuleDecl> fixtures)
+    {
+        yield return fixtures;
+        var examples = Directory.GetFiles(
+            Path.Combine(AppContext.BaseDirectory, "examples"), "*.trulic", SearchOption.AllDirectories);
+        Array.Sort(examples, StringComparer.Ordinal);
+        yield return [.. examples.Select(p => TrulicParser.Parse(File.ReadAllText(p)))];
+        var probes = Directory.GetDirectories(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes"));
+        Array.Sort(probes, StringComparer.Ordinal);
+        foreach (var probe in probes)
+        {
+            var files = Directory.GetFiles(probe, "*.trulic");
+            Array.Sort(files, StringComparer.Ordinal);
+            var parsed = files.Select(f => TrulicParser.TryParse(File.ReadAllText(f))).ToList();
+            if (files.Length == 0 || parsed.Any(p => p.Module is null
+                || p.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)))
+                continue;
+            List<ModuleDecl> system = [.. parsed.Select(p => p.Module!)];
+            if (!Errors(system).Any()) yield return system;
+        }
+    }
+
+    /// <summary>
+    /// Discharges <paramref name="claim"/>, encodes its reachability domain on
+    /// a second encoder, and adds to <paramref name="missing"/> each input
+    /// assumption of the proof that domain does not imply. Returns how many
+    /// input assumptions it compared, or null when the claim has no answer to
+    /// compare: its proof is refused, or one side does not encode (no credit
+    /// then follows from it).
+    /// </summary>
+    private static List<string>? Compare(
+        ModuleDecl module, FunctionDecl fn, ForallBlock claim, ModuleAnalysis analysis, List<string> missing)
+    {
+        if (ProofRefusalPredicate.Check(claim.Where, claim.Assertions, fn, module, analysis) is not null)
+            return null;
+        IReadOnlyList<BoolExpr>? assumed = null;
+        using var proof = new SmtEncoder(fn, module, analysis) { AntecedentSink = a => assumed = [.. a] };
+        proof.Discharge(claim);
+        if (assumed is null) return null;
+
+        using var reach = new SmtEncoder(fn, module, analysis);
+        if (reach.EncodeOutcomes(claim) is not { } encoding) return null;
+
+        var inputs = claim.Bindings.Select(b => b.Name).Concat(fn.Params.Select(p => p.Name))
+            .ToHashSet(StringComparer.Ordinal);
+        var ctx = reach.Context;
+        var stated = new List<string>();
+        foreach (var assumption in assumed.Where(a => ReadsOnly(a, inputs)).DistinctBy(a => a.Id))
+        {
+            stated.Add(string.Join(" ", assumption.ToString().Split((char[])['\n', ' '], StringSplitOptions.RemoveEmptyEntries)));
+            var translated = (BoolExpr)assumption.Translate(ctx);
+            using var solver = SolverBounds.NewSolver(ctx);
+            foreach (var term in encoding.Domain) solver.Assert(term);
+            foreach (var (term, _) in encoding.Aliases) solver.Assert(term);
+            solver.Assert(ctx.MkNot(translated));
+            if (solver.Check() != Status.UNSATISFIABLE)
+                missing.Add($"{module.Name}.{fn.Name} \"{claim.Name}\": {assumption}");
+        }
+        return stated;
+    }
+
+    /// <summary>Whether every constant <paramref name="term"/> reads is one of
+    /// <paramref name="inputs"/>: an assumption about a value the goal
+    /// computes (a callee's result, a projection the row reads) is not one of
+    /// the domain's.</summary>
+    private static bool ReadsOnly(Expr term, HashSet<string> inputs)
+    {
+        var seen = new HashSet<uint>();
+        var stack = new Stack<Expr>([term]);
+        while (stack.Count > 0)
+        {
+            var e = stack.Pop();
+            if (!seen.Add(e.Id)) continue;
+            if (e.IsQuantifier)
+            {
+                stack.Push(((Quantifier)e).Body);
+                continue;
+            }
+            if (!e.IsApp) continue;
+            if (e.NumArgs == 0 && e.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED
+                && !inputs.Contains(e.FuncDecl.Name.ToString()))
+                return false;
+            foreach (var arg in e.Args) stack.Push(arg);
+        }
+        return true;
+    }
+}
