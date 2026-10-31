@@ -99,10 +99,9 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     public int EnterCall(string function, int checks, object?[] arguments)
     {
-        var rendered = new string[arguments.Length];
-        for (var i = 0; i < arguments.Length; i++)
-            rendered[i] = Render(arguments[i]);
-        _calls.Add(new OpenCall(function, checks, rendered, pathFrom: _branchPath.Count));
+        // The values are kept, not rendered: the record renders them when
+        // read (CallRecord).
+        _calls.Add(new OpenCall(function, checks, arguments, pathFrom: _branchPath.Count));
         return _calls.Count - 1;
     }
 
@@ -114,25 +113,22 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         open.Line = line;
         open.Exit = exit;
         open.PathTo = _branchPath.Count;
-        open.Result = exit == CallExit.Threw && value is Exception thrown ? thrown.Message : Render(value);
+        open.Result = value;
     }
-
-    private static string Render(object? value) =>
-        Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
 
     /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
     /// null until <see cref="ExitCall"/> names it.</summary>
-    private sealed class OpenCall(string function, int checks, string[] arguments, int pathFrom)
+    private sealed class OpenCall(string function, int checks, object?[] arguments, int pathFrom)
     {
         public string Function { get; } = function;
         public int Checks { get; } = checks;
-        public string[] Arguments { get; } = arguments;
+        public object?[] Arguments { get; } = arguments;
         public int PathFrom { get; } = pathFrom;
         public int? PathTo { get; set; }
         public int Stage { get; set; }
         public int Line { get; set; }
         public CallExit? Exit { get; set; }
-        public string? Result { get; set; }
+        public object? Result { get; set; }
 
         /// <param name="pathEnd">The row's whole path length, the end of a
         /// call no exit names.</param>
@@ -144,20 +140,20 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             {
                 return new CallRecord(
                     Function, Arguments,
-                    ChecksReached: 0, BodyEntered: false, LastLine: 0,
-                    Exit: null, Result: null,
-                    PathFrom: PathFrom, PathTo: pathEnd);
+                    checksReached: 0, bodyEntered: false, lastLine: 0,
+                    exit: null, resultValue: null,
+                    pathFrom: PathFrom, pathTo: pathEnd);
             }
             var bodyEntered = Stage >= Checks;
             return new CallRecord(
                 Function, Arguments,
-                ChecksReached: bodyEntered ? Checks : Stage + 1,
-                BodyEntered: bodyEntered,
-                LastLine: bodyEntered ? Line : 0,
-                Exit: exit,
-                Result: Result,
-                PathFrom: PathFrom,
-                PathTo: PathTo ?? pathEnd);
+                checksReached: bodyEntered ? Checks : Stage + 1,
+                bodyEntered: bodyEntered,
+                lastLine: bodyEntered ? Line : 0,
+                exit: exit,
+                resultValue: Result,
+                pathFrom: PathFrom,
+                pathTo: PathTo ?? pathEnd);
         }
     }
 

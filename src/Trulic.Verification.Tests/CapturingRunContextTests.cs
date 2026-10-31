@@ -321,6 +321,43 @@ public class CapturingRunContextTests
                 $"exit={(c.Exit is { } exit ? exit.ToString() : "<no exit>")} result={c.Result ?? "<null>"}"));
     }
 
+    [Fact]
+    public void A_Call_Renders_Its_Values_Only_When_The_Record_Is_Read()
+    {
+        // Review N5: a run that nobody reads the record of renders nothing;
+        // a reader renders each value once.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        var argument = new CountedRender("arg");
+        var value = new CountedRender("out");
+        var call = ctx.EnterCall("M.F", 0, [argument]);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.Pass();
+
+        var record = Assert.Single(ctx.ToResult(CreateEntry("Lazy", _ => { }), exceptionMessage: null).Calls!);
+
+        Assert.Equal((0, 0), (argument.Renders, value.Renders));
+        Assert.Same(argument, Assert.Single(record.ArgumentValues));
+        Assert.Same(value, record.ResultValue);
+        Assert.Equal(["arg"], record.Arguments);
+        Assert.Equal("out", record.Result);
+        Assert.Equal(["arg"], record.Arguments);
+        Assert.Equal("out", record.Result);
+        Assert.Equal((1, 1), (argument.Renders, value.Renders));
+    }
+
+    /// <summary>A value that counts how often it is rendered.</summary>
+    private sealed class CountedRender(string text)
+    {
+        public int Renders { get; private set; }
+
+        public override string ToString()
+        {
+            Renders++;
+            return text;
+        }
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

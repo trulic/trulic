@@ -60,9 +60,12 @@ public class VerificationResultSchemaTests
     private static string ToPascalMembers(IEnumerable<string> names) =>
         string.Join(", ", names.OrderBy(n => n, StringComparer.Ordinal));
 
-    /// <summary>Public instance property names of a record type, as serialized (verbatim).</summary>
+    /// <summary>Public instance property names of a record type, as serialized
+    /// (verbatim): a <c>[JsonIgnore]</c> property, such as a call record's
+    /// unrendered values, is no field of the schema.</summary>
     private static List<string> RecordPropertyNames(Type t) =>
         t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
             .Select(p => p.Name)
             .ToList();
 
