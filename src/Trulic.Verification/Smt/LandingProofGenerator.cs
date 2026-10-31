@@ -168,8 +168,7 @@ internal static partial class LandingProofGenerator
                 // A check a guard on the path restates holds there: it owes
                 // no proof and cannot fail on every path.
                 var holding = RestatedGuards.HoldingConditions(site.Site.Guards);
-                var bindings = CheckBindings(type, value);
-                var open = type.Checks.Where(check => !RestatedGuards.Restates(check.Condition, bindings, holding)).ToList();
+                var open = type.Checks.Where(check => !Restates(type, value, check, holding)).ToList();
                 if (open.Count == 0)
                 {
                     owed.Add((new Owed(site.Known, value, type, declaring, [], site.InLambda, function,
@@ -196,12 +195,30 @@ internal static partial class LandingProofGenerator
         return owed;
     }
 
+    /// <summary>Whether a guard in <paramref name="holding"/> restates
+    /// <paramref name="check"/> of <paramref name="type"/> at a landing of
+    /// <paramref name="value"/>, its names read as
+    /// <see cref="CheckBindings"/> reads them. A field the landing leaves
+    /// unbound restates nothing (review N3).</summary>
+    internal static bool Restates(CheckedType type, AstNode value, CheckClause check, HashSet<string> holding)
+    {
+        var bindings = CheckBindings(type, value);
+        return RestatedGuards.Restates(check.Condition, bindings, holding, UnboundFields(type, bindings));
+    }
+
+    /// <summary>The fields of a record <paramref name="bindings"/> gives no
+    /// value: read bare, a check's name for one would read a name of the
+    /// function instead. Empty for an alias.</summary>
+    internal static IReadOnlySet<string> UnboundFields(CheckedType type, IReadOnlyDictionary<string, AstNode> bindings) =>
+        type.Fields.Select(f => f.Name).Where(name => !bindings.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>
     /// What each name a check of <paramref name="type"/> reads stands for at
     /// a landing of <paramref name="value"/>: an alias's <c>value</c> is the
     /// value; a record's field is the value a literal or a <c>with</c> sets
     /// it to, or, for a field a <c>with</c> leaves, the base's own field. A
-    /// field a literal leaves to its default binds nothing.
+    /// field a <c>with</c>'s nested path rebuilds (<c>p with { Home.City: "" }</c>)
+    /// binds nothing (<see cref="UnboundFields"/>).
     /// </summary>
     internal static Dictionary<string, AstNode> CheckBindings(CheckedType type, AstNode value)
     {
@@ -538,9 +555,16 @@ internal static partial class LandingProofGenerator
                 solver.Assert(guard);
             solver.Assert(_ctx.MkNot(owedHolds));
             var inputs = reading.Env.Select(e => (Name: e.Key, Term: e.Value)).ToList();
+            // A record's field the check reads from an input record (a field
+            // a `with` keeps: `a.Limit`) is shown by its value too (review N5).
+            var keptReads = landing.Type.IsRecord
+                ? CheckBindings(landing.Type, value).ToDictionary(
+                    binding => binding.Key, binding => FieldReadTerms([binding.Value], reading.Env), StringComparer.Ordinal)
+                : new Dictionary<string, List<(string Spelled, Expr Term)>>(StringComparer.Ordinal);
             var evaluations = new List<Expr> { term };
             evaluations.AddRange(inputs.Select(i => i.Term));
             evaluations.AddRange(owedChecks.Select(c => (Expr)c.Holds));
+            evaluations.AddRange(keptReads.Values.SelectMany(reads => reads.Select(r => r.Term)));
             var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
             var status = answer.Status;
             if (status == Status.SATISFIABLE && answer.Leans)
@@ -567,6 +591,14 @@ internal static partial class LandingProofGenerator
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
+                    var read = new HashSet<string>(StringComparer.Ordinal);
+                    FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                    foreach (var field in landing.Type.Fields.Where(f => read.Contains(f.Name)))
+                        if (keptReads.TryGetValue(field.Name, out var reads))
+                            foreach (var (spelled, readTerm) in reads)
+                                if (Z3Values.Render(model.Eval(readTerm)) is var shownValue && Z3Values.IsLiteral(shownValue)
+                                    && !bindings.Contains($"{spelled} = {shownValue}"))
+                                    bindings.Add($"{spelled} = {shownValue}");
                     return Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
                 }
                 case Status.SATISFIABLE:
@@ -949,6 +981,50 @@ internal static partial class LandingProofGenerator
                 term = null;
                 failure = Unreadable(node, ex);
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Each read of an input record's field under <paramref name="nodes"/>
+        /// (<c>a.Limit</c>, <c>evt.Amount</c>), spelled as written, with its
+        /// term, for a counterexample to show (review N5). A read Z3 has no
+        /// term for is left out.
+        /// </summary>
+        private List<(string Spelled, Expr Term)> FieldReadTerms(
+            IEnumerable<AstNode> nodes, Dictionary<string, Expr> env)
+        {
+            var found = new List<(string Spelled, Expr Term)>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var node in nodes)
+                Collect(node);
+            return found;
+
+            void Collect(AstNode node)
+            {
+                (string Head, string Field)? at = node switch
+                {
+                    QualifiedIdentifierExpr { Parts.Count: 2 } dotted => (dotted.Parts[0], dotted.Parts[1]),
+                    MemberAccessExpr { Object: IdentifierExpr receiver } member => (receiver.Name, member.MemberName),
+                    _ => null,
+                };
+                if (at is { } read && read.Head != "self" && env.TryGetValue(read.Head, out var head))
+                {
+                    if (seen.Add($"{read.Head}.{read.Field}"))
+                    {
+                        var depth = _encoder.PathDepth;
+                        try
+                        {
+                            found.Add(($"{read.Head}.{read.Field}", _encoder.Project(head, read.Field)));
+                        }
+                        catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                        {
+                            _encoder.TrimPath(depth);
+                        }
+                    }
+                    return;
+                }
+                foreach (var child in AstWalk.Children(node))
+                    Collect(child);
             }
         }
 
@@ -1434,7 +1510,8 @@ internal static partial class LandingProofGenerator
         var check = failing ?? landing.Checks[0];
         var rejection = LandingConstantJudge.RejectionSpelling(check, record);
         var remedies = new List<string>();
-        if (RestatedGuards.Spelled(check.Condition, CheckBindings(landing.Type, landing.Value)) is { } guard)
+        var bindings = CheckBindings(landing.Type, landing.Value);
+        if (RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings)) is { } guard)
             remedies.Add($"guard the landing with `if ({guard}) {{ … }}`");
         remedies.Add($"take the record as a `{record}` parameter, so the caller builds it");
         if (!landing.InLambda && rejection is not null)

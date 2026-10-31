@@ -385,7 +385,10 @@ public sealed class ConjectureSampler
                         $"binding `{b.Name}` is of type `{typeRef.Format()}`, {built.WhyNot}",
                         seed, 0, Decline.BindingDomain);
                 }
-                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(), [], built.Gen));
+                // The alias's checks also stand on the binding, so the
+                // value lands at its parameter as any alias value does.
+                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(),
+                    built.Gen is RecordGen { AliasChecks: var narrowed } ? narrowed : [], built.Gen));
                 continue;
             }
             if (baseName == "String")
@@ -1211,13 +1214,18 @@ public sealed class ConjectureSampler
         public override bool HasChecks => Element?.HasChecks == true;
     }
 
+    /// <param name="AliasChecks">The checks an alias over the record adds
+    /// (<c>type Rich: Account check value.Balance &gt;= 1000.0</c>), read
+    /// with <c>value</c> bound to the drawn record: a draw is kept only when
+    /// they hold too (review B2).</param>
     private sealed record RecordGen(
         string TypeName,
         IReadOnlyList<(string Name, ValueGen Gen)> Fields,
         IReadOnlyList<CheckClause> Checks,
-        IReadOnlyList<string> EqualityFields) : ValueGen
+        IReadOnlyList<string> EqualityFields,
+        IReadOnlyList<CheckClause> AliasChecks) : ValueGen
     {
-        public override bool HasChecks => Checks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
+        public override bool HasChecks => Checks.Count > 0 || AliasChecks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
     }
 
     /// <summary>How deep records nest inside the record a binding draws.
@@ -1319,7 +1327,12 @@ public sealed class ConjectureSampler
         }
         var equality = analysis.AggregateEqualityFor(name)?.EqualityFields
             ?? fields.Select(f => f.Name).ToList();
-        return (new RecordGen(name, drawnFields, checks, equality), null);
+        // A type that names the record through an alias narrows it with the
+        // alias's own checks, each alias on the chain's.
+        var recordAliasChecks = string.Equals(type.Name, name, StringComparison.Ordinal)
+            ? []
+            : analysis.CollectInheritedChecks(type.Name);
+        return (new RecordGen(name, drawnFields, checks, equality, recordAliasChecks), null);
     }
 
     /// <summary>
@@ -1368,7 +1381,10 @@ public sealed class ConjectureSampler
                         fields[name] = field;
                     }
                     var drawn = new RecordValue(record.TypeName, fields, record.EqualityFields);
-                    if (interp.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn)))
+                    // A check the interpreter cannot read throws, and the
+                    // case is unverified, never drawn from a wider domain.
+                    if (interp.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn))
+                        && (record.AliasChecks.Count == 0 || interp.ChecksHold(record.AliasChecks, ValueEnv(drawn))))
                         return drawn;
                     budget--;
                 }

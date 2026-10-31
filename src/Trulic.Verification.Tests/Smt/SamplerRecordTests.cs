@@ -296,4 +296,53 @@ pure Third(a: Account): Decimal
         Assert.True(claim.SampledCases > 0);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3008");
     }
+
+    // An alias over a record narrows it with checks of its own (review B2):
+    // a `Rich` is an Account whose balance is at least 100.
+    private const string Rich = @"
+type Rich: Account check value.Balance >= 100.0 rejects Poor(""a rich account holds a hundred"")
+";
+
+    [Fact]
+    public void ABindingOfAnAliasOverARecord_IsDrawnWithinTheAliasChecks()
+    {
+        // False of an Account its alias refuses (Balance 2), so a sampler
+        // that drew one would report it.
+        var r = Sample(@"
+module S
+" + Account + Rich + @"
+pure Third(r: Rich): Decimal
+  verify ""a third of a rich balance is at least 30"" forall (r) {
+    (r) >= 30.0
+  }
+{
+  return r.Balance / 3.0;
 }
+");
+        Assert.True(r.Outcome == ConjectureSampler.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
+        Assert.True(r.CasesRun > 0);
+    }
+
+    [Fact]
+    public void AFieldOfAnAliasOverARecord_IsDrawnWithinTheAliasChecks()
+    {
+        var r = Sample(@"
+module S
+" + Account + Rich + @"
+shape Vault {
+  Owner: Rich
+}
+
+pure Third(v: Vault): Decimal
+  verify ""a third of the owner's balance is at least 30"" forall (v) {
+    (v) >= 30.0
+  }
+{
+  return v.Owner.Balance / 3.0;
+}
+");
+        Assert.True(r.Outcome == ConjectureSampler.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
+        Assert.True(r.CasesRun > 0);
+    }
+}
+

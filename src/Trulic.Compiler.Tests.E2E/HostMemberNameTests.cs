@@ -116,6 +116,45 @@ public class HostMemberNameTests
             + $"in the table but compile: {string.Join(", ", table.Except(clashing))}");
     }
 
+    public static TheoryData<string, string> RecordFieldNames()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var name in ShapeEmitter.ReservedNames.Order(StringComparer.Ordinal))
+            data.Add("shape", name);
+        foreach (var name in EntityEmitter.ReservedNames.Order(StringComparer.Ordinal))
+            data.Add("entity", name);
+        return data;
+    }
+
+    /// <summary>
+    /// A field is a member of the record its shape or entity emits as, so a
+    /// field named after a member the record declares or inherits fails C#
+    /// as the declaration's own name does (review N2: a field <c>Create</c>
+    /// beside a <c>check</c>). Analysis refuses it (TRULIC2169), with or
+    /// without a check, so a check added later cannot break the field.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RecordFieldNames))]
+    public void AFieldNamedAfterAMemberOfItsRecord_IsRefused_AsItFailsCSharp(string kindName, string field)
+    {
+        var identity = kindName == "entity" ? "  Id: Uuid\n" : "";
+        string Declaration(bool withCheck) =>
+            "error Fault {\n  Low\n}\n\n"
+            + $"{kindName} Sample {{\n{identity}  {field}: Integer\n  K: Integer\n"
+            + (withCheck ? "  check K > 0 rejects Fault.Low\n" : "")
+            + "}\n";
+
+        Assert.Null(Build(Declaration(withCheck: true)).Assembly);
+        foreach (var withCheck in new[] { true, false })
+        {
+            var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse("module Test.Names\n\n" + Declaration(withCheck))])
+                .Diagnostics.Where(d => d.Code == "TRULIC2169").ToList();
+            Assert.True(refused.Any(d => d.Message.Contains($"the field `{field}`", StringComparison.Ordinal)),
+                $"{kindName} field `{field}` (check: {withCheck}) is not refused: "
+                + string.Join("; ", refused.Select(d => d.Message)));
+        }
+    }
+
     /// <summary>Emits the program past analysis, as the generator would emit
     /// a program analysis let through, and compiles it.</summary>
     private static (Assembly? Assembly, string Errors) Build(string declarations)

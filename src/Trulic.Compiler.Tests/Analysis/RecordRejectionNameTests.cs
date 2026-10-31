@@ -165,4 +165,30 @@ public class RecordRejectionNameTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }
+
+    // Review N7: `rejects Neg("…")` beside a function `Neg` read as a call
+    // to the function, a misleading TRULIC2115 at the message. It is a name
+    // clash, for a shape and an alias alike.
+    [Theory]
+    [InlineData("shape Account {\n  Balance: Integer\n\n  check Balance >= 0 rejects Neg(\"a balance is never negative\")\n}", "Shape 'Account'")]
+    [InlineData("type Room: Integer check value >= 0 rejects Neg(\"room is never negative\")", "Alias 'Room'")]
+    [InlineData("shape Account {\n  Balance: Integer\n\n  check Balance >= 0 rejects Neg\n}", "Shape 'Account'")]
+    public void AnInlineRejectionNamedLikeAFunction_IsTheClash_NotACallError(string declaration, string owner)
+    {
+        var diagnostics = Analyze("""
+            pure Neg(n: Integer): Integer
+              verify "negates" {
+                (1) == -1
+              }
+            {
+              return 0 - n;
+            }
+
+            """ + declaration + "\n");
+
+        var clash = Assert.Single(Errors(diagnostics));
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, clash.Code);
+        Assert.Equal($"{owner} names the rejection 'Neg', which is also a function.", clash.Message);
+    }
 }
+

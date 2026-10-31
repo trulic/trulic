@@ -282,6 +282,14 @@ public static class FunctionEmitter
         var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+        // The host builds the result, and its C# `with` copies a record
+        // without running a check, so the result is a host entry (#751,
+        // review B1): every record it holds is re-checked before Trulic reads
+        // it, and a failed check throws inside the `try`, which answers it
+        // as the extern's `Unexpected`.
+        var resultWalk = ExpressionEmitter.TypeAnalysis?.BindType(decl.ReturnType) is { } resultType
+            ? ExpressionEmitter.EntryWalk(resultType, "__result", indent + "    ")
+            : string.Empty;
 
         if (ExternContracts.TryGetExternResultErrorType(decl, out var errorType))
         {
@@ -301,7 +309,16 @@ public static class FunctionEmitter
             }
             sb.AppendLine($"{indent}try");
             sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    return {implName}({args});");
+            if (resultWalk.Length == 0)
+            {
+                sb.AppendLine($"{indent}    return {implName}({args});");
+            }
+            else
+            {
+                sb.AppendLine($"{indent}    var __result = {implName}({args});");
+                sb.Append(resultWalk);
+                sb.AppendLine($"{indent}    return __result;");
+            }
             sb.AppendLine($"{indent}}}");
             sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
             sb.AppendLine($"{indent}{{");
@@ -313,7 +330,16 @@ public static class FunctionEmitter
         var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+        if (resultWalk.Length == 0)
+        {
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+        }
+        else
+        {
+            sb.AppendLine($"{indent}    var __result = {implName}({args});");
+            sb.Append(resultWalk);
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>(__result);");
+        }
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine($"{indent}{{");

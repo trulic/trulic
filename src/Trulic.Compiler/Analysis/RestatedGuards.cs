@@ -48,21 +48,27 @@ internal static class RestatedGuards
 
     /// <summary>Whether <paramref name="check"/>, with
     /// <paramref name="bindings"/> read for the names it reads, is one of
-    /// <paramref name="holding"/>.</summary>
+    /// <paramref name="holding"/>. A name in <paramref name="unbound"/> (a
+    /// record's field the landing gives no value read here) has no spelling,
+    /// so a check that reads it is not restated: read bare, it would name
+    /// something else where the guard stands (review N3).</summary>
     public static bool Restates(
-        AstNode check, IReadOnlyDictionary<string, AstNode> bindings, HashSet<string> holding)
+        AstNode check, IReadOnlyDictionary<string, AstNode> bindings, HashSet<string> holding,
+        IReadOnlyCollection<string>? unbound = null)
     {
         if (holding.Count == 0)
             return false;
-        var bound = Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal));
+        var bound = Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal), unbound);
         return bound is not null && holding.Contains(TrulicExpressionFormatter.Format(bound));
     }
 
     /// <summary><paramref name="check"/> as source, with
     /// <paramref name="bindings"/> read for the names it reads: the guard
-    /// that restates it. Null where a form is not read here.</summary>
-    public static string? Spelled(AstNode check, IReadOnlyDictionary<string, AstNode> bindings) =>
-        Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal)) is { } bound
+    /// that restates it. Null where a form is not read here, or where it
+    /// reads a name in <paramref name="unbound"/>.</summary>
+    public static string? Spelled(
+        AstNode check, IReadOnlyDictionary<string, AstNode> bindings, IReadOnlyCollection<string>? unbound = null) =>
+        Bind(check, bindings, shadowed: new HashSet<string>(StringComparer.Ordinal), unbound) is { } bound
             ? TrulicExpressionFormatter.Format(bound)
             : null;
 
@@ -81,12 +87,18 @@ internal static class RestatedGuards
     /// <summary><paramref name="node"/> with each bound name replaced, or
     /// null where a lambda shadows a bound name or a form is not read
     /// here.</summary>
-    private static AstNode? Bind(AstNode node, IReadOnlyDictionary<string, AstNode> bindings, HashSet<string> shadowed)
+    private static AstNode? Bind(
+        AstNode node, IReadOnlyDictionary<string, AstNode> bindings, HashSet<string> shadowed,
+        IReadOnlyCollection<string>? unbound)
     {
-        AstNode? Recurse(AstNode child) => Bind(child, bindings, shadowed);
+        AstNode? Recurse(AstNode child) => Bind(child, bindings, shadowed, unbound);
 
         switch (node)
         {
+            case IdentifierExpr id when !shadowed.Contains(id.Name) && unbound?.Contains(id.Name) == true:
+                return null;
+            case QualifiedIdentifierExpr dotted when !shadowed.Contains(dotted.Parts[0]) && unbound?.Contains(dotted.Parts[0]) == true:
+                return null;
             case IdentifierExpr id when !shadowed.Contains(id.Name) && bindings.TryGetValue(id.Name, out var value):
                 // Inside a lambda, a value that names the lambda's parameter
                 // would be captured by it.
@@ -133,7 +145,7 @@ internal static class RestatedGuards
             {
                 // A lambda's parameter hides a binding of its name in its body.
                 var inner = new HashSet<string>(shadowed, StringComparer.Ordinal) { lambda.Parameter };
-                return Bind(lambda.Body, bindings, inner) is { } body ? lambda with { Body = body } : null;
+                return Bind(lambda.Body, bindings, inner, unbound) is { } body ? lambda with { Body = body } : null;
             }
             default:
                 return null;

@@ -352,8 +352,12 @@ public static class VerifyRunner
 
     /// <summary>
     /// Attribute each unproven-landing error and each sure failure of a
-    /// carried landing (#751) to the module its row names, so it prints with its file as any analysis error does. Every
-    /// other module-VC diagnostic stays unattributed, as before.
+    /// carried landing (#751) to the module its row names, so it prints with
+    /// its file as any analysis error does. A landing's row (and a generic
+    /// seed's) stands where its error does; an arrow's error stands at its
+    /// update while its row stands at the arrow, so an arrow's error is found
+    /// by its row's message, which is the error's and its help (review N1).
+    /// Every other module-VC diagnostic stays unattributed, as before.
     /// </summary>
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
         ModuleVcGenerator.Output output,
@@ -362,6 +366,9 @@ public static class VerifyRunner
     {
         var rows = output.Results
             .Where(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified)
+            .ToList();
+        var arrows = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation && r.State != VerificationState.Verified)
             .ToList();
         foreach (var diagnostic in output.Diagnostics)
         {
@@ -375,6 +382,17 @@ public static class VerifyRunner
                     var file = modulePaths.ToList().IndexOf(rows[at].SourceFile);
                     module = file >= 0 ? modules[file].Name : null;
                     rows.RemoveAt(at);
+                }
+                else if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
+                {
+                    var shown = diagnostic.Help is null ? diagnostic.Message : diagnostic.Message + "\n" + diagnostic.Help;
+                    var arrow = arrows.FindIndex(r => string.Equals(r.Message, shown, StringComparison.Ordinal));
+                    if (arrow >= 0)
+                    {
+                        var file = modulePaths.ToList().IndexOf(arrows[arrow].SourceFile);
+                        module = file >= 0 ? modules[file].Name : null;
+                        arrows.RemoveAt(arrow);
+                    }
                 }
             }
             yield return new ModuleDiagnostic(module, diagnostic);
@@ -509,8 +527,8 @@ public static class VerifyRunner
             var type = thrown.Groups["alias"].Value;
             return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                 DiagnosticCodes.SureLandingFailure,
-                $"{what} is not a valid {type}: {message}. The build read it, and it fails on every read, "
-                + "so a declared rejection does not make it valid.",
+                $"{what} is not a valid {type}: {WhyNotValid(message, type, module, modules)}. The build read it, "
+                + "and it fails on every read, so a declared rejection does not make it valid.",
                 DiagnosticSeverity.Error, at)
             {
                 Help = $"build a {type} its checks accept.",
@@ -523,6 +541,36 @@ public static class VerifyRunner
         {
             Help = $"build the {owner} from values the build can read, such as constants and calls that do not throw.",
         });
+    }
+
+    /// <summary>
+    /// Why a record's guard refused a value, after "is not a valid T: " (review
+    /// N5): the check's message, which the guard's own "Not a valid T: …"
+    /// carries; else, for a record with one check, the check and its
+    /// rejection; else that it fails one of the record's checks.
+    /// </summary>
+    private static string WhyNotValid(string thrown, string type, ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    {
+        var prefix = $"Not a valid {type}";
+        if (!thrown.StartsWith(prefix, StringComparison.Ordinal))
+            return thrown;
+        var said = thrown[prefix.Length..].TrimEnd('.');
+        if (said.StartsWith(": ", StringComparison.Ordinal) && said.Length > 2)
+            return said[2..];
+        var checks = new[] { module }.Concat(modules)
+            .SelectMany(m => m.Declarations)
+            .Select(d => d switch
+            {
+                ShapeDecl shape when shape.Name == type => shape.Checks,
+                EntityDecl entity when entity.Name == type => entity.Checks,
+                _ => null,
+            })
+            .FirstOrDefault(found => found is not null);
+        if (checks is not { Count: 1 })
+            return $"it fails one of {type}'s checks";
+        var rejection = LandingConstantJudge.RejectionSpelling(checks[0], type);
+        return $"it fails `{Trulic.Verification.Smt.LandingProofGenerator.Describe(checks[0].Condition)}`"
+            + (rejection is null ? "" : $" ({rejection})");
     }
 
     /// <summary>

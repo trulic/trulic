@@ -152,6 +152,16 @@ public class TransitionRecordProofTests
     }
 
     [Fact]
+    public void AnArrowsError_IsAttributedToItsModule_SoItPrintsWithItsFile()
+    {
+        // Review N1: an arrow's TRULIC3020 printed with no file, since only a
+        // landing row named its module.
+        var arrows = _run.ModuleDiagnostics.Where(d => d.Diagnostic.Code == Unproven).ToList();
+        Assert.NotEmpty(arrows);
+        Assert.All(arrows, d => Assert.Equal("Wallets.Records", d.ModuleName));
+    }
+
+    [Fact]
     public void AFactsUpdateTheGateCannotProve_IsUnproven()
     {
         var error = UnprovenAt("Debited { Amount: a }: _ => with { Total: Total - a }");

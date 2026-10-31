@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -1146,6 +1147,28 @@ public sealed partial class TypeChecker
 
     private void CheckWithExpr(WithExpr withExpr)
     {
+        // An alias over a record emits as a value that holds the record, with
+        // no fields of its own, so a `with` over it copies nothing a field
+        // names (review N4). Copy the record itself.
+        if (_activeAnalysis is { } analysis
+            && analysis.Typed.TypeOf(withExpr.Base) is { } baseType
+            && analysis.ResolveBaseType(baseType) is { AliasHops: > 0 } aliased
+            && analysis.DeclarationOf(aliased.Base)?.Declaration is (ShapeDecl or EntityDecl) and var record)
+        {
+            var kind = record is ShapeDecl ? "shape" : "entity";
+            var recordName = aliased.Base.Type.Format();
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidFieldAccess,
+                $"`with` copies a shape or an entity, and `{TrulicExpressionFormatter.Format(withExpr.Base)}` is a "
+                + $"`{baseType.Type.Format()}`, an alias over the {kind} `{recordName}`: the alias has no fields to set.",
+                DiagnosticSeverity.Error,
+                withExpr.Location)
+            {
+                Help = $"bind the value as the {kind} first (`let r: {recordName} = …;`), then copy `r` with `with`.",
+            });
+            return;
+        }
+
         // Determine the shape from the base expression
         if (withExpr.Base is IdentifierExpr || withExpr.Base is QualifiedIdentifierExpr)
         {
@@ -1518,6 +1541,20 @@ public sealed partial class TypeChecker
                 });
                 continue;
             }
+            // `rejects Neg("…")` beside a function `Neg` reads as a call to
+            // the function (review N7): a name clash, not a call error.
+            if (BareFunctionNames().Contains(form.Variant))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"{kind} '{owner}' names the rejection '{form.Variant}', which is also a function.",
+                    DiagnosticSeverity.Error,
+                    check.RejectsExpr.Location)
+                {
+                    Help = $"Rename the rejection, for example `{owner}{form.Variant}`, or the function.",
+                });
+                continue;
+            }
             var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal));
             var member = clash is null
                 ? errors.FirstOrDefault(e => e.Declares(form.Variant))
@@ -1538,6 +1575,18 @@ public sealed partial class TypeChecker
                     : $"Rename the {lowered}'s rejection.",
             });
         }
+    }
+
+    private HashSet<string>? _bareFunctionNames;
+
+    /// <summary>The functions the checked module calls by their bare name:
+    /// its own, and those of a module it imports without an alias.</summary>
+    private HashSet<string> BareFunctionNames()
+    {
+        if (_bareFunctionNames is not null)
+            return _bareFunctionNames;
+        _bareFunctionNames = InlineRejectionClash.BareFunctionNames(_checkedModule!, _allModules ?? []);
+        return _bareFunctionNames;
     }
 
     // -----------------------------------------------------------------------

@@ -365,8 +365,15 @@ internal static partial class LandingProofGenerator
                 .Select(e => (Name: e.Key, Term: e.Value))
                 .Concat(host.Fields.Where(f => before.ContainsKey(f.Name)).Select(f => (Name: f.Name, Term: before[f.Name])))
                 .ToList();
+            // A field of a name the update reads (a fact's payload binding,
+            // `evt.Amount`) is shown by its value too (review N5).
+            var shownNodes = arrow.Arrow.WithUpdates.Select(u => u.Value)
+                .Concat(arrow.Arrow.TargetVariant is { } shownTarget ? [shownTarget] : Array.Empty<AstNode>())
+                .ToList();
+            var fieldReads = FieldReadTerms(shownNodes, reading.Env);
             var evaluations = new List<Expr> { holds };
             evaluations.AddRange(inputs.Select(i => i.Term));
+            evaluations.AddRange(fieldReads.Select(r => r.Term));
             var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
             if (answer.Status == Status.SATISFIABLE && answer.Leans)
                 return CannotProve($"how the host rounds `{Shown()}`", VerificationState.Refused, VerificationFailureReason.RefusedOperator);
@@ -378,10 +385,8 @@ internal static partial class LandingProofGenerator
                 {
                     var found = solver.Model;
                     var model = SmallModel(solver, evaluations, inputs, found);
-                    // The names the update reads and the fields the check reads.
-                    var shownNodes = arrow.Arrow.WithUpdates.Select(u => u.Value)
-                        .Concat(arrow.Arrow.TargetVariant is { } t ? [t] : Array.Empty<AstNode>())
-                        .ToList();
+                    // The names the update reads, the fields the check reads,
+                    // and the fields of a name the update reads.
                     var shownInputs = inputs
                         .Where(input => read.Contains(input.Name) && fieldNames.Contains(input.Name)
                             || shownNodes.Any(node => FreeIdentifiers.ReferencesName(node, input.Name)
@@ -390,6 +395,10 @@ internal static partial class LandingProofGenerator
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
+                    shownInputs.AddRange(fieldReads
+                        .Select(read => (read.Spelled, Value: Z3Values.Render(model.Eval(read.Term))))
+                        .Where(read => Z3Values.IsLiteral(read.Value))
+                        .Select(read => $"{read.Spelled} = {read.Value}"));
                     var rejection = LandingConstantJudge.RejectionSpelling(check, host.Name);
                     var found2 = shownInputs.Count > 0
                         ? $"Z3 found that for {string.Join(", ", shownInputs)} it fails"
