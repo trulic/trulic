@@ -259,6 +259,56 @@ public sealed class MutationGateTests : IDisposable
             AfterSummary(output));
     }
 
+    // An else arm no row takes. The project makes TRULIC3005 a warning, so the
+    // build passes and `--update-baseline` may write.
+    private const string UntakenArmSource = """
+        module Examples.MutationUntakenArm
+
+        pure Step(n: Integer, up: Boolean): Integer
+          verify "step" {
+            (1, true) == 2
+          }
+        {
+          if (up) {
+            return n + 1;
+          } else {
+            return n - 1;
+          }
+        }
+        """;
+
+    /// <summary>
+    /// The variant inside the else arm TRULIC3005 names is not mutated (#302),
+    /// so no survivor is reported for it, and the written baseline records
+    /// nothing for it: the declaration's entry is its two hashes, with no
+    /// acceptance. Only the then arm's `+` is mutated, and its row kills it.
+    /// </summary>
+    [Fact]
+    public void AVariantOnAnUntakenArm_IsNotMutated_AndTheBaselineRecordsNothingForIt()
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+
+        var (exit, output) = Compile("--update-baseline");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains(
+            "  WRN TRULIC3005 Untaken.trulic(10,10): Step: else branch of `if (up)` (line 10) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            Flat($"Mutation baseline written to {BaselinePath}.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n"),
+            Flat(AfterSummary(output)));
+        Assert.Equal(
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
+            + "    \"Examples.MutationUntakenArm.Step\": {\n"
+            + "      \"Logic\": \"b8e0efcc793c1f00\",\n"
+            + "      \"Rows\": \"4eb76f4981418270\"\n"
+            + "    }\n  }\n}\n",
+            File.ReadAllText(BaselinePath));
+    }
+
     // The two hashes of StrengthenedSource's ParcelFee, as the baseline stores them.
     private const string StrengthenedLogic = "1ffe730ce36fea5c";
     private const string StrengthenedRows = "ee312d92920b2c4b";
@@ -959,7 +1009,9 @@ public sealed class MutationGateTests : IDisposable
     {
         // An empty failing set passes the build, but the failing row still
         // measured nothing: the baseline would accept the logic it judges.
-        Write("trulic.json", """{ "verify": { "failOn": [] } }""");
+        // A failed row takes no outcome, so TRULIC3005 names both sides of
+        // the `if`; as a warning it leaves the build to the failing set.
+        Write("trulic.json", """{ "verify": { "failOn": [] }, "diagnostics": { "TRULIC3005": "warning" } }""");
         Write("Failing.trulic", FailingRowSource);
 
         var (exit, output) = Compile("--update-baseline");

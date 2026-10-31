@@ -43,7 +43,19 @@ public sealed class MutationRunnerTests : IDisposable
     /// <summary>Write sources, run the full baseline pipeline, and assert the
     /// baseline gate accepts it (which subsumes analysis-clean: the gate
     /// refuses on any error diagnostic).</summary>
-    private MutationBaseline Baseline(params string[] sources)
+    private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
+
+    /// <summary>A project with TRULIC3005 off: an outcome no row takes is
+    /// not named, so the variants inside it are generated and the coverage
+    /// pre-filter classifies them.</summary>
+    private static readonly Trulic.Compiler.Config.TrulicProjectConfig UntakenOutcomesOff = new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+        {
+            ["TRULIC3005"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+        });
+
+    private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
         var paths = new List<string>();
         foreach (var source in sources)
@@ -52,7 +64,7 @@ public sealed class MutationRunnerTests : IDisposable
             File.WriteAllText(path, source);
             paths.Add(path);
         }
-        var result = MutationBaseline.Run(paths);
+        var result = MutationBaseline.Run(paths, config);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         return result.Value;
     }
@@ -640,31 +652,57 @@ public sealed class MutationRunnerTests : IDisposable
 
     // ---- (i) coverage pre-filter ---------------------------------------------
 
+    // One row, taking the then-arm only: the else arm is an outcome no row
+    // takes.
+    private const string UntakenElseSource = """
+        module Probe.MutationCoverage
+
+        pure Step(n: Integer): Integer
+          verify "step" {
+            (1) == 2
+          }
+        {
+          if (n > 0) {
+            return n + 1;
+          } else {
+            return n - 1;
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A variant inside an outcome TRULIC3005 names is not in the report
+    /// (#302): no row reaches it, which TRULIC3005 already says, so a run
+    /// would only add a survivor for the same reason. The rest of the
+    /// declaration is mutated as before.
+    /// </summary>
+    [Fact]
+    public void AVariantOnAnUntakenArm_IsNotInTheReport()
+    {
+        var baseline = Baseline(UntakenElseSource);
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var report = runner.Run(baseline);
+
+        var untaken = Assert.Single(baseline.UntakenOutcomes);
+        Assert.Equal("Probe.MutationCoverage.Step", untaken.Key);
+        Assert.Equal(
+            [">", "+"],
+            report.Variants.Select(v => v.Variant.Original));
+        Assert.Equal(2, stage.Invocations);
+    }
+
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {
-        // One row, taking the then-arm only. Variants: the condition swap
-        // (outside any outcome span → both, i.e. the one, row selected), the
-        // then-arm swap (reached by the row), and the else-arm swap (reached
-        // by nothing — classified Indistinguishable with zero executions).
-        const string source = """
-            module Probe.MutationCoverage
-
-            pure Step(n: Integer): Integer
-              verify "step" {
-                (1) == 2
-              }
-            {
-              if (n > 0) {
-                return n + 1;
-              } else {
-                return n - 1;
-              }
-            }
-            """;
+        // With TRULIC3005 off the else arm is not named, so its variant is
+        // generated. Variants: the condition swap (outside any outcome span →
+        // both, i.e. the one, row selected), the then-arm swap (reached by
+        // the row), and the else-arm swap (reached by nothing — classified
+        // Indistinguishable with zero executions).
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage);
-        var report = runner.Run(Baseline(source));
+        var report = runner.Run(Baseline(UntakenOutcomesOff, UntakenElseSource));
 
         Assert.Equal(3, report.Variants.Count);
         var byOriginal = report.Variants.ToDictionary(v => v.Variant.Original, StringComparer.Ordinal);
@@ -777,8 +815,9 @@ public sealed class MutationRunnerTests : IDisposable
         var a = Render(first.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 4 }));
         var b = Render(second.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 1 }));
 
-        // Share: guard deletion, `>`, `/`. Step: `>`, `+`, `-`.
-        Assert.Equal(6, a.Count);
+        // Share: guard deletion, `>`, `/`. Step: `>`, `+`; its else arm is
+        // untaken, so its `-` is not generated.
+        Assert.Equal(5, a.Count);
         Assert.Equal(a, b);
 
         // Ordering is module order, then site location.

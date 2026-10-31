@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Mutation;
 
@@ -136,6 +138,17 @@ internal sealed class MutationOracleIndex
             }
         }
         return required;
+    }
+
+    /// <summary>The outcomes <see cref="RequiredSteps"/> names, by the key
+    /// coverage names them by.</summary>
+    public IReadOnlyList<OutcomeKey> RequiredOutcomes(MutationVariant variant)
+    {
+        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites)) return [];
+        var byId = sites.ToDictionary(site => site.BranchId);
+        return [.. RequiredSteps(variant)
+            .Where(step => byId.ContainsKey(step.BranchId))
+            .Select(step => OutcomeKey.At(byId[step.BranchId].Location, byId[step.BranchId].Kind, step.OutcomeId))];
     }
 
     /// <summary>

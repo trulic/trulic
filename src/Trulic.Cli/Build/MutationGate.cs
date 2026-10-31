@@ -39,9 +39,13 @@ internal static class MutationGate
     /// acceptances the build honoured (null when the step did not judge them).
     /// <paramref name="hasErrorDiagnostics"/> stops it: a run with error
     /// diagnostics is no baseline to measure variants against. A failed row
-    /// does not: only its own declaration is skipped (Q48).
-    /// <paramref name="hasFailingStates"/> refuses <c>--update-baseline</c>,
-    /// which would record logic those rows did not pass.
+    /// does not: only its own declaration is skipped (Q48). Nor does an
+    /// untaken outcome (TRULIC3005), which the caller leaves out of
+    /// <paramref name="hasErrorDiagnostics"/>: the variants inside it are left
+    /// out of the run (#302).
+    /// <paramref name="hasFailingStates"/> (a failing row state or an untaken
+    /// outcome) refuses <c>--update-baseline</c>, which would record logic
+    /// those rows did not pass.
     /// </summary>
     public static MutationGateResult Run(
         TrulicRoot system,
