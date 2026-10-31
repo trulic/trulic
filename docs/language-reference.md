@@ -6536,7 +6536,7 @@ pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
 - The original `order` remains unchanged
 
 The base is a shape, an entity or the union case a pattern binds (`Green g => g with { Level: 2 }`).
-Any other value has no fields to set: `n with { X: 1 }` over an `Integer`, a `String`, a list, an
+Any other value has no fields to set: `n with { X: 1 }` over an `Integer`, a `String`, a list, a map's entry, an
 option, an enum or a whole union is **`TRULIC2010`**, and over a union the help names a case to match
 and copy. An alias over a record (`type Rich: Account check value.Balance >= 1000`) holds the record
 rather than its fields, so `r with { Balance: 0 }` over a `Rich` is `TRULIC2010` too: bind the record

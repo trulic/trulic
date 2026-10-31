@@ -354,12 +354,12 @@ public static partial class ExpressionEmitter
         && CarriesChecks(open, typeParametersCarry: true);
 
     /// <summary>The runtime interface a value with checks implements.</summary>
-    internal const string RecheckedInterface = "global::Trulic.Runtime.IRechecked";
+    internal const string RecheckedInterface = EmittedTypeNames.IRechecked;
 
     /// <summary>The runtime walk of a value whose type an entry knows only
     /// through a type parameter.</summary>
     internal static string RuntimeEntryWalk(string value, string indent) =>
-        $"{indent}global::Trulic.Runtime.EntryVerify.Value({value});\n";
+        $"{indent}{EmittedTypeNames.EntryVerify}.Value({value});\n";
 
     /// <summary>
     /// The <c>__Verify</c> of a shape, an entity or a union whose values can
@@ -429,7 +429,7 @@ public static partial class ExpressionEmitter
         // A generic entry knows a value of its type parameter only at run
         // time: the value walks itself, its own type arguments resolved there.
         var runtimeVerifiers = string.Concat(typeParameters.Select(parameter =>
-            $", global::Trulic.Runtime.EntryVerify.For<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>()"));
+            $", {EmittedTypeNames.EntryVerify}.For<{Spell(new BoundType(TypeRef.Simple(parameter.Name), parameter, []))}>()"));
         sb.AppendLine();
         sb.AppendLine($"    void {RecheckedInterface}.Recheck() => __Verify(this{runtimeVerifiers});");
     }

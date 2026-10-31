@@ -1165,6 +1165,13 @@ public sealed partial class TypeChecker
             _ => null,
         };
 
+    /// <summary>A value's type as a <c>with</c> refusal names it: a map's
+    /// entry in the entry rule's words (#1143), any other as written.</summary>
+    private static string Described(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: "Entry" } && type.TypeArguments.Count == 2
+            ? $"an entry of a `Map<{type.TypeArguments[0].Type.Format()}, {type.TypeArguments[1].Type.Format()}>`"
+            : $"a `{type.Type.Format()}`";
+
     /// <summary>A case of <paramref name="union"/> a pattern binds with
     /// fields to copy, for the help line: the first inline case with a
     /// payload, else the first type case.</summary>
@@ -1209,8 +1216,8 @@ public sealed partial class TypeChecker
                 : fieldless.Union is not null ? ", a union" : string.Empty;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.InvalidFieldAccess,
-                $"`with` copies a shape or an entity, and `{TrulicExpressionFormatter.Format(withExpr.Base)}` is a "
-                + $"`{valueType.Type.Format()}`{aliasClause}, which has no fields to set.",
+                $"`with` copies a shape or an entity, and `{TrulicExpressionFormatter.Format(withExpr.Base)}` is "
+                + $"{Described(valueType)}{aliasClause}, which has no fields to set.",
                 DiagnosticSeverity.Error,
                 withExpr.Location)
             {

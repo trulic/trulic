@@ -674,9 +674,11 @@ runtime/Collation | rejected [TRULIC2003]
 runtime/DayOfWeek | rejected [TRULIC2003]
 runtime/DaylightSavingFault | rejected [TRULIC2003]
 runtime/DomainOutcome | clean
+runtime/EntryVerify | clean
 runtime/ExternFault | rejected [TRULIC2003]
 runtime/IDomainEvent | clean
 runtime/IDomainIntent | clean
+runtime/IRechecked | clean
 runtime/IRejectionUnion | clean
 runtime/IVerificationRunContext | clean
 runtime/Landing | clean
