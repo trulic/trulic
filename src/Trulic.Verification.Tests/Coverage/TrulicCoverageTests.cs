@@ -1660,6 +1660,27 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
+    public void ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly()
+    {
+        // Review N1: each count names its side. The crashed row's outcome
+        // (9:If:1) and its line 10 count in the report and meet no
+        // obligation; the obligation side lists the outcome as unmet.
+        var run = RunSource("Unverified.trulic", UnverifiedSource);
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+
+        Assert.Equal(
+            ["9 reported=2 obliged=1 report=True obligation=True",
+             "10 reported=0 obliged=0 report=True obligation=False",
+             "11 reported=0 obliged=0 report=False obligation=False",
+             "13 reported=0 obliged=0 report=True obligation=True"],
+            fn.Lines.Select(l => $"{l.Line} reported={l.ReportedOutcomes} obliged={l.ObligedOutcomes} report={l.CountsInReport} obligation={l.MeetsObligation}"));
+        Assert.Equal(
+            ["9:If:1 UnverifiedOnly"],
+            fn.UnmetObligations().Select(o => $"{o.Key.Line}:{o.Key.Kind}:{o.Key.OutcomeId} {o.Evidence}"));
+    }
+
+    [Fact]
     public void CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine()
     {
         var run = RunSource("Unverified.trulic", UnverifiedSource);

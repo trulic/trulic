@@ -87,6 +87,11 @@ travel together.
   kinds the report counts and which meet an obligation are `CountsInReport`
   and `MeetsObligation` in `src/Trulic.Verification/CoveragePolicy.trulic`
   (`CoverageEvidencePolicyTests.ReportAndObligation_SplitEveryKind_AnUnverifiedRowCountsInTheReportOnly`).
+  Each count names its side: a line's `ReportedOutcomes` is the report's
+  figure, `ObligedOutcomes` the outcomes that meet an obligation, and a
+  function's `UnmetObligations()` lists the outcomes that owe one and do not
+  meet it, a crashed row's among them
+  (`TrulicCoverageTests.ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly`).
 
 ## What a proof covers
 

@@ -90,8 +90,26 @@ public sealed record LineCoverage(int Line, int Hits, int CoveredOutcomes, int T
     public IReadOnlyList<OutcomeCoverage> Outcomes { get; init; } = Array.Empty<OutcomeCoverage>();
 
     /// <summary>Decision lines only: the outcomes the report counts as
-    /// covered (<see cref="OutcomeCoverage.CountsInReport"/>).</summary>
-    public int CreditedOutcomes => Outcomes.Count(o => o.CountsInReport);
+    /// covered (<see cref="OutcomeCoverage.CountsInReport"/>), an
+    /// <c>Unverified</c> row's included. A report's figure, never an
+    /// obligation's: that is <see cref="ObligedOutcomes"/>.</summary>
+    public int ReportedOutcomes => Outcomes.Count(o => o.CountsInReport);
+
+    /// <summary>Decision lines only: the outcomes whose evidence meets a
+    /// coverage obligation (<see cref="OutcomeCoverage.MeetsObligation"/>); an
+    /// outcome only an <c>Unverified</c> row ran is not one of them.</summary>
+    public int ObligedOutcomes => Outcomes.Count(o => o.MeetsObligation);
+
+    /// <summary>Whether the report counts the line as run
+    /// (<see cref="CoverageEvidencePolicy.CountsInReport"/> of
+    /// <see cref="Evidence"/>).</summary>
+    public bool CountsInReport => CoverageEvidencePolicy.CountsInReport(Evidence);
+
+    /// <summary>Whether the line's evidence meets a coverage obligation
+    /// (<see cref="CoverageEvidencePolicy.MeetsObligation"/> of
+    /// <see cref="Evidence"/>): false for a line only an <c>Unverified</c> row
+    /// ran. A dead line owes none; its <see cref="Evidence"/> says so.</summary>
+    public bool MeetsObligation => CoverageEvidencePolicy.MeetsObligation(Evidence);
 }
 
 /// <summary>
@@ -148,6 +166,14 @@ public sealed record FunctionCoverage(
 
     /// <summary>How the body's outcomes split by evidence.</summary>
     public EvidenceMix Mix => EvidenceMix.Of(Outcomes);
+
+    /// <summary>The body's outcomes that owe a coverage obligation and do
+    /// not meet it (<see cref="OutcomeCoverage.MeetsObligation"/>): every
+    /// outcome but a dead one whose evidence is not a row that finished, a
+    /// proof or a sample. An outcome only an <c>Unverified</c> row ran is
+    /// one of them.</summary>
+    public IEnumerable<OutcomeCoverage> UnmetObligations() =>
+        Outcomes.Where(o => o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation);
 }
 
 /// <summary>
