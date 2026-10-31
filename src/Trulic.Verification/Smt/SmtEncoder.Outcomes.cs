@@ -90,7 +90,7 @@ internal sealed partial class SmtEncoder
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
                 var width = BindIntoSlot(z3Const, type, name);
-                _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
+                SeedInputBaseType(z3Const, type);
                 AddInputWidthBound(z3Const, width);
                 AddRepresentableInputBound(z3Const, type);
                 env.Bind(name, z3Const);

@@ -2742,12 +2742,8 @@ internal sealed class ModuleAnalysis
             || BindType(written) is not { } bound
             || ResolveBaseType(bound)?.Base is not { } baseType)
             return null;
-        if (baseType.Identity is BoundTypeIdentity.Declared declared
-            && VariantDomains.TypeDeclaringModule(_module, declared.Name, _moduleLookup) is { } here
-            && !string.Equals(here.Name, declared.ModuleName, StringComparison.Ordinal)
-            && !FieldsReadAlike(DeclarationOf(baseType)?.Declaration, NamedRecord(here, declared.Name)))
-            return $"`{typeName}.{memberName}` is `{declared.ModuleName}`'s `{declared.Name}`, "
-                + $"and `{declared.Name}` here names `{here.Name}`'s";
+        if (ShadowedDeclarationRefusal(baseType, $"`{typeName}.{memberName}`") is { } shadowed)
+            return shadowed;
         var boundName = baseType.Identity switch
         {
             BoundTypeIdentity.Declared d => d.Name,
@@ -2763,6 +2759,29 @@ internal sealed class ModuleAnalysis
         return null;
     }
 
+    /// <summary>
+    /// Why an input of <paramref name="type"/> would misread in this module,
+    /// or null when it would not (#1276, review B9). The encoder tags an
+    /// input with the bare name of its bound base, and every read off it
+    /// looks that name up here, so an alias chain that ends at another
+    /// module's record (or union) whose name this module gives to a
+    /// declaration that does not read alike refuses. The input's own type is
+    /// spelled here; the base its chain binds need not be.
+    /// </summary>
+    public string? InputReadRefusal(BoundType type) =>
+        ResolveBaseType(type)?.Base is { } baseType
+            ? ShadowedDeclarationRefusal(baseType, $"`{type.Type.Name}`")
+            : null;
+
+    private string? ShadowedDeclarationRefusal(BoundType baseType, string subject) =>
+        baseType.Identity is BoundTypeIdentity.Declared declared
+        && VariantDomains.TypeDeclaringModule(_module, declared.Name, _moduleLookup) is { } here
+        && !string.Equals(here.Name, declared.ModuleName, StringComparison.Ordinal)
+        && !FieldsReadAlike(DeclarationOf(baseType)?.Declaration, NamedRecord(here, declared.Name))
+            ? $"{subject} is `{declared.ModuleName}`'s `{declared.Name}`, "
+              + $"and `{declared.Name}` here names `{here.Name}`'s"
+            : null;
+
     private static AstNode? NamedRecord(ModuleDecl module, string name) =>
         module.Declarations.FirstOrDefault(d =>
             d is ShapeDecl shape && string.Equals(shape.Name, name, StringComparison.Ordinal)
@@ -2773,8 +2792,10 @@ internal sealed class ModuleAnalysis
     /// reads what the same read off <paramref name="named"/> does: two
     /// non-generic records of one kind, with the same fields in the same
     /// order, each binding the same non-generic base through the same alias
-    /// declarations. A record check is not a member read: the domains read
-    /// it off the bound declaration (#1241). Anything else is not alike.
+    /// declarations, and, for two entities, the same identity: the encoder
+    /// reads a record's declared equality by name too (review B10). A record
+    /// check is not a member read: the domains read it off the bound
+    /// declaration (#1241). Anything else is not alike.
     /// </summary>
     private bool FieldsReadAlike(AstNode? bound, AstNode? named)
     {
@@ -2785,6 +2806,10 @@ internal sealed class ModuleAnalysis
             _ => (null, 0),
         };
         if (bound is null || named is null || bound.GetType() != named.GetType()) return false;
+        if (bound is EntityDecl boundEntity && named is EntityDecl namedEntity
+            && !EntityIdentityAnalyzer.ResolveForCodeGen(boundEntity)
+                .SequenceEqual(EntityIdentityAnalyzer.ResolveForCodeGen(namedEntity), StringComparer.Ordinal))
+            return false;
         var (boundFields, boundArity) = Shape(bound);
         var (namedFields, namedArity) = Shape(named);
         if (boundFields is null || namedFields is null || boundArity != 0 || namedArity != 0

@@ -335,4 +335,222 @@ public sealed class AliasResolutionProofTests : IDisposable
             "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 20) is falsifiable — counter-example: x = Box { Inner: Bag { Quantity: 0 } }",
             CheckedBoxClaim("every box holds a hundred or more", "(x) == 1"));
     }
+
+    // ----------------------------------------------------------------------
+    // Review pass 6: an input over a library record (B9, C1, C1b), entity
+    // identity (B10, B1), and a union payload's alias (B11, C3).
+    // ----------------------------------------------------------------------
+
+    /// <summary>Review C1's library: <c>Crate</c> is an alias over its
+    /// <c>Box</c>, whose <c>Quantity</c> is the library's <c>Qty</c>, zero or
+    /// more; <c>Ev</c>'s <c>Add</c> carries one too. <c>Zero</c> builds a
+    /// crate holding <paramref name="held"/>.</summary>
+    private static string CrateLibrary(int held) => $$"""
+        module Test.Lib
+
+        error E {
+          Bad
+        }
+
+        type Qty: Integer
+          check value >= 0 rejects E.Bad
+          verify "q" {
+            (-1) rejects E.Bad
+            (0) == 0
+          }
+
+        shape Box {
+          Quantity: Qty
+        }
+
+        type Crate: Box
+
+        union Ev {
+          Add(N: Qty)
+          Clear
+        }
+
+        pure Zero(n: Integer): Crate
+          verify "z" {
+            (1) == Box { Quantity: {{held}} }
+          }
+        {
+          return Box { Quantity: {{held}} };
+        }
+        """;
+
+    private const string CrateReason =
+        "encoder could not translate construct: `Crate` is `Test.Lib`'s `Box`, and `Box` here names `Test.App`'s";
+
+    private const string CrateRefusal =
+        "forall_Level_always_one Unverified " + CrateReason + "\n"
+        + "TRULIC3007 24: Forall claim 'always one' on `Test.App.Level` undischarged: " + CrateReason;
+
+    /// <summary>Review C1 and C1b: a claim over a <c>Crate</c>, beside this
+    /// module's own <c>Box</c>, whose <c>Quantity</c> is a hundred or more.
+    /// The row reads the library's crate holding <paramref name="held"/>;
+    /// without <paramref name="localBox"/> this module declares no <c>Box</c>.</summary>
+    private string CrateClaim(int held, int rowAnswer, bool localBox = true) => Answer(Run(CrateLibrary(held), $$"""
+        module Test.App
+
+        import Test.Lib { Crate, Zero }
+
+        error F {
+          Small
+        }
+
+        type Big: Integer
+          check value >= 100 rejects F.Small
+          verify "b" {
+            (1) rejects F.Small
+            (100) == 100
+          }
+
+        {{(localBox ? "shape Box {\n  Quantity: Big\n}" : "")}}
+
+        pure Level(c: Crate): Integer
+          verify "row" {
+            (Zero(1)) == {{rowAnswer}}
+          }
+          verify "always one" forall (c: Crate) {
+            (c) == 1
+          }
+        {
+          if (c.Quantity >= 100) {
+            return 1;
+          }
+          return 0;
+        }
+        """), "forall_Level_always_one");
+
+    [Fact]
+    public void ClaimOverAnAliasOverALibraryRecordALocalRecordIsNamedLike_Refuses()
+    {
+        // C1: read by name, `c.Quantity` would be this module's `Box`'s, a
+        // hundred or more, and the false claim would read Verified.
+        Assert.Equal(CrateRefusal, CrateClaim(held: 0, rowAnswer: 0));
+    }
+
+    [Fact]
+    public void ClaimOverAnAliasOverALibraryRecordNoLocalRecordIsNamedLike_IsNotRefused()
+    {
+        Assert.Equal(
+            "forall_Level_always_one Failed assertion row 1 (line 23) is falsifiable — counter-example: c = Box { Quantity: 0 }",
+            CrateClaim(held: 0, rowAnswer: 0, localBox: false));
+    }
+
+    [Fact]
+    public void ClaimOverAnAliasOverALibraryRecordALocalRecordIsNamedLike_ReportsNoLiveCodeDead()
+    {
+        // C1b: no row takes the else side, and the library builds a crate
+        // that does, so it is live.
+        Assert.Equal(CrateRefusal, CrateClaim(held: 200, rowAnswer: 1));
+    }
+
+    /// <summary>Review B1: the library's <c>Bag</c> is identified by its
+    /// <c>Id</c>; this module's <c>Bag</c>, alike field for field, by
+    /// <paramref name="identity"/>.</summary>
+    private string SameBagClaim(string identity) => Answer(Run("""
+        module Test.Lib
+
+        entity Bag(Id) {
+          Id: Integer
+          Code: Integer
+        }
+
+        shape Box {
+          Inner: Bag
+        }
+
+        pure MakeBox(id: Integer, code: Integer): Box
+          verify "m" {
+            (1, 2) == Box { Inner: Bag { Id: 1, Code: 2 } }
+          }
+        {
+          return Box { Inner: Bag { Id: id, Code: code } };
+        }
+        """, $$"""
+        module Test.App
+
+        import Test.Lib { Box, MakeBox }
+
+        entity Bag({{identity}}) {
+          Id: Integer
+          Code: Integer
+        }
+
+        pure Same(x: Box, y: Box): Boolean
+          verify "row" {
+            (MakeBox(1, 2), MakeBox(1, 2)) == true
+            (MakeBox(1, 2), MakeBox(3, 2)) == false
+          }
+          verify "same code is the same bag" forall (x: Box, y: Box) where x.Inner.Code == y.Inner.Code {
+            (x, y) == true
+          }
+        {
+          return x.Inner == y.Inner;
+        }
+        """), "forall_Same_same_code_is_the_same_bag");
+
+    [Fact]
+    public void ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses()
+    {
+        // B1: read by name, `x.Inner == y.Inner` would compare `Code`.
+        Assert.Equal(
+            "forall_Same_same_code_is_the_same_bag Refused `Inner` is refused: `Box.Inner` is `Test.Lib`'s `Bag`, "
+            + "and `Bag` here names `Test.App`'s; the sampler did not answer either: "
+            + "binding `x` is of type `Box` for which no generator exists yet",
+            SameBagClaim("Code"));
+    }
+
+    [Fact]
+    public void ClaimOverARecordWhoseFieldsEntityALocalEntityOfTheSameIdentityIsNamedLike_Fails()
+    {
+        // B1c: the same identity reads alike, and the claim is false.
+        Assert.Equal(
+            "forall_Same_same_code_is_the_same_bag Failed assertion row 1 (line 16) is falsifiable — counter-example: "
+            + "x = Box { Inner: Bag { Id: 0, Code: 0 } }, y = Box { Inner: Bag { Id: 1, Code: 0 } }",
+            SameBagClaim("Id"));
+    }
+
+    /// <summary>Review C3: a claim over the library's <c>Ev</c>, whose
+    /// <c>Add</c> carries the library's <c>Qty</c>, beside this module's own
+    /// <c>Qty</c>, a hundred or more.</summary>
+    private string EventClaim(string claim, string body, string added) => Answer(Run(CrateLibrary(0), $$"""
+        module Test.App
+
+        import Test.Lib { Ev }
+
+        {{LocalQty}}
+
+        pure Level(e: Ev): Integer
+          verify "row" {
+            (Ev.Clear) == 1
+          }
+          verify "{{claim}}" forall (e: Ev) {
+            {{body}}
+          }
+        {
+          return match e {
+            Add(n) => {{added}}
+            Clear => 1
+          };
+        }
+        """), "forall_Level_" + claim.Replace(' ', '_'));
+
+    [Fact]
+    public void ClaimOverALibraryUnionWhosePayloadsAliasALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails()
+    {
+        // C3: read by name, `n` would be a hundred or more, the else side
+        // dead and the false claim Verified.
+        Assert.Equal(
+            "forall_Level_always_one Failed assertion row 1 (line 21) is falsifiable — counter-example: e = Add { N: 0 }",
+            EventClaim("always one", "(e) == 1", "if (n >= 100) { 1 } else { 0 }"));
+    }
+
+    [Fact]
+    public void ClaimOverALibraryUnionWhosePayloadsAliasALocalAliasIsNamedLike_HoldsWhereTheLibrarysCheckSuffices()
+    {
+        Assert.Equal("forall_Level_never_negative Verified ", EventClaim("never negative", "(e) >= 0", "n"));
+    }
 }

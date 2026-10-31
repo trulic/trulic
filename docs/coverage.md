@@ -105,10 +105,16 @@ generated from it
   `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
   The claim's proof reads its inputs' and their fields' alias checks along
   the same bound chains, so the two sides assume the same checks
-  (`AliasResolutionProofTests`). A field whose record type the claim's module
-  gives another declaration with fields that read differently is not read
-  by that name: the read is refused
-  (`AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead`).
+  (`AliasResolutionProofTests`), and a union payload's alias checks too
+  (`AliasResolutionProofTests.ClaimOverALibraryUnionWhosePayloadsAliasALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails`).
+  The encoder still reads a record's fields, equality and variants by its
+  name in the claim's module. So a field, a union payload or a type case
+  whose record type is another module's, and whose name the claim's module
+  gives a declaration that does not read alike, is refused: alike means the
+  same kind, the same fields in the same order with the same bound types,
+  and, for an entity, the same identity
+  (`AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead`,
+  `AliasResolutionProofTests.ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses`).
   Some inputs' checks cannot be stated. A claim with such an input credits
   nothing at all, and a function with such a parameter reports no dead
   outcome, including in decisions that never read that input
@@ -118,6 +124,10 @@ generated from it
   `OutcomeReachabilityTests.AParameterWhoseChecksReadOnlyItsFields_LeavesTheFunctionsOtherDecisionsCredited`).
   Such an input is one of:
   - a type that does not bind;
+  - a type whose alias chain ends at another module's record or union,
+    whose name the claim's module gives a declaration that does not read
+    alike
+    (`AliasResolutionProofTests.ClaimOverAnAliasOverALibraryRecordALocalRecordIsNamedLike_ReportsNoLiveCodeDead`);
   - a name two declarations visible in the claim's module both claim;
   - a record or alias of another module whose checks read any name besides
     its own fields or `value` (a call, a constant, a variant), since such a
