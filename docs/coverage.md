@@ -103,8 +103,20 @@ generated from it
   `OutcomeReachabilityTests.InputOfAUnionARecordElsewhereIsNamedLike_IsCredited`,
   `OutcomeReachabilityTests.FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported`,
   `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
-  Some inputs credit nothing and report nothing dead, because their checks
-  cannot be stated:
+  The claim's proof reads its inputs' and their fields' alias checks along
+  the same bound chains, so the two sides assume the same checks
+  (`AliasResolutionProofTests`). A field whose record type the claim's module
+  gives another declaration with fields that read differently is not read
+  by that name: the read is refused
+  (`AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead`).
+  Some inputs' checks cannot be stated. A claim with such an input credits
+  nothing at all, and a function with such a parameter reports no dead
+  outcome, including in decisions that never read that input
+  (`OutcomeReachabilityTests.AParameterWhoseChecksCannotBeStated_CreditsTheClaimNothing_AndReportsNothingDeadInTheFunction`;
+  with a check that can be stated, the same function is credited and its
+  dead outcome reported:
+  `OutcomeReachabilityTests.AParameterWhoseChecksReadOnlyItsFields_LeavesTheFunctionsOtherDecisionsCredited`).
+  Such an input is one of:
   - a type that does not bind;
   - a name two declarations visible in the claim's module both claim;
   - a record or alias of another module whose checks read any name besides
