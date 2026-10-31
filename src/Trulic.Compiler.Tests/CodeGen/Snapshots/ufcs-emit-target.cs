@@ -836,7 +836,7 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool Validate(this Point p)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Validate", 0, new object?[] { p });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Validate", 0, new object?[] { p }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -857,7 +857,7 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool StrictlyPositive(this Point p)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.StrictlyPositive", 0, new object?[] { p });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.StrictlyPositive", 0, new object?[] { p }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -877,7 +877,7 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool Positive(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Positive", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Positive", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -898,7 +898,7 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static bool BigEnough(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.BigEnough", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.BigEnough", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -918,7 +918,7 @@ public static class UfcsEmitTargetFunctions
     /// </summary>
     public static long Double(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Double", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Double", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try

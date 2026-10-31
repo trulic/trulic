@@ -424,7 +424,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Area(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Area", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Area", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -454,7 +454,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string Label(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Label", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Label", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -483,7 +483,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string Describe(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Describe", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Describe", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -542,7 +542,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static string BlobKind(this Blob b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.BlobKind", 0, new object?[] { b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.BlobKind", 0, new object?[] { b }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -570,7 +570,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static Box Wrap(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Wrap", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Wrap", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -594,7 +594,7 @@ public static class MatchDestructureFunctions
     /// </summary>
     public static long Score(this Shape s, bool urgent)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Score", 0, new object?[] { s, urgent });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchDestructure.Score", 0, new object?[] { s, urgent }) : -1;
         long __stage = 0;
         long __line = 0;
         try

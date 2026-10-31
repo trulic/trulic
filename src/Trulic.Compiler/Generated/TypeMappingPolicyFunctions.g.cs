@@ -31,7 +31,7 @@ public static class TypeMappingPolicyFunctions
     public static string CsType(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -77,7 +77,7 @@ public static class TypeMappingPolicyFunctions
     public static bool IsOrderable(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try

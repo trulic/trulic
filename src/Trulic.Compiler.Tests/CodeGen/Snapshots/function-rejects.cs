@@ -93,7 +93,7 @@ public static class FunctionsFunctions
 {
     public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Divide", 1, new object?[] { numerator, denominator });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Divide", 1, new object?[] { numerator, denominator }) : -1;
         long __stage = 0;
         long __line = 0;
         try

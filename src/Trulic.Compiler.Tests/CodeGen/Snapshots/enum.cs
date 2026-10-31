@@ -171,7 +171,7 @@ public static class EnumsFunctions
 {
     public static string Label(this Order order)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Enums.Label", 0, new object?[] { order });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Enums.Label", 0, new object?[] { order }) : -1;
         long __stage = 0;
         long __line = 0;
         try

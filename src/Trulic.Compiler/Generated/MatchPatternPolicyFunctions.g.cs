@@ -44,7 +44,7 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfType(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -88,7 +88,7 @@ public static class MatchPatternPolicyFunctions
     public static ScalarClass ClassOfLiteral(string kind)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral", 0, new object?[] { kind });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral", 0, new object?[] { kind }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -137,7 +137,7 @@ public static class MatchPatternPolicyFunctions
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern", 0, new object?[] { literal, subject });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern", 0, new object?[] { literal, subject }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -187,7 +187,7 @@ public static class MatchPatternPolicyFunctions
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard", 0, new object?[] { subject });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard", 0, new object?[] { subject }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -234,7 +234,7 @@ public static class MatchPatternPolicyFunctions
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor", 0, new object?[] { subject });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor", 0, new object?[] { subject }) : -1;
         long __stage = 0;
         long __line = 0;
         try

@@ -117,7 +117,7 @@ public static class TableUnionFunctions
 {
     public static string Advice(this Signal signal, bool urgent)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.TableUnion.Advice", 0, new object?[] { signal, urgent });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.TableUnion.Advice", 0, new object?[] { signal, urgent }) : -1;
         long __stage = 0;
         long __line = 0;
         try

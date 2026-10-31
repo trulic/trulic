@@ -7,18 +7,27 @@ namespace Trulic.Runtime.Verification;
 /// AsyncLocal-backed ambient context used by branch instrumentation in
 /// emitted Trulic function bodies (#42). Emitted code reads
 /// <see cref="Current"/> at every branch site and calls
-/// <see cref="RecordBranch"/> when set, no-op when null — so production
-/// callers (no verification in flight) pay only an AsyncLocal indirection
-/// plus a null check.
+/// <see cref="RecordBranch"/> when set, no-op when null. Every recorder
+/// reads the process-wide <see cref="IsActive"/> first and the AsyncLocal
+/// only while some flow has a context, so production callers (no
+/// verification in flight anywhere) pay one static read.
 /// <para>
 /// The manifest's <c>Run</c> delegate sets the current context at the
 /// start of a verification execution and clears it in a <c>finally</c>;
-/// the executor passes its capturing context through this slot.
+/// the executor passes its capturing context through this slot. A flow
+/// clears only a context it set: one that cleared a context it inherited
+/// would un-count its parent's, and that parent's calls would go
+/// unrecorded.
 /// </para>
 /// </summary>
 public static class VerificationContext
 {
     private static readonly AsyncLocal<IVerificationRunContext?> _current = new();
+
+    // How many flows have a context set (#1281): SetCurrent counts a flow
+    // when it sets one where there was none, and un-counts it when it
+    // clears one.
+    private static int _activeFlows;
 
     /// <summary>
     /// The active <see cref="IVerificationRunContext"/>, or <c>null</c>
@@ -32,8 +41,28 @@ public static class VerificationContext
     /// before invoking the function under test, and clears it with
     /// <c>null</c> in a <c>finally</c> block afterwards.
     /// </summary>
-    public static void SetCurrent(IVerificationRunContext? context) =>
+    public static void SetCurrent(IVerificationRunContext? context)
+    {
+        var previous = _current.Value;
+        if (previous is null && context is not null)
+            Interlocked.Increment(ref _activeFlows);
         _current.Value = context;
+        if (previous is not null && context is null)
+            Interlocked.Decrement(ref _activeFlows);
+    }
+
+    /// <summary>
+    /// Whether any flow in the process has a context set. Emitted code reads
+    /// it before it builds a call's record (#1281), and so does every
+    /// recorder here before it reads <see cref="Current"/>: while it is false,
+    /// a call of an instrumented function costs what it cost before the
+    /// record existed. True says only that some flow may be verifying; the
+    /// context of this flow is <see cref="Current"/>.
+    /// </summary>
+    public static bool IsActive => Volatile.Read(ref _activeFlows) != 0;
+
+    /// <summary>This flow's context, read only while some flow has one.</summary>
+    private static IVerificationRunContext? Active => IsActive ? _current.Value : null;
 
     /// <summary>
     /// Records a branch visit when a verification is in flight; no-op
@@ -41,7 +70,7 @@ public static class VerificationContext
     /// enumerated by <c>BranchSites</c>.
     /// </summary>
     public static void RecordBranch(int branchId, int outcomeId) =>
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
 
     /// <summary>
     /// Records a branch visit and returns <paramref name="value"/>
@@ -54,7 +83,7 @@ public static class VerificationContext
     /// </summary>
     public static T WithBranch<T>(int branchId, int outcomeId, T value)
     {
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
         return value;
     }
 
@@ -69,7 +98,7 @@ public static class VerificationContext
     /// </summary>
     public static bool RecordBranchTaken(int branchId, int outcomeId)
     {
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
         return true;
     }
 
@@ -86,7 +115,7 @@ public static class VerificationContext
     /// </summary>
     public static bool RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value)
     {
-        _current.Value?.RecordBranch(branchId, value ? trueOutcomeId : falseOutcomeId);
+        Active?.RecordBranch(branchId, value ? trueOutcomeId : falseOutcomeId);
         return value;
     }
 
@@ -98,7 +127,7 @@ public static class VerificationContext
     /// </summary>
     public static void RecordBinding<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is null || !ctx.CapturesBindings) return;
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
     }
@@ -110,7 +139,7 @@ public static class VerificationContext
     /// </summary>
     public static T WithBinding<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is not null && ctx.CapturesBindings)
             ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
         return value;
@@ -123,7 +152,7 @@ public static class VerificationContext
     /// </summary>
     public static void RecordBindingPii<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is null || !ctx.CapturesBindings) return;
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
     }
@@ -131,13 +160,13 @@ public static class VerificationContext
     /// <summary>
     /// Records that a call of an instrumented function began (#1281) and
     /// returns its handle, or -1 when no verification is in flight. Emitted
-    /// code calls it only when <see cref="Current"/> is set, so the argument
+    /// code calls it only when <see cref="IsActive"/> is true, so the argument
     /// array is built only then. The handle and the positions are
     /// <c>long</c> in the emitted frame, which spells no narrower integer
     /// than Trulic's own.
     /// </summary>
     public static long EnterCall(string function, int checks, object?[] arguments) =>
-        _current.Value?.EnterCall(function, checks, arguments, NoCapabilityNames, NoCapabilities) ?? -1;
+        Active?.EnterCall(function, checks, arguments, NoCapabilityNames, NoCapabilities) ?? -1;
 
     /// <summary>
     /// Records that a call of a contextual function began (#1281), with the
@@ -148,7 +177,7 @@ public static class VerificationContext
     /// </summary>
     public static long EnterCall(
         string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) =>
-        _current.Value?.EnterCall(function, checks, arguments, capabilityNames, capabilities) ?? -1;
+        Active?.EnterCall(function, checks, arguments, capabilityNames, capabilities) ?? -1;
 
     private static readonly string[] NoCapabilityNames = Array.Empty<string>();
     private static readonly object?[] NoCapabilities = Array.Empty<object?>();
@@ -165,7 +194,7 @@ public static class VerificationContext
     public static T Exited<T>(long call, long stage, long line, T value)
     {
         if (call >= 0)
-            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
         return value;
     }
 
@@ -182,9 +211,9 @@ public static class VerificationContext
         if (call >= 0)
         {
             if (value.IsError)
-                _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
             else
-                _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value.Value);
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value.Value);
         }
         return value;
     }
@@ -198,7 +227,7 @@ public static class VerificationContext
     public static bool Threw(long call, long stage, long line, Exception exception)
     {
         if (call >= 0)
-            _current.Value?.ExitCall((int)call, (int)stage, (int)line, CallExit.Threw, exception);
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Threw, exception);
         return false;
     }
 

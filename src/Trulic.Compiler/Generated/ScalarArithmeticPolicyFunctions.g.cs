@@ -26,7 +26,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static NumericWidth WidthOf(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -57,7 +57,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static bool IsNumeric(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -88,7 +88,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static bool IsOrderingOperator(string op)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator", 0, new object?[] { op });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator", 0, new object?[] { op }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -125,7 +125,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult NumericResult(string op, string left, string right)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult", 0, new object?[] { op, left, right });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult", 0, new object?[] { op, left, right }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -162,7 +162,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult SumResult(string left, string right)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult", 0, new object?[] { left, right });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult", 0, new object?[] { left, right }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -207,7 +207,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult OrderingResult(string op)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult", 0, new object?[] { op });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult", 0, new object?[] { op }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -251,7 +251,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult TextResult(string op)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult", 0, new object?[] { op });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult", 0, new object?[] { op }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -297,7 +297,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static bool OrdersOnTimeline(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -336,7 +336,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult TemporalResult(string op, string left, string right)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult", 0, new object?[] { op, left, right });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult", 0, new object?[] { op, left, right }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -380,7 +380,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult TimelineOrderResult(string op, string left, string right)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult", 0, new object?[] { op, left, right });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult", 0, new object?[] { op, left, right }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -454,7 +454,7 @@ public static class ScalarArithmeticPolicyFunctions
     public static ArithmeticResult ScaledDuration(string factor)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration", 0, new object?[] { factor });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration", 0, new object?[] { factor }) : -1;
         long __stage = 0;
         long __line = 0;
         try

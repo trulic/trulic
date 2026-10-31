@@ -136,7 +136,7 @@ public static class EventsFunctions
 {
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity }) : -1;
         long __stage = 0;
         long __line = 0;
         try

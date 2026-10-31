@@ -19,7 +19,7 @@ public static class BranchInstrumentationFunctions
     /// </summary>
     public static string Classify(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Classify", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Classify", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -51,7 +51,7 @@ public static class BranchInstrumentationFunctions
 
     public static long Bucket(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Bucket", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Bucket", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try

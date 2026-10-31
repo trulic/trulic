@@ -27,7 +27,7 @@ public static class ObligationPolicyFunctions
     public static long TccScaledTraces(long tcc)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces", 0, new object?[] { tcc });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces", 0, new object?[] { tcc }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -62,7 +62,7 @@ public static class ObligationPolicyFunctions
     public static long RequiredTraces(long tcc, bool hasTables, long tableComplexity)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces", 0, new object?[] { tcc, hasTables, tableComplexity });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces", 0, new object?[] { tcc, hasTables, tableComplexity }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -135,7 +135,7 @@ public static class ObligationPolicyFunctions
     public static TraceObligation JudgeHappyPaths(long happyPaths, long required)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths", 0, new object?[] { happyPaths, required });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths", 0, new object?[] { happyPaths, required }) : -1;
         long __stage = 0;
         long __line = 0;
         try

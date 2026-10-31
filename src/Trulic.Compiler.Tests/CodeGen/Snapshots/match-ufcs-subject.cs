@@ -79,7 +79,7 @@ public static class MatchUfcsSubjectFunctions
 {
     public static bool Positive(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Positive", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Positive", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -96,7 +96,7 @@ public static class MatchUfcsSubjectFunctions
 
     public static Flag Flagged(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Flagged", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Flagged", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -117,7 +117,7 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Direct(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Direct", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Direct", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -145,7 +145,7 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Ufcs(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Ufcs", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.Ufcs", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -171,7 +171,7 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long DirectAlias(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.DirectAlias", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.DirectAlias", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -192,7 +192,7 @@ public static class MatchUfcsSubjectFunctions
 
     public static long UfcsAlias(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.UfcsAlias", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchUfcsSubject.UfcsAlias", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try

@@ -433,7 +433,7 @@ public static class EmitOutcomesFunctions
 {
     public static long Double(long x)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Double", 0, new object?[] { x });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Double", 0, new object?[] { x }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -450,7 +450,7 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -477,7 +477,7 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -504,7 +504,7 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -538,7 +538,7 @@ public static class EmitOutcomesFunctions
 
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty }) : -1;
         long __stage = 0;
         long __line = 0;
         try

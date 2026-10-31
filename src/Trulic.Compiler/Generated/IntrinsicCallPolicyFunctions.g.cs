@@ -18,7 +18,7 @@ public static class IntrinsicCallPolicyFunctions
     public static SignatureLookup Lookup(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -53,7 +53,7 @@ public static class IntrinsicCallPolicyFunctions
     public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -106,7 +106,7 @@ public static class IntrinsicCallPolicyFunctions
     public static bool IsCollatedSort(string name, long arity)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort", 0, new object?[] { name, arity });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort", 0, new object?[] { name, arity }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -136,7 +136,7 @@ public static class IntrinsicCallPolicyFunctions
     public static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf", 0, new object?[] { kind, member });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf", 0, new object?[] { kind, member }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -194,7 +194,7 @@ public static class IntrinsicCallPolicyFunctions
     public static ResultLookup ResultOf(string kind, string member)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf", 0, new object?[] { kind, member });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf", 0, new object?[] { kind, member }) : -1;
         long __stage = 0;
         long __line = 0;
         try

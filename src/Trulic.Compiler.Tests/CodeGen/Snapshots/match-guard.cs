@@ -20,7 +20,7 @@ public static class MatchGuardFunctions
     /// </summary>
     public static long Pick(bool a, bool b, bool c)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Pick", 0, new object?[] { a, b, c });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Pick", 0, new object?[] { a, b, c }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -50,7 +50,7 @@ public static class MatchGuardFunctions
     /// </summary>
     public static long Veto(bool n, bool p)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Veto", 0, new object?[] { n, p });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Veto", 0, new object?[] { n, p }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -73,7 +73,7 @@ public static class MatchGuardFunctions
 
     public static string Route(bool a, bool b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Route", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchGuard.Route", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try

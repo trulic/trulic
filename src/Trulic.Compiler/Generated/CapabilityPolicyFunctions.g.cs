@@ -27,7 +27,7 @@ public static class CapabilityPolicyFunctions
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities", 0, global::System.Array.Empty<object?>());
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities", 0, global::System.Array.Empty<object?>()) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -51,7 +51,7 @@ public static class CapabilityPolicyFunctions
     public static string DeclaredCapability(string spelling)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability", 0, new object?[] { spelling });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability", 0, new object?[] { spelling }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -85,7 +85,7 @@ public static class CapabilityPolicyFunctions
     public static string SlotType(string spelling)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType", 0, new object?[] { spelling });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType", 0, new object?[] { spelling }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -117,7 +117,7 @@ public static class CapabilityPolicyFunctions
     public static bool IsCapabilityOnlyType(string typeName)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType", 0, new object?[] { typeName });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType", 0, new object?[] { typeName }) : -1;
         long __stage = 0;
         long __line = 0;
         try

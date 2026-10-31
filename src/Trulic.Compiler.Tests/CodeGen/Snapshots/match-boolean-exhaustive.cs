@@ -19,7 +19,7 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long Pick(bool n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Pick", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Pick", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -45,7 +45,7 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long PickGuardedExtra(bool n, bool p)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickGuardedExtra", 0, new object?[] { n, p });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickGuardedExtra", 0, new object?[] { n, p }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -71,7 +71,7 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long PickTrueOnly(bool n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickTrueOnly", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.PickTrueOnly", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -97,7 +97,7 @@ public static class MatchBooleanExhaustiveFunctions
     /// </summary>
     public static long Route(bool n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Route", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchBooleanExhaustive.Route", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try

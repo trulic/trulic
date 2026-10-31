@@ -22,7 +22,7 @@ public static class IntegerRangePolicyFunctions
     public static RangeJudgment Judge(bool outsideHostRange, bool deadBoundary)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge", 0, new object?[] { outsideHostRange, deadBoundary });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge", 0, new object?[] { outsideHostRange, deadBoundary }) : -1;
         long __stage = 0;
         long __line = 0;
         try

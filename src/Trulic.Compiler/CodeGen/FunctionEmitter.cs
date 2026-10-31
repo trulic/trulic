@@ -371,7 +371,7 @@ public static class FunctionEmitter
             ? $", new string[] {{ {string.Join(", ", decl.Capabilities.Select(c => $"\"{CommonEmitter.EscapeStringLiteral(c)}\""))} }}"
               + $", new object?[] {{ {string.Join(", ", decl.Capabilities.Select(CommonEmitter.CapabilityReference))} }}"
             : "";
-        sb.AppendLine($"{indent}long __call = {vc}.Current is null ? -1 : {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities});");
+        sb.AppendLine($"{indent}long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(targetFqn)}\", {decl.Checks.Count}, {arguments}{capabilities}) : -1;");
         sb.AppendLine($"{indent}long __stage = 0;");
         sb.AppendLine($"{indent}long __line = 0;");
         sb.AppendLine($"{indent}try");

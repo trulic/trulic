@@ -13,7 +13,7 @@ public static class FunctionsFunctions
 {
     public static long Add(long a, long b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Add", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Add", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try

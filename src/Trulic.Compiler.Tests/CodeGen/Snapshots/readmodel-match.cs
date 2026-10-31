@@ -705,7 +705,7 @@ public static class ReadModelMatchFunctions
     /// </summary>
     public static long TablePassed(this Grade g, Phase phase)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TablePassed", 0, new object?[] { g, phase });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TablePassed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -730,7 +730,7 @@ public static class ReadModelMatchFunctions
     /// </summary>
     public static long TableFailed(this Grade g, Phase phase)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TableFailed", 0, new object?[] { g, phase });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ReadModelMatch.TableFailed", 0, new object?[] { g, phase }) : -1;
         long __stage = 0;
         long __line = 0;
         try

@@ -827,7 +827,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Describe(this Shape s, long factor)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Describe", 0, new object?[] { s, factor });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Describe", 0, new object?[] { s, factor }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -856,7 +856,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Pick(this Shape s, long w)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Pick", 0, new object?[] { s, w });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Pick", 0, new object?[] { s, w }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -882,7 +882,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static string Classify(this Shape s, long r)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Classify", 0, new object?[] { s, r });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Classify", 0, new object?[] { s, r }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -910,7 +910,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Nested(this Shape a, Shape b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Nested", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Nested", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -941,7 +941,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Bucket(this Shape s, long r)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Bucket", 0, new object?[] { s, r });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Bucket", 0, new object?[] { s, r }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -984,7 +984,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Later(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Later", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Later", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1016,7 +1016,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rebound(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rebound", 0, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rebound", 0, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1057,7 +1057,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Score(this Shape s, long r)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Score", 0, new object?[] { s, r });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Score", 0, new object?[] { s, r }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1085,7 +1085,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Gate(this Shape s)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Gate", 1, new object?[] { s });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Gate", 1, new object?[] { s }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1123,7 +1123,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static bool AnyBig(this Shape s, global::Trulic.Runtime.TrulicList<long> xs)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.AnyBig", 0, new object?[] { s, xs });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.AnyBig", 0, new object?[] { s, xs }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1152,7 +1152,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rightmost(this Pairing p)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightmost", 0, new object?[] { p });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightmost", 0, new object?[] { p }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1179,7 +1179,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rightward(this Pairing a, Pairing b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightward", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightward", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1205,7 +1205,7 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Unwrap(this Wrapper w, long r)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Unwrap", 0, new object?[] { w, r });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Unwrap", 0, new object?[] { w, r }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -1234,7 +1234,7 @@ public static class MatchArmShadowFunctions
     public static long Stamp(this Shape s, long fallback, global::System.DateTimeOffset moment)
     {
         moment = moment.ToUniversalTime();
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Stamp", 0, new object?[] { s, fallback }, new string[] { "Moment" }, new object?[] { moment });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Stamp", 0, new object?[] { s, fallback }, new string[] { "Moment" }, new object?[] { moment }) : -1;
         long __stage = 0;
         long __line = 0;
         try

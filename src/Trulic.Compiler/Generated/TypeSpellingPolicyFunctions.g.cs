@@ -27,7 +27,7 @@ public static class TypeSpellingPolicyFunctions
     public static string ForeignSpellingAdvice(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -75,7 +75,7 @@ public static class TypeSpellingPolicyFunctions
     public static string FixedSpelling(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try

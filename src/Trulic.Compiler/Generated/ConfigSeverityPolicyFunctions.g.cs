@@ -25,7 +25,7 @@ public static class ConfigSeverityPolicyFunctions
     public static SeverityParse ParseSeverityToken(string token)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken", 0, new object?[] { token });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken", 0, new object?[] { token }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -60,7 +60,7 @@ public static class ConfigSeverityPolicyFunctions
     public static RenderedSeverity RenderSeverity(this ConfigSeverity o)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity", 0, new object?[] { o });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity", 0, new object?[] { o }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -91,7 +91,7 @@ public static class ConfigSeverityPolicyFunctions
     public static OverrideEffect ApplyOverride(this ConfigSeverity o)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride", 0, new object?[] { o });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride", 0, new object?[] { o }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -139,7 +139,7 @@ public static class ConfigSeverityPolicyFunctions
     public static bool IsOverridable(long band, string code)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable", 0, new object?[] { band, code });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable", 0, new object?[] { band, code }) : -1;
         long __stage = 0;
         long __line = 0;
         try

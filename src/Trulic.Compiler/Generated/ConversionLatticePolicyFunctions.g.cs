@@ -25,7 +25,7 @@ public static class ConversionLatticePolicyFunctions
     public static long RankOf(string name)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf", 0, new object?[] { name });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf", 0, new object?[] { name }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -57,7 +57,7 @@ public static class ConversionLatticePolicyFunctions
     public static Step ScalarStep(string value, string slot)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep", 0, new object?[] { value, slot });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep", 0, new object?[] { value, slot }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -148,7 +148,7 @@ public static class ConversionLatticePolicyFunctions
     public static Step StepOf(this Relation relation)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf", 0, new object?[] { relation });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf", 0, new object?[] { relation }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -184,7 +184,7 @@ public static class ConversionLatticePolicyFunctions
     public static bool Fills(this Step step)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills", 0, new object?[] { step });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills", 0, new object?[] { step }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -215,7 +215,7 @@ public static class ConversionLatticePolicyFunctions
     public static string NumericJoin(string left, string right)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin", 0, new object?[] { left, right });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin", 0, new object?[] { left, right }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -308,7 +308,7 @@ public static class ConversionLatticePolicyFunctions
     public static JoinOutcome JoinOf(long candidates)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf", 0, new object?[] { candidates });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf", 0, new object?[] { candidates }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -373,7 +373,7 @@ public static class ConversionLatticePolicyFunctions
     public static CaseFit CaseFitOf(long ownType, long converting)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf", 0, new object?[] { ownType, converting });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf", 0, new object?[] { ownType, converting }) : -1;
         long __stage = 0;
         long __line = 0;
         try

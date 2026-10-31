@@ -16,7 +16,7 @@ public static class CapabilitiesFunctions
     public static string Stamp(string label, global::System.DateTimeOffset moment, global::System.Guid causeId)
     {
         moment = moment.ToUniversalTime();
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Capabilities.Stamp", 0, new object?[] { label }, new string[] { "Moment", "CauseId" }, new object?[] { moment, causeId });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Capabilities.Stamp", 0, new object?[] { label }, new string[] { "Moment", "CauseId" }, new object?[] { moment, causeId }) : -1;
         long __stage = 0;
         long __line = 0;
         try

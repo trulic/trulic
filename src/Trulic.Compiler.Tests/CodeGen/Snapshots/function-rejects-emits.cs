@@ -178,7 +178,7 @@ public static class EventsFunctions
 {
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.Confirm", 1, new object?[] { orderId, isDraft });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
         long __stage = 0;
         long __line = 0;
         try

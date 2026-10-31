@@ -13,7 +13,7 @@ public static class ExprSnapshotFunctions
 {
     public static long Calc(long a, long b, long c)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Calc", 0, new object?[] { a, b, c });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Calc", 0, new object?[] { a, b, c }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -32,7 +32,7 @@ public static class ExprSnapshotFunctions
 
     public static bool Between(long x, long lo, long hi)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Between", 0, new object?[] { x, lo, hi });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Between", 0, new object?[] { x, lo, hi }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -51,7 +51,7 @@ public static class ExprSnapshotFunctions
 
     public static long Negate(long a)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Negate", 0, new object?[] { a });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Negate", 0, new object?[] { a }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -68,7 +68,7 @@ public static class ExprSnapshotFunctions
 
     public static long Max(long a, long b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Max", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Max", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -86,7 +86,7 @@ public static class ExprSnapshotFunctions
 
     public static global::Trulic.Runtime.TrulicList<long> Incr(this global::Trulic.Runtime.TrulicList<long> items)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Incr", 0, new object?[] { items });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Incr", 0, new object?[] { items }) : -1;
         long __stage = 0;
         long __line = 0;
         try
