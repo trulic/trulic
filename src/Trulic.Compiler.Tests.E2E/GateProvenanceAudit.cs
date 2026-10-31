@@ -763,6 +763,11 @@ internal static class GateProvenanceAudit
                 "one compiled fixture with a shape whose checks name rejections (#751); each "
                 + "test invokes one function that builds or copies the record at one landing "
                 + "position and asserts the exact Result, rejection or throw"),
+            ["ExternRecordResultE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with an extern module whose host body breaks a record with "
+                + "C# `with` (#751, review B1); each test invokes one extern, bare, Option, Result "
+                + "or unwalked, or its Trulic caller, and asserts the exact Result or Unexpected"),
             ["RecursiveAliasLoadE2ETests"] = new(
                 NoClaim, "",
                 "hand-kept aliases that name themselves through an inline generic value type "

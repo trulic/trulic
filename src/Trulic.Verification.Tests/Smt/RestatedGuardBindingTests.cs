@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -44,6 +45,10 @@ public sealed class RestatedGuardBindingTests
     private static (LandingProofGenerator.Owed Landing, CheckedType Record) Landing()
     {
         var module = TrulicParser.Parse(Source);
+        // The fixture is a program analysis admits, as the pipeline gates it.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var person = module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Person");
         var record = CheckedType.OfRecord(person)!;
         var move = module.Declarations.OfType<FunctionDecl>().Single();
