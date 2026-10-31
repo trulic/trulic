@@ -117,7 +117,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         open.Result = exit == CallExit.Threw && value is Exception thrown ? thrown.Message : Render(value);
     }
 
-    private static string Render(object? value) => Trulic.Runtime.TrulicRender.Describe(value) ?? "none";
+    private static string Render(object? value) =>
+        Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
 
     /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
     /// null until <see cref="ExitCall"/> names it.</summary>
@@ -137,15 +138,24 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         /// call no exit names.</param>
         public CallRecord ToRecord(int pathEnd)
         {
-            // A call no exit names counts as one that threw at its stage.
+            // A call no exit names was seen to begin and nothing more: it
+            // reached no clause and no line, and it has no exit or result.
+            if (Exit is not { } exit)
+            {
+                return new CallRecord(
+                    Function, Arguments,
+                    ChecksReached: 0, BodyEntered: false, LastLine: 0,
+                    Exit: null, Result: null,
+                    PathFrom: PathFrom, PathTo: pathEnd);
+            }
             var bodyEntered = Stage >= Checks;
             return new CallRecord(
                 Function, Arguments,
                 ChecksReached: bodyEntered ? Checks : Stage + 1,
                 BodyEntered: bodyEntered,
                 LastLine: bodyEntered ? Line : 0,
-                Exit: Exit ?? CallExit.Threw,
-                Result: Result ?? "none",
+                Exit: exit,
+                Result: Result,
                 PathFrom: PathFrom,
                 PathTo: PathTo ?? pathEnd);
         }

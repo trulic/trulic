@@ -32,14 +32,19 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// <param name="Arguments">Each argument, rendered, in parameter order.</param>
 /// <param name="ChecksReached">How many of the function's <c>check</c>
 /// clauses the call evaluated: all of them once the body began; the clause
-/// that rejected or threw, and those before it, otherwise.</param>
+/// that rejected or threw, and those before it, otherwise; 0 for a call with
+/// no exit.</param>
 /// <param name="BodyEntered">True when every <c>check</c> clause held and the
-/// body began.</param>
+/// body began; false for a call with no exit.</param>
 /// <param name="LastLine">The source line of the last body statement the call
-/// began, the one it left from; 0 when the body did not begin.</param>
-/// <param name="Exit">How the call left.</param>
+/// began, the one it left from; 0 when the body did not begin, or the call has
+/// no exit.</param>
+/// <param name="Exit">How the call left, or null when no exit names it: the
+/// run ended with the call still open, so nothing is known of how far it
+/// got.</param>
 /// <param name="Result">The value returned, the rejection, or the exception's
-/// message, rendered.</param>
+/// message, rendered (<see cref="Trulic.Runtime.TrulicRender.Absent"/> for an
+/// absent value); null when <paramref name="Exit"/> is.</param>
 /// <param name="PathFrom">The index in the row's
 /// <see cref="VerificationResult.BranchPath"/> of the first branch step this
 /// call recorded, callees' steps included: the path's length when the call
@@ -55,8 +60,8 @@ public sealed record CallRecord(
     int ChecksReached,
     bool BodyEntered,
     int LastLine,
-    Trulic.Runtime.Verification.CallExit Exit,
-    string Result,
+    Trulic.Runtime.Verification.CallExit? Exit,
+    string? Result,
     int PathFrom,
     int PathTo);
 

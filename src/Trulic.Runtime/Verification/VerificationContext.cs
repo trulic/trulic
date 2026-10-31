@@ -180,7 +180,7 @@ public static class VerificationContext
 
     private static string FormatValue<T>(T value) => value switch
     {
-        null => "none",
+        null => TrulicRender.Absent,
         // Invariant formatting so a captured trace reads identically regardless
         // of machine locale (a Decimal/DateTimeOffset would otherwise render
         // "100,5" under a comma-decimal culture and make output nondeterministic).

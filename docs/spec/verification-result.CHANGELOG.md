@@ -40,7 +40,9 @@ ran, so each row now records the calls its run made.
   [`PathFrom`, `PathTo`). A row that calls a function twice credits a line
   only by a call that ran it on its own outcomes, so coverage reads each
   call's span, not the whole row's path.
-- **`callExit` (new enum).** `Returned`, `Rejected`, `Threw`.
+- **`callExit` (new enum).** `Returned`, `Rejected`, `Threw`. A record whose
+  `Exit` is null names a call no exit recorded: the run ended with it still
+  open. Its `Result` is null too, and it reached no clause and no line.
 
 ## 0.8 — 2026-10
 

@@ -153,6 +153,7 @@ Trulic.Runtime.TrulicOrdering
 static Trulic.Runtime.TrulicOrdering.Compare<T>(T? left, T? right) -> int
 static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
 Trulic.Runtime.TrulicRender
+const Trulic.Runtime.TrulicRender.Absent = "none" -> string!
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid

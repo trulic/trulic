@@ -298,6 +298,29 @@ public class CapturingRunContextTests
             result.Calls!.Select(c => (c.Function, c.PathFrom, c.PathTo)));
     }
 
+    [Fact]
+    public void A_Call_No_Exit_Names_Records_No_Exit_Not_A_Throw()
+    {
+        // Review N7: a call still open when the run ended has no exit and no
+        // result; it is not a throw at its first stage whose message reads
+        // "none", and it claims no clause or line it was not seen to reach.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        ctx.EnterCall("M.F", 1, [1L]);
+        var thrown = ctx.EnterCall("M.G", 0, []);
+        ctx.ExitCall(thrown, 0, 0, Trulic.Runtime.Verification.CallExit.Threw, new InvalidOperationException("none"));
+        ctx.Pass();
+
+        var result = ctx.ToResult(CreateEntry("Open", _ => { }), exceptionMessage: null);
+
+        Assert.Equal(
+            ["M.F checks=0 body=False line=0 exit=<no exit> result=<null>",
+             "M.G checks=0 body=True line=0 exit=Threw result=none"],
+            result.Calls!.Select(c =>
+                $"{c.Function} checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} " +
+                $"exit={(c.Exit is { } exit ? exit.ToString() : "<no exit>")} result={c.Result ?? "<null>"}"));
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

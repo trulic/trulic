@@ -316,7 +316,7 @@
     },
     "callRecord": {
       "type": "object",
-      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "Exit", "Result", "PathFrom", "PathTo"],
+      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
       "additionalProperties": false,
       "properties": {
         "Function": {
@@ -331,21 +331,27 @@
         "ChecksReached": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise."
+          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise; 0 for a call with no exit."
         },
         "BodyEntered": {
           "type": "boolean",
-          "description": "True when every `check` clause held and the body began."
+          "description": "True when every `check` clause held and the body began; false for a call with no exit."
         },
         "LastLine": {
           "type": "integer",
           "minimum": 0,
-          "description": "The source line of the last body statement the call began, the one it left from; 0 when the body did not begin."
+          "description": "The source line of the last body statement the call began, the one it left from; 0 when the body did not begin, or the call has no exit."
         },
-        "Exit": { "$ref": "#/$defs/callExit" },
+        "Exit": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/callExit" }
+          ],
+          "description": "How the call left, or null when no exit names it: the run ended with the call still open."
+        },
         "Result": {
-          "type": "string",
-          "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value)."
+          "type": ["string", "null"],
+          "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value); null when `Exit` is."
         },
         "PathFrom": {
           "type": "integer",
