@@ -392,4 +392,32 @@ internal static class VerificationPipeline
     /// </summary>
     public static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
         diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+    /// <summary>
+    /// True if any diagnostic in <paramref name="diagnostics"/> is an error
+    /// at the severity <paramref name="config"/>'s <c>diagnostics</c>
+    /// overrides give it, the one <c>trulic compile</c> prints and judges by
+    /// (<see cref="Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride"/>).
+    /// A gate on what runs reads this, not <see cref="HasErrors"/>: an error
+    /// the system lowered or turned off does not stop evaluation, where a
+    /// raw gate ran nothing and the build passed over a wrong row (#1276).
+    /// An error the system leaves an error stops it, as before. With no
+    /// config this is <see cref="HasErrors"/>.
+    /// </summary>
+    public static bool HasEffectiveErrors(
+        IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostics.Any(d => IsEffectiveError(d, config));
+
+    /// <summary>
+    /// True when <paramref name="diagnostic"/> is an error and
+    /// <paramref name="config"/> leaves it one (see <see cref="HasEffectiveErrors"/>).
+    /// A warning a config raises to an error is not one here: what stops a
+    /// run is what stopped it before, less what the system lowered.
+    /// </summary>
+    public static bool IsEffectiveError(
+        CompilerDiagnostic diagnostic, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+        && (config is null
+            || (Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var effective)
+                && effective.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
 }

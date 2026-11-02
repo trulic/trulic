@@ -428,22 +428,23 @@ public class TrulicCoverageTests : IDisposable
         """;
 
     /// <summary>
-    /// Coverage of <see cref="ClaimOnlySource"/> over the branch tables its
-    /// emission records, with one claim on <c>Abs</c> reaching
-    /// <paramref name="reached"/>. The credit is stated rather than proven: a
-    /// claim-only function raises TRULIC3001, and the runner's error gate
-    /// halts on it even when the project lowers it, so no run proves one.
-    /// The outcome the proven case names is the one Z3 reports for the same
-    /// claim beside a row (<see cref="ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly"/>).
+    /// A run of <paramref name="source"/> from disk under a trulic.json that
+    /// lowers TRULIC3001: a function verified only by a claim has no
+    /// happy-path row, and the runner stops only on an error the project
+    /// leaves one (#1276).
     /// </summary>
-    private IReadOnlyList<FunctionCoverage> ClaimOnlyCoverage(IReadOnlySet<OutcomeKey> reached, bool sampled)
+    private VerifyRun RunClaimOnly(string source)
     {
-        var module = Compiler.Syntax.TrulicParser.Parse(ClaimOnlySource);
         var path = Path.Combine(_dir, "ClaimOnly.trulic");
-        _ = Compiler.CodeGen.CodeGenPipeline.EmitProject([module], [path], config: null, out var tables);
-        return TrulicCoverage.Compute(
-            [module], [path], [], tables,
-            [new ClaimCredit("Test.CoverageClaimOnly.Abs", reached, Sampled: sampled)]);
+        File.WriteAllText(path, source);
+        return VerifyRunner.RunFiles(
+            [path],
+            config: new Compiler.Config.TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, Compiler.Config.ConfigSeverityOverride>
+                {
+                    [Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification] = Compiler.Config.ConfigSeverityOverride.Warning,
+                }));
     }
 
     [Fact]
@@ -455,8 +456,12 @@ public class TrulicCoverageTests : IDisposable
         // the mix or the branch denominator. Its decision is tracked as any
         // verified function's, so the claim's domain (n >= 0) credits the
         // else side only and the then side reads as uncovered.
-        var functions = ClaimOnlyCoverage(
-            new HashSet<OutcomeKey> { new(8, 3, Compiler.CodeGen.BranchSiteKind.If, 0) }, sampled: false);
+        var run = RunClaimOnly(ClaimOnlySource);
+        Assert.Equal(
+            ["forall_Abs_non_negative_input_passes_through Verified proven"],
+            run.Results.Select(r => $"{r.EntryName} {r.State} {(VerificationStatePolicy.IsProven(r) ? "proven" : "sampled")}"));
+
+        var functions = TrulicCoverage.Compute(run);
 
         Assert.Equal(["Test.CoverageClaimOnly.Abs", "Test.CoverageClaimOnly.Sign"], functions.Select(f => f.Target));
         var abs = functions[0];
@@ -513,18 +518,21 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
-    public void ClaimOnlyFunction_SampledClaimReachingNoOutcome_CreditsNeitherSide()
+    public void ClaimOnlyFunction_FailedClaim_CreditsNeitherSide()
     {
-        // The error path: a sampled claim whose runs took neither side (an
-        // empty reached set) credits the decision's line but no outcome and
-        // no line behind it, so both outcomes stay in the denominator,
-        // uncovered.
-        var abs = ClaimOnlyCoverage(new HashSet<OutcomeKey>(), sampled: true)[0];
+        // The error path: a claim Z3 refutes credits nothing, so the decision
+        // is a branch line with both outcomes uncovered in the denominator.
+        var run = RunClaimOnly(ClaimOnlySource.Replace("(n) == n", "(n) == 0 - n", StringComparison.Ordinal));
+        Assert.Equal(
+            ["forall_Abs_non_negative_input_passes_through Failed"],
+            run.Results.Select(r => $"{r.EntryName} {r.State}"));
+
+        var abs = TrulicCoverage.Compute(run)[0];
 
         Assert.Equal(
             new object[]
             {
-                (8, 0, 0, 1, 0, 2, CoverageEvidence.SampledOnly, "8:3:If:1=None 8:3:If:0=None"),
+                (8, 0, 0, 0, 0, 2, CoverageEvidence.None, "8:3:If:1=None 8:3:If:0=None"),
                 (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
                 (11, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },

@@ -251,16 +251,20 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // Report diagnostics under their real Trulic codes + positions, with
             // trulic.json severity overrides applied so the generator surfaces
             // the same severities the CLI renders (#234). Emission is gated on
-            // the *intrinsic* error severity (a suppressed/escalated suggestion
-            // doesn't change whether the program is well-formed), matching the
-            // CLI, which compiles regardless of overrides.
-            var hasErrors = false;
+            // the *effective* error, as the CLI runner is (#1276): an error
+            // trulic.json lowers (or turns off) no longer stops codegen, one it
+            // leaves an error does, and a suggestion escalated to error does
+            // not stop it (it was never an error in the program). An error in
+            // trulic.json itself stops codegen whatever it says, as it stops
+            // the CLI before it reads any source.
+            var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;
             foreach (var (diag, path, text) in allDiagnostics)
             {
-                if (diag.Severity == CompilerSeverity.Error)
+                var reported = ApplyOverride(diag, config);
+                if (diag.Severity == CompilerSeverity.Error
+                    && reported is { Severity: CompilerSeverity.Error })
                     hasErrors = true;
 
-                var reported = ApplyOverride(diag, config);
                 if (reported is null)
                     continue; // overridden to "none" — suppressed
 

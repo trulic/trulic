@@ -122,7 +122,10 @@ public static class TrulicLanguageServer
                         // <root>/.trulic/proof-cache of the system root, where the
                         // CLI keeps it, so live discharges hit it.
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
-                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false);
+                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
+                        // The workspace's current trulic.json, so a reload's
+                        // overrides reach the next run (#1276).
+                        configuredSeverities: () => workspace.ProjectConfig);
                     coordinator = created;
 
                     // Seed the coordinator with every parsed module the workspace
@@ -2139,6 +2142,9 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 foreach (var uri in after.Except(before, StringComparer.Ordinal))
                     await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
                         _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+                // The new overrides decide which errors stop a run (#1276),
+                // so every entry runs again under them.
+                await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 
