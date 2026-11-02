@@ -724,8 +724,9 @@ public sealed class ContractValidator
 
     private void ValidateFulfills(FunctionDecl func)
     {
-        // v0.4: fulfills on function without verify blocks
-        if (func.Fulfills.Count > 0 && func.VerifyBlocks.Count == 0)
+        // v0.4: fulfills on function without verify blocks. A `verify …
+        // forall` claim is a verify block as a row is (#1276).
+        if (func.Fulfills.Count > 0 && func.VerifyBlocks.Count == 0 && func.ForallBlocks.Count == 0)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.FulfillsWithoutVerify,

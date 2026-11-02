@@ -402,6 +402,136 @@ public class TrulicCoverageTests : IDisposable
             TrulicCoverage.MixByModule([fn]));
     }
 
+    // Line numbers are load-bearing: assertions below reference them. A
+    // function whose only verify block is a claim, beside one with none.
+    private const string ClaimOnlySource = """
+        module Test.CoverageClaimOnly
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+
+        pure Sign(n: Integer): Integer {
+          if (n < 0) {
+            return -1;
+          }
+          return 1;
+        }
+        """;
+
+    /// <summary>
+    /// Coverage of <see cref="ClaimOnlySource"/> over the branch tables its
+    /// emission records, with one claim on <c>Abs</c> reaching
+    /// <paramref name="reached"/>. The credit is stated rather than proven: a
+    /// claim-only function raises TRULIC3001, and the runner's error gate
+    /// halts on it even when the project lowers it, so no run proves one.
+    /// The outcome the proven case names is the one Z3 reports for the same
+    /// claim beside a row (<see cref="ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly"/>).
+    /// </summary>
+    private IReadOnlyList<FunctionCoverage> ClaimOnlyCoverage(IReadOnlySet<OutcomeKey> reached, bool sampled)
+    {
+        var module = Compiler.Syntax.TrulicParser.Parse(ClaimOnlySource);
+        var path = Path.Combine(_dir, "ClaimOnly.trulic");
+        _ = Compiler.CodeGen.CodeGenPipeline.EmitProject([module], [path], config: null, out var tables);
+        return TrulicCoverage.Compute(
+            [module], [path], [], tables,
+            [new ClaimCredit("Test.CoverageClaimOnly.Abs", reached, Sampled: sampled)]);
+    }
+
+    [Fact]
+    public void ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches()
+    {
+        // Codex 4430721018: a function whose only verify block is a claim was
+        // emitted without branch tracking, so it had no branch table: the
+        // claim credited the lines of both sides, and neither outcome reached
+        // the mix or the branch denominator. Its decision is tracked as any
+        // verified function's, so the claim's domain (n >= 0) credits the
+        // else side only and the then side reads as uncovered.
+        var functions = ClaimOnlyCoverage(
+            new HashSet<OutcomeKey> { new(8, 3, Compiler.CodeGen.BranchSiteKind.If, 0) }, sampled: false);
+
+        Assert.Equal(["Test.CoverageClaimOnly.Abs", "Test.CoverageClaimOnly.Sign"], functions.Select(f => f.Target));
+        var abs = functions[0];
+        Assert.Equal(
+            new object[]
+            {
+                // CoveredOutcomes counts the outcomes rows took, so 0 of 2:
+                // the else side reads ByProofOnly in the outcome list.
+                (8, 0, 1, 0, 0, 2, CoverageEvidence.ByProofOnly, "8:3:If:1=None 8:3:If:0=ByProofOnly"),
+                (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (11, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+            },
+            Pin(abs));
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 1), abs.Mix);
+
+        // A function with neither rows nor claims stays untracked: its
+        // decision is a plain line and it reports no outcome.
+        var sign = functions[1];
+        Assert.Equal(
+            new object[]
+            {
+                (16, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (17, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (19, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+            },
+            Pin(sign));
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, Dead: 0, None: 0), sign.Mix);
+
+        // The decision is a branch line in the report, so both outcomes are
+        // in its denominator and only the else side is credited.
+        var expected = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+              <sources>
+                <source>SOURCES_ROOT</source>
+              </sources>
+              <packages>
+                <package name="Test.CoverageClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                  <classes>
+                    <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                      <methods />
+                      <lines>
+                        <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
+                        <line number="9" hits="0" branch="false" />
+                        <line number="11" hits="1" branch="false" proven="true" />
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(_dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+        Assert.Equal(expected, CoberturaExporter.ToCoberturaXml([abs], _dir).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ClaimOnlyFunction_SampledClaimReachingNoOutcome_CreditsNeitherSide()
+    {
+        // The error path: a sampled claim whose runs took neither side (an
+        // empty reached set) credits the decision's line but no outcome and
+        // no line behind it, so both outcomes stay in the denominator,
+        // uncovered.
+        var abs = ClaimOnlyCoverage(new HashSet<OutcomeKey>(), sampled: true)[0];
+
+        Assert.Equal(
+            new object[]
+            {
+                (8, 0, 0, 1, 0, 2, CoverageEvidence.SampledOnly, "8:3:If:1=None 8:3:If:0=None"),
+                (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+                (11, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
+            },
+            Pin(abs));
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, Dead: 0, None: 2), abs.Mix);
+    }
+
     [Fact]
     public void ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly()
     {

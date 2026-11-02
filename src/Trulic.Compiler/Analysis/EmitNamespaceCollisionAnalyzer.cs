@@ -193,7 +193,8 @@ public static class EmitNamespaceCollisionAnalyzer
         }
 
         // ManifestEmitter emits one __TrulicVerificationManifest class into
-        // {emitNamespace}.Verification per module that has verify blocks. Two
+        // {emitNamespace}.Verification per module that has verify blocks
+        // (rows or claims). Two
         // co-located modules that both verify therefore collide on it even
         // when every declared type name is disjoint. Tracked under its
         // sub-namespace-qualified name so the diagnostic reads accurately.
@@ -240,26 +241,11 @@ public static class EmitNamespaceCollisionAnalyzer
     }
 
     /// <summary>
-    /// Mirrors <c>ManifestEmitter</c>'s emission predicate: a manifest exists
-    /// iff the module has at least one verify block on a function, on a
+    /// <c>ManifestEmitter</c>'s own emission predicate, not a mirror of it: a
+    /// manifest exists iff the module has a verify block, a row or a
+    /// <c>verify … forall</c> claim, on a function, an alias or a
     /// shape/entity/union transitions block.
     /// </summary>
-    private static bool EmitsVerificationManifest(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var hasVerify = decl switch
-            {
-                FunctionDecl f => f.VerifyBlocks.Count > 0,
-                TypeAliasDecl a => a.VerifyBlocks.Count > 0,
-                ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
-                EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
-                UnionDecl u => u.Transitions is { VerifyBlocks.Count: > 0 },
-                _ => false,
-            };
-            if (hasVerify)
-                return true;
-        }
-        return false;
-    }
+    private static bool EmitsVerificationManifest(ModuleDecl module) =>
+        ManifestEmitter.EmitsManifest(module);
 }

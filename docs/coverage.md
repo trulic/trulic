@@ -84,6 +84,12 @@ travel together.
   across the whole compiled project, so a helper called inside a verify row
   never credits its outcomes to the caller
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
+  Every function with a verify block is instrumented, a `verify … forall`
+  claim as much as a row, so a function verified only by claims keeps its
+  decisions: a claim credits the outcomes it reaches, not every line of the
+  body, and both outcomes stay in `branches-valid`
+  (`BranchInstrumentationTests.Function_Whose_Only_Verify_Block_Is_A_Claim_Is_Instrumented_And_Tabled`,
+  `TrulicCoverageTests.ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
 - An `Unverified` row (one whose run threw) counts on the lines and outcomes
