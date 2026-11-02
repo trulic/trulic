@@ -215,21 +215,102 @@ public class DeadOutcomeLiveTests
         Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
     }
 
-    private static async Task<List<CodeAction>> DeadOutcomeActionsAsync(
+    private const string LibUri = "file:///lib.trulic";
+    private const string AppUri = "file:///app.trulic";
+
+    // `Quantity`'s check makes App's then side dead; App reads it from Lib.
+    private const string Lib = """
+        module Lib
+
+        error E {
+          NotPositive
+        }
+
+        type Quantity: Integer
+          check value > 0 rejects E.NotPositive
+
+        """;
+
+    private const string App = """
+        module App
+
+        import Lib { Quantity }
+
+        pure Label(q: Quantity): Integer
+          verify "labels" {
+            (3) == 1
+          }
+        {
+          if (q <= 0) {
+            return 0;
+          }
+          return 1;
+        }
+
+        """;
+
+    private static async Task<(TrulicWorkspace, LiveVerificationCoordinator, LspDiagnostic)> AppWithItsDeadThenAsync()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(LibUri, Lib);
+        workspace.OpenDocument(AppUri, App);
+        var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(LibUri, workspace.GetDocumentModule(LibUri)!);
+        await coordinator.OnDocumentChangedAsync(AppUri, workspace.GetDocumentModule(AppUri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(AppUri).Count > 0);
+        var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, AppUri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+        Assert.Equal(
+            "Label: then branch (line 10) is unreachable: the condition on line 10 and the checks of `Quantity` leave no input for it. Remove it.",
+            dead.Message);
+        return (workspace, coordinator, dead);
+    }
+
+    [Fact]
+    public async Task QuickFix_IsOffered_OnAnOutcomeAnotherFilesAliasCheckMakesDead()
+    {
+        var (workspace, coordinator, dead) = await AppWithItsDeadThenAsync();
+        using var owned = coordinator;
+
+        var action = Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator, AppUri, dead));
+        Assert.Equal("Remove then branch (line 10)", action.Title);
+    }
+
+    [Fact]
+    public async Task QuickFix_IsNotOffered_OnceAnotherFilesAliasCheckChangedSinceZ3Answered()
+    {
+        // Copilot r4439292398: the quick fix checked only the function's own
+        // fingerprint, so once Lib's check admitted the then side (in the
+        // workspace, before the live run saw it) it still removed it.
+        var (workspace, coordinator, dead) = await AppWithItsDeadThenAsync();
+        using var owned = coordinator;
+
+        workspace.UpdateDocument(LibUri, Lib.Replace("check value > 0", "check value > -5", StringComparison.Ordinal));
+
+        Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator, AppUri, dead));
+    }
+
+    private static Task<List<CodeAction>> DeadOutcomeActionsAsync(
         TrulicWorkspace workspace, LiveVerificationCoordinator coordinator)
     {
         var at = new Position(13, 15);
-        var diagnostic = new LspDiagnostic
+        return DeadOutcomeActionsAsync(workspace, coordinator, Uri, new LspDiagnostic
         {
             Code = DiagnosticCodes.UnreachableOutcome,
             Message = Message,
             Range = new LspRange(at, new Position(at.Line, at.Character + 1)),
-        };
+        });
+    }
+
+    private static async Task<List<CodeAction>> DeadOutcomeActionsAsync(
+        TrulicWorkspace workspace, LiveVerificationCoordinator coordinator, string uri, LspDiagnostic diagnostic)
+    {
+        var at = diagnostic.Range.Start;
         var handler = new TrulicCodeActionHandler(workspace, () => coordinator);
         var result = await handler.Handle(
             new CodeActionParams
             {
-                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
                 Range = new LspRange(at, at),
                 Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
             },

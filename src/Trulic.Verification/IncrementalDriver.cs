@@ -581,15 +581,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyList<ModuleSnapshot> modules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        var rowHashes = BuildFunctionVerifyHashes(modules);
+        var rowHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
         foreach (var snapshot in modules)
         {
             foreach (var fn in snapshot.Module.Declarations.OfType<FunctionDecl>())
             {
                 if (fn.Body is null) continue;
                 var fqn = $"{snapshot.Module.Name}.{fn.Name}";
-                targetHashes.TryGetValue(fqn, out var hash);
-                hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(fqn));
                 entries.Add(new EntryDescriptor(
                     Name: DeadOutcomeEntryName(fn.Name),
                     SourceFile: snapshot.FilePath,
@@ -598,9 +596,45 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.DeadOutcomes,
                     Tier: VcTier.Fast,
-                    LogicHash: LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn))));
+                    LogicHash: DeadOutcomeHash(targetHashes, rowHashes, fqn, fn)));
             }
         }
+    }
+
+    private static ulong DeadOutcomeHash(
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        IReadOnlyDictionary<string, ulong> rowHashes,
+        string targetFunction,
+        FunctionDecl fn)
+    {
+        targetHashes.TryGetValue(targetFunction, out var hash);
+        hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
+        return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
+    }
+
+    /// <summary>
+    /// The hash the <see cref="EntryKind.DeadOutcomes"/> entry of
+    /// <paramref name="targetFunction"/> (<c>Module.Function</c>) carries over
+    /// <paramref name="modules"/>, as the driver lists it over the same
+    /// modules, or null when no function of them, or more than one, is that
+    /// target. The editor's quick fix compares it with the hash its finding
+    /// was asked with, so it removes nothing that a change elsewhere in the
+    /// import closure (an alias check, a callee) made live since
+    /// (Copilot r4439292398).
+    /// </summary>
+    public static ulong? DeadOutcomeEntryHash(IReadOnlyList<ModuleDecl> modules, string targetFunction)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(targetFunction);
+        var functions = modules
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+                .Where(f => f.Body is not null
+                    && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
+            .Take(2)
+            .ToList();
+        if (functions.Count != 1) return null;
+        return DeadOutcomeHash(
+            LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(modules), targetFunction, functions[0]);
     }
 
     /// <summary>
@@ -634,7 +668,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // an edit to a witness row (body unchanged) would leave the VC's
             // descriptor hash untouched and the LSP would keep publishing the
             // stale result — fold the verify content in for rejection VCs.
-            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules);
+            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
             foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
             {
                 var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
@@ -671,19 +705,19 @@ public sealed class IncrementalDriver : IIncrementalDriver
     // descriptor's own hashing — moves the key whenever a witness row is added,
     // removed, or its expectation edited.
     private static Dictionary<string, ulong> BuildFunctionVerifyHashes(
-        IReadOnlyList<ModuleSnapshot> modules)
+        IEnumerable<ModuleDecl> modules)
     {
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var snapshot in modules)
+        foreach (var module in modules)
         {
-            foreach (var decl in snapshot.Module.Declarations)
+            foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn) continue;
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var assertion in block.Assertions)
                         hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
-                map[$"{snapshot.Module.Name}.{fn.Name}"] = hash;
+                map[$"{module.Name}.{fn.Name}"] = hash;
             }
         }
         return map;

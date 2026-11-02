@@ -1839,6 +1839,21 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// answered for, and only where the result analyses as cleanly as the
     /// document does, so a removal never breaks the system.
     /// </summary>
+    /// <summary>
+    /// The DeadOutcomes entry hash of <paramref name="targetFunction"/> over
+    /// the import-closure component of <paramref name="uri"/> as the workspace
+    /// holds it now (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash"/>),
+    /// the component a live shard verifies it in.
+    /// </summary>
+    private ulong? CurrentDeadOutcomeHash(string uri, string targetFunction)
+    {
+        var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
+            .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
+        return component is null
+            ? null
+            : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash([.. component.Members.Select(m => m.Module)], targetFunction);
+    }
+
     private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {
@@ -1864,6 +1879,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .ToList();
             var function = named.Count == 1 ? named[0] : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
+                continue;
+            // The finding rests on more than the function: an alias check or a
+            // callee in another file of its import closure may have changed in
+            // the workspace since Z3 answered (Copilot r4439292398). The entry
+            // hash over the closure as the workspace holds it now must be the
+            // one the finding was asked with.
+            if (CurrentDeadOutcomeHash(uri, report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
