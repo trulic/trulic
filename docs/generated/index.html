@@ -55,6 +55,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Examples.Shared">Examples.Shared</a></li>
 <li><a href="#m-Examples.TrustEntries">Examples.TrustEntries</a></li>
 <li><a href="#m-Patterns.Money">Patterns.Money</a></li>
+<li><a href="#m-Trulic.BuildTools.MutationReportPolicy">Trulic.BuildTools.MutationReportPolicy</a></li>
 <li><a href="#m-Trulic.Cli.CliPolicy">Trulic.Cli.CliPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy">Trulic.Compiler.Analysis.CapabilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy">Trulic.Compiler.Analysis.ConversionLatticePolicy</a></li>
@@ -114,6 +115,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 </ul>
 <h2><code>Trulic</code></h2>
 <ul>
+<li><a href="#m-Trulic.BuildTools.MutationReportPolicy"><code>BuildTools.MutationReportPolicy</code></a> <em>[verified]</em> — <em>no rationale</em></li>
 <li><a href="#m-Trulic.Cli.CliPolicy"><code>Cli.CliPolicy</code></a> <em>[verified]</em> — Single source of truth for the CLI's pure command-surface decisions: which report kinds <code>trulic compile --report</code> writes, and whether a requested proof artifact counts as checked.</li>
 <li><a href="#m-Trulic.Lsp.LspPolicy"><code>Lsp.LspPolicy</code></a> <em>[verified]</em> — Single source of truth for how Trulic's symbol vocabulary renders in the Language Server Protocol: which LSP completion-item kind each completion suggestion carries, and which LSP symbol kind each declaration gets in the document outline.</li>
 </ul>
@@ -2373,6 +2375,251 @@ Kept in the template so the property survives every local edit.</p>
 <tr><td>accepted survivor</td><td><code>Add</code></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
 </tbody>
 </table>
+</section>
+<section id="m-Trulic.BuildTools.MutationReportPolicy" class="page module">
+<h1>Module: Trulic.BuildTools.MutationReportPolicy</h1>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Detected" data-name="detected">
+<h3><code>pure Detected(status: String): Boolean</code></h3>
+<p>Whether a status contributes to the detected count.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Detection vocabulary</strong> <em>[verified]</em>
+<ul>
+<li><code>"Killed"</code> == true</li>
+<li><code>"Timeout"</code> == true</li>
+<li><code>"Survived"</code> == false</li>
+<li><code>"NoCoverage"</code> == false</li>
+<li><code>"CompileError"</code> == false</li>
+<li><code>"Ignored"</code> == false</li>
+<li><code>"Pending"</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Scored" data-name="scored">
+<h3><code>pure Scored(status: String): Boolean</code></h3>
+<p>Whether a status contributes to the score denominator.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Score vocabulary</strong> <em>[verified]</em>
+<ul>
+<li><code>"Killed"</code> == true</li>
+<li><code>"Timeout"</code> == true</li>
+<li><code>"Survived"</code> == true</li>
+<li><code>"NoCoverage"</code> == true</li>
+<li><code>"CompileError"</code> == false</li>
+<li><code>"Ignored"</code> == false</li>
+<li><code>"Pending"</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MatrixComplete" data-name="matrixcomplete">
+<h3><code>pure MatrixComplete(result: String): Boolean</code></h3>
+<p>The matrix result must positively establish success.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Matrix vocabulary</strong> <em>[verified]</em>
+<ul>
+<li><code>"success"</code> == true</li>
+<li><code>"failure"</code> == false</li>
+<li><code>"cancelled"</code> == false</li>
+<li><code>"skipped"</code> == false</li>
+<li><code>""</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.FloorFault" data-name="floorfault">
+<h3><code>pure FloorFault(faults: Integer, score: Decimal, floor: Decimal): Boolean</code></h3>
+<p>The floor applies only after all completeness faults have been collected.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Floor precedence</strong> <em>[verified]</em>
+<ul>
+<li><code>(0, 64.0, 65.0)</code> == true</li>
+<li><code>(0, 65.0, 65.0)</code> == false</li>
+<li><code>(0, 66.0, 65.0)</code> == false</li>
+<li><code>(1, 64.0, 65.0)</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MayWrite" data-name="maywrite">
+<h3><code>pure MayWrite(faults: Integer): Boolean</code></h3>
+<p>Only an aggregate without faults may rewrite the publication surface.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Publication permission</strong> <em>[verified]</em>
+<ul>
+<li><code>0</code> == true</li>
+<li><code>1</code> == false</li>
+<li><code>4</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Complete" data-name="complete">
+<h3><code>pure Complete(status: String): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Completed vocabulary</strong> <em>[verified]</em>
+<ul>
+<li><code>"Killed"</code> == true</li>
+<li><code>"Timeout"</code> == true</li>
+<li><code>"Survived"</code> == true</li>
+<li><code>"NoCoverage"</code> == true</li>
+<li><code>"CompileError"</code> == true</li>
+<li><code>"Ignored"</code> == true</li>
+<li><code>"Pending"</code> == false</li>
+<li><code>"Future"</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ReportFault" data-name="reportfault">
+<h3><code>pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Report precedence</strong> <em>[verified]</em>
+<ul>
+<li><code>(true, 0, 0)</code> == "empty"</li>
+<li><code>(false, 1, 0)</code> == "incomplete"</li>
+<li><code>(false, 2, 1)</code> == "incomplete"</li>
+<li><code>(true, 1, 0)</code> == "unscored"</li>
+<li><code>(true, 1, 1)</code> == ""</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ReportComplete" data-name="reportcomplete">
+<h3><code>pure ReportComplete(known: Boolean, scored: Integer): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Shared completeness</strong> <em>[verified]</em>
+<ul>
+<li><code>(true, 1)</code> == true</li>
+<li><code>(false, 1)</code> == false</li>
+<li><code>(true, 0)</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MarkerValid" data-name="markervalid">
+<h3><code>pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Marker halves</strong> <em>[verified]</em>
+<ul>
+<li><code>(true, 1, 1)</code> == true</li>
+<li><code>(false, 1, 1)</code> == false</li>
+<li><code>(true, 2, 1)</code> == false</li>
+<li><code>(true, 1, 2)</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ShardsComplete" data-name="shardscomplete">
+<h3><code>pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Shard population</strong> <em>[verified]</em>
+<ul>
+<li><code>(20, 20, 20, true)</code> == true</li>
+<li><code>(20, 20, 20, false)</code> == false</li>
+<li><code>(19, 20, 20, true)</code> == false</li>
+<li><code>(21, 20, 21, true)</code> == false</li>
+<li><code>(20, 20, 21, true)</code> == false</li>
+<li><code>(20, 20, 19, true)</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.HasScore" data-name="hasscore">
+<h3><code>pure HasScore(scored: Integer): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Score population</strong> <em>[verified]</em>
+<ul>
+<li><code>0</code> == false</li>
+<li><code>1</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MarkersComplete" data-name="markerscomplete">
+<h3><code>pure MarkersComplete(absent: Integer): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Marker population</strong> <em>[verified]</em>
+<ul>
+<li><code>0</code> == true</li>
+<li><code>1</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Badge" data-name="badge">
+<h3><code>pure Badge(score: Decimal): String</code></h3>
+<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Badge boundaries</strong> <em>[verified]</em>
+<ul>
+<li><code>49.0</code> == "red"</li>
+<li><code>50.0</code> == "orange"</li>
+<li><code>60.0</code> == "yellow"</li>
+<li><code>70.0</code> == "yellowgreen"</li>
+<li><code>80.0</code> == "brightgreen"</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Overlaps" data-name="overlaps">
+<h3><code>pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Marker overlap</strong> <em>[verified]</em>
+<ul>
+<li><code>(0, 1, 0, 0)</code> == false</li>
+<li><code>(0, 4, 3, 7)</code> == true</li>
+<li><code>(0, 4, 4, 7)</code> == false</li>
+<li><code>(4, 7, 0, 3)</code> == false</li>
+<li><code>(0, 7, 2, 4)</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.TargetMet" data-name="targetmet">
+<h3><code>pure TargetMet(score: Decimal, target: Decimal): Boolean</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Shard target</strong> <em>[verified]</em>
+<ul>
+<li><code>(89.0, 90.0)</code> == false</li>
+<li><code>(90.0, 90.0)</code> == true</li>
+<li><code>(91.0, 90.0)</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Cli.CliPolicy" class="page module">
 <h1>Module: Trulic.Cli.CliPolicy</h1>
@@ -6073,6 +6320,21 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Allocate"><code>Allocate</code></a></td><td>Happy paths 2/2 · Rejections 1/1</td></tr>
 <tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocateEvenly"><code>AllocateEvenly</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocationDrift"><code>AllocationDrift</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Detected"><code>Detected</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Scored"><code>Scored</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MatrixComplete"><code>MatrixComplete</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.FloorFault"><code>FloorFault</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MayWrite"><code>MayWrite</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Complete"><code>Complete</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ReportFault"><code>ReportFault</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ReportComplete"><code>ReportComplete</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MarkerValid"><code>MarkerValid</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ShardsComplete"><code>ShardsComplete</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.HasScore"><code>HasScore</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MarkersComplete"><code>MarkersComplete</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Badge"><code>Badge</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Overlaps"><code>Overlaps</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.TargetMet"><code>TargetMet</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Cli.CliPolicy</td><td><a href="#d-Trulic.Cli.CliPolicy.ReportKindOf"><code>ReportKindOf</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Cli.CliPolicy</td><td><a href="#d-Trulic.Cli.CliPolicy.ProofArtifactIsChecked"><code>ProofArtifactIsChecked</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities"><code>DeclaredCapabilities</code></a></td><td>Happy paths 1/1</td></tr>

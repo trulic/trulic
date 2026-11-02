@@ -22,15 +22,15 @@ The compiler floor applies to the scope named beside the badge, not to the repos
 
 Both halves of that row are derived. These are the conditions under which the
 compiler aggregate refuses to publish its badge and table, keyed by the mode its annotation names, read
-out of the aggregate's own script — as far as that reading reaches, which
+from the aggregate adapter's C# syntax tree — as far as that reading reaches, which
 `MutationBlindSpotMapTests.StrykerFailModes` states:
 
 <!-- derived:stryker-fail-modes begin -->
-- `matrix-result` → `baseline != "success"`
-- `shard-reports` → `shard_count < EXPECTED_SHARDS`
-- `scored-mutants` → `score is None`
-- `readme-markers` → `absent_markers`
-- `score-floor` → `not faults and score < SCORE_FLOOR`
+- `matrix-result` → `!Policy.MatrixComplete(baseline)`
+- `shard-reports` → `!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount, artifacts.SetEquals(Targets.Select(t => "mutation-report-" + t.Shard)))`
+- `scored-mutants` → `!Policy.HasScore(scored)`
+- `readme-markers` → `!Policy.MarkersComplete(absent.Length)`
+- `score-floor` → `Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)`
 <!-- derived:stryker-fail-modes end -->
 
 A run raising any of them fails the aggregate job, annotates each mode it raised,
@@ -254,7 +254,7 @@ and strict. A project the baseline names no module of is strict, so any
 indistinguishable variant fails:
 
 <!-- derived:mutate-gate begin -->
-- `ratcheted` → `Trulic.Cli` `Trulic.Compiler` `Trulic.Lsp` `Trulic.Verification` `Trulic.Verification.Execution`
+- `ratcheted` → `Trulic.BuildTools` `Trulic.Cli` `Trulic.Compiler` `Trulic.Lsp` `Trulic.Verification` `Trulic.Verification.Execution`
 <!-- derived:mutate-gate end -->
 
 Its workflow answers to these triggers:
@@ -333,7 +333,7 @@ against `MutationOp` by reflection; `project`, `test-projects`,
 `stryker-config.json` and `stryker-runtime-config.json`;
 the trigger set, the subtree list and the
 aggregate's fault modes — each mode against the condition guarding it — against
-`mutation.yml`; the gate's own triggers, its two modes and their projects
+`MutationReportAdapter.cs`; the gate's own triggers, its two modes and their projects
 against `dotnet-tests.yml`; the
 unmeasured-project list against the source-carrying, non-test projects under
 `src/` less what each gate names; the badge sentence against the copy in
@@ -354,7 +354,7 @@ sharded, what each operator edits — point at `mutation.yml`, `MutationOp` and
 ADR-0019 by name. The publish rule above is split between the two: its fault
 modes are the derived block, and what the run then DOES about them — fail the
 aggregate job, annotate each mode, leave the badge alone — is held by
-`WorkflowMutationHonestyTests`, which runs the aggregate's own script over
+`WorkflowMutationHonestyTests`, which runs the production adapter over
 synthetic shard reports rather than reading it. That class also states the three
 GitHub-owned facts no offline test can take, the cancellation leg among them, so
 the bound on the rule is enumerated there and cited here rather than restated.
