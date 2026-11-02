@@ -1,8 +1,36 @@
 ---
 status: accepted
 date: 2026-10-16
-amended: 2026-10-21
+amended: 2026-11-02
 ---
+
+> **Amendment 2026-11-02 (#1014).** A variant runs over its *scope*: the
+> mutated module, every module that imports it directly or through another,
+> and every module those import (`MutationScope`). Host C# can call a module
+> with no Trulic import, so an extern module whose impl files name a module's
+> last name segment as an identifier counts as an importer of that module. Analysis reads one more
+> kind of module: an extern that returns `Result<T, E>` gives the error that
+> `E` resolves to its `Unexpected` case, so the scope also holds the module of
+> each extern that does so for an error of the scope, and what it imports. The variant's analysis
+> and landing proofs read the scope alone. Its emit, compile and rows read the
+> scope too, except where the scope holds host C#: host C# can name any
+> emitted module, so that variant compiles and runs over the whole system,
+> and each module outside the scope keeps its baseline analysis, which the
+> variant cannot change. Only the rows of that run set judge the variant. The
+> batch below is one load per scope. Host code and
+> the cache are judged per scope as well. Before this, one extern module
+> anywhere sent every variant of the system to the per-variant path, and
+> since #922 the root system holds the stdlib's extern modules, so no variant
+> of `trulic compile` spliced. Each variant also analyzed, emitted and
+> compiled all 33 modules. On 4 cores, a cold full sweep of the root system
+> (547 variants, no baseline file) took 1439 s before and takes 109 s after,
+> with the server collector (also #1014), and a byte-identical
+> `mutation-baseline.json`. A row of a module outside the scope whose subject
+> calls a function of the mutated declaration's name no longer counts among
+> the variant's oracle rows. It could not reach the variant, so only the
+> counts change, except that a variant whose only candidate rows were such
+> entangled rows is now Indistinguishable, not NoIndependentOracle. See the
+> #1014 PR for the method.
 
 > **Amendment 2026-10-21 (#922).** Mutation is a step of `trulic compile`;
 > `compile mutate` and its `--no-cache` flag are removed, so the outcome cache
@@ -36,9 +64,9 @@ A variant does not splice, and runs on the per-variant path as before, when:
 
 - the variant emits a different file set or a different method set;
 - the difference is outside method bodies (a field initializer, a type);
-- the project has extern host C#. Host code can keep mutable state across
-  rows and call any emitted method, and no syntax walk proves that it does
-  not, so every variant of such a project loads on its own;
+- the variant's scope has extern host C#. Host code can keep mutable state
+  across rows and call any emitted method, and no syntax walk proves that it
+  does not, so every variant of such a scope loads on its own;
 - a baseline name already contains the copy marker `__mv`, so a copy could
   become an overload of an existing method;
 - a changed method is not static, is async, has `ref`, `out` or `in`
@@ -84,9 +112,9 @@ the same way as to a per-variant run.
   row names must miss;
 - the selected rows.
 
-A project with extern host C# is not cached. Host code can call any
-declaration and keep state across rows, so an outcome can depend on what no
-key holds, such as the order in which the rows run.
+A variant whose scope has extern host C# is not cached. Host code can call
+any declaration and keep state across rows, so an outcome can depend on what
+no key holds, such as the order in which the rows run.
 
 A wall-clock expiry and a run with an error diagnostic are not stored,
 because their cause can be transient. A run is stored only when its rows are

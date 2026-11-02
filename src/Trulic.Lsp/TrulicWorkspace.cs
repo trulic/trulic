@@ -450,9 +450,11 @@ public sealed class TrulicWorkspace
 
         // Build per-module symbol tables with import resolution
         var tables = new Dictionary<string, SymbolTable>();
+        var injectedErrors = ExternContracts.InjectedErrors(modules);
         foreach (var module in modules)
         {
             var table = new SymbolTable(module.Name);
+            table.ShareInjectedErrors(injectedErrors);
             table.Register(module);
             tables[module.Name] = table;
         }

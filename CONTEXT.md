@@ -275,7 +275,7 @@ What the mutation step of a build lost, as one value the build reads. Four shape
 _Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **Variant outcome cache**:
-The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the system root and keyed by the toolchain, the process globalization (ICU version and invariant mode), the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the system root and keyed by the toolchain, the process globalization (ICU version and invariant mode), the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A variant whose scope (the mutated module, its importers, what they import, and the modules of the externs that give its errors `Unexpected`) has extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
