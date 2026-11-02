@@ -314,12 +314,15 @@ Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inpu
 ```
 
 (`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
-`trulic compile fix` (but not `compile fix --check`, which runs no row:
-`trulic compile` fails on the outcome and names the row) and the editor's
-quick fix add that row to the
+`trulic compile fix` and the editor's quick fix add that row to the
 function's first verify block
 (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
 `SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
+`compile fix --check` runs no row, so it neither adds nor asks for one:
+`trulic compile` reports the untaken outcome as TRULIC3005 and names the
+row, so CI, which runs `compile fix --check` and then `compile`, runs the
+rows once
+(`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`).
 The expected value is never read from the code: `___` is `TRULIC2002` until
 the author states it, so the build stays red. No row is suggested, and the
 message says so, for a `String` input the encoder knows only by equality
