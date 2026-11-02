@@ -78,7 +78,7 @@ public class SuggestedRowQuickFixTests
     private static async Task<List<CodeAction>> ActionsAsync(TrulicWorkspace workspace, LspDiagnostic[] diagnostics)
     {
         var at = new Position(7, 15);
-        using var coordinator = new LiveVerificationCoordinator(new NullPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
         var handler = new TrulicCodeActionHandler(workspace, () => coordinator);
         var result = await handler.Handle(
             new CodeActionParams

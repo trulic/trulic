@@ -43,7 +43,7 @@ public sealed class ClosedRerunTests
     public async Task OlderFinishesLast_CannotOverwriteNewer_AndIsCancelled()
     {
         var a = Module(1); var b = Module(2); var first = new Fake(Report(a)); var second = new Fake(Report(b));
-        using var c = new LiveVerificationCoordinator(new Publisher());
+        using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null);
         var queue = new Queue<Fake>([first, second]); c.ClosedDriverFactory = _ => queue.Dequeue();
         try
         {
@@ -65,7 +65,7 @@ public sealed class ClosedRerunTests
     public async Task UnansweredRun_RetriesTheSameHash(int failure)
     {
         var m = Module(1); var first = new Fake(Report(m), failure); var second = new Fake(Report(m));
-        using var c = new LiveVerificationCoordinator(new Publisher());
+        using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null);
         var queue = new Queue<Fake>([first, second]); c.ClosedDriverFactory = _ => queue.Dequeue();
         Ask(c, m); await first.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var idle = c.ClosedRunsIdle; first.Release.Set(); await idle.WaitAsync(TimeSpan.FromSeconds(5));
@@ -82,7 +82,7 @@ public sealed class ClosedRerunTests
     [Fact]
     public async Task SameTargetAndHash_Deduplicates_AndCompletionReleasesKeys()
     {
-        using var c = new LiveVerificationCoordinator(new Publisher());
+        using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null);
         var calls = 0;
         for (var i = 0; i < 12; i++)
         {
@@ -100,7 +100,7 @@ public sealed class ClosedRerunTests
     public async Task Edit_CancelsWithoutWaiting_AndLateReportIsRejected()
     {
         var m = Module(1); var fake = new Fake(Report(m));
-        using var c = new LiveVerificationCoordinator(new Publisher()) { ClosedDriverFactory = _ => fake };
+        using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
         Ask(c, m); await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
@@ -116,7 +116,7 @@ public sealed class ClosedRerunTests
     public async Task Publication_RechecksTheSemanticHash_IndependentlyOfTheRequestedHash()
     {
         var m = Module(1); var fake = new Fake(Report(m));
-        using var c = new LiveVerificationCoordinator(new Publisher()) { ClosedDriverFactory = _ => fake };
+        using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
         typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(c, [new List<ModuleDecl> { Module(2) }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m])]);
         await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -130,7 +130,7 @@ public sealed class ClosedRerunTests
     public async Task Dispose_CancelsAndDrains()
     {
         var m = Module(1); var fake = new Fake(Report(m));
-        var c = new LiveVerificationCoordinator(new Publisher()) { ClosedDriverFactory = _ => fake };
+        var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
         Ask(c, m); await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var dispose = Task.Run(c.Dispose);
         try

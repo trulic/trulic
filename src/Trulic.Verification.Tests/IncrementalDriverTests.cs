@@ -910,7 +910,7 @@ public class IncrementalDriverTests : IDisposable
             """;
         (ulong Row, ulong Dead) Hashes(string text)
         {
-            using var driver = IncrementalDriver.Create(new[] { ("row-helper.trulic", Parse(text)) });
+            using var driver = IncrementalDriver.Create(new[] { ("row-helper.trulic", Parse(text)) }, configuredSeverities: null);
             var entries = driver.ListEntries().Where(e => e.TargetFunction == "Test.RowHelper.Sign").ToList();
             return (entries.Single(e => e.Kind == EntryKind.Verify).LogicHash,
                 entries.Single(e => e.Kind == EntryKind.DeadOutcomes).LogicHash);
@@ -975,7 +975,7 @@ public class IncrementalDriverTests : IDisposable
         (ulong Entry, ulong Map) Hashes(string text)
         {
             var module = Parse(text);
-            using var driver = IncrementalDriver.Create(new[] { ("named.trulic", module) });
+            using var driver = IncrementalDriver.Create(new[] { ("named.trulic", module) }, configuredSeverities: null);
             var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes && e.TargetFunction == "Test.Named.Door");
             return (entry.LogicHash, IncrementalDriver.DeadOutcomeHashes([module])["Test.Named.Door"]);
         }
