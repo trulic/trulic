@@ -53,25 +53,29 @@ public sealed class SmtWorkSchedulerTests
     }
 
     [Fact]
-    public void For_DegreeTwo_OverlapsIndependentWork()
+    public async Task For_DegreeTwo_OverlapsIndependentWork()
     {
         using var firstStarted = new ManualResetEventSlim(false);
         using var secondStarted = new ManualResetEventSlim(false);
-        SmtWorkScheduler.For(2, 2, i =>
+        // Blocking the caller must not consume a pool worker needed by Parallel.For.
+        await Task.Factory.StartNew(() =>
         {
-            if (i == 0)
+            SmtWorkScheduler.For(2, 2, i =>
             {
-                firstStarted.Set();
-                Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(5)),
-                    "degree 2 must overlap the two items; the second never started.");
-            }
-            else
-            {
-                secondStarted.Set();
-                Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(5)),
-                    "degree 2 must overlap the two items; the first never started.");
-            }
-        });
+                if (i == 0)
+                {
+                    firstStarted.Set();
+                    Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(5)),
+                        "degree 2 must overlap the two items; the second never started.");
+                }
+                else
+                {
+                    secondStarted.Set();
+                    Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(5)),
+                        "degree 2 must overlap the two items; the first never started.");
+                }
+            });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     [Fact]

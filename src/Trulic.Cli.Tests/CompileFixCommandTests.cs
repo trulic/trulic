@@ -231,7 +231,7 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     // The then branch is an outcome no row takes (TRULIC3005).
-    private const string UntakenThen = """
+    private static readonly string UntakenThen = """
         module M
 
         pure Sign(n: Integer): Integer
@@ -245,7 +245,7 @@ public sealed class CompileFixCommandTests : IDisposable
             return 1;
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// An untaken outcome gets the row TRULIC3005 names (#1276 Q2): the

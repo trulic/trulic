@@ -301,7 +301,7 @@ public sealed class MutationGateTests : IDisposable
 
     // An else arm no row takes. The project makes TRULIC3005 a warning, so the
     // build passes and `--update-baseline` may write.
-    private const string UntakenArmSource = """
+    private static readonly string UntakenArmSource = """
         module Examples.MutationUntakenArm
 
         pure Step(n: Integer, up: Boolean): Integer
@@ -315,7 +315,7 @@ public sealed class MutationGateTests : IDisposable
             return n - 1;
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// The variant inside the else arm TRULIC3005 names is not mutated (#302),
