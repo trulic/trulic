@@ -14,20 +14,29 @@ namespace Trulic.Runtime.Verification;
 /// <para>
 /// The manifest's <c>Run</c> delegate sets the current context at the
 /// start of a verification execution and clears it in a <c>finally</c>;
-/// the executor passes its capturing context through this slot. A flow
-/// clears only a context it set: one that cleared a context it inherited
-/// would un-count its parent's, and that parent's calls would go
-/// unrecorded.
+/// the executor passes its capturing context through this slot.
 /// </para>
 /// </summary>
 public static class VerificationContext
 {
-    private static readonly AsyncLocal<IVerificationRunContext?> _current = new();
+    private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
 
-    // How many flows have a context set (#1281): SetCurrent counts a flow
-    // when it sets one where there was none, and un-counts it when it
-    // clears one.
-    private static int _activeFlows;
+    // How many threads are running with a context (#1281, review N8). The
+    // runtime reports each change of the slot's value on a thread, a set or
+    // a switch to another flow's execution context, so the count follows
+    // where code runs, not which flow set what: a flow that inherited a
+    // context and clears it un-counts only its own thread, never its
+    // parent's. A thread that ends with a context set leaves the count
+    // high, which costs time, never a record.
+    private static int _activeThreads;
+
+    private static void OnCurrentChanged(AsyncLocalValueChangedArgs<IVerificationRunContext?> change)
+    {
+        if (change.PreviousValue is null && change.CurrentValue is not null)
+            Interlocked.Increment(ref _activeThreads);
+        else if (change.PreviousValue is not null && change.CurrentValue is null)
+            Interlocked.Decrement(ref _activeThreads);
+    }
 
     /// <summary>
     /// The active <see cref="IVerificationRunContext"/>, or <c>null</c>
@@ -41,25 +50,18 @@ public static class VerificationContext
     /// before invoking the function under test, and clears it with
     /// <c>null</c> in a <c>finally</c> block afterwards.
     /// </summary>
-    public static void SetCurrent(IVerificationRunContext? context)
-    {
-        var previous = _current.Value;
-        if (previous is null && context is not null)
-            Interlocked.Increment(ref _activeFlows);
-        _current.Value = context;
-        if (previous is not null && context is null)
-            Interlocked.Decrement(ref _activeFlows);
-    }
+    public static void SetCurrent(IVerificationRunContext? context) => _current.Value = context;
 
     /// <summary>
-    /// Whether any flow in the process has a context set. Emitted code reads
-    /// it before it builds a call's record (#1281), and so does every
-    /// recorder here before it reads <see cref="Current"/>: while it is false,
-    /// a call of an instrumented function costs what it cost before the
-    /// record existed. True says only that some flow may be verifying; the
-    /// context of this flow is <see cref="Current"/>.
+    /// Whether any thread in the process is running with a context set: true
+    /// whenever code of a flow that has a context runs. Emitted code reads it
+    /// before it builds a call's record (#1281), and so does every recorder
+    /// here before it reads <see cref="Current"/>: while it is false, a call
+    /// of an instrumented function costs what it cost before the record
+    /// existed. True says only that some flow may be verifying; the context of
+    /// this flow is <see cref="Current"/>.
     /// </summary>
-    public static bool IsActive => Volatile.Read(ref _activeFlows) != 0;
+    public static bool IsActive => Volatile.Read(ref _activeThreads) != 0;
 
     /// <summary>This flow's context, read only while some flow has one.</summary>
     private static IVerificationRunContext? Active => IsActive ? _current.Value : null;
