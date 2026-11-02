@@ -55,6 +55,27 @@ internal sealed class SmtExprEncoder
     /// non-negative built-in projection is encoded.</summary>
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
+    private readonly List<ArithExpr> _decimalInputs = new();
+    private readonly HashSet<uint> _decimalInputSeen = new();
+
+    /// <summary>
+    /// Every term encoded so far that holds a <c>Decimal</c> input: a
+    /// parameter or binding (<see cref="NoteDecimalInput"/>) and each
+    /// <c>Decimal</c> field projected from one. The encoding reads a
+    /// <c>Decimal</c> as a real, and a real model can hold a value no
+    /// <c>Decimal</c> can (5e-29), so a reachability answer reads its model
+    /// of these back (#1276, Copilot r4439292420).
+    /// </summary>
+    public IReadOnlyList<ArithExpr> DecimalInputs => _decimalInputs;
+
+    /// <summary>Record <paramref name="term"/> as a <c>Decimal</c> input (<see cref="DecimalInputs"/>).</summary>
+    public void NoteDecimalInput(ArithExpr term)
+    {
+        ArgumentNullException.ThrowIfNull(term);
+        if (_decimalInputSeen.Add(term.Id))
+            _decimalInputs.Add(term);
+    }
+
     /// <summary>The domain axioms <see cref="AssumeRecordChecks"/> states, each
     /// with the record whose check it is, so the reachability domain can name
     /// the record a dead outcome's reason rests on (#1276).</summary>
@@ -2153,6 +2174,7 @@ internal sealed class SmtExprEncoder
         {
             _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
             _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
+            NoteDecimalInput(realApp);
         }
 
         // A field of refined-alias type carries its alias chain's `check`

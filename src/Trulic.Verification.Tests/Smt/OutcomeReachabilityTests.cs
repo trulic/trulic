@@ -414,6 +414,74 @@ public class OutcomeReachabilityTests
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 1)], reached);
     }
 
+    // No `Decimal` lies strictly between 0 and 1e-28, the smallest step one
+    // holds; a real does (5e-29).
+    private const string UnderTheSmallestDecimalStepSource = """
+        module Test.Reach
+
+        pure Tiny(d: Decimal): Integer
+          verify "a positive value under the smallest step" forall (d: Decimal) where d > 0.0 && d < 0.0000000000000000000000000001 {
+            (d) == 1
+          }
+        {
+          if (d > 0.0) {
+            return 1;
+          }
+          return 0;
+        }
+        """;
+
+    [Fact]
+    public void ClaimWhoseWhereNoDecimalHolds_IsCreditedWithNothing()
+    {
+        // Copilot r4439292420: the domain reads a `Decimal` as a real bounded
+        // in magnitude only, so Z3's model held 5e-29 and the vacuous claim
+        // was credited with the then side, an input no run can make.
+        var (module, fn, analysis) = Parse(UnderTheSmallestDecimalStepSource);
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void ClaimWhoseWhereADecimalHolds_IsCreditedWithWhatItReaches()
+    {
+        var (module, fn, analysis) = Parse(UnderTheSmallestDecimalStepSource
+            .Replace(" && d < 0.0000000000000000000000000001", "", System.StringComparison.Ordinal));
+
+        Assert.Equal(
+            [new OutcomeKey(8, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void AnOutcomeOnlyANonDecimalReaches_IsNotDead_AndTheRestAreStillAsked()
+    {
+        // The first then side is dead over `Decimal`s, but Z3 reaches it with
+        // a real no `Decimal` holds: it is left undecided, not credited, and
+        // the second then side, which no real takes, is still proved dead.
+        // (A model that is no input ends no question: the rest go on.)
+        var outcome = Assert.Single(Dead("""
+            module Test.Reach
+
+            pure Tiny(d: Decimal): Integer
+              verify "zero" {
+                (0.0) == 0
+              }
+            {
+              if (d > 0.0 && d < 0.0000000000000000000000000001) {
+                return 1;
+              }
+              if (d > d) {
+                return 2;
+              }
+              return 0;
+            }
+            """));
+        Assert.Equal(
+            (new OutcomeKey(11, 3, BranchSiteKind.If, 1), (OutcomeKey?)new OutcomeKey(8, 3, BranchSiteKind.If, 0), "11", "", ""),
+            (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
+    }
+
     [Fact]
     public void ClaimOverABodyWithNoDecision_ReachesTheBodyAndNoOutcome()
     {

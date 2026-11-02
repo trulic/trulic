@@ -837,8 +837,12 @@ internal sealed partial class SmtEncoder : IDisposable
             var (min, max, _) = BoundsFor(SmtExprEncoder.DecimalRange, real: true);
             _representableInputBounds.Add(_ctx.MkGe(realConst, min));
             _representableInputBounds.Add(_ctx.MkLe(realConst, max));
+            _exprEncoder.NoteDecimalInput(realConst);
         }
     }
+
+    /// <summary>The terms that hold a <c>Decimal</c> input (<see cref="SmtExprEncoder.DecimalInputs"/>).</summary>
+    internal IReadOnlyList<ArithExpr> DecimalInputs => _exprEncoder.DecimalInputs;
 
     private DischargeResult? CheckOverflowSlice(
         int start, int end, List<BoolExpr> antecedent, IReadOnlyList<GatedCheck> gated)
