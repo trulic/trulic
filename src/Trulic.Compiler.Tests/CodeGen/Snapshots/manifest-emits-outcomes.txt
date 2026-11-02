@@ -28,7 +28,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Double(21);
+                    long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Double"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Double(21));
                     long __actual = __result;
                     long __expected = 42;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
@@ -58,7 +58,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.DomainOutcome<string> __outcome = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Submit("ORD-1", 10);
+                    global::Trulic.Runtime.DomainOutcome<string> __outcome = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Submit"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Submit("ORD-1", 10));
                     string __actual = __outcome.Result;
                     global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainEvent> __events = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainEvent>(
                         __outcome.Events);
@@ -132,7 +132,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.DomainOutcome<string> __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Submit("ORD-2", 5);
+                    global::Trulic.Runtime.DomainOutcome<string> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Submit"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Submit("ORD-2", 5));
                     string __actual = __result.Result;
                     string __expected = "ORD-2";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -162,7 +162,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.DomainOutcome<global::Snapshot.EmitOutcomes.Receipt> __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.BuildReceipt("ORD-3", 7);
+                    global::Trulic.Runtime.DomainOutcome<global::Snapshot.EmitOutcomes.Receipt> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.BuildReceipt"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.BuildReceipt("ORD-3", 7));
                     global::Snapshot.EmitOutcomes.Receipt __value = __result.Result;
                     string? __mismatch = null;
                     if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__value.OrderId), (string)("ORD-3")))
@@ -194,7 +194,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __outcome = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-4", true);
+                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __outcome = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Confirm"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-4", true));
                     if (__outcome.IsError)
                     {
                         ctx.Fail(__outcome.Error?.ToString() ?? "<error>", "<value>");
@@ -273,7 +273,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-6", true);
+                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Confirm"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-6", true));
                     if (__result.IsError)
                     {
                         ctx.Fail(__result.Error?.ToString() ?? "<error>", "<value>");
@@ -308,7 +308,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-5", false);
+                    global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Confirm"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-5", false));
                     if (!__result.IsError)
                     {
                         ctx.Fail("<ok>", "<rejection>");
@@ -343,7 +343,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.DomainOutcome<string> __result = global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Reserve("ORD-7", (global::Snapshot.EmitOutcomes.Quantity)(3));
+                    global::Trulic.Runtime.DomainOutcome<string> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Reserve"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Reserve("ORD-7", (global::Snapshot.EmitOutcomes.Quantity)(3)));
                     string __actual = __result.Result;
                     string __expected = "ORD-7";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
