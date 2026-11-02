@@ -699,6 +699,7 @@ public static class ManifestEmitter
                 ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
                 : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
+        replay = SubjectCall(replay, function: null);
 
         if (group.Rejects is not null)
         {
@@ -899,7 +900,7 @@ public static class ManifestEmitter
         bool emits)
     {
         var call = new RowCall(
-            BuildFunctionCall(sb, assertion, func, functionsClass),
+            SubjectCall(BuildFunctionCall(sb, assertion, func, functionsClass), $"{module.Name}.{func.Name}"),
             FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name));
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
@@ -948,6 +949,23 @@ public static class ManifestEmitter
 
     /// <summary>A row's call and the C# type it returns.</summary>
     private sealed record RowCall(string Expression, string Type);
+
+    /// <summary>
+    /// The row's call, marked in the run as the row's subject (review B6):
+    /// <c>EndSubject(BeginSubject(f), call)</c>. C# evaluates the arguments
+    /// in order, so the mark is set before the call's inputs are built and
+    /// ended when the call returns, before the expected side runs. The run
+    /// records which calls the subject made, and coverage credits only those:
+    /// a call on the input or expected side credits nothing.
+    /// <paramref name="function"/> is the function a function row calls, or
+    /// null for a transition row, whose transition marks where it begins.
+    /// </summary>
+    private static string SubjectCall(string call, string? function)
+    {
+        const string vc = EmittedTypeNames.VerificationContext;
+        var named = function is null ? "null" : $"\"{Escape(function)}\"";
+        return $"{vc}.EndSubject({vc}.BeginSubject({named}), {call})";
+    }
 
     /// <summary>
     /// Emits the prologue that binds <c>__actual</c> (or another
@@ -1366,7 +1384,7 @@ public static class ManifestEmitter
             ? $"<{string.Join(", ", pinned)}>"
             : "";
         var callExpr = new RowCall(
-            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
+            SubjectCall($"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})", function: null),
             $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>");
 
         var expected = assertion.Expected;

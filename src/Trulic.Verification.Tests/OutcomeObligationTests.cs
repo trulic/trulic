@@ -523,6 +523,203 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     /// <summary>
+    /// The calls on a row's input and expected sides credit nothing, whatever
+    /// the row's subject is (review B6). `Count(-1)` is the transition row's
+    /// input and `Pick(-1)` its expected value; `F(-1)` is a call of F's own
+    /// function on its expected side, which runs `Clamp(-1)`. The span rule
+    /// read every call of a transition row as the transition's, and any call
+    /// of the row's function that no earlier call held as its subject, so
+    /// each then branch was credited and the build passed. The row now marks
+    /// its subject in its run.
+    /// </summary>
+    [Fact]
+    public void TheCallsOnARowsInputAndExpectedSides_CreditNothing()
+    {
+        var run = Run("""
+            module Test.Sides
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when turns > 1
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, Count(-1)) == Pick(-1)
+                  Lock(Closed, 1) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+
+            pure Pick(n: Integer): Door
+              verify "pick" {
+                (5) == Door.Locked
+              }
+            {
+              if (n < 0) {
+                return Door.Closed;
+              }
+              return Door.Locked;
+            }
+
+            pure Count(n: Integer): Integer
+              verify "count" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              verify "f" {
+                (5) == F(-1) + 5
+              }
+            {
+              return Clamp(n);
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 26:14 Pick: then branch of `if (n < 0)` (line 26) is reached by no verify row. "
+                    + "The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, "
+                    + "and the expected value is yours to state",
+                "TRULIC3005 37:14 Count: then branch of `if (n < 0)` (line 37) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+                "TRULIC3005 48:14 Clamp: then branch of `if (n < 0)` (line 48) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+            ],
+            Errors(run));
+    }
+
+    /// <summary>
+    /// A function that shares its name with a union leaves the credit of the
+    /// union's transition rows (review B8): `Lock(Closed, 2)` runs the guard
+    /// `Deep(2)`, which runs `Ok(2)` and takes Ok's then branch. The rule
+    /// asked by name whether a row's subject is a function, found the
+    /// function `Door`, looked for a call of it, and credited nothing, so Ok
+    /// owed `n &gt; 1`.
+    /// </summary>
+    [Fact]
+    public void AFunctionNamedAsAUnion_LeavesItsTransitionRowsCredit()
+    {
+        var run = Run("""
+            module Test.Named
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            pure Deep(n: Integer): Boolean
+              verify "deep" {
+                (0) == false
+              }
+            {
+              return Ok(n);
+            }
+
+            pure Door(n: Integer): Boolean
+              verify "door" {
+                (1) == true
+              }
+            {
+              return n > 0;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Deep(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 0) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Named.Ok"));
+    }
+
+    /// <summary>
+    /// A call with no steps on the expected side runs no line of the row's
+    /// (review N19): `Twice(1)` begins where `Inc(1)`'s span of the path
+    /// ends, and the rule read such a call as inside the subject, so Twice's
+    /// line counted Inc's row as well as its own.
+    /// </summary>
+    [Fact]
+    public void AStepLessCallOnTheExpectedSide_RunsNoLineOfTheRow()
+    {
+        var run = Run("""
+            module Test.Stepless
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (1) == 2
+              }
+            {
+              return n * 2;
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "inc" {
+                (1) == Twice(1)
+                (-1) == -1
+              }
+            {
+              if (n > 0) {
+                return n + 1;
+              }
+              return n;
+            }
+            """);
+
+        var twice = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Stepless.Twice");
+        Assert.Equal([(8, 1)], twice.Lines.Select(l => (l.Line, l.Hits)));
+        Assert.Equal(1, twice.RowsThatRanBody);
+    }
+
+    /// <summary>
     /// A guard of any number of leaves is read whole (review r4438976649):
     /// the false side of each of the last arm's thirteen `&amp;&amp;` leaves leaves
     /// the match, so each is dead, and the two rows that take the arms owe

@@ -600,10 +600,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var rowHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
         foreach (var snapshot in modules)
         {
+            // The function entries of this module, by target: a declaration
+            // whose transitions carry rows and that shares a function's name
+            // shares its rows' target, so it folds into that entry (review B8).
+            var functionEntries = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var fn in snapshot.Module.Declarations.OfType<FunctionDecl>())
             {
                 if (fn.Body is null) continue;
                 var fqn = $"{snapshot.Module.Name}.{fn.Name}";
+                functionEntries.TryAdd(fqn, entries.Count);
                 entries.Add(new EntryDescriptor(
                     Name: DeadOutcomeEntryName(fn.Name),
                     SourceFile: snapshot.FilePath,
@@ -617,6 +622,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
             foreach (var (name, block, location) in TransitionRowOwners(snapshot.Module))
             {
                 var fqn = $"{snapshot.Module.Name}.{name}";
+                if (functionEntries.TryGetValue(fqn, out var shared))
+                {
+                    entries[shared] = entries[shared] with
+                    {
+                        LogicHash = LogicHasher.Combine(entries[shared].LogicHash, TransitionRowsHash(targetHashes, fqn, block)),
+                    };
+                    continue;
+                }
                 entries.Add(new EntryDescriptor(
                     Name: DeadOutcomeEntryName(name),
                     SourceFile: snapshot.FilePath,
@@ -701,7 +714,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 if (fn.Body is not null)
                     hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(targetHashes, rowHashes, $"{module.Name}.{fn.Name}", fn));
             foreach (var (name, block, _) in TransitionRowOwners(module))
-                hashes.TryAdd($"{module.Name}.{name}", TransitionRowsHash(targetHashes, $"{module.Name}.{name}", block));
+            {
+                // One entry with a function of the same name (review B8).
+                var fqn = $"{module.Name}.{name}";
+                var rows = TransitionRowsHash(targetHashes, fqn, block);
+                hashes[fqn] = hashes.TryGetValue(fqn, out var function) ? LogicHasher.Combine(function, rows) : rows;
+            }
         }
         return hashes;
     }
@@ -744,7 +762,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 .Take(2)
                 .ToList();
             if (functions.Count != 1) return null;
-            return DeadOutcomeHash(hashes.Value.Targets, hashes.Value.Rows, targetFunction, functions[0]);
+            var hash = DeadOutcomeHash(hashes.Value.Targets, hashes.Value.Rows, targetFunction, functions[0]);
+            // A declaration whose transitions carry rows and that shares the
+            // function's name is one entry with it (review B8).
+            foreach (var module in modules)
+                foreach (var (name, block, _) in TransitionRowOwners(module))
+                    if (string.Equals($"{module.Name}.{name}", targetFunction, StringComparison.Ordinal))
+                        return LogicHasher.Combine(hash, TransitionRowsHash(hashes.Value.Targets, targetFunction, block));
+            return hash;
         };
     }
 

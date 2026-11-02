@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Integer");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Integer"));
                     string __actual = __result;
                     string __expected = "long";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Decimal");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Decimal"));
                     string __actual = __result;
                     string __expected = "decimal";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("String");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("String"));
                     string __actual = __result;
                     string __expected = "string";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Boolean");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Boolean"));
                     string __actual = __result;
                     string __expected = "bool";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Uuid");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Uuid"));
                     string __actual = __result;
                     string __expected = "Guid";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Instant");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Instant"));
                     string __actual = __result;
                     string __expected = "DateTimeOffset";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("LocalDateTime");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("LocalDateTime"));
                     string __actual = __result;
                     string __expected = "System.DateTime";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Date");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Date"));
                     string __actual = __result;
                     string __expected = "DateOnly";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Time");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Time"));
                     string __actual = __result;
                     string __expected = "TimeOnly";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Duration");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Duration"));
                     string __actual = __result;
                     string __expected = "TimeSpan";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("CalendarDuration");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("CalendarDuration"));
                     string __actual = __result;
                     string __expected = "Trulic.Runtime.CalendarDuration";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DayOfWeek");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DayOfWeek"));
                     string __actual = __result;
                     string __expected = "Trulic.Runtime.DayOfWeek";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Zone");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Zone"));
                     string __actual = __result;
                     string __expected = "Trulic.Runtime.Zone";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Collation");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Collation"));
                     string __actual = __result;
                     string __expected = "Trulic.Runtime.Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Void");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Void"));
                     string __actual = __result;
                     string __expected = "void";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Bytes");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Bytes"));
                     string __actual = __result;
                     string __expected = "TrulicBytes";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Invoice");
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Invoice"));
                     string __actual = __result;
                     string __expected = "Invoice";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Integer");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Integer"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Decimal");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Decimal"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -597,7 +597,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("String");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("String"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -627,7 +627,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Boolean");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Boolean"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -657,7 +657,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Uuid");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Uuid"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -687,7 +687,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Instant");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Instant"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -717,7 +717,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("LocalDateTime");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("LocalDateTime"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -747,7 +747,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Date");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Date"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -777,7 +777,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Time");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Time"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -807,7 +807,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Duration");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Duration"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -837,7 +837,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Bytes");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Bytes"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -867,7 +867,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Locale");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Locale"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -897,7 +897,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DayOfWeek");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DayOfWeek"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -927,7 +927,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Zone");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Zone"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -957,7 +957,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("CalendarDuration");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("CalendarDuration"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -987,7 +987,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Collation");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Collation"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1017,7 +1017,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("ExternFault");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"), global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("ExternFault"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))

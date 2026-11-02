@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("error");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("error"));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("warning");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("warning"));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("info");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("info"));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("none");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("none"));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("silent");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("silent"));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Unrecognized;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Dropped;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info));
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
                     global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -597,7 +597,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -627,7 +627,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2107");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2107"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -657,7 +657,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2108");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2108"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -687,7 +687,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2114");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2114"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -717,7 +717,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2115");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2115"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -747,7 +747,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2116");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2116"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -777,7 +777,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2117");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2117"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -807,7 +807,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2118");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2118"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -837,7 +837,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2119");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2119"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -867,7 +867,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2120");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2120"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -897,7 +897,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2121");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2121"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -927,7 +927,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2122");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2122"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -957,7 +957,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3002");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3002"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -987,7 +987,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1017,7 +1017,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3020");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3020"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1047,7 +1047,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3021");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3021"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1077,7 +1077,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(0, "TRULIC0001");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(0, "TRULIC0001"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1107,7 +1107,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3004");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3004"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1137,7 +1137,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3012");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3012"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1167,7 +1167,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3001");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3001"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1197,7 +1197,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3019");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3019"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1227,7 +1227,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1257,7 +1257,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1287,7 +1287,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"), global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))

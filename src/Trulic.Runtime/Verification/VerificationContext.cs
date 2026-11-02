@@ -181,6 +181,47 @@ public static class VerificationContext
         string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) =>
         Active?.EnterCall(function, checks, arguments, capabilityNames, capabilities) ?? -1;
 
+    /// <summary>
+    /// Marks that a verify row's subject is about to run (review B6), and
+    /// returns true. A row's call spells
+    /// <c>EndSubject(BeginSubject(f), call)</c>: C# evaluates the arguments
+    /// in order, so the mark comes before the call's inputs and the end after
+    /// the call returns. <paramref name="function"/> is the function a
+    /// function row calls, or null for a transition row
+    /// (<see cref="IVerificationSubjectRecorder.BeginSubject"/>).
+    /// </summary>
+    public static bool BeginSubject(string? function)
+    {
+        (Active as IVerificationSubjectRecorder)?.BeginSubject(function);
+        return true;
+    }
+
+    /// <summary>
+    /// Marks that a verify row's subject returned <paramref name="value"/>,
+    /// and returns it unchanged (<see cref="BeginSubject"/>).
+    /// </summary>
+    public static T EndSubject<T>(bool begun, T value)
+    {
+        if (begun)
+            (Active as IVerificationSubjectRecorder)?.EndSubject();
+        return value;
+    }
+
+    /// <summary>
+    /// Marks that a transition's body begins (review B6): a transition row's
+    /// subject is the transition, whose guards and updates the calls after
+    /// this make. A transition records no call of its own.
+    /// </summary>
+    public static void TransitionBegins() =>
+        (Active as IVerificationSubjectRecorder)?.TransitionBegins(pins: false);
+
+    /// <summary>
+    /// Marks that a <c>Replay</c> begins (review B6): the subject of a row of
+    /// commands or facts, and every transition it runs is part of it.
+    /// </summary>
+    public static void ReplayBegins() =>
+        (Active as IVerificationSubjectRecorder)?.TransitionBegins(pins: true);
+
     private static readonly string[] NoCapabilityNames = Array.Empty<string>();
     private static readonly object?[] NoCapabilities = Array.Empty<object?>();
 

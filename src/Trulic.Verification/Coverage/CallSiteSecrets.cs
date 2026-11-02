@@ -18,8 +18,8 @@ namespace Trulic.Verification.Coverage;
 /// its own caller passed one), a local bound from such a value (a
 /// <c>let</c>, a pattern binding of a match over it, a lambda's parameter
 /// over it), a field that carries the tag, or the result of a call whose
-/// return type carries it. The caller is the innermost recorded call whose
-/// span of the row's path holds the call. Where the site cannot be read (no
+/// return type carries it. The caller is the call that was open when the
+/// call began, as the run recorded it (<see cref="CallRecord.Parent"/>). Where the site cannot be read (no
 /// call of the callee is written in the caller's body, or the caller has no
 /// body), every argument holds one as soon as the caller holds any: the
 /// rule fails closed.</para>
@@ -77,11 +77,9 @@ internal sealed class CallSiteSecrets
         for (var j = 0; j < calls.Count; j++)
         {
             var declared = Declared(FunctionOf(calls[j].Function));
-            var parent = -1;
-            for (var i = j - 1; i >= 0 && parent < 0; i--)
-                if (TrulicCoverage.Holds(calls[i], calls[j], strict: false))
-                    parent = i;
-            if (parent < 0)
+            // The call that made this one, as the run recorded it (review B6).
+            var parent = calls[j].Parent;
+            if (parent < 0 || parent >= j)
             {
                 // A call the row makes itself: its arguments are the row's
                 // inputs, redacted by the callee's tags.

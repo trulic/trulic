@@ -923,6 +923,71 @@ public class IncrementalDriverTests : IDisposable
         Assert.NotEqual(before.Dead, after.Dead);
     }
 
+    /// <summary>
+    /// A function that shares its name with a union whose transitions carry
+    /// rows shares the rows' target name with it (review B8): the two are one
+    /// dead-outcome entry, whose hash covers both, so an edit of the helper
+    /// the transition's guard calls retires the report. The block's entry
+    /// was dropped for the function's, whose hash does not reach `Ok`, and
+    /// the editor kept the guard row's report of the old `Ok`.
+    /// </summary>
+    [Fact]
+    public void AFunctionNamedAsAUnion_SharesOneDeadOutcomeEntryWithItsTransitions()
+    {
+        const string source = """
+            module Test.Named
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            pure Door(n: Integer): Boolean
+              verify "door" {
+                (1) == true
+              }
+            {
+              return n > 0;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Ok(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """;
+        (ulong Entry, ulong Map) Hashes(string text)
+        {
+            var module = Parse(text);
+            using var driver = IncrementalDriver.Create(new[] { ("named.trulic", module) });
+            var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes && e.TargetFunction == "Test.Named.Door");
+            return (entry.LogicHash, IncrementalDriver.DeadOutcomeHashes([module])["Test.Named.Door"]);
+        }
+
+        var before = Hashes(source);
+        var after = Hashes(source.Replace("if (n > 1) {", "if (n > 2) {", StringComparison.Ordinal));
+
+        Assert.Equal(before.Entry, before.Map);
+        Assert.Equal(after.Entry, after.Map);
+        Assert.NotEqual(before.Entry, after.Entry);
+    }
+
     [Fact]
     public void ExecuteEntries_OnADeadOutcomeEntryWithNothingDead_ReportsNoFinding()
     {

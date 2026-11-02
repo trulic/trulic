@@ -583,7 +583,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
             {
                 var tokens = new HashSet<string>(StringComparer.Ordinal);
                 Trulic.Compiler.Analysis.LogicHasher.CollectNameTokens(block, tokens);
-                starts.TryAdd($"{module.Name}.{name}", [.. tokens.SelectMany(t => bySimpleName[t])]);
+                // A function of the same name is one entry with the block
+                // (review B8): its rows' target is theirs too.
+                var key = $"{module.Name}.{name}";
+                IEnumerable<string> names = [.. tokens.SelectMany(t => bySimpleName[t])];
+                starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
             }
         }
         var callers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);

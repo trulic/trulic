@@ -673,6 +673,7 @@ public static class TallyTransitions
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
     public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.ReplayBegins();
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         Tally __state = state;
         foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
