@@ -39,10 +39,11 @@ internal interface IVariantExecutionStage
 /// </summary>
 internal interface IVariantBatchStage
 {
-    /// <summary>Load one batch for <paramref name="requests"/>. A request the
-    /// batch does not contain runs through the per-variant path.</summary>
+    /// <summary>Load one batch for <paramref name="requests"/>, whose variants
+    /// all belong to <paramref name="scope"/>. A request the batch does not
+    /// contain runs through the per-variant path.</summary>
     IVariantBatch Prepare(
-        MutationBaseline baseline,
+        MutationScope scope,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
         IReadOnlyList<VariantBatchRequest> requests,
@@ -78,13 +79,13 @@ internal interface IVariantBatch : IDisposable
 internal sealed class ExecutionStageAdapter : IVariantExecutionStage, IVariantBatchStage
 {
     public IVariantBatch Prepare(
-        MutationBaseline baseline,
+        MutationScope scope,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
         IReadOnlyList<VariantBatchRequest> requests,
         System.Threading.Tasks.ParallelOptions parallelOptions,
         CancellationToken cancellationToken) =>
-        MutationSchemaStage.Prepare(baseline, config, references, requests, parallelOptions, cancellationToken);
+        MutationSchemaStage.Prepare(scope, config, references, requests, parallelOptions, cancellationToken);
 
     public ExecutionStage.RunFragment Run(
         IReadOnlyList<ModuleDecl> modules,

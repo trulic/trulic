@@ -193,13 +193,16 @@ internal sealed class MutationRunner : IMutationRunner
             MaxDegreeOfParallelism = Math.Max(1, options.MaxDegreeOfParallelism),
             CancellationToken = cancellationToken,
         };
-        // Prepare every variant first, so one batch can serve the ones that reach execution.
+        var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
+            .ToDictionary(m => m, m => MutationScope.Of(baseline, m));
+        // Prepare every variant first, so one batch per scope can serve the ones that reach execution.
         var prepared = new object[ordered.Count];
         Parallel.For(0, ordered.Count, parallelOptions, index =>
         {
             var (moduleIndex, variant) = ordered[index];
             prepared[index] = Prepare(
-                baseline, options, oracle, references, variantConfig, moduleIndex, variant, cancellationToken);
+                baseline, scopes[moduleIndex], options, oracle, references, variantConfig, moduleIndex, variant,
+                cancellationToken);
         });
         var pending = new List<int>();
         for (var i = 0; i < prepared.Length; i++)
@@ -209,34 +212,52 @@ internal sealed class MutationRunner : IMutationRunner
         }
 
         var fragments = new ExecutionStage.RunFragment?[ordered.Count];
-        var cache = options.CacheRoot is null
-            ? null
-            : MutationOutcomeCache.ForRoot(options.CacheRoot, hasHostCode: ExternImplSources(baseline).Count > 0);
+        var cache = options.CacheRoot is null ? null : MutationOutcomeCache.ForRoot(options.CacheRoot);
+        // Host C# can keep state across rows, so an outcome can depend on the
+        // order they run in, which no key holds.
+        var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
+            .ToDictionary(scope => scope.Key, scope => ExternImplSources(scope).Count > 0, StringComparer.Ordinal);
         var keys = new string?[ordered.Count];
         var toRun = new List<int>();
         foreach (var i in pending)
         {
             var p = (Pending)prepared[i];
-            keys[i] = cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
+            keys[i] = hostCode[p.Scope.Key] ? null : cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
             if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
             else toRun.Add(i);
         }
 
-        // Batch ids are the slot index plus one: 0 selects the baseline.
-        using var batch = _stage is IVariantBatchStage batchStage && toRun.Count > 0
-            ? batchStage.Prepare(
-                baseline, variantConfig, references,
-                toRun.Select(i => new VariantBatchRequest(
-                    i + 1, ((Pending)prepared[i]).AnalyzedModules, ((Pending)prepared[i]).Selected)).ToList(),
-                parallelOptions, cancellationToken)
-            : null;
+        // One batch per scope. Batch ids are the slot index plus one: 0 selects the baseline.
+        using var batches = new ScopeBatches();
+        if (_stage is IVariantBatchStage batchStage)
+        {
+            var groups = toRun.GroupBy(i => ((Pending)prepared[i]).Scope.Key, StringComparer.Ordinal).ToList();
+            var loaded = new IVariantBatch[groups.Count];
+            try
+            {
+                Parallel.For(0, groups.Count, parallelOptions, g =>
+                {
+                    loaded[g] = batchStage.Prepare(
+                        ((Pending)prepared[groups[g].First()]).Scope, variantConfig, references,
+                        groups[g].Select(i => new VariantBatchRequest(
+                            i + 1, ((Pending)prepared[i]).AnalyzedModules, ((Pending)prepared[i]).Selected)).ToList(),
+                        parallelOptions, cancellationToken);
+                });
+            }
+            finally
+            {
+                for (var g = 0; g < groups.Count; g++)
+                    if (loaded[g] is { } batch)
+                        batches.Add(batch, groups[g].Select(i => i + 1));
+            }
+        }
         Parallel.ForEach(toRun, parallelOptions, i =>
         {
             var p = (Pending)prepared[i];
-            fragments[i] = batch is not null && batch.Contains(i + 1)
+            fragments[i] = batches.For(i + 1) is { } batch
                 ? Bounded(() => batch.Run(i + 1, cancellationToken), options, cancellationToken)
                 : Bounded(() => _stage.Run(
-                    p.AnalyzedModules, baseline.ModulePaths, variantConfig, references,
+                    p.AnalyzedModules, p.Scope.ModulePaths, variantConfig, references,
                     e => p.Selected.Contains((e.TargetFunction, e.Name)),
                     cancellationToken), options, cancellationToken);
             if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
@@ -282,6 +303,7 @@ internal sealed class MutationRunner : IMutationRunner
 
     private object Prepare(
         MutationBaseline baseline,
+        MutationScope scope,
         MutationRunOptions options,
         MutationOracleIndex oracle,
         MetadataReference[] references,
@@ -312,15 +334,16 @@ internal sealed class MutationRunner : IMutationRunner
         // (ByAnalysis) WITHOUT ever being compiled or executed — it is
         // evidence about the type system and leaves the denominator.
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
+        var scoped = scope.Substitute(moduleIndex, variant.Module);
         var analysis = SemanticAnalyzer.Analyze(
-            substituted, variantConfig, baseline.AbsolutePaths, baseline.ConfigDirectory);
+            scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
         var analysisRejected = analysis.Diagnostics.Any(
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         // The landing gate (#751) is part of the build: a variant whose target
         // lands a value Z3 cannot prove valid (TRULIC3020) is rejected as an
         // ill-typed one is, judged per variant.
         if (analysisRejected
-            || !TargetLandingsProve(substituted, baseline.ModulePaths, variant, cancellationToken))
+            || !TargetLandingsProve(scoped, scope.ModulePaths, variant, cancellationToken))
         {
             return Finish(
                 variant, MutationOutcomePolicy.Classify(true, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
@@ -370,16 +393,40 @@ internal sealed class MutationRunner : IMutationRunner
         // leaked thread is the documented cost of the pathological path) and
         // the variant classifies as infrastructure loss below — the run, and
         // the CI gate on it, always complete.
-        return new Pending(moduleIndex, variant, substituted, analysis.Modules.ToList(), selected,
+        return new Pending(moduleIndex, variant, scope, substituted, analysis.Modules.ToList(), selected,
             qualified.Count, disqualifiedCount);
     }
 
-    private static List<(string HintName, string SourceText)> ExternImplSources(MutationBaseline baseline) =>
-        VerificationPipeline.CollectExternImplSources(baseline.Modules, baseline.ModulePaths, out _, out _);
+    private static List<(string HintName, string SourceText)> ExternImplSources(MutationScope scope) =>
+        VerificationPipeline.CollectExternImplSources(scope.Modules, scope.ModulePaths, out _, out _);
+
+    /// <summary>The loaded batches of one run, by variant id; disposing unloads them all.</summary>
+    private sealed class ScopeBatches : IDisposable
+    {
+        private readonly List<IVariantBatch> _batches = [];
+        private readonly Dictionary<int, IVariantBatch> _byId = [];
+
+        public void Add(IVariantBatch batch, IEnumerable<int> ids)
+        {
+            _batches.Add(batch);
+            foreach (var id in ids)
+                if (batch.Contains(id))
+                    _byId[id] = batch;
+        }
+
+        public IVariantBatch? For(int id) => _byId.GetValueOrDefault(id);
+
+        public void Dispose()
+        {
+            foreach (var batch in _batches)
+                batch.Dispose();
+        }
+    }
 
     private sealed record Pending(
         int ModuleIndex,
         MutationVariant Variant,
+        MutationScope Scope,
         List<ModuleDecl> Substituted,
         List<ModuleDecl> AnalyzedModules,
         HashSet<(string, string)> Selected,

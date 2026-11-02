@@ -307,7 +307,7 @@ internal static class MutationSchema
         var dispatch = SyntaxFactory.ParseStatement($"switch (global::{SwitchTypeName}.Active) {{ {cases} }}\n");
         var body = original.Body ?? SyntaxFactory.Block(isVoid
             ? SyntaxFactory.ExpressionStatement(original.ExpressionBody!.Expression)
-            : SyntaxFactory.ReturnStatement(original.ExpressionBody!.Expression));
+            : SyntaxFactory.ReturnStatement(original.ExpressionBody!.Expression.WithLeadingTrivia(SyntaxFactory.Space)));
         return original
             .WithExpressionBody(null)
             .WithSemicolonToken(default)

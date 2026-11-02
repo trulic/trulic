@@ -207,6 +207,26 @@ public sealed class MutationSchemaTests
     }
 
     [Fact]
+    public void AnExpressionBodiedMethod_DispatchesFromTheBodyItBecomes()
+    {
+        // The dispatcher turns `=> n * 2` into a block; `return` lost its space, so the schema did not compile.
+        var baseline = new MutationSchema.Baseline(Files(BaselineText));
+        var plus = MutationSchema.Find(baseline, Files(Edit(("n * 2", "n + 2"))), out _)!;
+
+        var assembly = Compile(MutationSchema.Build(baseline.Sources, [(1, plus)]));
+        var active = assembly.GetType(MutationSchema.SwitchTypeName)!.GetField("Active")!;
+        var twice = assembly.GetType("Probe.Functions")!.GetMethod("Twice")!;
+        int TwiceOf(int variant, int n)
+        {
+            active.SetValue(null, variant);
+            try { return (int)twice.Invoke(null, [n])!; }
+            finally { active.SetValue(null, 0); }
+        }
+
+        Assert.Equal([10, 7], new[] { TwiceOf(0, 5), TwiceOf(1, 5) });
+    }
+
+    [Fact]
     public void AVariantIdOfZero_IsRefused()
     {
         var baseline = new MutationSchema.Baseline(Files(BaselineText));

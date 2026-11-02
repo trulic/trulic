@@ -139,8 +139,12 @@ public sealed class MutationBatchTests : IDisposable
     private sealed class CountingStage(bool dispatch = true) : IVariantExecutionStage, IVariantBatchStage
     {
         private readonly ExecutionStageAdapter _inner = new();
+        private readonly System.Collections.Concurrent.ConcurrentBag<string> _moduleSets = [];
         private int _perVariant;
         private int _batched;
+
+        /// <summary>The module names of each per-variant run and each batch, joined.</summary>
+        public IReadOnlyList<string> ModuleSets => _moduleSets.Order(StringComparer.Ordinal).ToList();
 
         public int PerVariantRuns => Volatile.Read(ref _perVariant);
 
@@ -157,20 +161,24 @@ public sealed class MutationBatchTests : IDisposable
             CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _perVariant);
+            _moduleSets.Add("run " + string.Join(",", modules.Select(m => m.Name)));
             return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
         }
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
             ParallelOptions parallelOptions,
-            CancellationToken cancellationToken) =>
-            new CountingBatch(
+            CancellationToken cancellationToken)
+        {
+            _moduleSets.Add("batch " + string.Join(",", scope.Modules.Select(m => m.Name)));
+            return new CountingBatch(
                 MutationSchemaStage.Prepare(
-                    baseline, config, references, requests, parallelOptions, cancellationToken, dispatch),
+                    scope, config, references, requests, parallelOptions, cancellationToken, dispatch),
                 this);
+        }
 
         private sealed class CountingBatch(IVariantBatch inner, CountingStage owner) : IVariantBatch
         {
@@ -211,8 +219,73 @@ public sealed class MutationBatchTests : IDisposable
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
     }
 
+    private const string Lib = """
+        module Probe.ScopeLib
+
+        pure Limit(n: Integer): Integer
+          verify "limit" {
+            (5) == 5
+            (20) == 10
+          }
+        {
+          if (n > 10) {
+            return 10;
+          }
+          return n;
+        }
+        """;
+
+    private const string App = """
+        module Probe.ScopeApp
+
+        import Probe.ScopeLib
+
+        pure Fee(n: Integer): Integer
+          verify "fee" {
+            (5) == 6
+            (20) == 11
+          }
+        {
+          return Limit(n) + 1;
+        }
+        """;
+
     [Fact]
-    public void AProjectWithHostCode_RunsEveryVariantOnItsOwn_AndIsNotCached()
+    public void AVariant_IsAnalyzedAndRunOverTheModulesThatImportItsModule_AndTheirImports()
+    {
+        var baseline = Baseline(Lib, App, Grade);
+        using var perVariant = new MutationRunner(new PerVariantStage());
+        var expected = Render(perVariant.Run(baseline, Options()));
+
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var actual = Render(runner.Run(baseline, Options()));
+
+        Assert.Equal(expected, actual);
+        Assert.Contains(expected, line => line.StartsWith("Probe.ScopeLib.Limit|", StringComparison.Ordinal));
+        Assert.Contains(expected, line => line.StartsWith("Probe.ScopeApp.Fee|", StringComparison.Ordinal));
+        // Lib's variants share App's scope, which holds both; Grade imports neither.
+        Assert.Equal(
+            ["batch Probe.BatchGrade", "batch Probe.ScopeLib,Probe.ScopeApp"],
+            stage.ModuleSets);
+    }
+
+    [Fact]
+    public void AScopeOf_TakesTheImportersOfTheModule_AndEverythingTheyImport()
+    {
+        static ModuleDecl M(string name, params string[] imports) =>
+            new(name, [.. imports.Select(i => new ImportDecl(i, null, [], new SourceLocation(1, 1)))], [], null, new SourceLocation(1, 1));
+        // A <- B <- C -> F, A <- D, E alone.
+        List<ModuleDecl> modules = [M("A"), M("B", "A"), M("C", "B", "F"), M("D", "A"), M("E"), M("F")];
+
+        Assert.Equal([0, 1, 2, 5], MutationScope.IndicesOf(modules, 1));
+        Assert.Equal([0, 1, 2, 3, 5], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([4], MutationScope.IndicesOf(modules, 4));
+        Assert.Equal([0, 1, 2, 5], MutationScope.IndicesOf(modules, 5));
+    }
+
+    [Fact]
+    public void AScopeWithHostCode_RunsEachVariantOnItsOwn_AndIsNotCached_AndAnotherScopeIs()
     {
         var directory = Path.Combine(_tempDir, "host");
         Directory.CreateDirectory(directory);
@@ -229,9 +302,28 @@ public sealed class MutationBatchTests : IDisposable
                 private static partial long Offset__Impl(long n) => n + 1;
             }
             """);
+        File.WriteAllText(Path.Combine(directory, "Uses.trulic"), """
+            module Probe.UsesExt
+
+            import Probe.Ext
+
+            pure Shift(n: Integer): Integer
+              rejects ExternFault
+              verify "shift" {
+                (5) == 6
+                (-5) == 0
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return Offset(n);
+            }
+            """);
         var gradePath = Path.Combine(directory, "Grade.trulic");
         File.WriteAllText(gradePath, Grade);
-        var result = MutationBaseline.Run([Path.Combine(directory, "Ext.trulic"), gradePath]);
+        var result = MutationBaseline.Run(
+            [Path.Combine(directory, "Ext.trulic"), Path.Combine(directory, "Uses.trulic"), gradePath]);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
 
         // Host code can keep state across rows, so an outcome can depend on their order.
@@ -243,10 +335,15 @@ public sealed class MutationBatchTests : IDisposable
         using (var runner = new MutationRunner(again))
             runner.Run(result.Value, Options(cacheRoot));
 
-        Assert.True(stage.PerVariantRuns > 0);
-        Assert.Equal(0, stage.BatchRuns);
-        Assert.Equal(stage.Executions, again.Executions);
-        Assert.False(Directory.Exists(Path.Combine(cacheRoot, ".trulic", "mutation-cache")));
+        var hostRuns = stage.ModuleSets.Count(set => set == "run Probe.Ext,Probe.UsesExt");
+        Assert.True(hostRuns > 0);
+        Assert.Equal(stage.PerVariantRuns, hostRuns);
+        Assert.True(stage.BatchRuns > 0);
+        Assert.Equal(hostRuns, again.Executions);
+        Assert.Equal(0, again.BatchRuns);
+        Assert.Equal(
+            stage.BatchRuns,
+            Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json").Length);
     }
 
     /// <summary>A batch that holds every variant run until released.</summary>
@@ -266,7 +363,7 @@ public sealed class MutationBatchTests : IDisposable
             throw new InvalidOperationException("Every variant belongs to the batch.");
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
@@ -381,12 +478,12 @@ public sealed class MutationBatchTests : IDisposable
         // Invariant mode cannot be switched inside one process; the identity stands for it.
         var modules = Baseline(Grade).Modules;
         (string, string)[] selected = [("Probe.BatchGrade.Grade", "graded")];
-        var icu = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!;
-        var invariant = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "i")!;
+        var icu = MutationOutcomeCache.ForRoot(_tempDir, "\u0131");
+        var invariant = MutationOutcomeCache.ForRoot(_tempDir, "i");
 
         Assert.Equal(
             icu.Key(modules, "Probe.BatchGrade.Grade", selected),
-            MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!.Key(modules, "Probe.BatchGrade.Grade", selected));
+            MutationOutcomeCache.ForRoot(_tempDir, "\u0131").Key(modules, "Probe.BatchGrade.Grade", selected));
         Assert.NotEqual(
             icu.Key(modules, "Probe.BatchGrade.Grade", selected),
             invariant.Key(modules, "Probe.BatchGrade.Grade", selected));
@@ -397,7 +494,7 @@ public sealed class MutationBatchTests : IDisposable
     public void AMissingTarget_HasNoOutcomeCacheKey()
     {
         var baseline = Baseline(Grade);
-        var cache = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false)!;
+        var cache = MutationOutcomeCache.ForRoot(_tempDir);
 
         Assert.Null(cache.Key(baseline.Modules, "Probe.BatchGrade.Unknown", []));
     }
@@ -529,7 +626,7 @@ public sealed class MutationBatchTests : IDisposable
             throw new InvalidOperationException("Every variant belongs to the batch.");
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
