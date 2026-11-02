@@ -63,7 +63,8 @@ public static class MermaidEmitter
 
     /// <summary>
     /// Emit the diagram of <paramref name="transitions"/> over the states of
-    /// <paramref name="statusUnion"/>.
+    /// <paramref name="statusUnion"/>. A nonempty diagram uses LF line endings,
+    /// including its final newline, on every host.
     /// </summary>
     public static MermaidResult Emit(TransitionsBlock? transitions, UnionDecl statusUnion)
     {
@@ -92,11 +93,11 @@ public static class MermaidEmitter
         var diagnostics = new List<Diagnostic>();
 
         var sb = new StringBuilder();
-        sb.AppendLine("flowchart LR");
+        sb.Append("flowchart LR\n");
 
         // A bare id declares a node, so a state no edge names still appears.
         foreach (var state in states)
-            sb.AppendLine($"    {state}");
+            sb.Append($"    {state}\n");
 
         // Edges are numbered in the order they are written; `linkStyle`
         // addresses the never edges by that number.
@@ -110,12 +111,12 @@ public static class MermaidEmitter
         var hasEntry = start is not null
             || transitions.Entries.Any(e => e.Arrows.Any(a => a.FromInit));
         if (hasEntry)
-            sb.AppendLine($"    {StartNode}((\" \"))");
+            sb.Append($"    {StartNode}((\" \"))\n");
         if (start is not null)
         {
             if (validate && transitions.InitState is { } init)
                 ValidateState(init, "start", statusUnion.Name, transitions.InitLocation ?? transitions.Location, diagnostics);
-            sb.AppendLine($"    {StartNode} --> {start}");
+            sb.Append($"    {StartNode} --> {start}\n");
             edgeIndex++;
         }
 
@@ -145,7 +146,7 @@ public static class MermaidEmitter
                     var edge = $"    {source} -->|{EdgeLabel(Labelled(entry.Name, arrow, source), arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
-                    sb.AppendLine(edge);
+                    sb.Append(edge).Append('\n');
                     edgeIndex++;
                 }
             }
@@ -169,7 +170,7 @@ public static class MermaidEmitter
                     var edge = $"    {source} -->|{EdgeLabel(Labelled(fact.Name, arrow, source), arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
-                    sb.AppendLine(edge);
+                    sb.Append(edge).Append('\n');
                     edgeIndex++;
                 }
             }
@@ -192,13 +193,13 @@ public static class MermaidEmitter
 
                 var kind = claim.Ever ? "never, by any route" : "never";
                 var text = claim.Because is null ? kind : $"{kind}: {claim.Because}";
-                sb.AppendLine($"    {source} -.->|{Label(text)}| {claim.TargetVariant}");
+                sb.Append($"    {source} -.->|{Label(text)}| {claim.TargetVariant}\n");
                 neverEdges.Add(edgeIndex++);
             }
         }
 
         if (neverEdges.Count > 0)
-            sb.AppendLine($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5");
+            sb.Append($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5\n");
 
         return new MermaidResult(sb.ToString(), diagnostics);
 

@@ -24,6 +24,10 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Line-ending normalization can hide platform-dependent output in a whole-string
+comparison. `MermaidEmitterTests` compares diagrams directly, and
+`LifecycleAcceptanceTests` rejects carriage returns in the composed page.
+
 The decision is an **accepted limit**, and the audit is the acceptance. What a
 new output surface must do instead of a substring assertion is the whole-output
 rule in AGENTS.md § Testing guidelines; the inventory is the classification of
@@ -90,6 +94,10 @@ Text edits can leave a fixture unchanged when its newline convention differs
 from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
 checks both newline conventions against the gate's exact refusal.
+
+`TransitionHandlesExecutionTests.AFieldMachineWithAStateSeed_HasNoReplay`
+exercises LF and CRLF fixtures so its source edit cannot depend on checkout
+line endings.
 
 A probe classification can also absorb a regression when the expected manifest
 changes with the implementation. The four #795 weekday collision probes became
