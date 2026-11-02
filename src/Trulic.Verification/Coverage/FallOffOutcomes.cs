@@ -20,10 +20,6 @@ namespace Trulic.Verification.Coverage;
 /// </summary>
 public static class FallOffOutcomes
 {
-    // A guard of more leaves than this is not enumerated: every side of it
-    // stays an outcome.
-    private const int MaxEnumeratedLeaves = 12;
-
     /// <summary>The fall-off sides of every match in <paramref name="fn"/>'s body.</summary>
     public static IReadOnlySet<OutcomeKey> Of(FunctionDecl fn)
     {
@@ -62,40 +58,38 @@ public static class FallOffOutcomes
 
     private static void AddSides(AstNode guard, HashSet<OutcomeKey> keys)
     {
-        var leaves = ExpressionEmitter.GuardLeaves(guard);
-        if (leaves.Count > MaxEnumeratedLeaves) return;
-        var intoTheArm = new HashSet<int>();
-        for (var bits = 0; bits < 1 << leaves.Count; bits++)
-        {
-            var taken = new List<int>();
-            var leaf = 0;
-            if (Evaluate(guard, bits, taken, ref leaf))
-                intoTheArm.UnionWith(taken);
-        }
-        for (var outcome = 0; outcome < 2 * leaves.Count; outcome++)
+        var leaf = 0;
+        var (intoTheArm, _) = Sides(guard, ref leaf);
+        for (var outcome = 0; outcome < 2 * leaf; outcome++)
             if (!intoTheArm.Contains(outcome))
                 keys.Add(OutcomeKey.At(guard.Location, BranchSiteKind.Guard, outcome));
     }
 
-    // Short-circuit evaluation of the guard's spine with leaf i set to bit i
-    // of `bits`, recording the side (2i false, 2i + 1 true) of each leaf it
-    // evaluates, as the emitted RecordGuard does.
-    private static bool Evaluate(AstNode node, int bits, List<int> taken, ref int leaf)
+    // The leaf sides (2i false, 2i + 1 true, as the emitted RecordGuard
+    // records them) that some short-circuit evaluation of `node` takes on its
+    // way to true, and those on its way to false, with the leaves read as
+    // free: each leaf can be either value, so every subexpression can end
+    // either way and an evaluation of `a && b` that ends true is one of `a`
+    // ending true followed by one of `b` ending true. Linear in the leaves.
+    private static (HashSet<int> True, HashSet<int> False) Sides(AstNode node, ref int leaf)
     {
         if (node is BinaryExpr { Operator: "&&" or "||" } bin)
         {
-            var start = leaf;
-            var left = Evaluate(bin.Left, bits, taken, ref leaf);
-            if (bin.Operator == "&&" ? !left : left)
-            {
-                leaf = start + ExpressionEmitter.GuardLeaves(bin).Count;
-                return left;
-            }
-            return Evaluate(bin.Right, bits, taken, ref leaf);
+            var (leftTrue, leftFalse) = Sides(bin.Left, ref leaf);
+            var (rightTrue, rightFalse) = Sides(bin.Right, ref leaf);
+            // `&&`: true is left true then right true; false is left false,
+            // or left true then right false. `||` is the mirror.
+            var (shortCircuit, goesOn, rightSame, rightOther) = bin.Operator == "&&"
+                ? (leftFalse, leftTrue, rightTrue, rightFalse)
+                : (leftTrue, leftFalse, rightFalse, rightTrue);
+            var same = new HashSet<int>(goesOn);
+            same.UnionWith(rightSame);
+            var other = new HashSet<int>(shortCircuit);
+            other.UnionWith(goesOn);
+            other.UnionWith(rightOther);
+            return bin.Operator == "&&" ? (same, other) : (other, same);
         }
-        var value = ((bits >> leaf) & 1) == 1;
-        taken.Add((2 * leaf) + (value ? 1 : 0));
-        leaf++;
-        return value;
+        var index = leaf++;
+        return ([(2 * index) + 1], [2 * index]);
     }
 }

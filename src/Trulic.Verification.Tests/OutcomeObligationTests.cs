@@ -305,6 +305,44 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     /// <summary>
+    /// A guard of any number of leaves is read whole (review r4438976649):
+    /// the false side of each of the last arm's thirteen `&amp;&amp;` leaves leaves
+    /// the match, so each is dead, and the two rows that take the arms owe
+    /// nothing more. The sides were enumerated over every assignment, and a
+    /// guard past twelve leaves kept all of them as outcomes.
+    /// </summary>
+    [Fact]
+    public void ALastGuardOfThirteenLeaves_HasEachFalseSideDead()
+    {
+        var run = Run("""
+            module Test.Wide
+
+            pure Sign(n: Integer): Integer
+              verify "rows" {
+                (-1) == 0
+                (5) == 1
+              }
+            {
+              return match n {
+                _ when n < 0 => 0
+                _ when n >= 0 && n >= -1 && n >= -2 && n >= -3 && n >= -4 && n >= -5 && n >= -6 && n >= -7 && n >= -8 && n >= -9 && n >= -10 && n >= -11 && n >= -12 => 1
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "9:10:Match#0 ByExample",
+                "9:10:Match#1 ByExample",
+                "10:12:Guard#0 ByExample",
+                "10:12:Guard#1 ByExample",
+                .. Enumerable.Range(0, 26).Select(k => $"11:12:Guard#{k} {(k % 2 == 0 ? "Dead" : "ByExample")}"),
+            ],
+            Outcomes(run, "Test.Wide.Sign"));
+    }
+
+    /// <summary>
     /// A side of the last arm's guard that can still lead into the arm is
     /// owed: with `a || b`, `a` false goes on to `b`, which can take the arm.
     /// Only `b` false leaves the match.
