@@ -57,8 +57,11 @@ env:
 
 jobs:
   # Fast suites (unit, LSP, E2E, CLI, testing framework). Runs in parallel
-  # with `trulic` and `verification` below; all three publish their
-  # cobertura reports as artifacts that the `test` gate job merges. The
+  # with `trulic` and `verification` below; this job and `verification`
+  # publish their cobertura reports as artifacts that the `test` gate job
+  # merges. `trulic` publishes the Trulic source-level report as a report
+  # only: TRULIC3005 is that gate (#302, #1275), so it stays out of the C#
+  # totals. The
   # verification suite — ~80% of the old single job's wall-clock, and entirely
   # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
   # this job's critical path.
@@ -175,7 +178,9 @@ jobs:
   #    automatic fix (#219). Fix with `trulic compile fix`.
   # 2. A cold `trulic compile --update-baseline`, with no proof cache: every
   #    claim runs, the docs render into docs/generated, the source-level
-  #    coverage report is written for the `test` gate to merge, and the
+  #    coverage report is written as an artifact (a report, not merged into
+  #    the C# totals: an outcome no row takes fails this build, TRULIC3005,
+  #    #1275), and the
   #    mutation step runs against the root mutation-baseline.json (ADR-0019;
   #    not Stryker, which mutation.yml runs over the C# sources). A declaration
   #    whose Logic Hash or rows hash changed is mutated, and a survivor fails
@@ -248,10 +253,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload coverage
+      - name: Upload the source-level coverage report
+        # Named outside the `coverage-*` pattern the `test` job merges: the
+        # Trulic report is read by people and tools, and TRULIC3005 gates
+        # it in the build above (#1275).
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-trulic
+          name: trulic-source-coverage
           path: coverage/trulic.xml
           retention-days: 1
 

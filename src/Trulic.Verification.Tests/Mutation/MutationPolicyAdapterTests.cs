@@ -14,8 +14,8 @@ namespace Trulic.Verification.Tests.Mutation;
 /// every input state × reason to its outcome, with exact counts, so no state
 /// can silently mis-bucket on the way into or out of the policy module. The
 /// policy module itself additionally verifies through the runtime it governs
-/// (<c>VerificationPolicyCorpusTests</c> sweeps every dogfooded module at
-/// 100% source coverage).
+/// (<c>VerificationPolicyCorpusTests</c> sweeps every dogfooded module, where
+/// an outcome no row takes is a TRULIC3005 error).
 /// </summary>
 public class MutationPolicyAdapterTests
 {
