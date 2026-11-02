@@ -583,6 +583,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// reference (the report carries what the rows ran) and
     /// <see cref="DeadOutcomeRule.Fingerprint"/> (a finding names lines), so
     /// any change to the function, or to what its rows call, asks again.
+    /// <para>
+    /// A <c>transitions</c> block with verify rows gets one too, named for its
+    /// declaration (Codex r4441000755): no outcome of it is owed, but its rows
+    /// credit the helpers its guards and updates call, as in
+    /// <c>trulic compile</c>, and the editor's obligation reads rows only from
+    /// these reports. Its hash is the declaration's transitive Logic Hash
+    /// with its rows and what they reference.
+    /// </para>
     /// </summary>
     private static void AddDeadOutcomeEntries(
         List<EntryDescriptor> entries,
@@ -606,7 +614,53 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     Tier: VcTier.Fast,
                     LogicHash: DeadOutcomeHash(targetHashes, rowHashes, fqn, fn)));
             }
+            foreach (var (name, block, location) in TransitionRowOwners(snapshot.Module))
+            {
+                var fqn = $"{snapshot.Module.Name}.{name}";
+                entries.Add(new EntryDescriptor(
+                    Name: DeadOutcomeEntryName(name),
+                    SourceFile: snapshot.FilePath,
+                    Line: location.Line,
+                    Column: location.Column,
+                    TargetFunction: fqn,
+                    Kind: EntryKind.DeadOutcomes,
+                    Tier: VcTier.Fast,
+                    LogicHash: TransitionRowsHash(targetHashes, fqn, block)));
+            }
         }
+    }
+
+    /// <summary>The declarations of <paramref name="module"/> whose
+    /// <c>transitions</c> block carries verify rows: the name its rows target
+    /// (<c>Module.Decl</c>, as the manifest emits them), the
+    /// block, and where the declaration is.</summary>
+    internal static IEnumerable<(string Name, TransitionsBlock Block, SourceLocation Location)> TransitionRowOwners(
+        ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var (name, block) = decl switch
+            {
+                ShapeDecl s => (s.Name, s.Transitions),
+                EntityDecl e => (e.Name, e.Transitions),
+                UnionDecl u => (u.Name, u.Transitions),
+                _ => (null, null),
+            };
+            if (name is not null && block is { VerifyBlocks.Count: > 0 })
+                yield return (name, block, decl.Location);
+        }
+    }
+
+    private static ulong TransitionRowsHash(
+        IReadOnlyDictionary<string, ulong> targetHashes, string owner, TransitionsBlock block)
+    {
+        targetHashes.TryGetValue(owner, out var hash);
+        foreach (var verify in block.VerifyBlocks)
+            foreach (var assertion in verify.Assertions)
+                hash = LogicHasher.Combine(
+                    LogicHasher.FoldReferencedDependencies(hash, assertion, owner, targetHashes),
+                    LogicHasher.NodeHash(assertion));
+        return hash;
     }
 
     private static ulong DeadOutcomeHash(
@@ -642,9 +696,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var rowHashes = BuildFunctionVerifyHashes(modules);
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
+        {
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
                 if (fn.Body is not null)
                     hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(targetHashes, rowHashes, $"{module.Name}.{fn.Name}", fn));
+            foreach (var (name, block, _) in TransitionRowOwners(module))
+                hashes.TryAdd($"{module.Name}.{name}", TransitionRowsHash(targetHashes, $"{module.Name}.{name}", block));
+        }
         return hashes;
     }
 

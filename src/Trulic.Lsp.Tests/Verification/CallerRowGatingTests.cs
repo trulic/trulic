@@ -168,6 +168,67 @@ public class CallerRowGatingTests
         Assert.Equal(solves, coordinator.SuggestionSolves);
     }
 
+    // Door's rows run Ok through Lock's guard: `(Closed, 2)` takes `n > 1`,
+    // which Ok's own row leaves. No row takes `n < -5`.
+    private const string Guarded = """
+        module Gate.Door
+
+        pure Ok(n: Integer): Boolean
+          verify "ok" {
+            (0) == false
+          }
+        {
+          if (n > 1) {
+            return true;
+          }
+          if (n < -5) {
+            return true;
+          }
+          return false;
+        }
+
+        union Door {
+          Closed
+          Locked
+
+          transitions {
+            Lock(turns: Integer) {
+              Closed => Locked when Ok(turns)
+              Closed => unchanged
+            }
+
+            verify "locking" {
+              Lock(Closed, 0) == Door.Closed
+              Lock(Closed, 2) == Door.Locked
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A transition's row credits the helper its guard calls in the editor,
+    /// as <c>trulic compile</c> credits it
+    /// (OutcomeObligationTests.ATransitionRowsGuardCall_CreditsTheHelper,
+    /// Codex r4441000755): Ok owes only `n &lt; -5`. Dead-outcome reports, whose
+    /// rows the editor's obligation reads, existed only for functions, so
+    /// Door's rows reached no report, and Ok owed `n &gt; 1` too.
+    /// </summary>
+    [Fact]
+    public async Task ATransitionsRow_CreditsTheHelperItsGuardCalls()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var door = Parse(Guarded);
+        coordinator.Initialize([("lib.trulic", door)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", door);
+
+        await WaitUntilAsync(() => Owed(coordinator).Length > 0);
+        Assert.Equal(
+            "TRULIC3005 (11,15): Ok: then branch of `if (n < -5)` (line 11) is reached by no verify row. "
+            + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
+            Assert.Single(Owed(coordinator)));
+    }
+
     private static async Task WaitUntilAsync(System.Func<bool> condition)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();

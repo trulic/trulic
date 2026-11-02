@@ -524,9 +524,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     /// <summary>
-    /// The functions with a body that call each function of
-    /// <paramref name="closure"/>, directly or through others: the functions
-    /// whose rows can run it. Keyed <c>Module.Function</c>.
+    /// The functions with a body, and the declarations whose transitions
+    /// carry rows, that call each function of <paramref name="closure"/>,
+    /// directly or through others: those whose rows can run it. Keyed
+    /// <c>Module.Function</c> (<c>Module.Decl</c> for a transitions block).
     /// </summary>
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
     {
@@ -536,12 +537,33 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 .Select(f => $"{m.Name}.{f.Name}"))
             .ToHashSet(StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
+        // A transitions block's rows run the functions its guards and
+        // updates call (Codex r4441000755). The call graph has no node for
+        // it, so it starts from every function its block names, as the
+        // Logic Hash reads names: over-approximate, so a helper waits for
+        // a row that may not run it, and never goes unjudged by one that does.
+        var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
+        var bySimpleName = bodied.ToLookup(f => f[(f.LastIndexOf('.') + 1)..], StringComparer.Ordinal);
+        foreach (var module in closure)
+        {
+            foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
+            {
+                var tokens = new HashSet<string>(StringComparer.Ordinal);
+                Trulic.Compiler.Analysis.LogicHasher.CollectNameTokens(block, tokens);
+                starts.TryAdd($"{module.Name}.{name}", [.. tokens.SelectMany(t => bySimpleName[t])]);
+            }
+        }
         var callers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var caller in bodied)
+        foreach (var (caller, from) in starts)
         {
             // Everything the caller reaches, by a walk of the call edges.
             var reached = new HashSet<string>(StringComparer.Ordinal);
-            var pending = new Stack<string>([caller]);
+            var pending = new Stack<string>();
+            foreach (var start in from)
+            {
+                if (start != caller) reached.Add(start);
+                pending.Push(start);
+            }
             while (pending.Count > 0)
                 foreach (var callee in edges.GetValueOrDefault(pending.Pop()) ?? [])
                     if (reached.Add(callee)) pending.Push(callee);

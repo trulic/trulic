@@ -398,6 +398,12 @@ answer is kept when its tab closes, while the workspace text is the text
 they ran; an edit of a caller's row re-judges the callee's open file
 (`CallerRowGatingTests.AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneWaits`,
 `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile`).
+A `transitions` block's rows count as a caller's: they credit the helpers
+its guards and updates call, as in `trulic compile`
+(`CallerRowGatingTests.ATransitionsRow_CreditsTheHelperItsGuardCalls`).
+Rows run again when a helper they call from their inputs or expected side
+changes, though the function they test did not
+(`IncrementalDriverTests.ADeadOutcomeEntry_ChangesWithAHelperItsRowsCall`).
 That is the limit of the editor's view: a function with a caller whose
 file has not been opened this session, or whose text changed on disk since
 its rows ran, shows no `TRULIC3005` until that file is opened, and
