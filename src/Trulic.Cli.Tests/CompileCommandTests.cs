@@ -638,6 +638,71 @@ public sealed class CompileCommandTests
         }
         """;
 
+    // A row that names a requirement of a tracker trulic.json does not
+    // configure: TRULIC4007 from the docs emitter, a warning.
+    private const string UnknownTrackerModule = """
+        module Test.App
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" fulfills("ABC-1") {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+
+        """;
+
+    private static string UnknownTrackerLines(string severity) =>
+        $"  {severity} TRULIC4007 Module.trulic(3,1): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n"
+        + $"  {severity} TRULIC4007 Module.trulic(4,3): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n";
+
+    private static string UnknownTrackerOutput(string docsLines, string verdict) =>
+        "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+        + "State|Count\n"
+        + "Verified|1\n"
+        + "Total|1\n"
+        + "Time|*\n"
+        + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+        + docsLines
+        + "Docs: 3 file(s) written to DIR/docs/generated.\n"
+        + verdict;
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonRaises_IsAnErrorThatFailsTheBuild()
+    {
+        // Pass-8 N15: the docs emitter's diagnostics were printed and counted
+        // at their raw severity, so trulic.json could neither raise nor
+        // silence them.
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "error" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                UnknownTrackerOutput(UnknownTrackerLines("ERR"), "Build failed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonSilences_IsNotPrinted()
+    {
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "none" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Equal(
+                UnknownTrackerOutput("", "Build passed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
     [Theory]
     [InlineData("TRULIC0001")]
     [InlineData("TRULIC3004")]
