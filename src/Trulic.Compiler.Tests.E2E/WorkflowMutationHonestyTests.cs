@@ -193,6 +193,30 @@ public class WorkflowMutationHonestyTests
         Assert.Equal(new AggregateRun(expected.GetProperty("ExitCode").GetInt32(), Platform(expected.GetProperty("Output").GetString()!), Platform(expected.GetProperty("Readme").GetString()!), Platform(expected.GetProperty("Summary").GetString()!)), actual);
     }
 
+    [Theory]
+    [InlineData(ShardReports.ExtraMalformedReport, 20, 20, 280, 400, "70.00", "| Killed | 280 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.ExtraMalformedJson, 20, 20, 280, 400, "70.00", "| Killed | 280 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.ExtraPendingReport, 20, 21, 281, 401, "70.07", "| Killed | 281 |\n| Pending | 1 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.ExtraUnfamiliarReport, 20, 21, 281, 401, "70.07", "| Future | 1 |\n| Killed | 281 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.ExtraUnscoredReport, 20, 21, 280, 400, "70.00", "| CompileError | 1 |\n| Killed | 280 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.ExtraCompleteReport, 21, 21, 281, 401, "70.07", "| Killed | 281 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.DuplicateCompleteReport, 20, 21, 281, 401, "70.07", "| Killed | 281 |\n| Survived | 120 |")]
+    [InlineData(ShardReports.DuplicateMalformedReport, 19, 20, 280, 400, "70.00", "| Killed | 280 |\n| Survived | 120 |")]
+    public void ExtraReports_RefuseWithTheEntireOutputContract(ShardReports reports, int complete, int files, int detected, int scored, string score, string statuses)
+    {
+        var detail = complete < 20 ? "only 19/20 shards produced a scored report" : "21 reports were found for 20 expected shards";
+        var summary = string.Join(Environment.NewLine, new[]
+        {
+            "# Mutation baseline (aggregated, unit suite)", "",
+            $"**Score: {score}%**  ({detected} detected / {scored} scored mutants, {files} files, {complete}/20 shards)", "",
+            "**Incomplete run — not published:** " + detail + ".", "", "| Status | Count |", "|---|---|",
+            statuses.Replace("\n", Environment.NewLine, StringComparison.Ordinal), "",
+        });
+        var annotation = "::error::The mutation baseline is incomplete [shard-reports]: " + detail + ". The README badge still shows the last accepted score. Check runner/billing status and the shard logs.";
+        var expected = new AggregateRun(1, summary + Environment.NewLine + annotation + Environment.NewLine, ReadmeFixture, summary);
+        Assert.Equal(expected, RunAggregate("success", reports, ShardNames(), ReadmeFixture, MutationScore.Above));
+    }
+
     [Fact]
     public void ReportStatusVocabulary_MapsEveryStateAndExactCounts()
     {
@@ -680,6 +704,14 @@ public class WorkflowMutationHonestyTests
         OneShardPending,
         OneShardUnfamiliar,
         OneShardMalformed,
+        ExtraMalformedReport,
+        ExtraMalformedJson,
+        ExtraPendingReport,
+        ExtraUnfamiliarReport,
+        ExtraUnscoredReport,
+        ExtraCompleteReport,
+        DuplicateCompleteReport,
+        DuplicateMalformedReport,
     }
 
     [AxisWithNoOwner(
@@ -842,7 +874,7 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 1155;
+        const int Cells = 2475;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -1023,6 +1055,23 @@ public class WorkflowMutationHonestyTests
                 content = reports == ShardReports.OneShardMalformed ? "[]" : content.Replace("[{", "[{\"status\":\"" + (reports == ShardReports.OneShardPending ? "Pending" : "Future") + "\"},{", StringComparison.Ordinal);
                 File.WriteAllText(path, content);
             }
+            var extra = reports switch
+            {
+                ShardReports.ExtraMalformedReport or ShardReports.DuplicateMalformedReport => "[]",
+                ShardReports.ExtraMalformedJson => "{",
+                ShardReports.ExtraPendingReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Pending\"}]}}}",
+                ShardReports.ExtraUnfamiliarReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Future\"}]}}}",
+                ShardReports.ExtraUnscoredReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"CompileError\"}]}}}",
+                ShardReports.ExtraCompleteReport or ShardReports.DuplicateCompleteReport => "{\"files\":{\"Extra.cs\":{\"mutants\":[{\"status\":\"Killed\"}]}}}",
+                _ => null,
+            };
+            if (extra is not null)
+            {
+                var artifact = reports is ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport ? shards[0] : "extra";
+                var folder = Path.Combine(work.FullName, "shards", "mutation-report-" + artifact, "additional", "reports");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "mutation-report.json"), extra);
+            }
             File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(work.FullName, "stryker-config.json"));
 
             using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
@@ -1087,7 +1136,10 @@ public class WorkflowMutationHonestyTests
     private static List<(string Shard, bool Scored)> Uploads(ShardReports reports, List<string> shards) =>
         reports switch
         {
-            ShardReports.EveryShardScored or ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed => [.. shards.Select(shard => (shard, true))],
+            ShardReports.EveryShardScored or ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed
+                or ShardReports.ExtraMalformedReport or ShardReports.ExtraMalformedJson or ShardReports.ExtraPendingReport
+                or ShardReports.ExtraUnfamiliarReport or ShardReports.ExtraUnscoredReport or ShardReports.ExtraCompleteReport
+                or ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport => [.. shards.Select(shard => (shard, true))],
             ShardReports.OneShardScoredNothing => [.. shards.Select((shard, index) => (shard, index > 0))],
             ShardReports.ThreeShardsMissing => [.. shards.Skip(3).Select(shard => (shard, true))],
             ShardReports.NoShardReported => [],

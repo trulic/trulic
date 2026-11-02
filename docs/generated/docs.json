@@ -8111,6 +8111,10 @@
             {
               "name": "expected",
               "type": "Integer"
+            },
+            {
+              "name": "reports",
+              "type": "Integer"
             }
           ],
           "verifications": [
@@ -8121,9 +8125,11 @@
                 {
                   "inputs": [
                     "20",
+                    "20",
                     "20"
                   ],
                   "inputTypes": [
+                    "Integer",
                     "Integer",
                     "Integer"
                   ],
@@ -8136,9 +8142,11 @@
                 {
                   "inputs": [
                     "19",
+                    "20",
                     "20"
                   ],
                   "inputTypes": [
+                    "Integer",
                     "Integer",
                     "Integer"
                   ],
@@ -8151,9 +8159,45 @@
                 {
                   "inputs": [
                     "21",
-                    "20"
+                    "20",
+                    "21"
                   ],
                   "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "21"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "19"
+                  ],
+                  "inputTypes": [
+                    "Integer",
                     "Integer",
                     "Integer"
                   ],

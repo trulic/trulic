@@ -17,10 +17,12 @@ internal static class MutationReportAdapter
         var totals = new Dictionary<string, int>(StringComparer.Ordinal);
         var shards = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         var files = 0;
+        var reportCount = 0;
         var invalid = new HashSet<string>(StringComparer.Ordinal);
         var shardRoot = Path.Combine(root, "shards");
         foreach (var path in Directory.Exists(shardRoot) ? Directory.GetFiles(shardRoot, "mutation-report.json", SearchOption.AllDirectories) : [])
         {
+            reportCount++;
             var artifact = Path.GetRelativePath(shardRoot, path).Split(Path.DirectorySeparatorChar)[0];
             var shard = artifact.StartsWith("mutation-report-", StringComparison.Ordinal) ? artifact[16..] : artifact;
             JsonDocument data;
@@ -63,7 +65,7 @@ internal static class MutationReportAdapter
         var absent = markers.Where(m => !spans.ContainsKey(m) || spans.Any(o => o.Key != m && Policy.Overlaps(spans[m].Index, spans[m].Index + spans[m].Length, o.Value.Index, o.Value.Index + o.Value.Length))).ToArray();
         var faults = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!Policy.MatrixComplete(baseline)) faults["matrix-result"] = $"the shard matrix finished as '{(baseline.Length == 0 ? "unknown" : baseline)}', not success";
-        if (!Policy.ShardsComplete(shardCount, ExpectedShards)) faults["shard-reports"] = $"only {shardCount}/{ExpectedShards} shards produced a scored report";
+        if (!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount)) faults["shard-reports"] = shardCount < ExpectedShards ? $"only {shardCount}/{ExpectedShards} shards produced a scored report" : $"{reportCount} reports were found for {ExpectedShards} expected shards";
         if (!Policy.HasScore(scored)) faults["scored-mutants"] = "no shard produced a scored mutant at all (e.g. an Actions billing/runner outage)";
         if (!Policy.MarkersComplete(absent.Length)) faults["readme-markers"] = "this run cannot write through the " + string.Join(", ", absent) + " markers — each opens no block of its own, carries a half more than once, or its block runs through another's, so there is nowhere to publish to";
         if (Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)) faults["score-floor"] = $"the complete score {F(score!.Value, "F2")}% is below the {floor.ToString(CultureInfo.InvariantCulture)}% compiler floor";

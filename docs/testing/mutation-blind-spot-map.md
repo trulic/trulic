@@ -27,7 +27,7 @@ from the aggregate adapter's C# syntax tree — as far as that reading reaches, 
 
 <!-- derived:stryker-fail-modes begin -->
 - `matrix-result` → `!Policy.MatrixComplete(baseline)`
-- `shard-reports` → `!Policy.ShardsComplete(shardCount, ExpectedShards)`
+- `shard-reports` → `!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount)`
 - `scored-mutants` → `!Policy.HasScore(scored)`
 - `readme-markers` → `!Policy.MarkersComplete(absent.Length)`
 - `score-floor` → `Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)`
