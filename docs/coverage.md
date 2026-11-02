@@ -109,6 +109,20 @@ travel together.
   a parameter that holds one, a local bound from one, a tagged field or a
   tagged return, through any untagged function between
   (`CallerRowsTests.TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite`).
+  A tagged return counts however the call is written, bare, by its
+  qualified name or receiver-style
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_HoweverTheCallIsWritten`),
+  and a `check` clause's calls are call sites too
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_PassedInACheckClause`).
+  A name a pattern binds at a tagged field holds the secret
+  (`CallerRowsTests.TheQuotes_RedactAValueAPatternBindsFromATaggedField`),
+  and a value whose rendering shows a tagged field reads `[redacted]`
+  whole: a string member renders unquoted, so the end of a field's value
+  cannot be told in the text
+  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`).
+  A row's literal reads each value it writes at a tagged field as
+  `[redacted]`, on the caller's page and in the quote alike
+  (`DocSurfacingAndRedactionTests.ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder`).
   Where the call site cannot be read, every argument is redacted.
   **A row credits only what its subject ran.** The subject of a function's
   row is its call of the function; the subject of a transition's row is the

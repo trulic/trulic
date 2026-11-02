@@ -425,6 +425,60 @@ public class DocSurfacingAndRedactionTests
         Assert.DoesNotContain("leak-me-not", EmitJson(source), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A verify row's literal reads its tagged fields as the placeholder, in
+    /// the Markdown and the JSON alike (ADR-0017, review N20): the row's
+    /// input builds a `User` whose `Pin` carries `@Secret`, and a variant
+    /// built by position puts the secret at its tagged field. The pages
+    /// redacted an input by the parameter it binds only, so `987654` and
+    /// `4111` were printed in the rows.
+    /// </summary>
+    [Fact]
+    public void ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder()
+    {
+        var source = """
+            module Test.Fields
+
+            tag Secret propagates blocks [Logging]
+
+            shape User {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+
+            union Payment {
+              Card(@Secret Number: Integer)
+              Cash
+            }
+
+            pure Login(u: User): Integer
+              verify "login" {
+                (User { Pin: 987654, N: 20 }) == 20
+              }
+            {
+              return u.N;
+            }
+
+            pure Paid(p: Payment): Boolean
+              verify "paid" {
+                (Payment.Card(4111)) == true
+              }
+            {
+              return true;
+            }
+            """;
+        var md = EmitMarkdown(source);
+        var json = EmitJson(source);
+
+        Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", json, StringComparison.Ordinal);
+        Assert.Contains("`User { Pin: [redacted], N: 20 }` == 20", md, StringComparison.Ordinal);
+        Assert.Contains("`Payment.Card([redacted])` == true", md, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PiiWithoutBlocks_IsNotRedacted()
     {

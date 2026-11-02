@@ -18,17 +18,21 @@ namespace Trulic.Verification.Coverage;
 /// its own caller passed one), a local bound from such a value (a
 /// <c>let</c>, a pattern binding of a match over it, a lambda's parameter
 /// over it), a field that carries the tag, or the result of a call whose
-/// return type carries it. The caller is the call that was open when the
-/// call began, as the run recorded it (<see cref="CallRecord.Parent"/>). Where the site cannot be read (no
-/// call of the callee is written in the caller's body, or the caller has no
-/// body), every argument holds one as soon as the caller holds any: the
+/// return type carries it, however the call is written: bare, by its
+/// qualified name, or receiver-style (review B7). A pattern binds a tagged
+/// value at a tagged field, by name or by position (review N20). The caller
+/// is the call that was open when the call began, as the run recorded it
+/// (<see cref="CallRecord.Parent"/>), and its call sites are those its
+/// <c>check</c> clauses and its body write (review B7). Where the site cannot
+/// be read (no call of the callee is written in the caller, or the caller has
+/// no body), every argument holds one as soon as the caller holds any: the
 /// rule fails closed.</para>
 /// </summary>
 internal sealed class CallSiteSecrets
 {
     private readonly IReadOnlyList<ModuleDecl> _modules;
     private readonly IReadOnlyCollection<string> _redacting;
-    private readonly HashSet<string> _taggedFields = new(StringComparer.Ordinal);
+    private readonly DocTaggedFields _taggedFields;
     private readonly HashSet<string> _taggedReturns = new(StringComparer.Ordinal);
 
     /// <summary>A name no identifier spells: an expression reads a tagged
@@ -39,33 +43,16 @@ internal sealed class CallSiteSecrets
     {
         _modules = modules;
         _redacting = redacting;
+        _taggedFields = DocTaggedFields.Of(modules, redacting);
         foreach (var module in modules)
-            foreach (var decl in module.Declarations)
-            {
-                switch (decl)
-                {
-                    case FunctionDecl fn when DocRedaction.ShouldRedact(fn.ReturnTags, redacting):
-                        _taggedReturns.Add(fn.Name);
-                        break;
-                    case ShapeDecl shape:
-                        AddFields(shape.Fields);
-                        break;
-                    case EntityDecl entity:
-                        AddFields(entity.Fields);
-                        break;
-                    case UnionDecl union:
-                        foreach (var variant in union.Variants) AddFields(variant.Fields);
-                        break;
-                }
-            }
+            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+                if (DocRedaction.ShouldRedact(fn.ReturnTags, redacting))
+                    _taggedReturns.Add(fn.Name);
     }
 
-    private void AddFields(IReadOnlyList<FieldDecl> fields)
-    {
-        foreach (var field in fields)
-            if (DocRedaction.ShouldRedact(field.Tags, _redacting))
-                _taggedFields.Add(field.Name);
-    }
+    /// <summary>The fields that carry a redacting tag
+    /// (<see cref="DocTaggedFields"/>).</summary>
+    public DocTaggedFields TaggedFields => _taggedFields;
 
     /// <summary>For each of <paramref name="row"/>'s calls, in its order,
     /// the positions of its arguments that hold a redacting value; null when
@@ -122,6 +109,13 @@ internal sealed class CallSiteSecrets
         for (var i = 0; i < caller.Params.Count; i++)
             if (held is null || held.Contains(i))
                 flow.Secret.Add(caller.Params[i].Name);
+        // The frame runs the check clauses before the body: their calls are
+        // call sites too (review B7).
+        foreach (var check in caller.Checks)
+        {
+            flow.Walk(check.Condition);
+            flow.Walk(check.RejectsExpr);
+        }
         flow.Walk(caller.Body);
         flow.Close();
         var name = callee[(callee.LastIndexOf('.') + 1)..];
@@ -150,7 +144,9 @@ internal sealed class CallSiteSecrets
                 if (flow.ReadsSecret(arguments[k]))
                     positions.Add(k);
         }
-        if (!found) return anyHeld || flow.ReadsTagged(caller.Body) ? null : [];
+        if (!found)
+            return anyHeld || flow.ReadsTagged(caller.Body)
+                || caller.Checks.Any(c => flow.ReadsTagged(c.Condition) || flow.ReadsTagged(c.RejectsExpr)) ? null : [];
         return positions;
     }
 
@@ -183,8 +179,14 @@ internal sealed class CallSiteSecrets
                 {
                     var subject = Reads(match.Subject);
                     foreach (var arm in match.Arms)
+                    {
                         foreach (var name in Names(arm.Pattern))
                             Bind(name, subject);
+                        // A name bound at a tagged field holds the secret,
+                        // whatever the subject holds (review N20).
+                        foreach (var name in TaggedNames(arm.Pattern))
+                            Bind(name, [Tagged]);
+                    }
                     break;
                 }
                 case CallExpr call:
@@ -253,9 +255,54 @@ internal sealed class CallSiteSecrets
                     case MemberAccessExpr member when owner._taggedFields.Contains(member.MemberName):
                         names.Add(Tagged);
                         break;
-                    case CallExpr { Target: IdentifierExpr callee } when owner._taggedReturns.Contains(callee.Name):
+                    // A tagged return, however the call is written: the
+                    // binder resolves `Token(n)`, `Probe.Token(n)` and
+                    // `n.Token()` to the same function (review B7). A name
+                    // another module's untagged function shares only
+                    // redacts more.
+                    case CallExpr call when CalleeName(call.Target) is { } callee && owner._taggedReturns.Contains(callee):
                         names.Add(Tagged);
                         break;
+                }
+                foreach (var child in AstWalk.Children(n)) Visit(child);
+            }
+        }
+
+        private static string? CalleeName(AstNode target) => target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr q when q.Parts.Count > 0 => q.Parts[^1],
+            MemberAccessExpr member => member.MemberName,
+            _ => null,
+        };
+
+        /// <summary>The names a pattern binds at a tagged field: under a
+        /// field it names (<c>User { Pin: p }</c>), or at a variant's
+        /// position (<c>Card(n)</c>).</summary>
+        private List<string> TaggedNames(AstNode pattern)
+        {
+            var names = new List<string>();
+            Visit(pattern);
+            return names;
+
+            void Visit(AstNode n)
+            {
+                switch (n)
+                {
+                    case FieldAssignment { IsMapEntry: false, Path.Count: > 0 } field
+                        when owner._taggedFields.Contains(field.Path[^1]):
+                        names.AddRange(Names(field.Value));
+                        return;
+                    case CallExpr call when CalleeName(call.Target) is { } variant
+                        && owner._taggedFields.PositionsOf(variant) is { } at:
+                        for (var i = 0; i < call.Arguments.Count; i++)
+                        {
+                            if (at.Contains(i) && call.Arguments[i] is not FieldAssignment)
+                                names.AddRange(Names(call.Arguments[i]));
+                            else
+                                Visit(call.Arguments[i]);
+                        }
+                        return;
                 }
                 foreach (var child in AstWalk.Children(n)) Visit(child);
             }

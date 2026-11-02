@@ -359,6 +359,9 @@ public static class DocumentationMarkdownEmitter
         // always redacted, collected over the visible module set so an imported
         // `@Secret` still redacts.
         var redactingTagNames = DocRedaction.CollectRedactingTagNames(visibleModules);
+        // ADR-0017, review N20: a row's literal reads its tagged fields as the
+        // placeholder, in every section that writes a row.
+        using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(visibleModules, redactingTagNames));
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
@@ -1762,6 +1765,9 @@ public static class DocumentationMarkdownEmitter
         Func<AstNode, string?> inferredOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
+        // A value written at a tagged field reads as the placeholder (N20).
+        if (DocTaggedFields.Current is { } tagged)
+            assertion = tagged.Redact(assertion);
         var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
                 ? DocRedaction.Placeholder
