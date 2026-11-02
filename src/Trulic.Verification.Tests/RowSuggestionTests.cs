@@ -291,6 +291,66 @@ public sealed class RowSuggestionTests : IDisposable
         Assert.Equal((0, Sign), (output.Applied, output.Output));
     }
 
+    /// <summary>
+    /// An error the project lowered does not stop the row (review B1): the
+    /// dead inner then (TRULIC3022) is a warning under this trulic.json, so
+    /// the build's only errors are the untaken outcomes and the row is added.
+    /// The gate read each diagnostic's raw severity.
+    /// </summary>
+    [Fact]
+    public void Rewrite_AddsTheRow_WhenTheOtherErrorIsOneTrulicJsonLowers()
+    {
+        const string source = """
+            module Probe.Suggest
+
+            pure Sign(n: Integer): Integer
+                verify "sign" {
+                    (3) == 1
+                }
+            {
+                if (n < 0) {
+                    if (n > 5) {
+                        return 7;
+                    }
+                    return -1;
+                }
+                return 1;
+            }
+
+            """;
+        var lowered = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                [DiagnosticCodes.UnreachableOutcome] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        };
+
+        var output = Assert.Single(RowSuggestion.Rewrite([source], lowered));
+
+        Assert.Equal(
+            (1, """
+                module Probe.Suggest
+
+                pure Sign(n: Integer): Integer
+                    verify "sign" {
+                        (3) == 1
+                        (-1000) == ___
+                    }
+                {
+                    if (n < 0) {
+                        if (n > 5) {
+                            return 7;
+                        }
+                        return -1;
+                    }
+                    return 1;
+                }
+
+                """),
+            (output.Applied, output.Output));
+    }
+
     /// <summary>A failed row takes no outcome, so the outcomes it would take
     /// are named too: no row is added until the rows pass.</summary>
     [Fact]

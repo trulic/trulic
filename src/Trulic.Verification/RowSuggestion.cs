@@ -248,7 +248,12 @@ public static class RowSuggestion
             parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
         }
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
-        if (run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UntakenOutcome)
+        // The severities trulic.json gives (review B1): an error the project
+        // lowered, such as a dead outcome it keeps, does not stop the row.
+        var effective = config is null
+            ? run.Diagnostics
+            : Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+        if (effective.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UntakenOutcome)
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
             || run.SuggestedRows.Count == 0)
             return unchanged;
