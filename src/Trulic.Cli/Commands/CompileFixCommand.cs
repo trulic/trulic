@@ -19,7 +19,9 @@ namespace Trulic.Cli.Commands;
 /// (TRULIC3022, #1276) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
-/// when anything would. Parse errors bail; a file whose rewrite would drop a
+/// when anything would. The suggested verify rows (TRULIC3005, #1276 Q2) are
+/// the exception: <c>--check</c> runs no row, since an untaken outcome is a
+/// red <c>trulic compile</c> that names the row. Parse errors bail; a file whose rewrite would drop a
 /// comment is left untouched and reported.
 /// </summary>
 public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
@@ -187,9 +189,15 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // as its expected value, which the author states: the build stays
         // red until they do. The rows run, so this phase asks what
         // `trulic compile` asks, with the same proof cache.
-        var rows = Trulic.Verification.RowSuggestion.Rewrite(
-            deadOutcomes.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory,
-            cacheRoot: system.Directory, cancellationToken);
+        // `--check` skips it (review B3): a row this phase would add is an
+        // untaken outcome, which `trulic compile` fails on and names the row
+        // for, so `--check` gates the rewrites of a build that can pass and
+        // CI's cold `compile` is the one run of the rows.
+        var rows = settings.Check
+            ? deadOutcomes.Select(r => new Trulic.Verification.RowSuggestion.RewriteResult(r.Output, 0)).ToList()
+            : Trulic.Verification.RowSuggestion.Rewrite(
+                deadOutcomes.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory,
+                cacheRoot: system.Directory, cancellationToken);
         var spellingByPath = new Dictionary<string, (string Output, int Applied)>(StringComparer.Ordinal);
         for (var i = 0; i < systemPaths.Count; i++)
             spellingByPath[systemPaths[i]] =

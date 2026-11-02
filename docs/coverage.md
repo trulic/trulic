@@ -314,7 +314,9 @@ Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inpu
 ```
 
 (`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
-`trulic compile fix` and the editor's quick fix add that row to the
+`trulic compile fix` (but not `compile fix --check`, which runs no row:
+`trulic compile` fails on the outcome and names the row) and the editor's
+quick fix add that row to the
 function's first verify block
 (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
 `SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).

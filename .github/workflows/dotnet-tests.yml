@@ -175,7 +175,9 @@ jobs:
   # and the toolchain's own dogfooded policy modules). Three steps, in order:
   #
   # 1. `trulic compile fix --check`: the canonical format, and no pending
-  #    automatic fix (#219). Fix with `trulic compile fix`.
+  #    automatic fix (#219). Fix with `trulic compile fix`. It runs no row:
+  #    a verify row the fix would add is an untaken outcome, which step 2
+  #    fails on (TRULIC3005) and names the row for, so the rows run once.
   # 2. A cold `trulic compile --update-baseline`, with no proof cache: every
   #    claim runs, the docs render into docs/generated, the source-level
   #    coverage report is written as an artifact (a report, not merged into

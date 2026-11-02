@@ -199,8 +199,12 @@ public sealed class CompileFixCommandTests : IDisposable
     /// <summary>
     /// An untaken outcome gets the row TRULIC3005 names (#1276 Q2): the
     /// inputs Z3 finds and `___` for the expected value, which the author
-    /// states. `--check` reports it first; after the write the build is red
-    /// (TRULIC2002) until the blank is filled, and `fix --check` passes.
+    /// states. After the write the build is red (TRULIC2002) until the blank
+    /// is filled.
+    /// <para>`--check` does not run the rows (#1276 Q2, review B3): a pending
+    /// row is an untaken outcome, which `trulic compile` fails on and names
+    /// the row for, so `--check` passes while `compile` fails, and CI's
+    /// cold `compile` that follows is the one run of the rows.</para>
     /// </summary>
     [Fact]
     public void Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed()
@@ -208,14 +212,20 @@ public sealed class CompileFixCommandTests : IDisposable
         var path = Write("a.trulic", UntakenThen);
         Write("trulic.json", "{}");
 
-        var (checkExit, checkOutput) = RunFix("--check");
-        Assert.Equal(1, checkExit);
-        Assert.Contains("would fix a.trulic (1 fix(es))", checkOutput, StringComparison.Ordinal);
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var (red, redOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, red);
+        Assert.Equal(
+            [
+                "  ERR TRULIC3005 a.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+                "Build failed.",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(redOutput));
 
-        var (exit, output) = RunFix();
-
-        Assert.Equal(0, exit);
-        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
         Assert.Equal("""
             module M
 
@@ -232,13 +242,18 @@ public sealed class CompileFixCommandTests : IDisposable
             }
 
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
-        Assert.Equal(0, RunFix("--check").ExitCode);
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
         var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, compiled);
-        Assert.StartsWith(
-            "  ERR TRULIC2002 a.trulic(6,20): '___' is the blank of a suggested row: state the value this row expects\n",
-            compileOutput.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                "  ERR TRULIC2002 a.trulic(6,20): '___' is the blank of a suggested row: state the value this row expects",
+                "Build aborted due to compilation errors.",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(compileOutput));
     }
+
 
     /// <summary>A project that lowers TRULIC3005 gets no row: `compile`
     /// passes, so `fix --check` does too.</summary>
