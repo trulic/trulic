@@ -238,10 +238,13 @@ public static class RowSuggestion
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
         // The severities trulic.json gives (review B1): an error the project
         // lowered, such as a dead outcome it keeps, does not stop the row.
-        var effective = config is null
-            ? run.Diagnostics
-            : Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
-        if (effective.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UntakenOutcome)
+        // TODO(#1276): this asks whether the build accepts the program, which
+        // also counts a warning the project raises to an error. Use the
+        // "accepts the program" predicate PR 2 splits out of
+        // IsEffectiveError once it lands; IsEffectiveError answers "what
+        // stops a run", which leaves a raised warning out.
+        if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
+                && Internal.VerificationPipeline.IsEffectiveError(d, config))
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
             || run.SuggestedRows.Count == 0)
             return unchanged;
