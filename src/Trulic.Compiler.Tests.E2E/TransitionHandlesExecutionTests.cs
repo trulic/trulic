@@ -570,6 +570,7 @@ public class TransitionHandlesExecutionTests
         Assert.Null(host.Transitions.GetMethod("Replay"));
         Assert.Null(host.Transitions.GetProperty("Initial"));
         Assert.Contains(host.Transitions.GetMethods(), m => m.Name == "Apply");
+        Assert.Equal([("pay", true)], RunRows(source));
     }
 
     // A row of facts that names the state it folds from (#744): `is`, `==`

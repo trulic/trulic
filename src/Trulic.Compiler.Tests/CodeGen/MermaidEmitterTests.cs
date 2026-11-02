@@ -155,6 +155,40 @@ public class MermaidEmitterTests
     }
 
     [Fact]
+    public void FactTransition_EmitsFlowchartWithLfLineEndings()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Event { Toggle }
+
+            union Light {
+              Off
+              On
+
+              transitions {
+                init Off
+                Event {
+                  Toggle: Off => On
+                }
+              }
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Light");
+        var result = MermaidEmitter.Emit(union);
+
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Off\n" +
+            "    On\n" +
+            "    __start((\" \"))\n" +
+            "    __start --> Off\n" +
+            "    Off -->|\"Toggle\"| On\n",
+            result.Diagram);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
     public void OverloadsOfANameOverOneArrow_DrawOneEdge()
     {
         // `Go(x)` and `Go(x, y)` both take `Off => On`: one edge, not two.

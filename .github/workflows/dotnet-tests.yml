@@ -285,7 +285,7 @@ jobs:
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
 
       - name: Windows diagram output tests
-        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests"
+        run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests|FullyQualifiedName~EmitIndex_SplitsWhereASegmentHasTwoChildren_AndCollapsesOneChildChains"
 
       - name: Windows lifecycle acceptance tests
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
