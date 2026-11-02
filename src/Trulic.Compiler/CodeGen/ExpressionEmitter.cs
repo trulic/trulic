@@ -5684,7 +5684,7 @@ public static partial class ExpressionEmitter
         _ => false,
     };
 
-    private static bool BlockAlwaysExits(Block block)
+    internal static bool BlockAlwaysExits(Block block)
     {
         // A statement-shaped match as the trailing expression is emitted
         // inline by EmitBlock — its arms drive control flow directly, and

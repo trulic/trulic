@@ -36,6 +36,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
+    private readonly Dictionary<string, List<ControlPrerequisites.Prerequisite>> _prerequisites;
 
     private readonly record struct RowKey(string Target, int Line, int Column);
 
@@ -43,6 +44,7 @@ internal sealed class MutationOracleIndex
     {
         ArgumentNullException.ThrowIfNull(baseline);
         _branchTables = baseline.BranchTables;
+        _prerequisites = ControlPrerequisites.Of(baseline.Modules);
         (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
 
         // Precompute every declaration's closure now: the variant loop is
@@ -118,7 +120,11 @@ internal sealed class MutationOracleIndex
     /// open) contribute nothing — the documented over-approximation: such a
     /// site is treated as reached by every row that reaches the declaration,
     /// same direction as the short-circuit blind spot inside if-conditions
-    /// (docs/coverage.md), which records only the enclosing decision.
+    /// (docs/coverage.md), which records only the enclosing decision. Code
+    /// that no span holds but that runs only after an outcome (the statements
+    /// after an <c>if</c> whose then block leaves the function, a guard leaf
+    /// after the operand that lets evaluation go on) needs that outcome too
+    /// (<see cref="ControlPrerequisites"/>, Copilot r4441051816, review N17).
     /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
@@ -140,6 +146,17 @@ internal sealed class MutationOracleIndex
                     break;
                 }
             }
+        }
+        foreach (var prerequisite in _prerequisites.GetValueOrDefault(variant.TargetFqn) ?? [])
+        {
+            if (Compare(prerequisite.From, variant.Location) > 0 || Compare(variant.Location, prerequisite.To) >= 0)
+                continue;
+            var site = sites.FirstOrDefault(s => s.Kind == prerequisite.Kind
+                && s.Location.Line == prerequisite.Site.Line && s.Location.Column == prerequisite.Site.Column);
+            if (site is null) continue;
+            foreach (var outcome in prerequisite.Outcomes)
+                if (!required.Contains((site.BranchId, outcome)))
+                    required.Add((site.BranchId, outcome));
         }
         return required;
     }

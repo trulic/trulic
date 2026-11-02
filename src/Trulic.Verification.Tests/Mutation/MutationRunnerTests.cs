@@ -838,6 +838,62 @@ public sealed class MutationRunnerTests : IDisposable
             report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
     }
 
+    // `Step`'s one row takes the then side, which returns, so the code after
+    // the `if` runs only on the false side no row takes. `Both`'s one row
+    // finds `n > 0` false, so `n < 10` never runs.
+    private const string FallThroughSource = """
+        module Probe.MutationFallThrough
+
+        pure Step(n: Integer): Integer
+          verify "step" {
+            (1) == 2
+          }
+        {
+          if (n > 0) {
+            return n + 1;
+          }
+          return n - 1;
+        }
+
+        pure Both(n: Integer): Integer
+          verify "both" {
+            (-1) == 0
+          }
+        {
+          return match n {
+            _ when n > 0 && n < 10 => 1
+            _ => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A variant in code that runs only when an untaken outcome is taken is
+    /// left out, though no decision's span holds it (Copilot r4441051816,
+    /// review N17): `n - 1` after an `if` whose then side returns needs the
+    /// false side, and `n &lt; 10` after `n &gt; 0 &amp;&amp;` needs the leaf
+    /// before it true. Both were mutated and survived beside the TRULIC3005
+    /// that names the hole.
+    /// </summary>
+    [Fact]
+    public void AVariantAfterAnExitOrAShortCircuit_NeedsTheOutcomeThatLeadsThere()
+    {
+        var baseline = Baseline(FallThroughSource);
+        using var runner = new MutationRunner(new CountingStage());
+        var report = runner.Run(baseline);
+
+        Assert.Equal(
+            [
+                "Step 8:3 GuardDeletion if (n > 0) { … } -> (removed)",
+                "Step 8:7 RelationalSwap > -> >=",
+                "Step 9:12 ArithmeticSwap + -> -",
+                "Both 19:10 GuardDeletion _ when n > 0 && n < 10 -> _",
+                "Both 20:12 BooleanConnectiveSwap && -> ||",
+                "Both 20:12 RelationalSwap > -> >=",
+            ],
+            report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
+    }
+
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {
