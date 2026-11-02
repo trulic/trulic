@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// A shape's or an entity's checks are judged the same way wherever a record
 /// is built from constants: a record literal, a <c>with</c> (over the fields
-/// it sets), an <c>example</c>, an <c>init { … }</c> seed and a transition
+/// it sets) and each record its nested or indexed paths rebuild, an <c>example</c>, an <c>init { … }</c> seed and a transition
 /// arrow's <c>with { … }</c>. A row's input is judged too, in a
 /// <c>rejects</c> row as well: no boundary refuses a record a row builds, so
 /// an invalid one fails before the function runs.
@@ -48,6 +48,7 @@ internal static class LandingConstantJudge
     {
         var diagnostics = new List<Diagnostic>();
         var judged = new List<AstNode>();
+        var rebuiltJudged = new List<AstNode>();
         // A row's expectation is guarded where it is emitted: a value its alias
         // refuses fails the row, so it lands nowhere (probes 961, 989, 1092).
         // An input of a `rejects` row is the value the row expects the
@@ -72,7 +73,21 @@ internal static class LandingConstantJudge
                 EntityDecl entity => (entity, entity.Examples, entity.Transitions),
                 _ => (null!, null, null),
             };
-            if (owner is null || CheckedRecord.Of(owner) is not { } record)
+            if (owner is null)
+                return;
+            // A record an arrow's nested update rebuilds is judged whatever
+            // the host checks (Codex round 3 on #1286).
+            if (transitions is not null)
+            {
+                var fields = owner is ShapeDecl s ? s.Fields : ((EntityDecl)owner).Fields;
+                foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+                    foreach (var arrow in entry.Arrows)
+                        foreach (var rebuilt in LandingSites.RebuiltByArrow(arrow.WithUpdates, fields, analysis))
+                            if (CheckedRecord.Of(rebuilt.Record.Declaration) is { } built)
+                                JudgeFields(rebuilt.Value, rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(), built,
+                                    $"`{Excerpt(rebuilt.Value)}`, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
+            }
+            if (CheckedRecord.Of(owner) is not { } record)
                 return;
             foreach (var example in examples ?? [])
                 JudgeFields(example, example.Assignments, record, $"example `{example.Name}`");
@@ -133,6 +148,17 @@ internal static class LandingConstantJudge
                 case WithExpr with when CheckedRecord.Of(analysis.Typed.TypeOf(with.Base), analysis) is { } copied:
                     JudgeFields(with, with.Assignments.OfType<FieldAssignment>().ToList(), copied, $"`{Excerpt(with)}`");
                     break;
+            }
+            // A record a nested or an indexed path rebuilds is built where the
+            // `with` stands, whatever the outer record checks (Codex round 3
+            // on #1286): it is judged over the one field the path sets in it.
+            if (node is WithExpr rebuilding && !rebuiltJudged.Exists(seen => ReferenceEquals(seen, rebuilding)))
+            {
+                rebuiltJudged.Add(rebuilding);
+                foreach (var rebuilt in LandingSites.RebuiltAt(rebuilding, analysis))
+                    if (CheckedRecord.Of(rebuilt.Record.Declaration) is { } record)
+                        JudgeFields(rebuilt.Value, rebuilt.Value.Assignments.OfType<FieldAssignment>().ToList(), record,
+                            $"`{Excerpt(rebuilt.Value)}`");
             }
             var elements = !handled
                 && (node is BinaryExpr { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(node)));

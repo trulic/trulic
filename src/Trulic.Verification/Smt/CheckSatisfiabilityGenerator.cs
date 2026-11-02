@@ -142,7 +142,7 @@ internal static class CheckSatisfiabilityGenerator
             // is uninhabited because the base alias `Positive` requires
             // `value > 0`, even though `value < 0` is satisfiable in isolation.
             var allChecks = new List<CheckClause>(alias.Checks);
-            allChecks.AddRange(analysis.CollectInheritedChecks(alias.BaseType.Name));
+            allChecks.AddRange(analysis.AliasChecksOf(alias.BaseType));
 
             return DischargeExistential(
                 subject, ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env,
@@ -196,7 +196,7 @@ internal static class CheckSatisfiabilityGenerator
                 env[field.Name] = fieldConst;
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
 
-                foreach (var clause in analysis.CollectInheritedChecks(field.Type.Name))
+                foreach (var clause in analysis.AliasChecksOf(field.Type))
                 {
                     var aliasEnv = new Dictionary<string, Expr> { ["value"] = fieldConst };
                     fieldAliasChecks.Add(encoder.EncodeBool(clause.Condition, aliasEnv));

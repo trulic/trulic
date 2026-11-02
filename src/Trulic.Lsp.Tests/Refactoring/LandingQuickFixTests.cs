@@ -91,6 +91,12 @@ public class LandingQuickFixTests
     // reads its message as a function's landing.
     [InlineData("`Deposit`'s `with { Balance: Balance + amount }` may not be a valid Wallet: Z3 found that for amount = -1, Balance = 0 it fails `Balance >= 0` (Wallet.Overdrawn).")]
     [InlineData("cannot prove that `Deposit`'s `with { Items: Items.map(i => i) }` is a valid Wallet: Z3 does not read `Items`.")]
+    // A record a nested or an indexed path rebuilds keeps its throw (Codex
+    // round 3 on #1286): declaring its rejection does not help, and the value
+    // is no text at the diagnostic to wrap.
+    [InlineData("`p.Home with { Zip: z }`, which the `with` rebuilds, may not be a valid Address: Z3 found that for z = 0 it fails `Zip > 0` (Address.NoZip).")]
+    [InlineData("`Home with { Zip: z }`, which the `with` rebuilds, may not be a valid Address: Z3 found that for z = 0 it fails `Zip > 0` (Address.NoZip).")]
+    [InlineData("cannot prove that `l.Items[0] with { Balance: n }`, which the `with` rebuilds, is a valid Account: Z3 does not read an item of `l.Items`.")]
     public void AnArrowsMessage_IsNoLandingToFix(string message) =>
         Assert.Null(LandingQuickFixes.Read(message));
 

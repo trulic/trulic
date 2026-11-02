@@ -710,6 +710,12 @@ internal sealed class SmtExprEncoder
     /// alias's checks state about it hold for the read too.</summary>
     public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
+    /// <summary>Whether a dotted name the binder reads as a union's case is
+    /// one, though its head also names a bound value: a field named like its
+    /// union type (<c>Phase: Phase</c>) beside the case <c>Phase.Open</c>
+    /// (Codex round 3 on #1286).</summary>
+    public Func<QualifiedIdentifierExpr, bool>? ReadsVariant { get; init; }
+
     /// <summary>The case of a union the typed table records a node fills at
     /// its slot (#1241, D8), by the union's base name and the case's name;
     /// null where it records none. The encoder states the conversion as the
@@ -1722,7 +1728,9 @@ internal sealed class SmtExprEncoder
         // variant (`OrderStatus.Draft`) or a module-qualified constant — which
         // the SMT tier does not model. Refuse it so the four-state contract stays
         // honest instead of inventing a value for it.
-        if (!env.TryGetValue(qualified.Parts[0], out var current))
+        // A case the binder reads as one is the case, though its head also
+        // names a bound value: `Phase.Open` beside a field `Phase: Phase`.
+        if (!env.TryGetValue(qualified.Parts[0], out var current) || ReadsVariant?.Invoke(qualified) == true)
         {
             if (TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(

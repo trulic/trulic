@@ -5360,7 +5360,11 @@ public static partial class ExpressionEmitter
                         : UnwrapAlias(parameter, elementResolution.AliasHops);
                     var listInner = EmitIndexedSegments(
                         elementRoot, element, segments, offset + 1, value);
-                    var replaced = $"({elementRoot} with {{ {listInner} }})";
+                    // The item a nested path under an index rebuilds is a
+                    // record C#'s `with` builds unchecked: it re-runs its
+                    // checks and keeps the throw, as a nested path's does.
+                    var replaced = Rechecked(
+                        $"({elementRoot} with {{ {listInner} }})", elementResolution?.Base ?? element, land: false);
                     if (elementResolution is not null)
                         replaced = RewrapAlias(replaced, elementResolution);
                     updated = $"{receiver}.UpdateItem({indexExpr}, ({CommonEmitter.ResolveType(element)} {parameter}) => {replaced})";
@@ -5391,7 +5395,8 @@ public static partial class ExpressionEmitter
                         elementRoot = UnwrapAlias(elementRoot, elementResolution.AliasHops);
                     var mapInner = EmitIndexedSegments(
                         elementRoot, element, segments, offset + 1, value);
-                    mapReplacement = $"({elementRoot} with {{ {mapInner} }})";
+                    mapReplacement = Rechecked(
+                        $"({elementRoot} with {{ {mapInner} }})", elementResolution?.Base ?? element, land: false);
                     if (elementResolution is not null)
                         mapReplacement = RewrapAlias(mapReplacement, elementResolution);
                 }
@@ -5405,7 +5410,10 @@ public static partial class ExpressionEmitter
                 return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {Emit(value)})";
             }
 
-            // Nested: Items[idx].Rest... — use UpdateItem with a lambda
+            // Nested: Items[idx].Rest... — use UpdateItem with a lambda. Only
+            // a collection whose type the analysis does not resolve reaches
+            // here, so there is no record type to re-check; a program the
+            // analysis admits has one.
             var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
             var inner = EmitIndexedSegments(lambdaParam, null, segments, offset + 1, value);
             return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
@@ -5424,7 +5432,8 @@ public static partial class ExpressionEmitter
             : UnwrapAlias($"{root}.{collectionName}", fieldResolution.AliasHops);
         var remaining = EmitIndexedSegments(
             fieldRoot, fieldType, segments, offset + 1, value);
-        var replacement = $"({fieldRoot} with {{ {remaining} }})";
+        var replacement = Rechecked(
+            $"({fieldRoot} with {{ {remaining} }})", fieldResolution?.Base ?? fieldType, land: false);
         if (fieldResolution is not null)
             replacement = RewrapAlias(replacement, fieldResolution);
         return $"{collectionName} = {replacement}";
@@ -5510,7 +5519,7 @@ public static partial class ExpressionEmitter
             : BuildDeepWith(fieldRoot, fieldType, path.Skip(1).ToList(), value);
         // A record a nested path rebuilds is no landing of the body: it
         // keeps its throw.
-        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", fieldType, land: false);
+        var replacement = Rechecked($"({fieldRoot} with {{ {inner} }})", resolution.Base, land: false);
         return $"{path[0]} = {RewrapAlias(replacement, resolution)}";
     }
 

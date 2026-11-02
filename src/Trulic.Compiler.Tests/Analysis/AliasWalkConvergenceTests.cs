@@ -283,12 +283,14 @@ public class AliasWalkConvergenceTests
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
                     + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (9, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (10, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
                     + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
                     + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant. "
                     + "Four fewer walks since #1241: the TypeRef forms of ValueFitsSlot and HasDeclaredEquality and their "
-                    + "scope-retaining helpers had no caller left"),
+                    + "scope-retaining helpers had no caller left. One more since Codex round 3 on #1286: AliasChainContains' "
+                    + "BoundType form binds each alias's base in its declaring module, so the first hop of an alias chain is "
+                    + "compared by identity, not by name"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

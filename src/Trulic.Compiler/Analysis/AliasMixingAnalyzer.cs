@@ -109,7 +109,7 @@ public static class AliasMixingAnalyzer
         // is. An unconstrained element has no check to run, so its payload
         // takes the alias as a constant takes the other operand's type below.
         if (ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
-            && analysis.CollectInheritedChecks(payload.Element.Type.Name).Count > 0
+            && analysis.AliasChecksOf(payload.Element).Count > 0
             && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
                 comparison, scope, site, analysis) is null
             && JudgeComparison(
@@ -429,12 +429,31 @@ public static class AliasMixingAnalyzer
             if (argType is null) continue;
             var param = callee.Params[i];
             var paramType = param.Type.Name;
-            if (string.Equals(argType, paramType, System.StringComparison.Ordinal)) continue;
-            if (!analysis.IsAliasName(argType) || !analysis.IsAliasName(paramType)) continue;
-            if (analysis.AliasChainContains(argType, paramType)
-                || analysis.AliasChainContains(paramType, argType))
+            // The parameter's type is the one the callee's declaration writes,
+            // bound where it is written: an imported callee's `Years` is its
+            // module's, never this module's alias of that name (Codex round 3
+            // on #1286). The argument's name is read here.
+            if (analysis.BindType(param.Type) is { } paramBound
+                && analysis.BindTypeName(argType) is { } argBound)
             {
-                continue; // chain-related: widening, not a sibling mix
+                if (paramBound.Identity == argBound.Identity) continue;
+                if (analysis.DeclarationOf(argBound)?.Declaration is not TypeAliasDecl
+                    || analysis.DeclarationOf(paramBound)?.Declaration is not TypeAliasDecl) continue;
+                if (analysis.AliasChainContains(argBound, paramBound)
+                    || analysis.AliasChainContains(paramBound, argBound))
+                {
+                    continue; // chain-related: widening, not a sibling mix
+                }
+            }
+            else
+            {
+                if (string.Equals(argType, paramType, System.StringComparison.Ordinal)) continue;
+                if (!analysis.IsAliasName(argType) || !analysis.IsAliasName(paramType)) continue;
+                if (analysis.AliasChainContains(argType, paramType)
+                    || analysis.AliasChainContains(paramType, argType))
+                {
+                    continue; // chain-related: widening, not a sibling mix
+                }
             }
 
             diagnostics.Add(new Diagnostic(

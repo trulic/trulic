@@ -79,4 +79,46 @@ public sealed class RestatedGuardBindingTests
         Assert.DoesNotContain("Home.City", remedies, StringComparison.Ordinal);
         Assert.StartsWith("Remedies, in order: 1) take the record as a `Person` parameter", remedies, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A field an indexed path rebuilds (<c>l with { Items[0].Balance: n }</c>)
+    /// is rebuilt too (Codex round 3 on #1286): the list after the update is
+    /// not the base's, so the record's check does not read it as
+    /// <c>l.Items</c>, and no guard over the old list restates it.
+    /// </summary>
+    [Fact]
+    public void AFieldAnIndexedPathRebuilds_IsNotReadAsTheBasesField()
+    {
+        var module = TrulicParser.Parse("""
+            module Rg.Indexed
+
+            shape Account {
+              Balance: Integer
+            }
+
+            shape Capped {
+              Items: List<Account>
+              Top: Integer
+
+              check Items.Length <= Top rejects Over
+            }
+
+            pure Raise(c: Capped, m: Integer): Capped
+              verify "raises" {
+                (Capped { Items: [Account { Balance: 5 }], Top: 1 }, 1) is { Top: 1 }
+              }
+            {
+              return c with { Items[0].Balance: m };
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var record = CheckedType.OfRecord(module.Declarations.OfType<ShapeDecl>().Single(s => s.Name == "Capped"))!;
+        var with = module.Declarations.OfType<FunctionDecl>().Single().Body!.Statements
+            .OfType<ReturnStatement>().Single().Value as WithExpr;
+        var bindings = LandingProofGenerator.CheckBindings(record, with!);
+        Assert.False(bindings.ContainsKey("Items"));
+        Assert.True(bindings.ContainsKey("Top"));
+    }
 }

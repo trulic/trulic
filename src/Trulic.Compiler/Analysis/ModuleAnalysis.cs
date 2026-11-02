@@ -2583,15 +2583,114 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public string? MemberBaseTypeName(string typeName, string memberName)
     {
+        if (FieldTypesByIdentity().TryGetValue((typeName, memberName), out var byIdentity))
+            return TypeNameHere(byIdentity, throughAliases: true);
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
         // A field typed by a cross-module-ambiguous alias won't resolve to a single
         // base — refuse rather than pick the wrong module's (:476).
         if (_ambiguousFieldAliases.Contains(fieldType.Name)) return null;
+        if (TypeNameHere(fieldType, throughAliases: true) is { } here)
+            return here;
         var current = fieldType.Name;
         for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
             current = next;
         return current;
+    }
+
+    /// <summary>
+    /// The field index keyed by the type a receiver resolves to (Codex round
+    /// 3 on #1286): each shape's and entity's fields under its module-qualified
+    /// name, <c>Rv.Lib.Person</c>, whichever module proves. A member read off
+    /// a value whose type this module's names do not bind to it
+    /// (<see cref="TypeNameHere"/>) is read here, so <c>h.Owner.Age</c> over
+    /// an imported <c>Holder</c>'s <c>Owner: Person</c> is that module's
+    /// <c>Person</c>'s field, never the field of this module's <c>Person</c>.
+    /// </summary>
+    private Dictionary<(string Type, string Field), TypeRef> FieldTypesByIdentity()
+    {
+        {
+            if (_fieldTypesByIdentity is { } built)
+                return built;
+            var index = new Dictionary<(string Type, string Field), TypeRef>();
+            foreach (var module in VisibleModules.Concat(BuiltOver))
+            {
+                foreach (var declaration in module.Declarations)
+                {
+                    var (name, fields) = declaration switch
+                    {
+                        ShapeDecl shape => (shape.Name, shape.Fields),
+                        EntityDecl entity => (entity.Name, entity.Fields),
+                        _ => ((string?)null, (IReadOnlyList<FieldDecl>?)null),
+                    };
+                    if (name is null || fields is null)
+                        continue;
+                    foreach (var member in fields)
+                        if (!index.ContainsKey((QualifiedTypeName(module.Name, name), member.Name)))
+                            index[(QualifiedTypeName(module.Name, name), member.Name)] = member.Type;
+                }
+            }
+            return _fieldTypesByIdentity = index;
+        }
+    }
+
+    private Dictionary<(string Type, string Field), TypeRef>? _fieldTypesByIdentity;
+    private readonly Dictionary<(TypeRef Type, bool ThroughAliases), string?> _typeNamesHere = new();
+
+    private static string QualifiedTypeName(string module, string name) => $"{module}.{name}";
+
+    /// <summary>
+    /// The name a value of the declared type <paramref name="type"/> is read
+    /// under here, bound where the type is written: a built-in's name; a
+    /// declaration's bare name where this module's names bind it to that
+    /// declaration or to nothing; else, where the bare name binds another type
+    /// here, its module-qualified name, which
+    /// <see cref="FieldTypesByIdentity"/> reads and nothing keyed by a bare
+    /// name answers (Codex round 3 on #1286). Through its aliases with
+    /// <paramref name="throughAliases"/>. Null where the type binds to no
+    /// declaration, such as a type parameter.
+    /// </summary>
+    private string? TypeNameHere(TypeRef type, bool throughAliases)
+    {
+        if (_typeNamesHere.TryGetValue((type, throughAliases), out var known))
+            return known;
+        string? name = null;
+        try
+        {
+            var bound = BindType(type);
+            var target = bound is null ? null : throughAliases ? ResolveBaseType(bound)?.Base : bound;
+            name = target?.Identity switch
+            {
+                BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                BoundTypeIdentity.Declared declared => DeclaredNameHere(declared),
+                _ => null,
+            };
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            name = null;
+        }
+        _typeNamesHere[(type, throughAliases)] = name;
+        return name;
+    }
+
+    private string DeclaredNameHere(BoundTypeIdentity.Declared declared)
+    {
+        BoundType? here;
+        try
+        {
+            here = BindType(TypeRef.Simple(declared.Name));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            here = null;
+        }
+        // A name this module binds to nothing is read by name as before, where
+        // the lookups keyed by it find the one declaration of that name in
+        // scope; only a name that binds another type here is qualified.
+        return here is null || here.Identity == declared
+            ? declared.Name
+            : QualifiedTypeName(declared.ModuleName, declared.Name);
     }
 
     /// <summary>
@@ -2606,9 +2705,9 @@ internal sealed class ModuleAnalysis
     /// types. Null when neither a shape/entity nor a visible variant owns the key.
     /// </summary>
     public string? MemberDeclaredTypeName(string typeName, string memberName) =>
-        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
-            && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
-                ? fieldType.Name : null;
+        MemberDeclaredTypeRef(typeName, memberName) is { } fieldType
+            ? TypeNameHere(fieldType, throughAliases: false) ?? fieldType.Name
+            : null;
 
     /// <summary>Whether <paramref name="type"/> is a declaration's own
     /// type parameter as written in that declaration, such as the <c>T</c>
@@ -2616,9 +2715,11 @@ internal sealed class ModuleAnalysis
     public bool IsTypeParameter(TypeRef type) => _typeParameters.ContainsKey(type);
 
     public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName) =>
-        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
-            && !_ambiguousFieldAliases.Contains(fieldType.Name)
-                ? fieldType : null;
+        FieldTypesByIdentity().TryGetValue((typeName, memberName), out var byIdentity)
+            ? byIdentity
+            : _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+                && !_ambiguousFieldAliases.Contains(fieldType.Name)
+                    ? fieldType : null;
 
     /// <summary>
     /// The example a dotted name's root names, and how many segments the root
@@ -3190,7 +3291,9 @@ internal sealed class ModuleAnalysis
     /// ambiguity-poisoned and refuses (<c>false</c>): the bare name cannot pin
     /// a single declaration, matching the member-typing seams (:476).</summary>
     public bool IsAliasName(string typeName) =>
-        !_ambiguousFieldAliases.Contains(typeName) && LookupAlias(typeName) is not null;
+        BindTypeName(typeName) is { } bound
+            ? DeclarationOf(bound)?.Declaration is TypeAliasDecl
+            : !_ambiguousFieldAliases.Contains(typeName) && LookupAlias(typeName) is not null;
 
     /// <summary>
     /// Whether <paramref name="candidate"/> appears on the alias chain
@@ -3207,6 +3310,10 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public bool AliasChainContains(string typeName, string candidate, int maxDepth = 32)
     {
+        // Each name is the type it binds to here (Codex round 3 on #1286); a
+        // name this module binds to nothing keeps the walk by name.
+        if (BindTypeName(typeName) is { } bound && BindTypeName(candidate) is { } target)
+            return AliasChainContains(bound, target, maxDepth);
         var current = typeName;
         for (int i = 0; i < maxDepth; i++)
         {
@@ -3218,6 +3325,66 @@ internal sealed class ModuleAnalysis
                 return !_ambiguousFieldAliases.Contains(current);
         }
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/> is on the alias chain strictly
+    /// below <paramref name="type"/>, each link the base its alias's
+    /// declaration writes, bound where it is written, and each compared by the
+    /// type it is rather than by its name.
+    /// </summary>
+    internal bool AliasChainContains(BoundType type, BoundType candidate, int maxDepth = 32)
+    {
+        var current = type;
+        for (int i = 0; i < maxDepth; i++)
+        {
+            if (DeclarationOf(current)?.Declaration is not TypeAliasDecl alias)
+                return false;
+            BoundType? next;
+            try
+            {
+                next = BindType(alias.BaseType);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return false;
+            }
+            if (next is null)
+                return false;
+            if (next.Identity == candidate.Identity)
+                return true;
+            current = next;
+        }
+        return false;
+    }
+
+    private readonly Dictionary<string, BoundType?> _typesByName = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The type a name read here binds to (Codex round 3 on #1286): the type
+    /// this module's names bind it to, or, for a module-qualified name
+    /// (<see cref="TypeNameHere"/> gives one where a declaration's bare name
+    /// binds another type here), that declaration. Null for a name neither
+    /// binds.
+    /// </summary>
+    internal BoundType? BindTypeName(string name)
+    {
+        if (_typesByName.TryGetValue(name, out var known))
+            return known;
+        BoundType? bound = null;
+        try
+        {
+            bound = BindType(TypeRef.Simple(name));
+            var dot = name.LastIndexOf('.');
+            if (bound is null && dot > 0 && _moduleLookup.ContainsKey(name.Substring(0, dot)))
+                bound = BindTypeIn(TypeRef.Simple(name.Substring(dot + 1)), name.Substring(0, dot));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            bound = null;
+        }
+        _typesByName[name] = bound;
+        return bound;
     }
 
     // Resolve an alias by name, preferring the current module's declaration so a
@@ -3240,7 +3407,8 @@ internal sealed class ModuleAnalysis
     /// <c>Quantity</c> must assert <c>value &gt; 0</c> on the base
     /// <strong>and</strong> any check on <c>Quantity</c> itself.
     /// <para>
-    /// Only the first name is read here, as this module spells it. Each link
+    /// Only the first name is read here, as the type this module's names bind
+    /// it to (<see cref="BindTypeName"/>). Each link
     /// after it is the base its alias's declaration writes, bound in the
     /// module that writes it (<see cref="AliasChecksOf(BoundType)"/>): an
     /// imported <c>type Mid: Base</c> reads its own module's <c>Base</c>, never
@@ -3250,7 +3418,14 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public IReadOnlyList<CheckClause> CollectInheritedChecks(string typeName, int maxDepth = 32)
     {
-        var alias = LookupAlias(typeName);
+        // The first name is the type it binds to here, or the declaration a
+        // module-qualified name names (Codex round 3 on #1286); a name this
+        // module binds to nothing is the alias of that name in scope, as before.
+        TypeAliasDecl? alias;
+        if (BindTypeName(typeName) is { } bound)
+            alias = DeclarationOf(bound)?.Declaration as TypeAliasDecl;
+        else
+            alias = _ambiguousFieldAliases.Contains(typeName) ? null : LookupAlias(typeName);
         if (alias is null)
             return Array.Empty<CheckClause>();
         var result = new List<CheckClause>(alias.Checks);

@@ -175,7 +175,9 @@ reference — `Contact.Email.Length` reads identically whether `Contact` is a
 field or an imported module. A parameter, lambda parameter, or match payload with that name
 takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
-`Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
+`Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading,
+in a `check` as in a body, and every tier reads it so: `check Phase == Phase.Open`
+over `Phase: Phase` is the field on the left and the case on the right.
 A value whose type wraps a union of its name, such as `Status: Option<Status>`,
 `Status: List<Status>` or an alias over either, reads a variant of that union
 the same way: `Status.Draft`, `Status.Ready(2)` and the pattern
@@ -2081,7 +2083,8 @@ fails the row on every run, and the run reports `TRULIC2173` at that input.
 
 A shape's or an entity's checks are judged the same way wherever a record is
 built from values the build reads: a record literal, a `with` (over the fields
-it sets; a field it keeps is unknown), an `example`, an `init { … }` seed, a
+it sets; a field it keeps is unknown) and each record its nested or indexed
+paths rebuild (`r with { Slots[0].Count: -2 }` builds `r.Slots[0] with { Count: -2 }`), an `example`, an `init { … }` seed, a
 transition arrow's `with { … }` and a verify row's input. A record a `rejects`
 row's input builds is judged too: no boundary refuses a record a row builds,
 so it fails before the function runs. A record that fails a check there is
@@ -2116,7 +2119,19 @@ failed check names, the function returns it; the obligations count it, so the
 clause owes a row for it (`TRULIC3002`) and a carried rejection no landing
 raises is dead (`TRULIC3003`); elsewhere a failed check throws
 `RecordValidationException`. A record built in a lambda keeps its throw, and
-a record a nested path rebuilds (`with { A.B: v }`) is no landing of the body.
+so does a record a nested or an indexed path rebuilds: `p with { Home.City: c }`
+builds `p.Home with { City: c }`, `l with { Items[0].Balance: n }` builds
+`l.Items[0] with { Balance: n }`, and a map entry's path (`m with { Named["a"].Count: n }`)
+and a transition arrow's nested update build theirs the same way. Each re-runs
+its record's checks where it is built, whether or not the outer record has
+checks, so it is a landing of its own type whose clause never carries it: the
+gate proves every check, the build judges a constant (`TRULIC2173`), and the
+remedies are a guard over the value the path sets, the arrow's own `when` or
+`check`, or setting the field to a whole record, which lands where it is built.
+Z3 reads a nested path's record as the field's record with the one field set,
+and no item of a list or entry of a map, so an indexed path's record is proven
+by a guard that restates its check or is `TRULIC3020`. The outer record does
+not read a field such a path rebuilds as the field it was.
 The gate proves each check the clause does not carry. A check reads the
 record's fields, so Z3 reads each one as the value the literal sets it to, or,
 for a field a `with` keeps, as the base's own; and a record the function is
@@ -2125,7 +2140,11 @@ re-checks a record it is handed and an extern's wrapper re-checks a record its
 host body returns, so they are facts about its fields. Each such fact is the
 one the declaration the type names states, read in the module that writes
 it: an imported record's `Amount: Signed` is its own module's `Signed`, never
-an alias of the proving module spelled alike. A guard
+an alias of the proving module spelled alike, and a member of a member reads
+the field of the type the first member holds (`h.Owner.Age` over an imported
+`Holder`'s `Owner: Person` is that module's `Person`'s `Age`), never the field
+of the proving module's `Person`. A payload field or a type case of an
+imported union holds its own module's alias the same way. A guard
 that restates a check with the fields read as those values proves it:
 `if (n >= 0) { return Account { Balance: n, Limit: 10 }; }` proves
 `Balance >= 0`. Where Z3 cannot prove a check, the build fails with
@@ -3106,7 +3125,7 @@ union DeletionStatus {
 14. **Source patterns**: a source is a pattern of the `match` grammar as well (§4.7.6, #1241 D16), over the block's state union, so the state it names is matched as a `match` arm matches it. `Hold h => Booked(guest) when h.Until >= now` binds the whole state, `Booked(g) => Staying(g)` binds a payload field by position, `Hold { Until: u } => Free when u < 3` binds one by field, and a type-case state is named by its type. The names are in scope on the arrow's guard, target, `check` and `with`, and shadow a field of the same name. In a source list each pattern binds the same names at the same types, `[Booked(g), Staying { Guest: g }] => Free when g > 0`, since the arrow reads one `g` whichever state it leaves: a list whose patterns bind different names, or one name at two types, is `TRULIC2174`, and its message names each source and what it binds. A source binds no name the arrow already binds: a parameter of its transition (`Bump(u: Integer): Hold(u) => …`), the binder of its fact's head (`Captured(a) { Hold(a) => … }`) or the fact's whole-value binding (`Captured c { Hold(c) => … }`) is `TRULIC2003` at the source's binder, since the arrow reads each name as one value. Nor does a head or a source bind a name the transition already takes: `self`, the host, `event`, the fact a group's `Apply` takes, or a capability of the block under its own or its camel-cased name (`moment` beside `using [Moment]`) is `TRULIC2003` at the binder too. A qualifier in a source or a head names the union it resolves to, as in a `match` arm, whether or not the pattern binds: `Go: Other.Off => On` in `State`'s block, where both unions declare `Off`, is `TRULIC2098`, and a qualifier that names nothing (`Nope.Off`) is `TRULIC2157`; the block's own union may qualify its states (`State.Off`). A `never` or `never ever` claim names states, with no pattern; a pattern there is refused.
     **Conditions live on arrows as guards** (the design rule of 2026-10-22): a head or a source names a case and binds names, and what a value must be is the arrow's `when`. A literal or a comparison in a head or a source (`Waiting(7)`, `Hold(< 3)`) tests a value, so it is `TRULIC1014`, and the help writes the guard: bind the value to a name and test the name in `when`. The arrows of a transition or a fact are then still read top down by their guards alone, and the guard is where the proof, the diagram and the docs read the condition.
 15. **Any source**: `_` as a source is a fact's, or a whole-record block's; on a command of a union or field machine it is reserved (`TRULIC1014`). A whole-record command whose arrows all carry a `when` falls through to its `otherwise`, or is `TRULIC2097`, as any other chain.
-16. **The record's checks**: an arrow's update rebuilds the record, so a shape's or an entity's `check`s (§3.6) hold of the record the arrow leaves too (#751). A check the update or the target can break owes a proof, as a landing does (§3.3): it may assume that the state the arrow starts from is a valid record, that the arrow's `when` and its own `check`s passed and the earlier arrows' guards in its chain did not, and that each name the arrow reads is a value of its type; each field after the update is the value the update sets, the target for the governed field, or the field as it was. A check that the arrow's `when` or one of its own `check`s restates over the updated fields holds without the proof: `when Balance + amount <= Cap` proves `check Balance <= Cap` for `with { Balance: Balance + amount }`. A field the arrow rebuilds with no value of its own, one a nested path sets (`with { Home.City: city }`) or the state an inherited arrow enters, is no updated field a guard can spell, so a check that reads it is restated by no guard, `when Home.City != ""` included: that guard reads the field before the update. An arrow the proof does not cover is `TRULIC3020` at its `with`, naming the values Z3 found, or what it does not read; the remedies are the arrow's own `when`, or its own `check <condition> rejects E.Member` against the block's error union, which refuses the command (or the fact, Facts rule 3) before the update. A command and a fact follow this one rule: a record check never refuses an arrow by itself, and the channel stays `TransitionRejection<State, E>` (item 8). A check that reads no field the arrow sets is not read.
+16. **The record's checks**: an arrow's update rebuilds the record, so a shape's or an entity's `check`s (§3.6) hold of the record the arrow leaves too (#751). A check the update or the target can break owes a proof, as a landing does (§3.3): it may assume that the state the arrow starts from is a valid record, that the arrow's `when` and its own `check`s passed and the earlier arrows' guards in its chain did not, and that each name the arrow reads is a value of its type; each field after the update is the value the update sets, the target for the governed field, or the field as it was. A check that the arrow's `when` or one of its own `check`s restates over the updated fields holds without the proof: `when Balance + amount <= Cap` proves `check Balance <= Cap` for `with { Balance: Balance + amount }`. A field the arrow rebuilds with no value of its own, one a nested path sets (`with { Home.City: city }`) or the state an inherited arrow enters, is no updated field a guard can spell, so a check that reads it is restated by no guard, `when Home.City != ""` included: that guard reads the field before the update. The record such a path rebuilds re-runs its own checks (`Home with { City: city }` is an `Address`), and owes the gate's proof as a landing of its type does (§3.3), whether or not the host has checks: `TRULIC3020` at the update, or `TRULIC2173` for a constant, with the arrow's own `when` or `check` as remedies. An arrow the proof does not cover is `TRULIC3020` at its `with`, naming the values Z3 found, or what it does not read; the remedies are the arrow's own `when`, or its own `check <condition> rejects E.Member` against the block's error union, which refuses the command (or the fact, Facts rule 3) before the update. A command and a fact follow this one rule: a record check never refuses an arrow by itself, and the channel stays `TransitionRejection<State, E>` (item 8). A check that reads no field the arrow sets is not read.
 
 **Terminal states**
 

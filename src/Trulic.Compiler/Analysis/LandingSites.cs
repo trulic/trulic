@@ -145,6 +145,178 @@ internal static class LandingSites
                 : null;
     }
 
+    /// <summary>
+    /// One record a <c>with</c>'s nested or indexed path rebuilds (Codex round
+    /// 3 on #1286): <c>p with { Home.City: c }</c> rebuilds <c>p.Home</c>, and
+    /// <c>l with { Items[0].Balance: n }</c> rebuilds <c>l.Items[0]</c>.
+    /// <paramref name="Value"/> is that record as a <c>with</c> of its own
+    /// over the one field the path sets in it (<c>p.Home with { City: c }</c>),
+    /// a deeper record the path rebuilds being that field's value, and an
+    /// item an index updates under it an indexed path; it stands at the path
+    /// segment that names the record. The emitted <c>with</c> re-runs the
+    /// record's checks there and keeps the throw: the function's clause does
+    /// not reach a record built inside another.
+    /// </summary>
+    internal readonly record struct Rebuilt(WithExpr Value, CheckedType Record, ModuleDecl Declaring);
+
+    /// <summary>The records with checks the nested and indexed paths of the
+    /// <c>with</c> <paramref name="node"/> rebuilds, outer record or not.
+    /// Empty for any other node.</summary>
+    public static IReadOnlyList<Rebuilt> RebuiltAt(AstNode node, ModuleAnalysis analysis) =>
+        node is WithExpr with && analysis.Typed.TypeOf(with.Base) is { } type
+            ? RebuiltBy(with.Assignments, (name, at) => Member(with.Base, name, at),
+                name => analysis.MemberTypeOf(type, name), analysis)
+            : [];
+
+    /// <summary>
+    /// The records with checks a transition arrow's update rebuilds through a
+    /// nested path (<c>with { Home.City: city }</c> rebuilds <c>Home</c>),
+    /// where <paramref name="value"/> is the value of one of the updates of
+    /// an arrow of <paramref name="host"/>: the arrow reads the record's fields
+    /// bare, at the types the host declares. A field a name of the arrow
+    /// shadows (one <paramref name="hostFields"/> does not hold) is read off
+    /// <c>self</c>, which no arrow binds, so the proof does not read it as
+    /// the name that shadows it. Empty for any other node.
+    /// </summary>
+    public static IReadOnlyList<Rebuilt> RebuiltByArrowUpdate(
+        AstNode value, AstNode host, ISet<string>? hostFields, ModuleAnalysis analysis)
+    {
+        var (fields, transitions) = host switch
+        {
+            ShapeDecl shape => (shape.Fields, shape.Transitions),
+            EntityDecl entity => (entity.Fields, entity.Transitions),
+            _ => ((IReadOnlyList<FieldDecl>?)null, (TransitionsBlock?)null),
+        };
+        if (fields is null || transitions is null)
+            return [];
+        var update = transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
+            .SelectMany(entry => entry.Arrows)
+            .SelectMany(arrow => arrow.WithUpdates)
+            .FirstOrDefault(u => ReferenceEquals(u.Value, value));
+        return update is { Path.Count: > 1 }
+            ? RebuiltByArrow([update], fields, analysis,
+                name => hostFields is null || hostFields.Contains(name))
+            : [];
+    }
+
+    /// <summary>The records with checks an arrow's <paramref name="updates"/>
+    /// rebuild through a nested path, over a record of
+    /// <paramref name="fields"/> read bare where <paramref name="bare"/>
+    /// holds, and off <c>self</c> elsewhere.</summary>
+    public static IReadOnlyList<Rebuilt> RebuiltByArrow(
+        IEnumerable<FieldAssignment> updates, IReadOnlyList<FieldDecl> fields, ModuleAnalysis analysis,
+        Func<string, bool>? bare = null) =>
+        RebuiltBy(updates,
+            (name, at) => bare is null || bare(name)
+                ? new IdentifierExpr(name, at)
+                : new MemberAccessExpr(new IdentifierExpr("self", at), name, at),
+            name => fields.FirstOrDefault(f => f.Name == name) is { } field ? TryBind(field.Type, analysis) : null,
+            analysis);
+
+    private static BoundType? TryBind(TypeRef type, ModuleAnalysis analysis)
+    {
+        try
+        {
+            return analysis.BindType(type);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The records with checks <paramref name="assignments"/>
+    /// rebuild through a nested or an indexed path, over a record whose field
+    /// <c>name</c> reads as <paramref name="readField"/> gives it, at the type
+    /// <paramref name="fieldType"/> gives it. An arrow reads its record's
+    /// fields bare.</summary>
+    public static IReadOnlyList<Rebuilt> RebuiltBy(
+        IEnumerable<AstNode> assignments,
+        Func<string, SourceLocation, AstNode> readField,
+        Func<string, BoundType?> fieldType,
+        ModuleAnalysis analysis)
+    {
+        var found = new List<Rebuilt>();
+        foreach (var assignment in assignments)
+        {
+            var (segments, value) = assignment switch
+            {
+                FieldAssignment { Path.Count: > 1 } nested => (
+                    nested.Path.Select(name => new PathSegment(name, null, nested.Location)).ToList(), nested.Value),
+                IndexedFieldAssignment { Segments.Count: > 1 } indexed => (indexed.Segments.ToList(), indexed.Value),
+                _ => ((List<PathSegment>?)null, (AstNode?)null),
+            };
+            if (segments is null || value is null || fieldType(segments[0].FieldName) is not { } type)
+                continue;
+            Field(readField(segments[0].FieldName, segments[0].Location), type, segments, 0, value, analysis, found);
+        }
+        return found;
+    }
+
+    /// <summary>The value the path from <paramref name="at"/> gives the
+    /// field <c>segments[at]</c> names, read as <paramref name="field"/> at
+    /// <paramref name="type"/>, adding each record with checks it rebuilds;
+    /// null where the field is a collection an index updates, which no
+    /// expression spells.</summary>
+    private static AstNode? Field(
+        AstNode field, BoundType type, List<PathSegment> segments, int at, AstNode value,
+        ModuleAnalysis analysis, List<Rebuilt> found)
+    {
+        var segment = segments[at];
+        if (at == segments.Count - 1)
+            return segment.Index is null ? value : null;
+        if (segment.Index is null)
+            return Record(field, type, segments, at + 1, value, segment.Location, analysis, found);
+        if (ElementOf(type, analysis) is { } element)
+            Record(new IndexExpr(field, segment.Index, segment.Location), element, segments, at + 1, value,
+                segment.Location, analysis, found);
+        return null;
+    }
+
+    /// <summary>The record <paramref name="record"/> rebuilt with the field
+    /// <c>segments[at]</c> names set by the rest of the path.</summary>
+    private static WithExpr Record(
+        AstNode record, BoundType type, List<PathSegment> segments, int at, AstNode value, SourceLocation location,
+        ModuleAnalysis analysis, List<Rebuilt> found)
+    {
+        var resolved = analysis.ResolveBaseType(type)?.Base ?? type;
+        var next = segments[at];
+        var set = analysis.MemberTypeOf(resolved, next.FieldName) is { } nextType
+            ? Field(Member(record, next.FieldName, next.Location), nextType, segments, at, value, analysis, found)
+            : null;
+        AstNode assignment;
+        if (set is not null)
+            assignment = new FieldAssignment([next.FieldName], set, location);
+        else if (segments.Skip(at).All(segment => segment.Index is null))
+            assignment = new FieldAssignment(segments.Skip(at).Select(segment => segment.FieldName).ToList(), value, location);
+        else
+            assignment = new IndexedFieldAssignment(segments.Skip(at).ToList(), value, location);
+        var built = new WithExpr(record, [assignment], location);
+        if (analysis.DeclarationOf(resolved) is { } declaration
+            && CheckedType.OfRecord(declaration.Declaration) is { } checkedRecord)
+            found.Add(new Rebuilt(built, checkedRecord, declaration.Module));
+        return built;
+    }
+
+    /// <summary>The item type of a list, or the value type of a map, an index
+    /// reads; null for any other type.</summary>
+    private static BoundType? ElementOf(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base switch
+        {
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 } list => list.TypeArguments[0],
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 } map => map.TypeArguments[1],
+            _ => null,
+        };
+
+    /// <summary><paramref name="receiver"/>'s field <paramref name="name"/>,
+    /// spelled as a landing's bindings spell a field a <c>with</c> keeps.</summary>
+    private static AstNode Member(AstNode receiver, string name, SourceLocation location) => receiver switch
+    {
+        IdentifierExpr id => new QualifiedIdentifierExpr([id.Name, name], id.Location),
+        QualifiedIdentifierExpr dotted => new QualifiedIdentifierExpr([.. dotted.Parts, name], dotted.Location),
+        _ => new MemberAccessExpr(receiver, name, location),
+    };
+
     /// <summary>Every type with checks <paramref name="node"/> lands at: each
     /// alias (<see cref="LandingsAt"/>) and the record it builds
     /// (<see cref="RecordLandingAt"/>).</summary>

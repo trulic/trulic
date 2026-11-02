@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 
 namespace Trulic.Verification.Smt;
 
@@ -177,6 +178,7 @@ internal sealed class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsVariant = VariantReadsOf(analysis),
             NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
             // R2.11: an inexact Decimal `+ - *` is the host's rounding of its
             // exact result, and a model leaning on a rounding is refused.
@@ -281,6 +283,7 @@ internal sealed class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsVariant = VariantReadsOf(analysis),
             // The landing proof gate (#751) reads the host's rounding: an
             // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values
             // (R2.11). Every other module-VC family keeps exact arithmetic.
@@ -294,6 +297,12 @@ internal sealed class SmtEncoder : IDisposable
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
+
+    /// <summary>Whether a dotted name is a union's case by the typed table,
+    /// whatever value its head also names: <c>Phase.Open</c> beside a field
+    /// <c>Phase: Phase</c> is the case (Codex round 3 on #1286).</summary>
+    private static Func<QualifiedIdentifierExpr, bool> VariantReadsOf(ModuleAnalysis analysis) =>
+        path => analysis.Typed.SymbolOf(path) is BindingSymbol.Variant;
 
     /// <summary>Whether a member read takes <c>Value</c> off an alias, by the
     /// typed table: a <see cref="MemberAccessExpr"/> by the type of its

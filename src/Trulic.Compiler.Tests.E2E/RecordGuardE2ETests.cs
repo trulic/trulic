@@ -79,6 +79,40 @@ public class RecordGuardE2ETests
           }
         }
 
+        shape Branch {
+          Main: Account
+        }
+
+        shape Holding {
+          Items: List<Account>
+          Named: Map<String, Account>
+          Branches: List<Branch>
+        }
+
+        pure DebitItem(h: Holding, n: Integer): Holding
+          verify "debits an item" {
+            (Holding { Items: [Account { Balance: 10, Limit: 0 }], Named: Map { "a": Account { Balance: 10, Limit: 0 } }, Branches: [] }, 5) is { Items: [Account { Balance: 5, Limit: 0 }] }
+          }
+        {
+          return h with { Items[0].Balance: n };
+        }
+
+        pure DebitNamed(h: Holding, n: Integer): Holding
+          verify "debits an entry" {
+            (Holding { Items: [], Named: Map { "a": Account { Balance: 10, Limit: 0 } }, Branches: [] }, 5) is { Named: Map { "a": Account { Balance: 5, Limit: 0 } } }
+          }
+        {
+          return h with { Named["a"].Balance: n };
+        }
+
+        pure DebitBranch(h: Holding, n: Integer): Holding
+          verify "debits a branch" {
+            (Holding { Items: [], Named: Map { "a": Account { Balance: 10, Limit: 0 } }, Branches: [Branch { Main: Account { Balance: 10, Limit: 0 } }] }, 5) is { Branches: [Branch { Main: Account { Balance: 5, Limit: 0 } }] }
+          }
+        {
+          return h with { Branches[0].Main.Balance: n };
+        }
+
         pure Drain(a: Account, n: Integer): Integer
           verify "drains" {
             (Account { Balance: 10, Limit: 0 }, 5) == 5
@@ -175,6 +209,49 @@ public class RecordGuardE2ETests
         var thrown = Assert.Throws<RecordValidationException>(
             () => AliasLandingE2ETests.CallIn(Loaded.Value, "Drain", Construct(Record("Account"), 10L, 0L), 50L));
         Assert.Equal("Overdrawn", thrown.Rejection!.GetType().Name);
+    }
+
+    /// <summary>
+    /// A record an indexed path rebuilds re-runs its checks too (Codex round
+    /// 3 on #1286): <c>h with { Items[0].Balance: n }</c> rebuilds the item, a
+    /// map entry's update rebuilds the entry, and a field under an item
+    /// rebuilds that field's record, each with C#'s <c>with</c>, which runs no
+    /// check. Each is re-checked where it is built, as a nested path's record
+    /// is, though <c>Holding</c> has no check of its own.
+    /// </summary>
+    [Fact]
+    public void ARecordAnIndexedPathRebuilds_ReRunsItsChecks()
+    {
+        var account = Record("Account");
+        var branch = Record("Branch");
+        var holding = Record("Holding");
+        var funded = Construct(account, 10L, 0L);
+        var items = ListOf(account, funded);
+        var named = MapOf(account, "a", funded);
+        var branches = ListOf(branch, Construct(branch, funded));
+        var held = Construct(holding, items, named, branches);
+
+        foreach (var function in new[] { "DebitItem", "DebitNamed", "DebitBranch" })
+        {
+            Assert.NotNull(AliasLandingE2ETests.CallIn(Loaded.Value, function, held, 5L));
+            var thrown = Assert.Throws<RecordValidationException>(
+                () => AliasLandingE2ETests.CallIn(Loaded.Value, function, held, -50L));
+            Assert.Equal("Overdrawn", thrown.Rejection!.GetType().Name);
+        }
+    }
+
+    private static object ListOf(Type element, params object[] items)
+    {
+        var list = typeof(TrulicList).GetMethod("Empty")!.MakeGenericMethod(element).Invoke(null, null)!;
+        foreach (var item in items)
+            list = list.GetType().GetMethod("Add", [element])!.Invoke(list, [item])!;
+        return list;
+    }
+
+    private static object MapOf(Type value, string key, object item)
+    {
+        var map = typeof(TrulicMap).GetMethod("Empty")!.MakeGenericMethod(typeof(string), value).Invoke(null, null)!;
+        return map.GetType().GetMethod("Set")!.Invoke(map, [key, item])!;
     }
 
     [Fact]

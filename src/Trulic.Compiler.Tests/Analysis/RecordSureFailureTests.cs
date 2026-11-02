@@ -260,6 +260,94 @@ public class RecordSureFailureTests
         AssertAt(error, body, "Account { Balance: -3");
     }
 
+    /// <summary>
+    /// A record a <c>with</c>'s nested or indexed path rebuilds is built where
+    /// the <c>with</c> stands, and its guard runs there (Codex round 3 on
+    /// #1286), so one the path sets to constants that fail its check fails on
+    /// every path, whether or not the outer record has a check. Each is
+    /// reported at the path that rebuilds it, spelled as the record it is.
+    /// </summary>
+    [Fact]
+    public void ARecordANestedOrIndexedPathRebuilds_IsJudged()
+    {
+        const string body = """
+            shape Slot {
+              Count: Integer
+
+              check Count >= 0 rejects Below
+            }
+
+            shape Rack {
+              Main: Slot
+              Slots: List<Slot>
+              Named: Map<String, Slot>
+            }
+
+            shape Room {
+              Rack: Rack
+            }
+
+            pure Rebuild(r: Rack, m: Room, n: Integer): Integer
+              verify "rows" { (Rack { Main: Slot { Count: 1 }, Slots: [], Named: Map { "a": Slot { Count: 1 } } }, Room { Rack: Rack { Main: Slot { Count: 1 }, Slots: [], Named: Map { "a": Slot { Count: 1 } } } }, 1) == 0 }
+            {
+              let a = r with { Main.Count: -1 };
+              let b = r with { Slots[0].Count: -2 };
+              let c = r with { Named["a"].Count: -3 };
+              let d = m with { Rack.Main.Count: -4 };
+              let e = r with { Slots[0].Count: n, Main.Count: n };
+              return 0;
+            }
+            """;
+
+        var errors = Sure(body);
+        Assert.Equal(4, errors.Count);
+        AssertAt(errors[0], body, "Main.Count: -1");
+        Assert.StartsWith("`r.Main with { Count: -1 }` is not a valid Slot: it fails `Count >= 0` (Slot.Below)", errors[0].Message, StringComparison.Ordinal);
+        AssertAt(errors[1], body, "Slots[0].Count: -2");
+        Assert.StartsWith("`r.Slots[0] with { Count: -2 }` is not a valid Slot", errors[1].Message, StringComparison.Ordinal);
+        AssertAt(errors[2], body, "Named[\"a\"].Count: -3");
+        Assert.StartsWith("`r.Named[\"a\"] with { Count: -3 }` is not a valid Slot", errors[2].Message, StringComparison.Ordinal);
+        AssertAt(errors[3], body, "Rack.Main.Count: -4");
+        Assert.StartsWith("`m.Rack.Main with { Count: -4 }` is not a valid Slot", errors[3].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A transition arrow's nested update rebuilds the field's
+    /// record as a function's <c>with</c> does, whatever the host checks.</summary>
+    [Fact]
+    public void ARecordAnArrowsNestedUpdateRebuilds_IsJudged()
+    {
+        const string body = """
+            shape Slot {
+              Count: Integer
+
+              check Count >= 0 rejects Below
+            }
+
+            union Phase {
+              Up
+              Down
+            }
+
+            shape Lift {
+              Main: Slot
+              Phase: Phase
+
+              transitions on Phase {
+                Drop: Up => Down
+                  with { Main.Count: -1 }
+
+                verify "drop" {
+                  Drop(Lift { Main: Slot { Count: 1 }, Phase: Phase.Up }) is { Phase: Phase.Down }
+                }
+              }
+            }
+            """;
+
+        var error = Assert.Single(Sure(body));
+        AssertAt(error, body, "Main.Count: -1");
+        Assert.StartsWith("`Main with { Count: -1 }`, which `Drop`'s `with { … }` rebuilds, is not a valid Slot", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAliasOverAList_IsJudgedOnALiteral()
     {

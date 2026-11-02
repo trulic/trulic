@@ -35,19 +35,30 @@ namespace Trulic.Compiler.Analysis;
 internal static class RestatedGuards
 {
     /// <summary>
-    /// The fields a <c>with</c> rebuilds through a nested path:
-    /// <c>with { Home.City: city }</c> rebuilds <c>Home</c>. Such a field is
-    /// neither a value the <c>with</c> writes nor the field as it was, so a
+    /// The fields a <c>with</c> rebuilds through a nested or an indexed path:
+    /// <c>with { Home.City: city }</c> rebuilds <c>Home</c>, and
+    /// <c>with { Items[0].Balance: n }</c> rebuilds <c>Items</c>. Such a field
+    /// is neither a value the <c>with</c> writes nor the field as it was, so a
     /// check that reads it has no spelling a guard can restate, on a
     /// function's <c>with</c> and on an arrow's alike (review N3, and Codex P1
-    /// on #1286). Each restated-guard shortcut reads it here, as unbound.
+    /// and round 3 on #1286). Each restated-guard shortcut reads it here, as
+    /// unbound.
     /// </summary>
-    public static HashSet<string> RebuiltFields(IEnumerable<FieldAssignment> assignments)
+    public static HashSet<string> RebuiltFields(IEnumerable<AstNode> assignments)
     {
         var rebuilt = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assignment in assignments)
-            if (assignment.Path.Count > 1)
-                rebuilt.Add(assignment.Path[0]);
+        {
+            switch (assignment)
+            {
+                case FieldAssignment { Path.Count: > 1 } nested:
+                    rebuilt.Add(nested.Path[0]);
+                    break;
+                case IndexedFieldAssignment { Segments.Count: > 0 } indexed:
+                    rebuilt.Add(indexed.Segments[0].FieldName);
+                    break;
+            }
+        }
         return rebuilt;
     }
 
