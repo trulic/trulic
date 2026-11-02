@@ -44,12 +44,23 @@ public class SuggestedRowQuickFixTests
         "Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
         + "The verifier could not name inputs a row can write that reach it, so no row is suggested";
 
-    // The data the server puts on a TRULIC3005 that suggests a row.
-    private static Newtonsoft.Json.Linq.JObject RowData(string function, string row) =>
-        new() { ["function"] = function, ["row"] = row };
+    // The data the server puts on a TRULIC3005 that suggests a row: the row,
+    // and the hash of the function's dead-outcome entry over the text it was
+    // named for.
+    private static Newtonsoft.Json.Linq.JObject RowData(string function, string row, string source) =>
+        RowData(function, row, Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash(
+            [Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!], $"M.{function}"));
+
+    private static Newtonsoft.Json.Linq.JObject RowData(string function, string row, ulong? hash)
+    {
+        var data = new Newtonsoft.Json.Linq.JObject { ["function"] = function, ["row"] = row };
+        if (hash is { } h) data["hash"] = h.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+        return data;
+    }
 
     private static Task<List<CodeAction>> ActionsAsync(TrulicWorkspace workspace, string message) =>
-        ActionsAsync(workspace, message, message == Suggesting ? RowData("Sign", "(-1000) == ___") : null);
+        ActionsAsync(workspace, message,
+            message == Suggesting ? RowData("Sign", "(-1000) == ___", workspace.GetDocumentContent(Uri)!) : null);
 
     private static async Task<List<CodeAction>> ActionsAsync(
         TrulicWorkspace workspace, string message, Newtonsoft.Json.Linq.JToken? data)
@@ -124,7 +135,7 @@ public class SuggestedRowQuickFixTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, Source);
 
-        var action = Assert.Single(await ActionsAsync(workspace, "Sign: untaken", RowData("Sign", "(-1000) == ___")));
+        var action = Assert.Single(await ActionsAsync(workspace, "Sign: untaken", RowData("Sign", "(-1000) == ___", Source)));
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
         Assert.Empty(await ActionsAsync(workspace, Suggesting, null));
     }
@@ -140,12 +151,17 @@ public class SuggestedRowQuickFixTests
             DiagnosticCodes.UntakenOutcome, Suggesting, Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
             new Trulic.Compiler.Ast.SourceLocation(8, 16))
         {
-            SuggestedRow = new Trulic.Compiler.Diagnostics.SuggestedVerifyRow("Sign", "(-1000) == ___"),
+            SuggestedRow = new Trulic.Compiler.Diagnostics.SuggestedVerifyRow("Sign", "(-1000) == ___")
+            {
+                Hash = Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash(
+                    [Trulic.Compiler.Syntax.TrulicParser.TryParse(Source).Module!], "M.Sign"),
+            },
         };
 
         var published = Assert.Single(Trulic.Lsp.Handlers.DiagnosticsPublisher.ConvertDiagnostics([finding]));
 
-        Assert.Equal("""{"function":"Sign","row":"(-1000) == ___"}""",
+        Assert.Equal(
+            $$"""{"function":"Sign","row":"(-1000) == ___","hash":"{{finding.SuggestedRow.Hash!.Value:x16}}"}""",
             published.Data!.ToString(Newtonsoft.Json.Formatting.None));
         var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
@@ -245,6 +261,29 @@ public class SuggestedRowQuickFixTests
             }
 
             """, Apply(oneLine, edit));
+    }
+
+    /// <summary>
+    /// A code-action request can carry a diagnostic published for older
+    /// text (Copilot r4441051896): the row was named for `Sign(n: Integer)`,
+    /// and the document now reads `Sign(n: Boolean)`, so `(-1000)` no longer
+    /// fits. The data carries the hash of the function's dead-outcome entry
+    /// the row was named under, and the fix is offered only while the
+    /// workspace's text has that hash, as the dead-outcome fix checks its
+    /// finding's. It matched the function by name and inserted the row.
+    /// </summary>
+    [Fact]
+    public async Task QuickFix_IsNotOffered_WhenTheFunctionChangedSinceTheRowWasNamed()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, Source);
+        var data = RowData("Sign", "(-1000) == ___", Source);
+        Assert.Single(await ActionsAsync(workspace, Suggesting, data));
+
+        workspace.UpdateDocument(Uri, Source.Replace("Sign(n: Integer)", "Sign(n: Boolean)", StringComparison.Ordinal));
+
+        Assert.Empty(await ActionsAsync(workspace, Suggesting, data));
+        Assert.Empty(await ActionsAsync(workspace, Suggesting, RowData("Sign", "(-1000) == ___", hash: null)));
     }
 
     [Fact]

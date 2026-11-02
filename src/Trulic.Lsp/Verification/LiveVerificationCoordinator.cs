@@ -665,10 +665,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // Each untaken outcome says which row `trulic compile fix` adds, as
         // the build's does (#1276 Q2); Z3 reads the closure for the callees.
         // The report's hash covers the function and what it calls, so a row
-        // named for it holds until it changes.
+        // named for it holds until it changes. The diagnostic carries it, so
+        // the quick fix inserts the row only into the text it was named for
+        // (Copilot r4441051896).
         var hashes = judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal);
         return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true, rows: asked => SuggestedRows(closure, asked, hashes))
-            .Select(f => f.Diagnostic)];
+            .Select(f => f.Diagnostic.SuggestedRow is { } row && hashes.TryGetValue(f.Target, out var hash)
+                ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
+                : f.Diagnostic)];
     }
 
     /// <summary>The rows for <paramref name="asked"/>: those named before for

@@ -11,7 +11,16 @@ public enum DiagnosticSeverity
 
 /// <summary>A suggested verify row: the function's simple name and the row
 /// as written, <c>(-1000) == ___</c>.</summary>
-public sealed record SuggestedVerifyRow(string Function, string Row);
+public sealed record SuggestedVerifyRow(string Function, string Row)
+{
+    /// <summary>
+    /// The hash of the text the row was named for, when the editor named it:
+    /// the function's dead-outcome entry hash, which covers its code, what it
+    /// calls, and its rows. The quick fix inserts the row only while the
+    /// workspace has that hash (Copilot r4441051896).
+    /// </summary>
+    public ulong? Hash { get; init; }
+}
 
 public record Diagnostic(
     string Code,

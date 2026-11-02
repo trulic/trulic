@@ -1976,7 +1976,11 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// whose data carries a suggested row (#1276 Q2, review N7). It inserts what
     /// <c>trulic compile fix</c> inserts, by the same
     /// <see cref="Trulic.Verification.RowSuggestion.Plan"/>: Z3's inputs and
-    /// <c>___</c>, the expected value the author states. A block whose closing
+    /// <c>___</c>, the expected value the author states. It is offered only
+    /// while the workspace's text has the hash the row was named under (the
+    /// function's dead-outcome entry hash, which the diagnostic's data
+    /// carries), as the dead-outcome fix checks its finding's: a request can
+    /// carry a diagnostic published for older text (Copilot r4441051896). A block whose closing
     /// brace shares a line is planned on the formatted text, which
     /// <c>compile fix</c> writes too, so the edit replaces the document with
     /// it (review N16). A project that lowers TRULIC3005 gets no row, as
@@ -1992,7 +1996,10 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
-            if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row)) continue;
+            if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row, hash)
+                || hash is null
+                || CurrentDeadOutcomeHash(uri, $"{module.Name}.{name}") != hash)
+                continue;
             // By name, as the rule names its function: a name declared twice
             // is neither one.
             if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], _workspace.ProjectConfig?.Formatting)
