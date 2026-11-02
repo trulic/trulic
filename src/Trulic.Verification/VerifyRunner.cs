@@ -194,7 +194,7 @@ public static class VerifyRunner
             {
                 Config = config,
                 StoppedBeforeRunning = StoppedBeforeRunning(
-                    execute, parsedModules.Any(ManifestEmitter.EmitsManifest), executed),
+                    execute, parsedModules.Any(m => ManifestEmitter.EmitsManifest(m, parsedModules)), executed),
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
                 Modules = parsedModules,
