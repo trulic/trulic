@@ -245,7 +245,15 @@ public static class ParserEmitter
         }
 
         var ctorArgs = string.Join(", ", fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
-        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(new {resultType}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        // The constructor runs the record's guard (§3.6). A draft may hold a
+        // value the checks refuse, so it is built without it. ParseAt is a
+        // member of the record, so `__Unguarded` is named bare: the type's own
+        // name in an expression would find an inherited method first where
+        // the record is named after one (`GetType`).
+        var built = checks.Count == 0
+            ? $"new {resultType}({ctorArgs})"
+            : $"(draft ? __Unguarded(() => new {resultType}({ctorArgs})) : new {resultType}({ctorArgs}))";
+        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({built}) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }

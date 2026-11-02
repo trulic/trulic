@@ -223,7 +223,11 @@ public sealed class AliasResolutionProofTests : IDisposable
               return 0;
             }
             """), "forall_Level_every_input_is_a_hundred_or_more");
-        var reason = $"encoder could not translate construct: the alias checks of `{subject}` do not read in this module";
+        // The call is refused where it is encoded (main's #1286 reading of
+        // a check another module makes), as no function of this module.
+        _ = subject;
+        var reason = "encoder could not translate construct: call to `Least` is not encoded by the SMT expression encoder: "
+            + "a check of another module makes it, and this module's `Least` is not that function";
         Assert.Equal(
             $"forall_Level_every_input_is_a_hundred_or_more Unverified {reason}\n"
             + $"TRULIC3007 17: Forall claim 'every input is a hundred or more' on `Test.App.Level` undischarged: {reason}"
@@ -269,10 +273,11 @@ public sealed class AliasResolutionProofTests : IDisposable
     public void ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead()
     {
         // Read by name, `x.Inner.Quantity` would be this module's `Bag`'s.
+        // The read is the library's (the field index keyed by identity,
+        // #1286), so the claim is answered, and false: the library's `Bag`
+        // admits 90.
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Refused `Inner` is refused: "
-            + "`Box.Inner` is `Test.Lib`'s `Bag`, and `Bag` here names `Test.App`'s; "
-            + "the sampler did not answer either: binding `x` is of type `Box` for which no generator exists yet"
+            "forall_Level_every_box_holds_a_hundred_or_more Failed counter-example at case 0: x = Box { Inner: Bag { Quantity: 90 } }"
             + Owed(28, "the false side of `if (x.Inner.Quantity >= 100)`"),
             BoxClaim(localBag: true, "every box holds a hundred or more", "(x) == 1"));
     }
@@ -344,7 +349,7 @@ public sealed class AliasResolutionProofTests : IDisposable
         // The fields read alike, so the read is not refused; this module's
         // `Bag` check, assumed by name, would read Verified.
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 20) is falsifiable — counter-example: x = Box { Inner: Bag { Quantity: 0 } }"
+            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 20) is falsifiable — counter-example: x = Box { Inner: Test.Lib.Bag { Quantity: 0 } }"
             + Owed(23, "the false side of `if (x.Inner.Quantity >= 100)`"),
             CheckedBoxClaim("every box holds a hundred or more", "(x) == 1"));
     }
@@ -513,11 +518,11 @@ public sealed class AliasResolutionProofTests : IDisposable
     [Fact]
     public void ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses()
     {
-        // B1: read by name, `x.Inner == y.Inner` would compare `Code`.
+        // B1: read by name, `x.Inner == y.Inner` would compare `Code`, and
+        // the claim would read Verified. It compares the library's `Id`.
         Assert.Equal(
-            "forall_Same_same_code_is_the_same_bag Refused `Inner` is refused: `Box.Inner` is `Test.Lib`'s `Bag`, "
-            + "and `Bag` here names `Test.App`'s; the sampler did not answer either: "
-            + "binding `x` is of type `Box` for which no generator exists yet",
+            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 30: "
+            + "x = Box { Inner: Bag { Id: 278, Code: 0 } }, y = Box { Inner: Bag { Id: 286, Code: 0 } }",
             SameBagClaim("Code"));
     }
 
@@ -526,8 +531,8 @@ public sealed class AliasResolutionProofTests : IDisposable
     {
         // B1c: the same identity reads alike, and the claim is false.
         Assert.Equal(
-            "forall_Same_same_code_is_the_same_bag Failed assertion row 1 (line 16) is falsifiable — counter-example: "
-            + "x = Box { Inner: Bag { Id: 0, Code: 0 } }, y = Box { Inner: Bag { Id: 1, Code: 0 } }",
+            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 192: "
+            + "x = Box { Inner: Bag { Id: 435, Code: 0 } }, y = Box { Inner: Bag { Id: -91, Code: 0 } }",
             SameBagClaim("Id"));
     }
 

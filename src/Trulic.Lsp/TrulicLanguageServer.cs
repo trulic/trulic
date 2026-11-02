@@ -452,9 +452,14 @@ public static class TrulicLanguageServer
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
                 coordinator.RunDiagnosticsForFile(uri))));
             // Dead outcomes (TRULIC3022, #1276), as the file's DeadOutcomes
-            // entries last found them on the proof lane.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
-                coordinator.DeadOutcomeDiagnosticsForFile(uri))));
+            // entries last found them on the proof lane, greyed over the
+            // whole dead code at the configured severity. A code set to
+            // "none" is silenced here as everywhere: nothing is published.
+            var deadOutcomes = new List<(CompilerDiagnostic, Trulic.Compiler.Ast.SourceLocation?)>();
+            foreach (var finding in coordinator.DeadOutcomeFindingsForFile(uri))
+                if (Configured([finding.Diagnostic]) is [var configured])
+                    deadOutcomes.Add((configured, finding.End));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDeadOutcomes(deadOutcomes));
         }
 
         // A written type the compiler would infer is greyed, with no code:
@@ -1832,6 +1837,21 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     /// <summary>
+    /// The DeadOutcomes entry hash of <paramref name="targetFunction"/> over
+    /// the import-closure component of <paramref name="uri"/> as the workspace
+    /// holds it now (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash"/>),
+    /// the component a live shard verifies it in.
+    /// </summary>
+    private ulong? CurrentDeadOutcomeHash(string uri, string targetFunction)
+    {
+        var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
+            .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
+        return component is null
+            ? null
+            : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash([.. component.Members.Select(m => m.Module)], targetFunction);
+    }
+
+    /// <summary>
     /// "Remove …": the quick fix on a dead outcome, TRULIC3022 (#1276). It
     /// removes what <c>trulic compile fix</c> removes, by the same
     /// <see cref="Trulic.Verification.DeadOutcomeRemoval.Plan"/>, from the
@@ -1865,6 +1885,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .ToList();
             var function = named.Count == 1 ? named[0] : null;
             if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
+                continue;
+            // The finding rests on more than the function: an alias check or a
+            // callee in another file of its import closure may have changed in
+            // the workspace since Z3 answered (Copilot r4439292398). The entry
+            // hash over the closure as the workspace holds it now must be the
+            // one the finding was asked with.
+            if (CurrentDeadOutcomeHash(uri, report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;

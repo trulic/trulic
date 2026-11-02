@@ -62,16 +62,26 @@ public static class ManifestEmitter
 
     /// <summary>
     /// True when <see cref="Emit"/> writes a manifest for
-    /// <paramref name="module"/>: it has a verify row
-    /// (<see cref="HasVerifyRows"/>) or a <c>verify … forall</c> claim
-    /// (ADR-0024). The question the early-out inside <see cref="Emit"/>
-    /// answers, stated once so that
-    /// <see cref="Analysis.EmitNamespaceCollisionAnalyzer"/> tracks the
-    /// manifest class exactly when it is emitted (#1276: it asked only about
-    /// rows, so a claim-only module's manifest clashed as CS0101).
+    /// <paramref name="module"/> in a program of <paramref name="modules"/>:
+    /// it has a verify row (<see cref="HasVerifyRows"/>), a
+    /// <c>verify … forall</c> claim (ADR-0024), or an example or seed the
+    /// constant judge cannot decide, which the build reads in its row run
+    /// (#751, plan H). The early-out inside <see cref="Emit"/> is this
+    /// predicate, so <see cref="Analysis.EmitNamespaceCollisionAnalyzer"/>
+    /// tracks the manifest class exactly when it is emitted and the runner
+    /// knows exactly when a program carries something to run (#1276: the
+    /// analyzer asked only about rows, so a claim-only module's manifest
+    /// clashed as CS0101; and the early-out restated the rule with the
+    /// judged values the predicate lacked, pass 8 N18).
+    /// <paramref name="modules"/> resolves a record literal another module
+    /// declares; the judge reads it only for a module with no row or claim.
     /// </summary>
-    internal static bool EmitsManifest(ModuleDecl module) =>
-        HasVerifyRows(module) || ClaimOwners(module).Any();
+    internal static bool EmitsManifest(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
+        EmitsManifest(module, () => ModuleAnalysis.Build(
+            module, [module, .. modules.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))]));
+
+    private static bool EmitsManifest(ModuleDecl module, Func<ModuleAnalysis?> analysis) =>
+        HasVerifyRows(module) || ClaimOwners(module).Any() || ValueJudgements(module, analysis).Any();
 
     /// <summary>
     /// The declarations carrying a <c>verify … forall</c> claim, in
@@ -372,8 +382,11 @@ public static class ManifestEmitter
         // them instead of an assembly with no verification surface.
         var claimOwners = ClaimOwners(module).ToList();
 
-        if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
-            && claimOwners.Count == 0)
+        // #751, plan H: the examples and seeds the constant judge cannot
+        // decide, which the build reads in this run.
+        var judgedValues = ValueJudgements(module, () => _aliases).ToList();
+
+        if (!EmitsManifest(module, () => _aliases))
             yield break;
 
         var sb = new StringBuilder();
@@ -424,6 +437,11 @@ public static class ManifestEmitter
             EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
+        foreach (var judged in judgedValues)
+        {
+            EmitValueJudgementEntry(sb, judged, module, sourceFile, targetHashes);
+        }
+
         sb.AppendLine("    };");
 
         // The second public static field of the versioned manifest ABI
@@ -449,6 +467,88 @@ public static class ManifestEmitter
         // would map Acme.One and Acme_One to the same hint and crash AddSource.
         var hintName = $"{module.Name}.{EmittedTypeNames.ManifestClass}.g.cs";
         yield return (hintName, sb.ToString());
+    }
+
+    /// <summary>An example, or a block's <c>init { … }</c> seed (null
+    /// <paramref name="Example"/>), that the build reads in its row run.</summary>
+    private sealed record ValueJudgement(string OwnerName, ExampleBlock? Example, SourceLocation At);
+
+    /// <summary>
+    /// The examples and seeds of <paramref name="module"/> that the constant
+    /// judge cannot decide (#751, plan H): every example is judged when the
+    /// build runs, so each of these gets an entry that reads it, and the
+    /// record's guard runs its checks there. <paramref name="analysis"/> is
+    /// asked for only when a record has an example or a seed.
+    /// </summary>
+    private static IEnumerable<ValueJudgement> ValueJudgements(ModuleDecl module, Func<ModuleAnalysis?> analysis)
+    {
+        ModuleAnalysis? built = null;
+        var asked = false;
+        ModuleAnalysis? Analysis()
+        {
+            if (!asked)
+            {
+                built = analysis();
+                asked = true;
+            }
+            return built;
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            var (name, typeParams, examples, transitions) = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, shape.TypeParams, shape.Examples, shape.Transitions),
+                EntityDecl entity => (entity.Name, entity.TypeParams, entity.Examples, entity.Transitions),
+                _ => (null, null, null, null),
+            };
+            if (name is null || typeParams is null || examples is null)
+                continue;
+            foreach (var example in examples)
+                if (LandingConstantJudge.NeedsRunJudgement(declaration, example.Assignments, Analysis()))
+                    yield return new ValueJudgement(name, example, example.Location);
+            // A generic owner's seed is built by no member, since its type
+            // arguments are the host's to name: the landing gate proves it
+            // instead (LandingProofGenerator.SeedSubjects).
+            if (transitions?.InitRecord is { Count: > 0 } seed && typeParams.Count == 0
+                && LandingConstantJudge.NeedsRunJudgement(declaration, seed, Analysis()))
+                yield return new ValueJudgement(name, null, seed[0].Location);
+        }
+    }
+
+    /// <summary>
+    /// The entry that reads one example or seed: the value the host builds,
+    /// whose guard runs the record's checks. A guard that fails throws its
+    /// "Not a valid T" here, and the run reads it as a sure failure at the
+    /// value (<c>VerifyRunner.LandingRunFailures</c>).
+    /// </summary>
+    private static void EmitValueJudgementEntry(
+        StringBuilder sb, ValueJudgement judged, ModuleDecl module,
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var target = $"{module.Name}.{judged.OwnerName}";
+        var entryName = judged.Example is { } example
+            ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example.Name)
+            : VerifyEntryNaming.SeedEntryName(judged.OwnerName);
+        EmitVerifyEntry(
+            sb, entryName, judged.Example is null ? "init" : "example", sourceFile,
+            judged.At.Line, judged.At.Column, target, HashFor(targetHashes, target),
+            () =>
+            {
+                if (judged.Example is { } read)
+                {
+                    var owner = CommonEmitter.ResolveDeclaredTypeName(module.Name, judged.OwnerName);
+                    sb.AppendLine($"                    _ = {owner}.{CommonEmitter.EscapeCSharpIdentifier(read.Name)};");
+                    sb.AppendLine("                    ctx.Pass();");
+                }
+                else
+                {
+                    var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
+                        module.Name, EmittedTypeNames.ForTransitions(judged.OwnerName));
+                    sb.AppendLine($"                    _ = {transitionsType}.Initial;");
+                    sb.AppendLine("                    ctx.Pass();");
+                }
+            });
     }
 
     /// <summary>The declarations whose transitions block holds verify rows,

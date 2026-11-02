@@ -1009,14 +1009,191 @@ public class LiveVerificationCoordinatorTests
     [Fact]
     public async Task AReloadThatLeavesTheErrorAnError_StillStopsEveryEntry()
     {
+        var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(
-            new RecordingPublisher(), configuredSeverities: () => Trulic.Compiler.Config.TrulicProjectConfig.Empty);
+            publisher, configuredSeverities: () => Trulic.Compiler.Config.TrulicProjectConfig.Empty);
 
         await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
-        await coordinator.ReverifyAllAsync();
-
         string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        var before = publisher.Notifications.Count;
+
+        await coordinator.ReverifyAllAsync();
+
+        // Pass-8 N22: the states above held before the reload, so the test
+        // could not fail on a reload that ran nothing. The reload runs the
+        // entries again, which shows as the claim's running placeholder (a
+        // row resolves before its file publishes).
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        Assert.Contains(
+            publisher.Notifications.Skip(before).Where(n => n.Uri == "lowered.trulic").SelectMany(n => n.Decorations),
+            d => d.State == LiveDecorationState.Running && d.EntryName == "forall_Same_is_itself");
+    }
+
+    /// <summary>
+    /// A publisher that runs <see cref="Hook"/> inline from a publish, so a
+    /// test can edit or close a file at a fixed point of a run.
+    /// </summary>
+    private sealed class HookPublisher : ILiveDecorationPublisher
+    {
+        public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();
+        public Action<LiveDecorationsParams>? Hook { get; set; }
+
+        public void Publish(LiveDecorationsParams payload)
+        {
+            Notifications.Enqueue(payload);
+            Hook?.Invoke(payload);
+        }
+    }
+
+    // A module of its own (no import of Coord.Lowered), so it is a shard of
+    // its own, and a reload runs it too.
+    private const string OtherShardSource = """
+        module Coord.Other
+
+        pure Once(n: Integer): Integer
+          verify "is itself" {
+            (3) == 3
+          }
+        {
+          return n;
+        }
+        """;
+
+    [Fact]
+    public async Task AnEditDuringAReload_Stands()
+    {
+        // Pass-8 B13: the reload replayed the modules it had snapshotted, one
+        // file after another, so an edit made while it ran was overwritten by
+        // the older module, and the fixed row ended Failed.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        var publisher = new HookPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
+        await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        Task? edit = null;
+        publisher.Hook = payload =>
+        {
+            if (edit is null && payload.Uri == "other.trulic")
+            {
+                edit = coordinator.OnDocumentChangedAsync(
+                    "lowered.trulic", Parse(LoweredErrorSource.Replace("(2) == 5", "(2) == 4", StringComparison.Ordinal)));
+            }
+        };
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+        Assert.NotNull(edit);
+        await edit!;
+
+        string[] ran = ["Twice_doubles Verified ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+    }
+
+    [Fact]
+    public async Task AFileClosedDuringAReload_ShowsNothingOfIt()
+    {
+        // Pass-8 B13: the replay re-added a file closed while the reload ran,
+        // so its decorations came back after its close cleared them.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        var publisher = new HookPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
+        await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        Task? close = null;
+        var closedAt = -1;
+        publisher.Hook = payload =>
+        {
+            if (close is null && payload.Uri == "other.trulic")
+            {
+                close = coordinator.OnDocumentClosedAsync("lowered.trulic");
+                closedAt = publisher.Notifications.Count;
+            }
+        };
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+        Assert.NotNull(close);
+        await close!;
+        // Let any discharge of the reload that listed the file land.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(
+            [],
+            publisher.Notifications.Skip(closedAt)
+                .Where(n => n.Uri == "lowered.trulic")
+                .SelectMany(n => n.Decorations)
+                .Select(d => $"{d.EntryName} {d.State}"));
+    }
+
+    [Fact]
+    public async Task AReload_RunsEveryShard()
+    {
+        // Two modules that import neither other are two shards; a reload that
+        // lowers the error each stops on runs both.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: () => config);
+        var second = LoweredErrorSource.Replace("module Coord.Lowered", "module Coord.Lowered2", StringComparison.Ordinal);
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        await coordinator.OnDocumentChangedAsync("lowered2.trulic", Parse(second));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", stopped));
+
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", ran));
+    }
+
+    // LoweredErrorSource beside `Guard`, which declares a rejection no row
+    // takes: TRULIC3002, an error no trulic.json can lower.
+    private const string LoweredAndLockedErrorSource = LoweredErrorSource + """
+
+
+        error E {
+          Negative
+        }
+
+        pure Guard(n: Integer): Integer
+          rejects E
+          verify "passes" {
+            (1) == 1
+          }
+        {
+          if (n < 0) {
+            reject E.Negative;
+          }
+          return n;
+        }
+        """;
+
+    [Fact]
+    public async Task AnEntryTheRunCouldNotRun_NamesTheErrorThatStoppedIt_NotALoweredOne()
+    {
+        // N19: the reason read the first raw error, which trulic.json lowered
+        // (TRULIC3001), and so named a code that stops nothing.
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: LoweringTRULIC3001);
+
+        await coordinator.OnDocumentChangedAsync("stopped.trulic", Parse(LoweredAndLockedErrorSource));
+
+        const string stoppedByTRULIC3002 =
+            "Unverified verification could not run: Rejection 'Negative' is used in function 'Guard' but has no verification";
+        string[] stopped =
+        [
+            $"Guard_passes {stoppedByTRULIC3002}",
+            $"Twice_doubles {stoppedByTRULIC3002}",
+            $"forall_Same_is_itself {stoppedByTRULIC3002}",
+            $"vc.reject.Guard.Negative {stoppedByTRULIC3002}",
+        ];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
     }
 
     private static ModuleDecl Parse(string source)

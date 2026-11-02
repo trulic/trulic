@@ -160,24 +160,22 @@ public class ArmBindingShadowE2ETests
 
     // -----------------------------------------------------------------------
     // Generated locals: a shape check binder named
-    // `errors` collides with the `var errors` of Validate() AND ParseAt; a
-    // function check binder collides with a `let` in the body's block.
+    // `errors` collides with the `var errors` of ParseAt, and runs in the
+    // record's guard; a function check binder collides with a `let` in the
+    // body's block.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void ShapeCheckBinding_NamedErrors_ReadsThePayloadInValidate()
+    public void ShapeCheckBinding_NamedErrors_ReadsThePayloadInTheGuard()
     {
         // `Circle(errors) => errors >= 0` — a negative radius must FAIL the
-        // check (the binder reads the payload, not the generated list).
+        // check (the binder reads the payload), and the record's constructor
+        // runs it (§3.6).
         var boxType = Compiled.Value.GetType($"{ModuleName}.Box")!;
-        object Validate(long radius)
-        {
-            var box = Activator.CreateInstance(boxType, Circle(radius))!;
-            return boxType.GetMethod("Validate")!.Invoke(box, null)!;
-        }
-        Assert.Empty((System.Collections.IEnumerable)Validate(2L));
-        var failed = ((System.Collections.IEnumerable)Validate(-1L)).Cast<string>().ToList();
-        Assert.Single(failed);
+        object Build(long radius) => Activator.CreateInstance(boxType, Circle(radius))!;
+        Assert.NotNull(Build(2L));
+        var failed = Assert.Throws<TargetInvocationException>(() => Build(-1L));
+        Assert.IsType<Trulic.Runtime.RecordValidationException>(failed.InnerException);
     }
 
     [Fact]

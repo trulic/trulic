@@ -1242,6 +1242,91 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void ARecordCheckVariant_IsJudgedByTheRecordsLandings()
+    {
+        // A record is a landing too (#751, S6a). The guard proves that
+        // `Account { Balance: i }` passes `Balance >= 0`. The mutated check
+        // `Balance > 0` makes the guarded `i = 0` fail it, so that variant
+        // does not build, though no row lands 0. The landing is the
+        // function's; the variant is the shape's, so the shape's landings
+        // across the module judge it.
+        var baseline = Baseline("""
+            module Probe.MutationRecordGate
+
+            shape Account {
+              Balance: Integer
+
+              check Balance >= 0 rejects Negative("a balance is not negative")
+            }
+
+            pure Make(i: Integer): Integer
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
+            {
+              if (i >= 0) {
+                let a = Account { Balance: i };
+                return a.Balance;
+              }
+              return 0;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var check = Assert.Single(report.Variants,
+            v => v.Variant.SubjectKind == MutationSubjectKind.Shape && v.Variant.Replacement == ">");
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
+        Assert.Equal(0, check.ExecutedRowCount);
+    }
+
+    [Fact]
+    public void AnArrowVariantWhoseRecordNoLongerProves_IsDistinguishedByAnalysis()
+    {
+        // An arrow's update owes its record's checks (#751, S6b). The guard
+        // `when amount >= 0` proves `Balance + amount >= 0`; the mutated
+        // `Balance - amount` breaks it, so that variant does not build.
+        var baseline = Baseline("""
+            module Probe.MutationArrowGate
+
+            union Status {
+              Open
+            }
+
+            shape Wallet {
+              Balance: Integer
+              Status: Status
+
+              check Balance >= 0 rejects Negative("a wallet is never overdrawn")
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Open => Open when amount >= 0 && amount <= 1000 && Balance <= 1000000
+                    with { Balance: Balance + amount }
+                  Open => Open
+                }
+
+                verify "w" {
+                  Deposit(Wallet { Balance: 1, Status: Status.Open }, 2) is { Balance: 3, Status: Status.Open }
+                  Deposit(Wallet { Balance: 1, Status: Status.Open }, -1) is { Balance: 1, Status: Status.Open }
+                }
+              }
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var minus = Assert.Single(report.Variants,
+            v => v.Variant.Op == MutationOp.ArithmeticSwap && v.Variant.Replacement == "-"
+                && v.Variant.SubjectKind == MutationSubjectKind.Shape);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, minus.Outcome);
+        Assert.Equal(0, minus.ExecutedRowCount);
+    }
+
+    [Fact]
     public void EverySubjectKind_HasAPinnedBranchTableOutcome()
     {
         var baseline = Baseline("""

@@ -45,7 +45,7 @@ public sealed class LandingProofCache
         if (!_targetHashes.TryGetValue(targetFqn, out var target))
             return null;
         var identity = LogicHasher.XxHash64(Encoding.UTF8.GetBytes(
-            $"{landing.Alias.Name}|{landing.Ordinal}|{landing.InLambda}"));
+            $"{landing.Type.Name}|{landing.Ordinal}|{landing.InLambda}{(landing.Rebuilt ? "|rebuilt" : "")}"));
         var key = LogicHasher.Combine(LogicHasher.Combine(target, LogicHasher.NodeHash(landing.Node)), identity);
         lock (_gate)
         {

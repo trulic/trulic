@@ -55,6 +55,34 @@ internal sealed class SmtExprEncoder
     /// non-negative built-in projection is encoded.</summary>
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
+    private readonly List<ArithExpr> _decimalInputs = new();
+    private readonly HashSet<uint> _decimalInputSeen = new();
+
+    /// <summary>
+    /// Every term encoded so far that holds a <c>Decimal</c> input: a
+    /// parameter or binding (<see cref="NoteDecimalInput"/>) and each
+    /// <c>Decimal</c> field projected from one. The encoding reads a
+    /// <c>Decimal</c> as a real, and a real model can hold a value no
+    /// <c>Decimal</c> can (5e-29), so a reachability answer reads its model
+    /// of these back (#1276, Copilot r4439292420).
+    /// </summary>
+    public IReadOnlyList<ArithExpr> DecimalInputs => _decimalInputs;
+
+    /// <summary>Record <paramref name="term"/> as a <c>Decimal</c> input (<see cref="DecimalInputs"/>).</summary>
+    public void NoteDecimalInput(ArithExpr term)
+    {
+        ArgumentNullException.ThrowIfNull(term);
+        if (_decimalInputSeen.Add(term.Id))
+            _decimalInputs.Add(term);
+    }
+
+    /// <summary>The domain axioms <see cref="AssumeRecordChecks"/> states, each
+    /// with the record whose check it is, so the reachability domain can name
+    /// the record a dead outcome's reason rests on (#1276).</summary>
+    public IReadOnlyList<(BoolExpr Term, string Record)> RecordAxioms => _recordAxioms;
+
+    private readonly List<(BoolExpr Term, string Record)> _recordAxioms = new();
+
     /// <summary>
     /// Record an inlined callee's <c>check</c> as a fact about every value the
     /// call produces (#499).
@@ -766,6 +794,12 @@ internal sealed class SmtExprEncoder
     /// alias's checks state about it hold for the read too.</summary>
     public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
+    /// <summary>Whether a dotted name the binder reads as a union's case is
+    /// one, though its head also names a bound value: a field named like its
+    /// union type (<c>Phase: Phase</c>) beside the case <c>Phase.Open</c>
+    /// (Codex round 3 on #1286).</summary>
+    public Func<QualifiedIdentifierExpr, bool>? ReadsVariant { get; init; }
+
     /// <summary>The case of a union the typed table records a node fills at
     /// its slot (#1241, D8), by the union's base name and the case's name;
     /// null where it records none. The encoder states the conversion as the
@@ -789,12 +823,88 @@ internal sealed class SmtExprEncoder
     /// (<see cref="ModuleAnalysis.MemberReadRefusal"/>, #1276), or null. A
     /// reason refuses the read. Null reads every member by name.</summary>
     public Func<string, string, string?>? MemberReadRefusal { get; init; }
+    /// <summary>
+    /// The shape or the entity with checks a member of a type holds, by the
+    /// type's name and the member's, or null (#751, plan step 5). A record no
+    /// path builds invalid: the guard runs at every construction, every
+    /// Trulic <c>with</c> and every host entry. So an input of its type (a
+    /// parameter, a <c>forall</c> binding, a field read off an input) passes
+    /// its checks, and <see cref="AssumeRecordChecks"/> states them. The
+    /// member's type is the one its declaration writes, read in the module
+    /// that writes it, never a record of this module spelled alike (Codex P2
+    /// on #1286). Null leaves fields' records unassumed.
+    /// </summary>
+    public Func<string, string, Trulic.Compiler.Analysis.CheckedType?>? MemberRecordOf { get; init; }
+
+    // How deep a record's checks are being stated: a check that reads a field
+    // holding a record of its own type would otherwise state them forever.
+    private int _recordDepth;
+    private const int MaxRecordDepth = 3;
+
+    /// <summary>
+    /// States the checks of <paramref name="recordType"/>, the record of
+    /// <paramref name="record"/> as domain axioms, each field the checks read
+    /// as the projection a member access encodes, when the term is an input.
+    /// A value the body computed is what the computation produced, and its
+    /// landing owes the checks instead (the landing gate). A check Z3 does
+    /// not read gives no fact, and its arithmetic is assumed in range, as a
+    /// field's alias check is: the guard evaluated it.
+    /// </summary>
+    internal void AssumeRecordChecks(Expr record, Trulic.Compiler.Analysis.CheckedType? recordType)
+    {
+        if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
+            || !IsInput(record) || _recordDepth >= MaxRecordDepth
+            || !_domainAxiomSeen.Add(("record", record.Id)))
+            return;
+        var outerPath = _pathStack.ToList();
+        _pathStack.Clear();
+        _recordDepth++;
+        try
+        {
+            foreach (var check in type.Checks)
+            {
+                var mark = _overflowObligations.Count;
+                var axioms = new List<BoolExpr>();
+                try
+                {
+                    var read = new HashSet<string>(StringComparer.Ordinal);
+                    Trulic.Compiler.Analysis.Binding.FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                    var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
+                    foreach (var field in type.Fields)
+                        if (read.Contains(field.Name))
+                            env[field.Name] = EncodeProjection(record, field.Name);
+                    if (Encode(check.Condition, env) is not BoolExpr holds)
+                        continue;
+                    axioms.Add(holds);
+                    for (int i = mark; i < _overflowObligations.Count; i++)
+                        axioms.Add(InRange(_overflowObligations[i]));
+                    _domainAxioms.AddRange(axioms);
+                    _recordAxioms.AddRange(axioms.Select(axiom => (axiom, type.Name)));
+                }
+                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                {
+                    // A check Z3 does not read is no fact about the record.
+                }
+                finally
+                {
+                    _pathStack.Clear();
+                    DropObligationsSince(mark);
+                }
+            }
+        }
+        finally
+        {
+            _recordDepth--;
+            _pathStack.Clear();
+            _pathStack.AddRange(outerPath);
+        }
+    }
 
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946); a null
     // answer → the checks do not read in this module, and the read refuses.
-    private readonly Func<string, string, IReadOnlyList<CheckClause>?>? _memberChecks;
+    private readonly Func<string, string, IReadOnlyList<CheckClause>>? _memberChecks;
 
     // The §3.7.5 declared-equality algebra (#367): which fields an `==` over a
     // shape / entity expands to. Null → no module context, in which case an
@@ -868,7 +978,7 @@ internal sealed class SmtExprEncoder
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality,
-        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks,
+        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
         MatchVariantModel? variants)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -1726,7 +1836,9 @@ internal sealed class SmtExprEncoder
         // variant (`OrderStatus.Draft`) or a module-qualified constant — which
         // the SMT tier does not model. Refuse it so the four-state contract stays
         // honest instead of inventing a value for it.
-        if (!env.TryGetValue(qualified.Parts[0], out var current))
+        // A case the binder reads as one is the case, though its head also
+        // names a bound value: `Phase.Open` beside a field `Phase: Phase`.
+        if (!env.TryGetValue(qualified.Parts[0], out var current) || ReadsVariant?.Invoke(qualified) == true)
         {
             if (TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
@@ -1984,15 +2096,12 @@ internal sealed class SmtExprEncoder
         _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
-        return RecordProjectionDomain(
+        var projected = RecordProjectionDomain(
             app, memberName, baseTypeName, width, nonNegative,
-            _memberChecks is null
-                ? Array.Empty<CheckClause>()
-                // Null: the field's alias checks read another module's names,
-                // and assuming them here would read this module's (#1276).
-                : _memberChecks(receiverBase, memberName)
-                    ?? throw new EncoderUnknownException(
-                        $"the alias checks of `{receiverBase}.{memberName}` do not read in this module"));
+            _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+        // A field that holds a record holds a valid one (#751).
+        AssumeRecordChecks(projected, MemberRecordOf?.Invoke(receiverBase, memberName));
+        return projected;
     }
 
     /// <summary>
@@ -2065,6 +2174,7 @@ internal sealed class SmtExprEncoder
         {
             _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
             _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
+            NoteDecimalInput(realApp);
         }
 
         // A field of refined-alias type carries its alias chain's `check`

@@ -1335,8 +1335,37 @@ public class CallCapabilityAnalyzerTests
             }
             """);
 
+        // Retired with projections (#744, D5): "a projection handler" sat
+        // outside the rule. A read model's fact is inside it, refused with
+        // no capability held; see AFactsCall_IsRefused_* above.
+
+        return data;
+    }
+
+    /// <summary>
+    /// A declaration's own <c>check</c> holds no capability: it runs wherever a
+    /// value of the type is built (#979). The message names the declaration.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DeclarationChecks))]
+    public void ADeclarationsCheck_CallingACapabilityBearingCallee_IsRefused(string _, string source, string subject)
+    {
+        var error = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.Equal(
+            $"{subject} contextual function 'Ready', which requires capability 'Moment'. "
+            + "A check holds no capability: it runs wherever a value of the type is built.",
+            error.Message);
+        Assert.Equal(
+            "Call a function that requires no capability, or check the value where the capability is held.",
+            error.Help);
+    }
+
+    public static TheoryData<string, string, string> DeclarationChecks()
+    {
+        var data = new TheoryData<string, string, string>();
         // probes/979-a-contextual-call-in-a-shape-check
-        data.Add("a shape's declaration check", $$"""
+        data.Add("a shape's declaration check", """
             module Probe
 
             error ItemError {
@@ -1355,7 +1384,29 @@ public class CallCapabilityAnalyzerTests
               check Ready(N)
                 rejects ItemError.NotReady
             }
-            """);
+            """, "A check of shape 'Item' calls");
+
+        data.Add("an entity's declaration check", """
+            module Probe
+
+            error ItemError {
+              NotReady
+            }
+
+            contextual Ready(n: Integer): Boolean
+              using [Moment]
+            {
+              return n > 0;
+            }
+
+            entity Item {
+              Id: Uuid
+              N: Integer
+
+              check Ready(N)
+                rejects ItemError.NotReady
+            }
+            """, "A check of entity 'Item' calls");
 
         // probes/979-a-contextual-call-in-an-alias-check
         data.Add("a refined alias's check", """
@@ -1369,11 +1420,7 @@ public class CallCapabilityAnalyzerTests
 
             type Positive: Integer
               check Ready(value) rejects InvalidPositive("value must be ready")
-            """);
-
-        // Retired with projections (#744, D5): "a projection handler" sat
-        // outside the rule. A read model's fact is inside it, refused with
-        // no capability held; see AFactsCall_IsRefused_* above.
+            """, "A check of type 'Positive' calls");
 
         return data;
     }
@@ -1389,17 +1436,27 @@ public class CallCapabilityAnalyzerTests
     /// carry a function's name is a row — a shape, an entity, a refined alias,
     /// and a transition whose own capability set covers the call. The
     /// twin is written both ways, so neither an empty capability set nor a
-    /// mismatched one lends itself to the check.
+    /// mismatched one lends itself to the check: a declaration's check is
+    /// refused at the declaration, and the transition, which holds the
+    /// capability itself, is silent.
     /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(OutsideScopesWithAFunctionOfTheSameName))]
-    public void AnOutsideScopeWhoseNameAFunctionShares_IsStillSilent(string _, string source)
+    public void AScopeWhoseNameAFunctionShares_KeepsItsOwnScope(string _, string source, string? subject)
     {
-        Assert.Empty(Analyze(source));
+        var diagnostics = Analyze(source);
+        if (subject is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.CallerLacksCalleeCapability, error.Code);
+        Assert.StartsWith($"{subject} contextual function 'Ready'", error.Message);
     }
 
-    public static TheoryData<string, string> OutsideScopesWithAFunctionOfTheSameName()
+    public static TheoryData<string, string, string?> OutsideScopesWithAFunctionOfTheSameName()
     {
         const string preamble = """
             error GuardError {
@@ -1431,7 +1488,7 @@ public class CallCapabilityAnalyzerTests
             }
             """;
 
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string?>();
 
         foreach (var (kind, twin) in new[] { ("a pure", pureTwin), ("a differently-capable", holderTwin) })
         {
@@ -1448,7 +1505,7 @@ public class CallCapabilityAnalyzerTests
                 }
 
                 {{twin}}
-                """);
+                """, "A check of shape 'Guard' calls");
 
             data.Add($"an entity's check, {kind} function of that name", $$"""
                 module Probe
@@ -1464,7 +1521,7 @@ public class CallCapabilityAnalyzerTests
                 }
 
                 {{twin}}
-                """);
+                """, "A check of entity 'Guard' calls");
 
             data.Add($"a refined alias's check, {kind} function of that name", $$"""
                 module Probe
@@ -1475,7 +1532,7 @@ public class CallCapabilityAnalyzerTests
                   check Ready(value) rejects InvalidGuard("value must be ready")
 
                 {{twin}}
-                """);
+                """, "A check of type 'Guard' calls");
 
             // The transition must read its own capability set despite the
             // same-named function holding a different set.
@@ -1506,7 +1563,7 @@ public class CallCapabilityAnalyzerTests
                 }
 
                 {{twin}}
-                """);
+                """, null);
         }
 
         return data;

@@ -10,7 +10,7 @@ union Tier {
 /// apart from the type parameters `T` and `V`. What follows was written of
 /// the binder `T`.
 /// A check binder named after the enclosing TYPE's parameter is legal C#.
-/// `Validate()` and `ParseAt(…)` are members of the generic type, and declare
+/// The run-time guard, `Create` and `ParseAt(…)` are members of the generic type, and declare
 /// no type parameters of their own. C# refuses only a local that shares a name
 /// with its own METHOD's type parameter. This host therefore stays clean, with
 /// no rename. A transition entry is emitted as a generic method (#628), where

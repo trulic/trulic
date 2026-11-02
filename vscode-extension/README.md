@@ -26,7 +26,7 @@ when you open a Trulic document or run **Trulic: Restart Language Server**.
 | **Move declaration** | Code action (lightbulb) on a declaration, or *Trulic: Move Declaration to Another Module* | Moves a top-level declaration to another module (or a brand-new one), adjusting imports everywhere; refuses moves that would create import cycles |
 | **Extract type alias** | Code action on a function `check` clause | Turns the check into a named `type` alias, retypes the parameter, and replaces every structurally identical check in the module |
 | **Extract function** | Code action on a selected expression | Creates a named function from the selection; free variables become parameters; the kind (pure/contextual) follows the selection's capability use |
-| **Remove dead outcome** | Quick fix (lightbulb) on a `TRULIC3022` diagnostic | Removes the `else`, match arm or `then` that Z3 proved no input reaches, as `trulic compile fix` does. Offered only while the function is unchanged since Z3 answered and the result still analyzes |
+| **Remove dead outcome** | Quick fix (lightbulb) on a `TRULIC3022` diagnostic | Removes the `else`, match arm or `then` that Z3 proved no input reaches, as `trulic compile fix` does. Offered only while the function is unchanged since Z3 answered and the result still analyzes. The dead code itself is faded (the diagnostic spans the branch body, arm or guard condition and is tagged *Unnecessary*), with the squiggle at the severity `trulic.json` gives the code |
 
 `fulfills` spec IDs are findable (grouped under *Fulfilled by*) but never renameable — they belong to external systems.
 

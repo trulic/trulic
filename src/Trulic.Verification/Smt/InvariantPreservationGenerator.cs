@@ -24,14 +24,15 @@ namespace Trulic.Verification.Smt;
 /// touch is trivially preserved. The pre-pass is load-bearing for
 /// #276's P50 latency target.</para>
 ///
-/// <para>For non-disjoint (transformer, check) pairs the day-1
-/// generator emits an honest <see cref="VerificationState.Unverified"/>
-/// row with reason <see cref="VerificationFailureReason.DischargeDeferred"/>
-/// — the SMT discharge path that closes those VCs is implementation-
-/// deferred (the encoder substrate is already there; wiring it in
-/// requires a precise field-substitution model that warrants its own
-/// slice). The four-state contract stays honest: nothing is silently
-/// reported as <see cref="VerificationState.Verified"/>.</para>
+/// <para>A non-disjoint (transformer, check) pair is a landing of the record
+/// (#751, S6b): Z3 proves the check over the fields after the update, from the
+/// state's own checks, the arrow's guards and the types of what it reads
+/// (<see cref="LandingProofGenerator.ProveArrow"/>), or a condition on the
+/// arrow restates it. A command and a fact follow one rule: an arrow Z3 cannot
+/// prove is TRULIC3020, and its remedy is the arrow's own <c>when</c> or
+/// <c>check … rejects E.Member</c>; a record check never refuses an arrow
+/// implicitly. One Z3 run serves an arrow's checks, and the arrow reports one
+/// error, at the first check it cannot prove.</para>
 /// </summary>
 internal static class InvariantPreservationGenerator
 {
@@ -76,11 +77,11 @@ internal static class InvariantPreservationGenerator
             switch (decl)
             {
                 case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
-                    CollectShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions,
+                    CollectShape(module, sourceFile, analysis, shape, shape.Name, shape.Checks, shape.Transitions,
                         recursiveEnvelopes.Contains(shape.Name), subjects);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
-                    CollectShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions,
+                    CollectShape(module, sourceFile, analysis, entity, entity.Name, entity.Checks, entity.Transitions,
                         recursiveEnvelopes.Contains(entity.Name), subjects);
                     break;
             }
@@ -91,6 +92,8 @@ internal static class InvariantPreservationGenerator
     private static void CollectShape(
         ModuleDecl module,
         string sourceFile,
+        ModuleAnalysis analysis,
+        AstNode host,
         string shapeName,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock transitions,
@@ -98,6 +101,8 @@ internal static class InvariantPreservationGenerator
         List<ModuleVcSubject> subjects)
     {
         var targetField = transitions.TargetField;
+        var record = CheckedType.OfRecord(host)!;
+        var blockError = TransitionRejections.BlockErrorType(transitions);
 
         // The arrows a transition's name has before each entry's, so the
         // overloads of one name (#744: a decorating block takes each overload
@@ -112,7 +117,8 @@ internal static class InvariantPreservationGenerator
                 var arrow = entry.Arrows[at];
                 // An inherited arrow's position is the union's, which may be
                 // another module's: the obligation stands at the shape's.
-                Add(entry.Name, firstIndex + at, arrow, TransitionDecoration.SiteOf(transitions, entry, arrow));
+                Add(entry.Name, entry.Name, firstIndex + at, arrow, TransitionDecoration.SiteOf(transitions, entry, arrow),
+                    isFact: false, blockError);
             }
         }
 
@@ -124,16 +130,25 @@ internal static class InvariantPreservationGenerator
         foreach (var group in transitions.Handles)
         {
             var factArrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
+            // A fact is refused only through its own check, whose union
+            // becomes the group's (§3.6.1, Facts, rule 3).
+            var groupError = group.Facts
+                .SelectMany(fact => fact.Arrows)
+                .SelectMany(arrow => arrow.Checks)
+                .Select(check => TransitionRejections.ErrorUnionOf(check.RejectsExpr))
+                .FirstOrDefault(union => union is not null);
             foreach (var fact in group.Facts)
             {
                 var firstIndex = factArrowsBefore.GetValueOrDefault(fact.Name);
                 factArrowsBefore[fact.Name] = firstIndex + fact.Arrows.Count;
                 for (int at = 0; at < fact.Arrows.Count; at++)
-                    Add($"{group.Union.Name}.{fact.Name}", firstIndex + at, fact.Arrows[at], fact.Arrows[at].Location);
+                    Add($"{group.Union.Name}.{fact.Name}", fact.Name, firstIndex + at, fact.Arrows[at], fact.Arrows[at].Location,
+                        isFact: true, groupError);
             }
         }
 
-        void Add(string transformer, int arrowIndex, TransitionArrow arrow, SourceLocation site)
+        void Add(string transformer, string shownName, int arrowIndex, TransitionArrow arrow, SourceLocation site,
+            bool isFact, string? errorUnion)
         {
             // An arrow assigns the target-field (the field the transitions
             // block is keyed on) unless it keeps the state (`=> unchanged`,
@@ -141,16 +156,32 @@ internal static class InvariantPreservationGenerator
             var assigned = CollectAssignedFields(
                 arrow.IsUnchanged ? null : targetField, arrow.WithUpdates);
 
+            var disjointAt = new bool[checks.Count];
             for (int i = 0; i < checks.Count; i++)
             {
-                var checkIndex = i;
                 var (referenced, hasCall) = CollectReferencedFields(checks[i].Condition);
                 // A function call inside a check can transitively read any
                 // field of `Self`, so the assigned/referenced disjointness
                 // test no longer bounds what the post-state actually
                 // observes. Refuse the short-circuit conservatively
                 // (ADR-0003 §Structural short-circuit on invariant preservation).
-                var disjoint = !hasCall && !assigned.Overlaps(referenced);
+                disjointAt[i] = !hasCall && !assigned.Overlaps(referenced);
+            }
+
+            // The checks the update may break owe a proof (#751, S6b), one
+            // Z3 run per arrow: proven, or the arrow checks it itself, or it
+            // is TRULIC3020.
+            var owed = Enumerable.Range(0, checks.Count).Where(i => !disjointAt[i]).ToList();
+            var proved = new System.Lazy<LandingProofGenerator.ArrowAnswer>(
+                () => LandingProofGenerator.ProveArrow(
+                    new LandingProofGenerator.ArrowObligation(module, record, arrow, shownName, targetField, isFact, errorUnion),
+                    owed, analysis),
+                System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+
+            for (int i = 0; i < checks.Count; i++)
+            {
+                var checkIndex = i;
+                var disjoint = disjointAt[i];
 
                 subjects.Add(new ModuleVcSubject(
                     // The arrow index discriminates the VCs of a transformer
@@ -169,10 +200,9 @@ internal static class InvariantPreservationGenerator
                     // A recursive envelope is refused without touching Z3
                     // (Instant). Otherwise disjoint pairs close structurally
                     // without Z3 at Instant; overlapping pairs defer to
-                    // Background (day-1 emits an honest Unverified rather than
-                    // a silent Verified).
+                    // Background, where Z3 proves them.
                     Tier: isRecursiveEnvelope || disjoint ? VcTier.Instant : VcTier.Background,
-                    Discharge: (s, _) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope)));
+                    Discharge: (s, ctx) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope, proved, ctx)));
             }
         }
     }
@@ -182,7 +212,9 @@ internal static class InvariantPreservationGenerator
         string shapeName,
         int checkIndex,
         bool disjoint,
-        bool isRecursiveEnvelope)
+        bool isRecursiveEnvelope,
+        System.Lazy<LandingProofGenerator.ArrowAnswer> proved,
+        ModuleVcDischargeContext ctx)
     {
         if (isRecursiveEnvelope)
         {
@@ -219,16 +251,23 @@ internal static class InvariantPreservationGenerator
                 Tier: VcTier.Instant);
         }
 
+        var answer = proved.Value;
+        var check = answer.Checks[checkIndex];
+        // The arrow reports one error, at the first check it cannot prove.
+        if (answer.Diagnostic is { } diagnostic && answer.DiagnosticCheck == checkIndex)
+            ctx.Diagnostics.Add(diagnostic);
         return new VerificationResult(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,
             Line: subject.Line,
             Column: subject.Column,
-            State: VerificationState.Unverified,
-            Message: "SMT discharge of invariant preservation under field-overlapping updates is pending implementation",
+            State: check.State,
+            Message: check.Message is null
+                ? $"Z3 proves the update keeps check #{checkIndex}"
+                : check.Help is null ? check.Message : check.Message + "\n" + check.Help,
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.InvariantPreservation,
-            Reason: VerificationFailureReason.DischargeDeferred,
+            Reason: check.Reason,
             Tier: VcTier.Background);
     }
 

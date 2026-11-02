@@ -143,21 +143,28 @@ public class ImportQualifierShadowingE2ETests
         Assert.NotNull(mid);
         Assert.NotNull(inner);
 
-        var personValidate = person!.GetMethod("Validate", BindingFlags.Public | BindingFlags.Instance);
-        var docValidate = doc!.GetMethod("Validate", BindingFlags.Public | BindingFlags.Instance);
-        Assert.NotNull(personValidate);
-        Assert.NotNull(docValidate);
-
         object Contact(string email) => Activator.CreateInstance(contactInfo!, email)!;
         object Mid(long m) => Activator.CreateInstance(mid!, Activator.CreateInstance(inner!, m)!)!;
-        int Errors(MethodInfo validate, object subject) =>
-            ((System.Collections.IEnumerable)validate.Invoke(subject, [])!).Cast<object>().Count();
+        // The record's constructor runs its checks (§3.6): a failing one
+        // throws, a passing one builds.
+        int Errors(Type type, object field)
+        {
+            try
+            {
+                Activator.CreateInstance(type, field);
+                return 0;
+            }
+            catch (TargetInvocationException e) when (e.InnerException is Trulic.Runtime.RecordValidationException)
+            {
+                return 1;
+            }
+        }
 
-        Assert.Equal(0, Errors(personValidate!, Activator.CreateInstance(person, Contact("a@b.c"))!));
-        Assert.Equal(1, Errors(personValidate!, Activator.CreateInstance(person, Contact(""))!));
+        Assert.Equal(0, Errors(person!, Contact("a@b.c")));
+        Assert.Equal(1, Errors(person!, Contact("")));
 
-        Assert.Equal(0, Errors(docValidate!, Activator.CreateInstance(doc, Mid(7))!));
-        Assert.Equal(1, Errors(docValidate!, Activator.CreateInstance(doc, Mid(8))!));
+        Assert.Equal(0, Errors(doc!, Mid(7)));
+        Assert.Equal(1, Errors(doc!, Mid(8)));
 
         var reach = assembly.GetType("Probe.App.AppFunctions")!
             .GetMethod("Reach", BindingFlags.Public | BindingFlags.Static);

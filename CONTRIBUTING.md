@@ -125,8 +125,9 @@ greps the summary is fooled; anything that reads `$?` is not. The exit code was
 1.
 
 That particular crash is not the memory kill above — it is the intermittent
-native fault in the Z3-loading suites
-([#524](https://github.com/trulic/trulic/issues/524)). Both failures reach you
+GC heap fault of a .NET runtime defect
+([#524](https://github.com/trulic/trulic/issues/524),
+[ADR-0043](docs/adr/0043-thread-pool-threads-outlive-generated-code.md)). Both failures reach you
 the same way: a summary line claiming success and a non-zero exit code. Only one
 of the two is worth reading.
 

@@ -53,6 +53,9 @@ internal sealed record VariantDomain(
     /// name-keyed <see cref="VariantDomainIndex.DomainOf(string)"/> never
     /// answers with it: a subject typed <c>WireId</c> is an integer, not a
     /// union. <see cref="VariantDomainIndex.AliasRejectionsOf(string)"/> does.
+    /// A shape's or an entity's inline rejections (<c>Account.Negative</c>)
+    /// are such a domain too: the flag names the kind of channel, a type's
+    /// own rejections, whatever declares them.
     /// </summary>
     public bool IsAliasRejection { get; init; }
 
@@ -144,14 +147,15 @@ internal sealed class VariantDomainIndex
                 _aliasRejectionsByName[domain.Name] = domain;
     }
 
-    /// <summary>Every visible alias's inline rejections (#751), in the same
-    /// scope order as <see cref="Domains"/>. Kept apart from it: an alias is not
-    /// a union, so a consumer that reasons over value unions never meets
-    /// one.</summary>
+    /// <summary>Every visible alias's, shape's and entity's inline rejections
+    /// (#751), in the same scope order as <see cref="Domains"/>. Kept apart
+    /// from it: neither an alias nor a record is a union, so a consumer that
+    /// reasons over value unions never meets one.</summary>
     public IReadOnlyList<VariantDomain> AliasRejections => _aliasRejections;
 
-    /// <summary>The inline rejections of the first visible alias named
-    /// <paramref name="aliasName"/>, or null when it names none.</summary>
+    /// <summary>The inline rejections of the first visible alias, shape or
+    /// entity named <paramref name="aliasName"/>, or null when it names
+    /// none.</summary>
     public VariantDomain? AliasRejectionsOf(string aliasName) =>
         _aliasRejectionsByName.TryGetValue(aliasName, out var domain) ? domain : null;
 
@@ -1293,6 +1297,12 @@ internal static class VariantDomains
                     aliasRejections.Add(rejections);
                 continue;
             }
+            // A shape's or an entity's check names inline rejections as an
+            // alias's does, scoped to the record.
+            if (AliasRejectionKinds.CheckedRecordOf(decl) is { } record
+                && AliasRejectionKinds.DomainOf(module.Name, record.Name, record.Checks) is { } own
+                && (nameFilter is null || nameFilter.Contains(record.Name)))
+                aliasRejections.Add(own);
             var domain = DomainOf(module.Name, decl, scope);
             if (domain is not null && (nameFilter is null || nameFilter.Contains(domain.Name)))
                 domains.Add(domain);

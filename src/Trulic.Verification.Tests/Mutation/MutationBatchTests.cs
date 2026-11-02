@@ -186,6 +186,99 @@ public sealed class MutationBatchTests : IDisposable
         }
     }
 
+    /// <summary>The production stage, per-variant only, keeping every row a
+    /// variant run gave.</summary>
+    private sealed class RowKeepingStage : IVariantExecutionStage
+    {
+        private readonly ExecutionStageAdapter _inner = new();
+
+        public System.Collections.Concurrent.ConcurrentBag<VerificationResult> Rows { get; } = new();
+
+        public ExecutionStage.RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken)
+        {
+            var fragment = _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
+            foreach (var row in fragment.Results) Rows.Add(row);
+            return fragment;
+        }
+    }
+
+    /// <summary>The production stage, batched, keeping every row a variant
+    /// run gave.</summary>
+    private sealed class BatchRowKeepingStage : IVariantExecutionStage, IVariantBatchStage
+    {
+        private readonly ExecutionStageAdapter _inner = new();
+
+        public System.Collections.Concurrent.ConcurrentBag<VerificationResult> Rows { get; } = new();
+
+        public int PerVariantRuns;
+
+        public ExecutionStage.RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref PerVariantRuns);
+            return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
+        }
+
+        public IVariantBatch Prepare(
+            MutationBaseline baseline,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            IReadOnlyList<VariantBatchRequest> requests,
+            ParallelOptions parallelOptions,
+            CancellationToken cancellationToken) =>
+            new KeepingBatch(_inner.Prepare(baseline, config, references, requests, parallelOptions, cancellationToken), this);
+
+        private sealed class KeepingBatch(IVariantBatch inner, BatchRowKeepingStage owner) : IVariantBatch
+        {
+            public bool Contains(int id) => inner.Contains(id);
+
+            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
+            {
+                var fragment = inner.Run(id, cancellationToken);
+                foreach (var row in fragment.Results) owner.Rows.Add(row);
+                return fragment;
+            }
+
+            public void Dispose() => inner.Dispose();
+        }
+    }
+
+    [Fact]
+    public void AVariantRun_RecordsNoCalls_OnEitherPath()
+    {
+        // Review N10: a variant's rows are scored, and nothing reads their call
+        // records, so neither the per-variant stage nor the batch records any.
+        // The baseline's rows of the same function do.
+        var baseline = Baseline(Grade);
+        Assert.All(baseline.Results, row => Assert.NotNull(row.Calls));
+
+        var perVariant = new RowKeepingStage();
+        using (var runner = new MutationRunner(perVariant))
+            runner.Run(baseline, Options());
+        var batched = new BatchRowKeepingStage();
+        using (var runner = new MutationRunner(batched))
+            runner.Run(baseline, Options());
+
+        Assert.NotEmpty(perVariant.Rows);
+        Assert.NotEmpty(batched.Rows);
+        Assert.Equal(0, batched.PerVariantRuns);
+        Assert.Equal(
+            ["per-variant: 0 rows with calls", "batch: 0 rows with calls"],
+            new[] { ("per-variant", perVariant.Rows), ("batch", batched.Rows) }
+                .Select(path => $"{path.Item1}: {path.Item2.Count(row => row.Calls is not null)} rows with calls"));
+    }
+
     [Fact]
     public void TheBatch_GivesThePerVariantResults_AndTheControlWithoutDispatchDoesNot()
     {

@@ -108,4 +108,69 @@ public class VerifyRunTests
 
         Assert.False(run.HasFailures);
     }
+
+    [Fact]
+    public void HasFailures_ReadsEachDiagnostic_AtTheSeverityTheConfigGivesIt()
+    {
+        // A2: HasFailures read the raw severity, so a lowered error was a
+        // failure and a warning the project raises to an error was none.
+        var lowered = new Diagnostic("TRULIC3001", "synthetic", DiagnosticSeverity.Error, new SourceLocation(1, 1));
+        var raised = new Diagnostic("TRULIC2030", "synthetic", DiagnosticSeverity.Warning, new SourceLocation(1, 1));
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC3001"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+                ["TRULIC2030"] = Trulic.Compiler.Config.ConfigSeverityOverride.Error,
+            },
+        };
+
+        Assert.Equal(
+            (false, true, true, false),
+            (new VerifyRun([lowered], []) { Config = config }.HasFailures,
+             new VerifyRun([raised], []) { Config = config }.HasFailures,
+             new VerifyRun([lowered], []).HasFailures,
+             new VerifyRun([raised], []).HasFailures));
+    }
+
+    [Theory]
+    [InlineData(DiagnosticSeverity.Error, null, true, true)]
+    [InlineData(DiagnosticSeverity.Error, Trulic.Compiler.Config.ConfigSeverityOverride.Warning, false, false)]
+    [InlineData(DiagnosticSeverity.Error, Trulic.Compiler.Config.ConfigSeverityOverride.None, false, false)]
+    [InlineData(DiagnosticSeverity.Warning, Trulic.Compiler.Config.ConfigSeverityOverride.Error, false, true)]
+    [InlineData(DiagnosticSeverity.Warning, null, false, false)]
+    public void StopsTheRun_AndTheBuildRejects_AreTwoQuestions(
+        DiagnosticSeverity raw, Trulic.Compiler.Config.ConfigSeverityOverride? configured, bool stopsTheRun, bool theBuildRejects)
+    {
+        // Pass-8 N17: what stops a run is an error the project leaves one; what
+        // the build rejects is any diagnostic that is an error at its configured
+        // severity, a raised warning included.
+        var diagnostic = new Diagnostic("TRULIC3001", "synthetic", raw, new SourceLocation(1, 1));
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = configured is { } severity
+                ? new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride> { ["TRULIC3001"] = severity }
+                : new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+        };
+
+        Assert.Equal(
+            (stopsTheRun, theBuildRejects),
+            (Trulic.Verification.Internal.VerificationPipeline.StopsTheRun(diagnostic, config),
+             Trulic.Verification.Internal.VerificationPipeline.TheBuildRejects(diagnostic, config)));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, false, false)]
+    public void StoppedBeforeRunning_OnlyWhenARunItCarriesWasAskedForAndNeverRan(
+        bool executionAsked, bool carriesVerifications, bool executed, bool expected)
+    {
+        // The CLI fails a build that carries verify rows or claims and ran
+        // none of them (#1276 pass 8, B12). A run asked not to execute, or a
+        // program with nothing to run, is not one.
+        Assert.Equal(expected, VerifyRunner.StoppedBeforeRunning(executionAsked, carriesVerifications, executed));
+    }
 }

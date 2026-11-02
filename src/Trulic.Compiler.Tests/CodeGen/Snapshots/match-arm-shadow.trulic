@@ -154,10 +154,10 @@ pure Score(s: Shape, r: Integer): Integer
     };
 }
 
-/// A shape check's condition is inlined into TWO generated scopes: the
-/// instance Validate() (which declares `var errors`) and the boundary
-/// parser's ParseAt (which declares `errors` AND one local per field) — a
-/// binder named `errors` collides in both and is renamed once.
+/// A shape check's condition is inlined into several generated scopes: the
+/// run-time guard, `Create`, and the boundary parser's ParseAt (which
+/// declares `errors` AND one local per field) — a binder named `errors`
+/// collides there and is renamed once for all of them.
 shape Box {
     Content: Shape
     check match Content {

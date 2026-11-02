@@ -295,8 +295,9 @@ internal static class OutcomeReachability
         foreach (var (term, _) in encoding.Aliases) solver.Assert(term);
         foreach (var term in assume ?? []) solver.Assert(term);
         solver.Assert(Or(ctx, conditions));
-        // The model answers the conditions, and any value the caller reads.
-        Expr[] evaluations = reads is { Length: > 0 } ? [.. conditions, .. reads] : conditions;
+        // The model answers the conditions, the Decimal inputs it is read
+        // back by (HoldsDecimals), and any value the caller reads.
+        Expr[] evaluations = [.. conditions, .. encoder.DecimalInputs, .. reads ?? []];
         var answer = rounded
             ? encoder.CheckRounded(solver, evaluations)
             : new RoundingRefinement.Answer(solver.Check(evaluations), Leans: false);
@@ -312,7 +313,28 @@ internal static class OutcomeReachability
             .Select(checks => And(ctx, checks!.Select(c => c.Term))));
         var (solver, answer) = Ask(encoder, encoding, [entered]);
         using (solver)
-            return answer is { Status: Status.SATISFIABLE, Leans: false };
+            return answer is { Status: Status.SATISFIABLE, Leans: false } && HoldsDecimals(encoder, solver.Model);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="model"/> gives every <c>Decimal</c> input a
+    /// value a <c>Decimal</c> holds (<see cref="RoundingRefinement.HeldExactly"/>).
+    /// The encoding reads a <c>Decimal</c> as a real bounded in magnitude
+    /// only, so a model can hold 5e-29, which no <c>Decimal</c> can: such a
+    /// model is no input of the program, and what it reaches is not reached
+    /// (Copilot r4439292420). The domain is left as the proof's
+    /// (ReachabilityDomainParityTests); the model is read back instead.
+    /// </summary>
+    private static bool HoldsDecimals(SmtEncoder encoder, RemoteModel model)
+    {
+        foreach (var input in encoder.DecimalInputs)
+        {
+            if (Z3Values.Rational(model.Eval(input)) is not { } value) return false;
+            var common = System.Numerics.BigInteger.GreatestCommonDivisor(value.Num, value.Den);
+            if (common.IsZero || !RoundingRefinement.HeldExactly((value.Num / common, value.Den / common)))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -320,7 +342,8 @@ internal static class OutcomeReachability
     /// reaches and the rest. <c>Decided</c> is true when the rest are
     /// unsatisfiable together; false when Z3 stopped without an answer (or on
     /// a model that leans on the host's rounding), which leaves the rest
-    /// undecided.
+    /// undecided. An outcome only a model no input is reached in (a
+    /// <c>Decimal</c> no <c>Decimal</c> holds) is in neither list.
     /// </summary>
     private static (List<OutcomeKey> Reached, List<OutcomeKey> Unreached, bool Decided) Enumerate(
         SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, List<OutcomeKey> candidates)
@@ -338,7 +361,11 @@ internal static class OutcomeReachability
             var model = solver.Model;
             var newly = rest.Where((_, i) => model.Eval(conditions[i]) == "true").ToList();
             if (newly.Count == 0) return (reached, rest, false);
-            reached.AddRange(newly);
+            // A model that holds a value no `Decimal` can is no input: what
+            // it reaches is neither reached nor unreached, and is asked no
+            // further (HoldsDecimals). The rest are asked on.
+            if (HoldsDecimals(encoder, model))
+                reached.AddRange(newly);
             rest.RemoveAll(newly.Contains);
         }
         return (reached, rest, true);

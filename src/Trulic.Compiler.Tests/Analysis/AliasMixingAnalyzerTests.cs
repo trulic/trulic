@@ -563,4 +563,24 @@ public class AliasMixingAnalyzerTests
         Assert.Contains("`OrderId`", d.Message);
         Assert.DoesNotContain(result.Diagnostics, x => x.Code == DiagnosticCodes.AliasBaseComparison);
     }
+
+    [Fact]
+    public void AnAliasThatNamesItself_IsReadOnce_WhereItIsCompared()
+    {
+        // `type Pile: List<Option<Pile>>` read as an operand was expanded
+        // without end, and the build died of a stack overflow (#751): a
+        // recurring alias is read by its name alone.
+        var diags = Analyze("""
+            module Test.Recursive
+
+            type Pile: List<Option<Pile>>
+
+            type Ledger: Map<String, Result<Integer, Ledger>>
+
+            pure Same(p: Pile, q: Pile, l: Ledger, m: Ledger): Boolean
+            { return p == q && l == m && p == [Some([None]), None]; }
+            """);
+
+        Assert.Empty(diags);
+    }
 }

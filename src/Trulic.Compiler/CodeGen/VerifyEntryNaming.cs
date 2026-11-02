@@ -35,6 +35,26 @@ public static class VerifyEntryNaming
         string ownerName, string blockName, int assertionIndex, int assertionCount) =>
         "type_" + EntryName(ownerName, blockName, assertionIndex, assertionCount);
 
+    /// <summary>The entry that reads an example the build judges in its row
+    /// run (#751): <c>example_Account_Good</c>. Lower-case, so no row of a
+    /// declaration, whose name is PascalCase, takes it.</summary>
+    public static string ExampleEntryName(string ownerName, string exampleName) =>
+        $"{ExampleEntryPrefix}{ownerName}_{exampleName}";
+
+    /// <summary>The entry that reads a block's <c>init { … }</c> seed the
+    /// build judges in its row run (#751): <c>init_Ledger</c>.</summary>
+    public static string SeedEntryName(string ownerName) => $"{SeedEntryPrefix}{ownerName}";
+
+    public const string ExampleEntryPrefix = "example_";
+
+    public const string SeedEntryPrefix = "init_";
+
+    /// <summary>Whether an entry reads an example or a seed rather than
+    /// running a row.</summary>
+    public static bool IsValueJudgement(string entryName) =>
+        entryName.StartsWith(ExampleEntryPrefix, StringComparison.Ordinal)
+        || entryName.StartsWith(SeedEntryPrefix, StringComparison.Ordinal);
+
     /// <summary>
     /// Entry name for one <c>verify … forall</c> claim block on
     /// <paramref name="ownerName"/>. The claim kind prefixes the name so a

@@ -431,15 +431,18 @@ public sealed class VerificationScheduler : IDisposable
     /// diagnostics but no results, leaving the dispatched entries painted as
     /// <c>running…</c> forever. Resolve each unproduced entry to
     /// <see cref="VerificationState.Unverified"/> (the run completed; it just
-    /// couldn't execute) so the spinner clears; the diagnostics explain why.
+    /// couldn't execute) so the spinner clears. The reason is the error that
+    /// stopped the run (<see cref="DriverRun.StoppedBy"/>), never one the
+    /// project lowered (#1276 pass 8, N19); a run that executed resolves
+    /// nothing here.
     /// </summary>
     private void ResolveStuckEntries(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
     {
-        if (!run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return;
+        if (run.StoppedBy is not { } stoppedBy) return;
 
         var produced = new HashSet<(string, string)>(
             run.Results.Select(r => (r.EntryName, r.TargetFunction)));
-        var reason = run.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message;
+        var reason = stoppedBy.Message;
 
         foreach (var entry in batch)
         {

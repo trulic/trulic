@@ -102,11 +102,29 @@ public sealed record VerifyRun(
     public IReadOnlyList<RowSuggestion.Suggested> SuggestedRows { get; init; } = [];
 
     /// <summary>
-    /// True when any compiler error or verification failure/unverified
-    /// state is present. Drives <c>trulic compile</c>'s exit code.
+    /// True when the run was asked to execute, the program carries a verify
+    /// row or claim, and nothing of it ran
+    /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). <c>trulic compile</c>
+    /// fails such a build.
+    /// </summary>
+    public bool StoppedBeforeRunning { get; init; }
+
+    /// <summary>
+    /// The project configuration the run was made under, whose
+    /// <c>diagnostics</c> overrides give each diagnostic the severity the
+    /// build judges it at. Null for a run made without one.
+    /// </summary>
+    public Trulic.Compiler.Config.TrulicProjectConfig? Config { get; init; }
+
+    /// <summary>
+    /// True when the build rejects a diagnostic of the run at the severity
+    /// <see cref="Config"/> gives it (a lowered error is no failure, a warning
+    /// the project raises to an error is one; #1276 pass 8), or a result is
+    /// Failed or Unverified. <c>trulic compile</c> counts the same
+    /// diagnostics, then applies <c>verify.failOn</c> to the states.
     /// </summary>
     public bool HasFailures =>
-        Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
+        Internal.VerificationPipeline.TheBuildRejects(Diagnostics, Config) ||
         Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);
 
     /// <summary>Count of results in each four-state category.</summary>

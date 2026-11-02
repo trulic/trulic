@@ -359,6 +359,7 @@ Trulic.Runtime.Landing
 static Trulic.Runtime.Landing.Land<TValue, TAlias>(TValue value, System.Func<TValue, TAlias>! land, System.Func<object!, bool>! accepts) -> TAlias
 Trulic.Runtime.LandingRejectionException
 Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.AliasValidationException! failure) -> void
+Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind, Trulic.Runtime.RecordValidationException! failure) -> void
 Trulic.Runtime.LandingRejectionException.Kind.get -> object!
 Trulic.Runtime.IRejectionUnion
 Trulic.Runtime.IRejectionUnion.Kind.get -> object!
@@ -373,3 +374,14 @@ static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! functio
 static Trulic.Runtime.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
 static Trulic.Runtime.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
+Trulic.Runtime.RecordValidationException
+Trulic.Runtime.RecordValidationException.RecordValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
+Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?
+Trulic.Runtime.RecordValidationException.Error.get -> Trulic.Runtime.ValidationError!
+Trulic.Runtime.RecordValidationException.RejectionKind.get -> string!
+Trulic.Runtime.RecordValidationException.Rejection.get -> object?
+Trulic.Runtime.IRechecked
+Trulic.Runtime.IRechecked.Recheck() -> void
+Trulic.Runtime.EntryVerify
+static Trulic.Runtime.EntryVerify.For<T>() -> System.Action<T>?
+static Trulic.Runtime.EntryVerify.Value(object? value) -> void

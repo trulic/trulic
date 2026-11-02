@@ -368,6 +368,72 @@ public class CapturingRunContextTests
         Assert.Equal((0, 0), (argument.Renders, value.Renders));
     }
 
+    [Fact]
+    public void A_Value_That_Cannot_Be_Rendered_Leaves_The_Row_And_The_Next_Row_As_They_Ran()
+    {
+        // Copilot r4439655037: the record is rendered after the run, outside
+        // the run's own failure handling, so a host value whose rendering
+        // throws must not abort the executor: the row keeps its outcome, the
+        // next row still runs, and the record names the failure's type.
+        var unrenderable = VerificationExecutor.Run(
+        [
+            CreateEntry("Passes", ctx =>
+            {
+                var returned = ctx.EnterCall("M.F", 0, [new ThrowingRender()], ["Moment"], [new ThrowingRender()]);
+                ctx.ExitCall(returned, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, new ThrowingRender());
+                var threw = ctx.EnterCall("M.G", 0, [], [], []);
+                ctx.ExitCall(threw, 0, 4, Trulic.Runtime.Verification.CallExit.Threw, new ThrowingMessage());
+                ctx.Pass();
+            }),
+            CreateEntry("Next", ctx => ctx.Pass()),
+        ]);
+
+        var failure = Internal.CapturingRunContext.Unrenderable(typeof(InvalidOperationException));
+        Assert.Contains(nameof(InvalidOperationException), failure, StringComparison.Ordinal);
+        Assert.Equal(
+            [$"Passes Verified M.F({failure}) Moment={failure} Returned {failure}; M.G() Threw {failure}", "Next Verified "],
+            unrenderable.Select(r => $"{r.EntryName} {r.State} " + string.Join("; ", (r.Calls ?? []).Select(c =>
+                $"{c.Function}({string.Join(", ", c.Arguments)}){string.Concat(c.Capabilities.Select(k => $" {k.Name}={k.Value}"))} {c.Exit} {c.Result}"))));
+    }
+
+    [Fact]
+    public void A_Failed_Row_Keeps_The_First_Runs_Calls_With_The_Re_Runs_Trace()
+    {
+        // Review N10: the executor re-runs a failed row to capture its trace
+        // and takes only the trace from that run; the re-run records no calls,
+        // so the argument renders once, for the first run's record.
+        var argument = new CountedRender("arg");
+        var failed = Assert.Single(VerificationExecutor.Run(
+        [
+            CreateEntry("Fails", ctx =>
+            {
+                var call = ctx.EnterCall("M.F", 0, [argument], [], []);
+                ctx.RecordBranch(0, 1);
+                ctx.RecordBinding(0, "n", "7", pii: false);
+                ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 7L);
+                ctx.Fail("7", "8");
+            }),
+        ]));
+
+        Assert.Equal(VerificationState.Failed, failed.State);
+        Assert.Equal(["M.F(arg) Returned 7"], failed.Calls!.Select(c => $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"));
+        Assert.Equal([new BindingValue(0, "n", "7", false)], failed.Trace!.Bindings);
+        Assert.Equal([new BranchStep(0, 1)], failed.Trace.Branches);
+        Assert.Equal(1, argument.Renders);
+    }
+
+    /// <summary>A value whose rendering throws.</summary>
+    private sealed class ThrowingRender
+    {
+        public override string ToString() => throw new InvalidOperationException("no text");
+    }
+
+    /// <summary>An exception whose message throws.</summary>
+    private sealed class ThrowingMessage : Exception
+    {
+        public override string Message => throw new InvalidOperationException("no message");
+    }
+
     /// <summary>A value that counts how often it is rendered.</summary>
     private sealed class CountedRender(string text)
     {

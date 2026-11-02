@@ -807,6 +807,22 @@ public sealed class SemanticAnalyzer
             diagnostics = [.. once.Select(d => d.Diagnostic)];
         }
 
+        // An inline rejection named like a function the module calls bare
+        // reads as a call to it (review N7): the clash (TRULIC2003) is the
+        // fault, and what a pass that types the call reports in the
+        // rejection is that clash read again.
+        var clashes = InlineRejectionClash.Spans(modules);
+        if (clashes.Count > 0)
+        {
+            var kept = moduleDiagnostics
+                .Where(d => d.ModuleName is null || !clashes.TryGetValue(d.ModuleName, out var spans)
+                    || d.Diagnostic.Code == DiagnosticCodes.DuplicateDeclaration
+                    || !TransitionDecoration.Within(d.Diagnostic.Location, spans))
+                .ToList();
+            moduleDiagnostics = kept;
+            diagnostics = [.. kept.Select(d => d.Diagnostic)];
+        }
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

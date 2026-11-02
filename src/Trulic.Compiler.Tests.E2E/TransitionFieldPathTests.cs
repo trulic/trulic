@@ -533,7 +533,7 @@ public class TransitionFieldPathTests
 
         var assembly = Assembly.Load(pe.ToArray());
         var record = assembly.GetType("Test.NestedTransitionDate.Record")!;
-        var original = record.GetField("Drafted")!.GetValue(null)!;
+        var original = record.GetProperty("Drafted")!.GetValue(null)!;
         var transition = assembly.GetType("Test.NestedTransitionDate.RecordTransitions")!
             .GetMethod("Release")!;
         var accepted = transition.Invoke(null, [original])!;

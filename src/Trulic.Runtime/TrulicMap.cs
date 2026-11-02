@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>, IFormattable
+public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>, IFormattable, IHeldValues
     where TKey : notnull
 {
     // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
@@ -48,6 +48,15 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     public TrulicMap<TKey, TValue> Remove(TKey key) => new(Items.Remove(key));
 
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => Items.GetEnumerator();
+
+    void IHeldValues.RecheckHeld()
+    {
+        foreach (var entry in Items)
+        {
+            EntryVerify.Value(entry.Key);
+            EntryVerify.Value(entry.Value);
+        }
+    }
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     public bool Equals(TrulicMap<TKey, TValue> other)

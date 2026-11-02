@@ -737,6 +737,47 @@ internal static class GateProvenanceAudit
                 "named fixtures, one per landing form, channel set and handling form (#751); "
                 + "each compiles, invokes the emitted function and asserts the exact Result or "
                 + "rejection it returns"),
+            ["RecordRejectionE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape, an entity and a generic shape whose checks "
+                + "name inline rejections; each test invokes one function and asserts the exact "
+                + "Result, rejection record and message"),
+            ["RecordGuardE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape, an entity, a generic shape and a shape with "
+                + "a transitions block, all with checks; each test builds, copies, transitions or "
+                + "parses one value and asserts the exact throw, rejection or Result"),
+            ["RecordEntryCheckE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with records with checks in fields, options, lists, a union "
+                + "case, a generic shape, a self-naming alias and a transitions block; each test "
+                + "hands one entry a value a host copy broke and asserts the exact throw or Result, "
+                + "or reads the emitted calls"),
+            ["LiteralLandingE2ETests"] = new(
+                NoClaim, "",
+                "the literal forms and the landing positions are hand-kept lists (#751); each "
+                + "cell is one function in one compiled fixture, and each test invokes it and "
+                + "asserts the exact value, rejection or throw"),
+            ["RecordLandingE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a shape whose checks name rejections (#751); each "
+                + "test invokes one function that builds or copies the record at one landing "
+                + "position and asserts the exact Result, rejection or throw"),
+            ["ExternRecordResultE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with an extern module whose host body breaks a record with "
+                + "C# `with` (#751, review B1); each test invokes one extern, bare, Option, Result "
+                + "or unwalked, or its Trulic caller, and asserts the exact Result or Unexpected"),
+            ["GenericEntryCheckE2ETests"] = new(
+                NoClaim, "",
+                "one compiled fixture with a generic union and a generic shape whose transitions "
+                + "a host calls at Account (#751, Codex P2); each test invokes one entry with a "
+                + "state or an argument a host copy broke and asserts the exact Result or throw"),
+            ["RecursiveAliasLoadE2ETests"] = new(
+                NoClaim, "",
+                "hand-kept aliases that name themselves through an inline generic value type "
+                + "(#751); each test compiles one fixture, loads the alias and asserts its "
+                + "default, value, equality and hash, or a nested value built in Trulic"),
             ["AliasLandingPositionE2ETests"] = new(
                 NoClaim, "",
                 "the landing positions and the clause states are hand-kept lists (#751); each "

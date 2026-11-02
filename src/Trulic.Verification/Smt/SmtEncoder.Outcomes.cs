@@ -106,9 +106,7 @@ internal sealed partial class SmtEncoder
                 aliasEnv.Bind("value", z3Const);
                 var checks = new List<BoolExpr>();
                 var aliasObligations = _exprEncoder.OverflowObligations.Count;
-                AssumeChecks(_analysis.BoundAliasChecks(type)
-                    ?? throw new EncoderUnknownException($"the alias checks of `{type.Name}` do not read in this module"),
-                    aliasEnv, checks);
+                AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, checks);
                 // An alias check's arithmetic stays in range for every value
                 // of the alias, as the proof assumes: one it overflows on
                 // never passes the check. It is the alias's, so a dead
@@ -249,7 +247,11 @@ internal sealed partial class SmtEncoder
             }
         }
 
-        domain.AddRange(_exprEncoder.DomainAxioms);
+        // A record's checks stated where a field holding it is read are the
+        // record's, so a dead outcome's reason names the record they belong to.
+        var recordAxioms = _exprEncoder.RecordAxioms.Select(r => r.Term.Id).ToHashSet();
+        domain.AddRange(_exprEncoder.DomainAxioms.Where(term => !recordAxioms.Contains(term.Id)));
+        aliases.AddRange(_exprEncoder.RecordAxioms);
         return new OutcomeEncoding(domain, aliases, rowChecks, outcomes) { Inputs = constants };
     }
 

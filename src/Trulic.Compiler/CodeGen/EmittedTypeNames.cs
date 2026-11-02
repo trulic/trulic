@@ -16,6 +16,7 @@ public static class EmittedTypeNames
     private const string RuntimeVerificationNamespace = RuntimeNamespace + "Verification.";
 
     public const string AliasValidationException = RuntimeNamespace + "AliasValidationException";
+    public const string RecordValidationException = RuntimeNamespace + "RecordValidationException";
     public const string CalendarDuration = RuntimeNamespace + "CalendarDuration";
     public const string CalendarShiftFault = RuntimeNamespace + "CalendarShiftFault";
     public const string Collation = RuntimeNamespace + "Collation";
@@ -26,6 +27,8 @@ public static class EmittedTypeNames
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
     public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
     public const string IRejectionUnion = RuntimeNamespace + "IRejectionUnion";
+    public const string IRechecked = RuntimeNamespace + "IRechecked";
+    public const string EntryVerify = RuntimeNamespace + "EntryVerify";
     public const string Landing = RuntimeNamespace + "Landing";
     public const string LandingRejectionException = RuntimeNamespace + "LandingRejectionException";
     public const string Locale = RuntimeNamespace + "Locale";

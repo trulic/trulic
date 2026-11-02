@@ -14,7 +14,17 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.28 — 2026-10 (current)
+## 0.29 — 2026-10 (current)
+
+Record rejections (#751, ADR-0041).
+
+- A shape's and an entity's check gains `rejection` and `message`, as a type
+  alias's did in 0.28: the rejection the check raises, scoped to the record
+  when the name is its own (`Account.Overdrawn`) or the declared member it
+  names, and the check's message. A function's and a transition's check still
+  carries neither.
+
+## 0.28 — 2026-10
 
 Alias rejections and the landing gate (#751, ADR-0041, ADR-0042).
 

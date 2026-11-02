@@ -470,6 +470,44 @@ public class EmitNamespaceCollisionAnalyzerTests
               }
             }
             """),
+        // No verify block at all: an example the constant judge cannot decide
+        // is read in the build's row run (#751, plan H), so the module still
+        // emits a manifest (#1276 pass 8, N18).
+        ("judged example", """
+            module Gate.JudgedExample
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance <= Limit rejects OverLimit
+
+              example Over {
+                Balance: Account.Base.Limit + 1
+                Limit: 10
+              }
+
+              example Base {
+                Balance: 0
+                Limit: 10
+              }
+            }
+            """),
+        ("decided example", """
+            module Gate.DecidedExample
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance <= Limit rejects OverLimit
+
+              example Base {
+                Balance: 0
+                Limit: 10
+              }
+            }
+            """),
         ("neither", """
             module Gate.Neither
 
@@ -503,6 +541,8 @@ public class EmitNamespaceCollisionAnalyzerTests
                 "row: tracked=True written=True",
                 "function claim: tracked=True written=True",
                 "transitions claim: tracked=True written=True",
+                "judged example: tracked=True written=True",
+                "decided example: tracked=False written=False",
                 "neither: tracked=False written=False",
             ],
             answers);

@@ -286,8 +286,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var severities = _configuredSeverities();
         var analysis = SemanticAnalyzer.Analyze(moduleList);
         diagnostics.AddRange(analysis.Diagnostics);
-        if (VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
-            return new DriverRun(diagnostics, results);
+        if (VerificationPipeline.StopTheRun(diagnostics, severities))
+            return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
 
         // A bound impl `.cs` edited since the last compile invalidates the warm
         // assembly even when no `.trulic` changed — otherwise the purity gate
@@ -304,8 +304,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
             var load = ExecutionStage.Load(
                 moduleList, pathList, config: null, _references, cancellationToken);
             diagnostics.AddRange(load.Diagnostics);
-            if (load.Stage is null || VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
-                return new DriverRun(diagnostics, results);
+            if (load.Stage is null || VerificationPipeline.StopTheRun(diagnostics, severities))
+                return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
             _stage = load.Stage;
             _branchTables = load.BranchTables;
             _stale = false;
@@ -587,7 +587,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyList<ModuleSnapshot> modules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        var rowHashes = BuildFunctionVerifyHashes(modules);
+        var rowHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
         foreach (var snapshot in modules)
         {
             foreach (var fn in snapshot.Module.Declarations.OfType<FunctionDecl>())
@@ -602,16 +602,19 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.DeadOutcomes,
                     Tier: VcTier.Fast,
-                    LogicHash: DeadOutcomeHash(fn, fqn, targetHashes, rowHashes)));
+                    LogicHash: DeadOutcomeHash(targetHashes, rowHashes, fqn, fn)));
             }
         }
     }
 
     private static ulong DeadOutcomeHash(
-        FunctionDecl fn, string fqn, IReadOnlyDictionary<string, ulong> targetHashes, Dictionary<string, ulong> rowHashes)
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        IReadOnlyDictionary<string, ulong> rowHashes,
+        string targetFunction,
+        FunctionDecl fn)
     {
-        targetHashes.TryGetValue(fqn, out var hash);
-        hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(fqn));
+        targetHashes.TryGetValue(targetFunction, out var hash);
+        hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
     }
 
@@ -625,15 +628,39 @@ public sealed class IncrementalDriver : IIncrementalDriver
     public static IReadOnlyDictionary<string, ulong> DeadOutcomeHashes(IReadOnlyList<ModuleDecl> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
-        var snapshots = modules.Select(m => new ModuleSnapshot(string.Empty, m)).ToList();
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
-        var rowHashes = BuildFunctionVerifyHashes(snapshots);
+        var rowHashes = BuildFunctionVerifyHashes(modules);
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
                 if (fn.Body is not null)
-                    hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(fn, $"{module.Name}.{fn.Name}", targetHashes, rowHashes));
+                    hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(targetHashes, rowHashes, $"{module.Name}.{fn.Name}", fn));
         return hashes;
+    }
+
+    /// <summary>
+    /// The hash the <see cref="EntryKind.DeadOutcomes"/> entry of
+    /// <paramref name="targetFunction"/> (<c>Module.Function</c>) carries over
+    /// <paramref name="modules"/>, as the driver lists it over the same
+    /// modules, or null when no function of them, or more than one, is that
+    /// target. The editor's quick fix compares it with the hash its finding
+    /// was asked with, so it removes nothing that a change elsewhere in the
+    /// import closure (an alias check, a callee) made live since
+    /// (Copilot r4439292398).
+    /// </summary>
+    public static ulong? DeadOutcomeEntryHash(IReadOnlyList<ModuleDecl> modules, string targetFunction)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(targetFunction);
+        var functions = modules
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+                .Where(f => f.Body is not null
+                    && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
+            .Take(2)
+            .ToList();
+        if (functions.Count != 1) return null;
+        return DeadOutcomeHash(
+            LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(modules), targetFunction, functions[0]);
     }
 
     /// <summary>
@@ -667,7 +694,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // an edit to a witness row (body unchanged) would leave the VC's
             // descriptor hash untouched and the LSP would keep publishing the
             // stale result — fold the verify content in for rejection VCs.
-            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules);
+            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules.Select(s => s.Module));
             foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
             {
                 var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
@@ -704,19 +731,19 @@ public sealed class IncrementalDriver : IIncrementalDriver
     // descriptor's own hashing — moves the key whenever a witness row is added,
     // removed, or its expectation edited.
     private static Dictionary<string, ulong> BuildFunctionVerifyHashes(
-        IReadOnlyList<ModuleSnapshot> modules)
+        IEnumerable<ModuleDecl> modules)
     {
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
-        foreach (var snapshot in modules)
+        foreach (var module in modules)
         {
-            foreach (var decl in snapshot.Module.Declarations)
+            foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn) continue;
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var assertion in block.Assertions)
                         hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
-                map[$"{snapshot.Module.Name}.{fn.Name}"] = hash;
+                map[$"{module.Name}.{fn.Name}"] = hash;
             }
         }
         return map;
@@ -857,6 +884,18 @@ public sealed class IncrementalDriver : IIncrementalDriver
     public void Dispose() => DisposeLoadContext();
 
     private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
+
+    /// <summary>
+    /// The error that stopped a run: the first that stops one at the
+    /// severity <paramref name="severities"/> gives it, or, when the stage
+    /// did not load on an error the project lowered, the first raw error
+    /// (#1276 pass 8, N19). A lowered error stops nothing, so it is never
+    /// named while an error that stops the run stands.
+    /// </summary>
+    private static CompilerDiagnostic? StoppedBy(
+        IReadOnlyList<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? severities) =>
+        diagnostics.FirstOrDefault(d => VerificationPipeline.StopsTheRun(d, severities))
+        ?? diagnostics.FirstOrDefault(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
 }
 
 /// <summary>
@@ -879,6 +918,15 @@ public sealed record DriverRun(
     /// the editor credits them to the outcome obligation (#302).</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
         new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The error that stopped the run before it executed anything, or null
+    /// when the run executed. Under a <c>trulic.json</c> that lowers an
+    /// error, it is the first error the project leaves one, not the first
+    /// raw one (#1276 pass 8, N19), so an entry the run could not run names
+    /// what stopped it.
+    /// </summary>
+    public CompilerDiagnostic? StoppedBy { get; init; }
 }
 
 /// <summary>

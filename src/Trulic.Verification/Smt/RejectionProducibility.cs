@@ -83,7 +83,7 @@ internal static class RejectionProducibility
             foreach (var path in bodyPaths)
                 if (path is { Count: 0 }) return Verdict.Producible;
 
-        using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
         // The proof tier's inliner: a `check` or a body guard on the path to a
         // rejection site may call a same-module function (#897).
         var exprEncoder = SmtEncoder.ForModuleVc(ctx, analysis);
@@ -98,7 +98,7 @@ internal static class RejectionProducibility
             var sort = SmtTypeMapping.SortFor(ctx, baseName);
             var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
             env[param.Name] = c;
-            AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type.Name, c, assumptions);
+            AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type, c, assumptions);
         }
 
         var anyUnknown = false;
@@ -159,10 +159,10 @@ internal static class RejectionProducibility
 
     private static void AssumeAliasChecks(
         Context ctx, SmtExprEncoder enc, ModuleAnalysis analysis,
-        string typeName, Expr value, List<BoolExpr> assumptions)
+        TypeRef type, Expr value, List<BoolExpr> assumptions)
     {
         var aliasEnv = new Dictionary<string, Expr>(System.StringComparer.Ordinal) { ["value"] = value };
-        foreach (var clause in analysis.CollectInheritedChecks(typeName))
+        foreach (var clause in analysis.AliasChecksOf(type))
         {
             try
             {

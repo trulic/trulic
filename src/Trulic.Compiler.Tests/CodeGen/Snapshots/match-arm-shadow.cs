@@ -729,14 +729,14 @@ using Trulic.Runtime;
 namespace Test.MatchArmShadow;
 
 /// <summary>
-/// A shape check&apos;s condition is inlined into TWO generated scopes: the
-/// instance Validate() (which declares <c>var errors</c>) and the boundary
-/// parser&apos;s ParseAt (which declares <c>errors</c> AND one local per field) — a
-/// binder named <c>errors</c> collides in both and is renamed once.
+/// A shape check&apos;s condition is inlined into several generated scopes: the
+/// run-time guard, <c>Create</c>, and the boundary parser&apos;s ParseAt (which
+/// declares <c>errors</c> AND one local per field) — a binder named <c>errors</c>
+/// collides there and is renamed once for all of them.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
-    Shape Content) : global::System.IComparable<Box>
+    Shape Content) : global::System.IComparable<Box>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Box? other)
     {
@@ -766,17 +766,88 @@ public sealed record Box(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    public global::System.Collections.Generic.IReadOnlyList<string> Validate()
+
+
+    // The validating constructor (§3.6): the first check the arguments fail throws.
+    private readonly bool __guarded = __Guard(Content);
+
+    [global::System.ThreadStatic] private static int __unguarded;
+
+    private static bool __Guard(Shape Content)
     {
-        global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();
+        if (__unguarded > 0) return true;
         if (!(Content switch
         {
             Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
             _ => true,
-        })) errors.Add("Validation failed");
-        return errors;
+        }))
+            throw new global::Trulic.Runtime.RecordValidationException(
+                new global::Trulic.Runtime.ValidationError("Box", "Custom:Unknown", null),
+                "Unknown", null, null,
+                "Not a valid Box",
+                rejection: null);
+        return true;
     }
 
+    /// <summary>The record, or the rejection of the first check its fields fail.</summary>
+    public static global::Trulic.Runtime.Result<Box, string> Create(Shape Content)
+    {
+        if (!(Content switch
+        {
+            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
+            _ => true,
+        }))
+            return global::Trulic.Runtime.Result.Error<Box, string>("circle radius must be non-negative");
+        __unguarded++;
+        try { return global::Trulic.Runtime.Result.Ok<Box, string>(new Box(Content)); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>This value, after every check has run over it again: Trulic's
+    /// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Box __Rechecked()
+    {
+        __Guard(this.Content);
+        return this;
+    }
+
+    /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Box __Land(Shape Content, global::System.Func<object, bool> __accepts)
+    {
+        try { return new Box(Content); }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Box __Landed(global::System.Func<object, bool> __accepts)
+    {
+        try { __Guard(this.Content); return this; }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Box __Unguarded(global::System.Func<Box> build)
+    {
+        __unguarded++;
+        try { return build(); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Box value)
+    {
+        if (value is null) return;
+        value.__Rechecked();
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
 
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<Box> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -804,7 +875,7 @@ public sealed record Box(
             Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
             _ => true,
         })) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Content"), "Custom:Unknown"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Content)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>((draft ? __Unguarded(() => new Box(Content)) : new Box(Content))) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 }
 

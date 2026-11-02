@@ -1,8 +1,8 @@
 module Probe
 
-// A call TRULIC2119 does not reach: `Analysis/CallCapabilityAnalyzer` states
-// which scopes those are and why. The emitter threads no capability here, so
-// the host refuses the call.
+// A declaration's check holds no capability: it runs wherever a value of the
+// type is built, so TRULIC2119 refuses the call. Before #979 closed it, the
+// call reached the host, which refused it (CS7036).
 
 contextual Ready(n: Integer): Boolean using [Moment]
   verify "ready" { (1, moment: "2026-01-01T00:00:00Z") == true }

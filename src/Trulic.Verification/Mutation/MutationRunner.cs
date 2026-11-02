@@ -318,13 +318,15 @@ internal sealed class MutationRunner : IMutationRunner
         // Analysis gate: a variant the type system rejects is Distinguished
         // (ByAnalysis) WITHOUT ever being compiled or executed — it is
         // evidence about the type system and leaves the denominator. It is
-        // judged at the severities the system configures, as the build is: an
-        // error the system lowers is in every variant, and read raw it
-        // rejected them all, so no survivor was ever reported (#1276).
+        // judged as the build judges it, at the severities the system
+        // configures: an error the system lowers is in every variant, and read
+        // raw it rejected them all, so no survivor was ever reported (#1276);
+        // a warning the system raises to an error rejects the variant, as it
+        // fails the build (pass 8, N17).
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var analysis = SemanticAnalyzer.Analyze(
             substituted, variantConfig, baseline.AbsolutePaths, baseline.ConfigDirectory);
-        var analysisRejected = Internal.VerificationPipeline.HasEffectiveErrors(analysis.Diagnostics, variantConfig);
+        var analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
         // The landing gate (#751) is part of the build: a variant whose target
         // lands a value Z3 cannot prove valid (TRULIC3020) is rejected as an
         // ill-typed one is, judged per variant.
@@ -676,25 +678,34 @@ internal sealed class MutationRunner : IMutationRunner
 
     /// <summary>
     /// Whether every landing the variant's target makes proves (#751): the
-    /// landings in the target function, or, for a mutated alias, every landing
-    /// in its module and in each module that imports it, directly or through
-    /// another, since each one may be read against the alias's checks.
+    /// landings in the target function, or, for a mutated alias, shape or
+    /// entity with checks, every landing in its module and in each module that
+    /// imports it, directly or through another, since each one may be read
+    /// against the type's checks. A shape's or an entity's variant also owes
+    /// its transition arrows' proofs (S6b): an arrow whose update no longer
+    /// keeps the record's checks does not build.
     /// </summary>
     private static bool TargetLandingsProve(
         List<ModuleDecl> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         CancellationToken cancellationToken)
     {
         var target = variant.TargetFqn;
-        var aliasTarget = variant.Module.Declarations.OfType<TypeAliasDecl>()
-            .Any(alias => string.Equals($"{variant.Module.Name}.{alias.Name}", target, StringComparison.Ordinal));
+        bool Named(string name) => string.Equals($"{variant.Module.Name}.{name}", target, StringComparison.Ordinal);
+        var typeTarget = variant.Module.Declarations.Any(declaration => declaration switch
+        {
+            TypeAliasDecl alias => Named(alias.Name),
+            _ => AliasRejectionKinds.CheckedRecordOf(declaration) is { } record && Named(record.Name),
+        });
         var judged = new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name };
-        if (aliasTarget)
+        if (typeTarget)
             ImportersOf(modules, judged);
         var subjects = ModuleVcGenerator.CollectSubjects(
                 modules, modulePaths, judged,
                 cancellationToken: cancellationToken)
             .Where(subject => subject.Claim == ModuleVcClaim.AliasLanding
-                && (aliasTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal)))
+                    && (typeTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal))
+                || subject.Claim == ModuleVcClaim.InvariantPreservation
+                    && subject.TargetFunction.StartsWith(target + ".", StringComparison.Ordinal))
             .ToList();
         if (subjects.Count == 0)
             return true;

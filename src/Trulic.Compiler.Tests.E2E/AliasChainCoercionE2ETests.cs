@@ -126,7 +126,7 @@ public class AliasChainCoercionE2ETests
 
         var doc = assembly.GetType("Chain.Cell.Doc");
         Assert.NotNull(doc);
-        var example = doc!.GetField("D", BindingFlags.Public | BindingFlags.Static);
+        var example = doc!.GetProperty("D", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(example);
 
         // Unwrap `H{depth-1}` → … → `H0` → long. A cast that landed on the

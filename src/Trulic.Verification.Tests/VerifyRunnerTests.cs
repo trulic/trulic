@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -985,6 +987,38 @@ public class VerifyRunnerTests : IDisposable
             "reclaimed by GC after Unload — otherwise repeated runs leak.");
     }
 
+    [Fact]
+    public async Task TheLoadContextObserver_SeesOnlyItsOwnFlow()
+    {
+        WriteSource("test.trulic", """
+            module Test.ALCObserver
+
+            pure One(): Integer
+              verify "one" {
+                () == 1
+              }
+            {
+              return 1;
+            }
+            """);
+
+        var seen = 0;
+        using (VerifyRunner.ObserveLoadContextsForTests(_ => Interlocked.Increment(ref seen)))
+        {
+            // A run in another flow, as a parallel test collection makes. It
+            // runs on a pool thread: a thread of its own would run generated
+            // code and then exit, which ADR-0043 forbids.
+            Task other;
+            using (ExecutionContext.SuppressFlow())
+                other = Task.Run(() => VerifyRunner.Run(_tempDir));
+            await other;
+            Assert.Equal(0, seen);
+
+            VerifyRunner.Run(_tempDir);
+            Assert.Equal(1, seen);
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference RunAndGetLoadContextWeakRef(string dir)
     {
@@ -993,16 +1027,8 @@ public class VerifyRunnerTests : IDisposable
         // collectible-ALC test pattern from the BCL — strong references
         // would defeat the GC reclamation we're trying to prove.
         AssemblyLoadContext? captured = null;
-        void Handler(AssemblyLoadContext alc) => captured = alc;
-        VerifyRunner.__LoadContextCreatedForTests += Handler;
-        try
-        {
+        using (VerifyRunner.ObserveLoadContextsForTests(alc => captured = alc))
             VerifyRunner.Run(dir);
-        }
-        finally
-        {
-            VerifyRunner.__LoadContextCreatedForTests -= Handler;
-        }
 
         Assert.NotNull(captured);
         Assert.True(captured!.IsCollectible,

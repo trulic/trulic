@@ -64,6 +64,14 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             _bindings = new List<BindingValue>();
     }
 
+    /// <summary>
+    /// The text a call record holds for a value whose rendering threw: the
+    /// type of what it threw. The record is rendered after the run, outside the
+    /// run's own failure handling, and it is diagnostic only, so a failure to
+    /// render names itself and changes neither the row nor the rows after it.
+    /// </summary>
+    internal static string Unrenderable(Type failure) => $"<{failure.Name} rendering the value>";
+
     public DateTimeOffset Now { get; }
     public Guid CauseId { get; }
     public Trulic.Runtime.Collation Collation { get; }
@@ -171,13 +179,24 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                 BodyEntered: bodyEntered,
                 LastLine: bodyEntered ? Line : 0,
                 Exit: exit,
-                Result: exit == CallExit.Threw && Result is Exception thrown ? thrown.Message : Render(Result),
+                Result: exit == CallExit.Threw && Result is Exception thrown ? MessageOf(thrown) : Render(Result),
                 PathFrom: PathFrom,
                 PathTo: PathTo ?? pathEnd);
         }
 
-        private static string Render(object? value) =>
-            Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
+        // A host value's formatting, or an exception's message, may throw;
+        // the record names that failure instead (Unrenderable).
+        private static string Render(object? value)
+        {
+            try { return Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent; }
+            catch (Exception failure) { return Unrenderable(failure.GetType()); }
+        }
+
+        private static string MessageOf(Exception thrown)
+        {
+            try { return thrown.Message; }
+            catch (Exception failure) { return Unrenderable(failure.GetType()); }
+        }
     }
 
     /// <summary>

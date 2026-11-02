@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>, IComparable, IFormattable
+public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>, IComparable, IFormattable, IHeldValues
 {
     private readonly T _value;
     private readonly bool _isSome;
@@ -18,6 +18,11 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>
     public bool IsSome => _isSome;
 
     public bool IsNone => !_isSome;
+
+    void IHeldValues.RecheckHeld()
+    {
+        if (_isSome) EntryVerify.Value(_value);
+    }
 
     public T Value => _isSome
         ? _value

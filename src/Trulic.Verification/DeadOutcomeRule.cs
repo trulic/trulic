@@ -31,7 +31,17 @@ public static class DeadOutcomeRule
     /// <param name="Function">The function, as written (pre-normalization), so its locations are the source's.</param>
     /// <param name="Key">The dead outcome.</param>
     /// <param name="Diagnostic">The TRULIC3022 diagnostic.</param>
-    public sealed record Finding(int ModuleIndex, FunctionDecl Function, OutcomeKey Key, CompilerDiagnostic Diagnostic);
+    public sealed record Finding(int ModuleIndex, FunctionDecl Function, OutcomeKey Key, CompilerDiagnostic Diagnostic)
+    {
+        /// <summary>
+        /// Where the dead code ends (end-exclusive, as
+        /// <see cref="AstNode.End"/>), from the diagnostic's location: the
+        /// branch body, the match arm, the guard condition, or for the code
+        /// after an <c>if</c> the rest of the block that holds it. The editor
+        /// greys that span. Null when the source has no end there.
+        /// </summary>
+        public SourceLocation? End { get; init; }
+    }
 
     /// <summary>
     /// <see cref="Dead"/>: every outcome Z3 proved dead, by target
@@ -57,6 +67,9 @@ public static class DeadOutcomeRule
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        // A solver reads its cancellation from this scope, so without it a
+        // cancelled run waited out the query in flight (Copilot r4439292429).
+        using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate)>();
@@ -104,8 +117,8 @@ public static class DeadOutcomeRule
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
-                if (Describe(written, sites, keys, outcome) is { } diagnostic)
-                    findings.Add(new Finding(module, written, outcome.Key, diagnostic));
+                if (Describe(written, sites, keys, outcome) is (var diagnostic, var end))
+                    findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end });
             }
         }
         return new Output(dead, findings);
@@ -123,7 +136,7 @@ public static class DeadOutcomeRule
         return LogicHasher.Combine(LogicHasher.NodeHash(function), EvidenceLocationFingerprint.Of(function));
     }
 
-    private static CompilerDiagnostic? Describe(
+    private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? Describe(
         FunctionDecl fn,
         DecisionSites sites,
         HashSet<OutcomeKey> dead,
@@ -135,18 +148,19 @@ public static class DeadOutcomeRule
         {
             case BranchSiteKind.If when sites.Ifs.TryGetValue(site, out var ifNode):
             {
-                var (what, at) = (ifNode, key.OutcomeId) switch
+                var (what, at, end) = (ifNode, key.OutcomeId) switch
                 {
-                    (IfStatement s, 1) => ("then branch", s.ThenBlock.Location),
-                    (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location),
-                    (IfStatement s, _) => (
-                        $"code after the `if` on line {s.Location.Line}",
-                        sites.Following.GetValueOrDefault(s)?.Location ?? s.Location),
-                    (IfExpr e, 1) => ("then branch", e.ThenBranch.Location),
-                    (IfExpr e, _) => ("else branch", e.ElseBranch.Location),
-                    _ => ("branch", site),
+                    (IfStatement s, 1) => ("then branch", s.ThenBlock.Location, s.ThenBlock.End),
+                    (IfStatement { ElseBlock: { } e }, _) => ("else branch", e.Location, e.End),
+                    (IfStatement s, _) => sites.Following.GetValueOrDefault(s) is { } following
+                        ? ($"code after the `if` on line {s.Location.Line}", following.Location,
+                            EndOfBlockHolding(fn.Body, s) ?? following.End)
+                        : ($"code after the `if` on line {s.Location.Line}", s.Location, null),
+                    (IfExpr e, 1) => ("then branch", e.ThenBranch.Location, e.ThenBranch.End),
+                    (IfExpr e, _) => ("else branch", e.ElseBranch.Location, e.ElseBranch.End),
+                    _ => ("branch", site, (SourceLocation?)null),
                 };
-                return Report(fn, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it.");
+                return (Report(fn, at, $"{fn.Name}: {what} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), end);
             }
             case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
             {
@@ -154,8 +168,9 @@ public static class DeadOutcomeRule
                     || !MatchArmSubsumption.LiveArms(match).Any(a => a.Index == key.OutcomeId))
                     return null;
                 var arm = match.Arms[key.OutcomeId];
-                return Report(fn, arm.Location,
-                    $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it.");
+                return (Report(fn, arm.Location,
+                    $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."),
+                    arm.End);
             }
             case BranchSiteKind.Guard when sites.Guards.TryGetValue(site, out var guarded):
             {
@@ -165,12 +180,28 @@ public static class DeadOutcomeRule
                 if (key.OutcomeId / 2 >= leaves.Count) return null;
                 var leaf = leaves[key.OutcomeId / 2];
                 var (verdict, side) = key.OutcomeId % 2 == 0 ? ("always true", "false") : ("never true", "true");
-                return Report(fn, leaf.Location,
-                    $"{fn.Name}: guard condition (line {leaf.Location.Line}) is {verdict}: {Reason(outcome, $"that makes it {side}")}. Remove it.");
+                return (Report(fn, leaf.Location,
+                    $"{fn.Name}: guard condition (line {leaf.Location.Line}) is {verdict}: {Reason(outcome, $"that makes it {side}")}. Remove it."),
+                    leaf.End);
             }
             default:
                 return null;
         }
+    }
+
+    /// <summary>Where the block whose statements hold <paramref name="ifs"/>
+    /// closes: at its <c>}</c>, so the span holds the last statement's
+    /// <c>;</c>, which a statement's own end leaves out. Everything after a
+    /// dead fall-through of the <c>if</c> up to there is the dead code.</summary>
+    private static SourceLocation? EndOfBlockHolding(AstNode? node, IfStatement ifs)
+    {
+        if (node is null) return null;
+        if (node is Block { End: { Column: > 1 } closing } block && block.Statements.Any(s => ReferenceEquals(s, ifs)))
+            return new SourceLocation(closing.Line, closing.Column - 1);
+        foreach (var child in AstWalk.Children(node))
+            if (EndOfBlockHolding(child, ifs) is { } end)
+                return end;
+        return null;
     }
 
     private static CompilerDiagnostic Report(FunctionDecl fn, SourceLocation at, string message) =>
