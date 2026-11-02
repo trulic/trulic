@@ -188,8 +188,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
             if (rootEntry.Path is not null)
             {
+                // trulic.json's own diagnostics are reported as written, as
+                // `trulic compile` prints them: the overrides it states cannot
+                // lower what it reports about itself (#1276 pass 8, N16).
                 foreach (var diag in rootEntry.Diagnostics)
-                    allDiagnostics.Add((diag, rootEntry.Path, rootEntry.Text));
+                {
+                    spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
+                        DescriptorFor(diag), LocationFor(diag, rootEntry.Path, rootEntry.Text), diag.Message));
+                }
                 config = rootEntry.Config;
                 // The directory holding trulic.json anchors a relative
                 // module_names root (ADR-0014).
@@ -256,7 +262,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // leaves an error does, and a suggestion escalated to error does
             // not stop it (it was never an error in the program). An error in
             // trulic.json itself stops codegen whatever it says, as it stops
-            // the CLI before it reads any source.
+            // the CLI before it reads any source; it was reported above.
             var hasErrors = rootEntry.Diagnostics?.Any(static d => d.Severity == CompilerSeverity.Error) == true;
             foreach (var (diag, path, text) in allDiagnostics)
             {
