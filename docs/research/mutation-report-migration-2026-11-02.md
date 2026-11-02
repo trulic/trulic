@@ -111,8 +111,14 @@ These results confirm the source-form hypothesis, including the compiler, LSP an
 
 ## Approval and publication boundary
 
-Sol 6.1 high approves the behavior after two review rounds. R1 is resolved; no blocker, should or nit remains. Local review reads the full patch and the R1 delta; it does not substitute for Copilot or required CI. The separate Windows repair is integrated from main rather than duplicated. Post-rebase affected checks and final artifact hashes are recorded below before publication. GitHub review and CI results belong to the PR's final head.
+Sol 6.1 high approves the behavior after two review rounds. R1 is resolved; no blocker, should or nit remains. Local review reads the full patch and the R1 delta; it does not substitute for Copilot or required CI. The separate Windows repair is integrated from main rather than duplicated. Post-rebase affected checks pass as recorded below. GitHub review and CI results belong to the PR's final head.
 
 Final source/configuration manifest SHA-256 (canonical Git blobs): `827a85cb92080229e4e1421d370a84fcc1369e2b199481ec7a8b579ec1532f27`.
 Implementation diff SHA-256 against #1298, excluding research artifacts: `5e9e4b0e4b0273794bd43aa44a396692c9552f969b645ca73a5c38b116eb5b1a`.
 Per-file hashes and the source commit are retained in `final-source-manifest.json`; report-only commits do not change these inputs.
+
+## Post-rebase local advancement checks
+
+On the publication source, the full sampled Windows E2E run passes 46,872/46,872, exit zero, with no skip or abort. The new Windows diagram selection passes 30/30. This includes the separate upstream repair and all new report cases. The native Trulic build passes again: 1,098 verified and one inherited excluded refusal, 1,099 total; zero changed mutation declarations and zero new survivors. Canonical format and normal regenerated docs/baseline drift checks both exit zero. The seven-project Linux evidence remains applicable to unchanged consumers; Windows bridge checks cover the upstream Mermaid/fixture delta.
+
+Two independent review rounds approve the migration behavior. The final report and chart only transcribe recorded evidence. Copilot and required GitHub CI remain external publication gates; their final-head outcomes are recorded on the PR.
