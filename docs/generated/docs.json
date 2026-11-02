@@ -3792,24 +3792,6 @@
                   "type": "String"
                 }
               ]
-            },
-            {
-              "name": "Unexpected",
-              "fields": [
-                {
-                  "name": "Extern",
-                  "type": "String"
-                },
-                {
-                  "name": "ExceptionType",
-                  "type": "String"
-                },
-                {
-                  "name": "Detail",
-                  "type": "String"
-                }
-              ],
-              "injected": true
             }
           ]
         }

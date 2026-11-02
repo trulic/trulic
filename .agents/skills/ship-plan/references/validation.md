@@ -48,3 +48,35 @@ Reviewers inspect this evidence before repeating tests. Run additional checks
 only for a concrete gap, invalidated assumption, or reproduction. A compact
 summary is navigation to complete evidence, not a substitute for inspecting the
 relevant failures or proving that a gate completed.
+
+## Local CI gate
+
+Run the gate on the exact head that the PR will publish, after the local loop
+approves and after the rebase onto `origin/main`. Its purpose is that full CI
+on GitHub only confirms a result already seen locally.
+
+The workflow files under `.github/workflows/` are the source of truth. Read the
+`pull_request` jobs in `dotnet-tests.yml`, `analyzer.yml`, and `extension.yml`,
+and run the steps of each job that the change can affect:
+
+- Build and test in Release (`-c Release`), not Debug. IL-reading gates can
+  differ between the two.
+- Set `TRULIC_GRIDS=sampled`, as CI does on a pull request.
+- Always run the `dotnet-tests.yml` `suites` job's test projects, and the
+  `workflow-gates` filter.
+- Run the analyzer, extension, `trulic` (docs and baseline drift), and platform jobs
+  (`windows-collation`, `timezone`) when the change touches their inputs.
+
+Record the gate as one validation record per command, with the head SHA. A job
+that cannot run on this machine stays listed as not run, with the reason.
+
+The gate permits draft creation, Copilot review, and publication on that exact
+head when every applicable job passes, or when the only gaps are jobs that
+cannot run on this machine and a decision under the checkpoint mode explicitly
+authorizes those gaps. Record that authorization in `state.md` and name each
+gap in the PR body. An authorized gap remains unrun locally; it is not a pass.
+A failed runnable job blocks advancement. Required CI must pass on the current
+head before merge, including jobs that could not run locally.
+
+When a later edit invalidates part of the gate, rerun the affected part before
+the push and refresh any authorization for remaining machine gaps.
