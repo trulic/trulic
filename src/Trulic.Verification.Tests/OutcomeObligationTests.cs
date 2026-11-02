@@ -98,11 +98,11 @@ public sealed class OutcomeObligationTests : IDisposable
     [Fact]
     public void AnUntakenOutcome_SaysWhatTakesIt()
     {
-        var finding = Run(TwelveArms).Diagnostics.First(d => d.Code == DiagnosticCodes.UntakenOutcome);
+        const string help = "add a verify row whose path takes it, or a `verify … forall` claim that reaches it; "
+            + "a row of a function that calls `Classify` counts too";
         Assert.Equal(
-            "add a verify row whose path takes it, or a `verify … forall` claim that reaches it; "
-            + "a row of a function that calls `Classify` counts too",
-            finding.Help);
+            Enumerable.Repeat((DiagnosticCodes.UntakenOutcome, (string?)help), 11),
+            Run(TwelveArms).Diagnostics.Select(d => (d.Code, d.Help)));
     }
 
     /// <summary>
@@ -166,7 +166,7 @@ public sealed class OutcomeObligationTests : IDisposable
 
         Assert.Equal(
             ["TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = 8) reach it: `trulic compile fix` adds the row `(8) == ___`, and the expected value is yours to state"],
-            Errors(run).Where(e => e.StartsWith("TRULIC3005", StringComparison.Ordinal)));
+            Errors(run));
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
         Assert.Equal(
             ["9:If#0 ByExample meets=False", "9:If#1 ByExample meets=True"],
@@ -454,7 +454,7 @@ public sealed class OutcomeObligationTests : IDisposable
                 "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
                 "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
-            Errors(run).Where(e => e.StartsWith("TRULIC3005", StringComparison.Ordinal)));
+            Errors(run));
         // The compound guard is one site: `a` false and true, then `b` false
         // (which leaves the match, so dead) and true.
         Assert.Equal(
@@ -502,6 +502,16 @@ public sealed class OutcomeObligationTests : IDisposable
             """);
 
         Assert.Empty(Errors(run));
-        Assert.Contains("17:20:Guard#0 Dead", Outcomes(run, "Test.Variants.Score"));
+        Assert.Equal(
+            [
+                "15:10:Match#0 ByExample",
+                "15:10:Match#1 ByExample",
+                "15:10:Match#2 ByExample",
+                "16:20:Guard#0 ByExample",
+                "16:20:Guard#1 ByExample",
+                "17:20:Guard#0 Dead",
+                "17:20:Guard#1 ByExample",
+            ],
+            Outcomes(run, "Test.Variants.Score"));
     }
 }
