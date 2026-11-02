@@ -110,7 +110,10 @@ internal sealed class MutationOracleIndex
     /// The (branchId, outcomeId) steps every execution reaching the
     /// variant's edited site must have recorded: for each instrumented
     /// decision of the mutated declaration whose outcome span contains the
-    /// site, the containing outcome. Sites outside every recorded outcome
+    /// site, the containing outcome. A guard names none: its leaf runs
+    /// whichever side it takes, so a site in it needs neither side, and an
+    /// arm's or row's span is its body, so a site in its pattern or guard
+    /// needs no arm (review r4438976701). Sites outside every recorded outcome
     /// span (straight-line positions, check clauses, spans the parser left
     /// open) contribute nothing — the documented over-approximation: such a
     /// site is treated as reached by every row that reaches the declaration,
@@ -127,6 +130,7 @@ internal sealed class MutationOracleIndex
         var required = new List<(int, int)>();
         foreach (var site in sites)
         {
+            if (site.Kind == BranchSiteKind.Guard) continue;
             foreach (var outcome in site.Outcomes)
             {
                 if (outcome.End is not { } end) continue;

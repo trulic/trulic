@@ -692,6 +692,75 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(2, stage.Invocations);
     }
 
+    // Rows run code inside outcomes no row takes: a guard leaf runs whichever
+    // side it takes, and the guard and pattern of an arm, and the pattern of
+    // a table row, run whenever the match or table tries it.
+    private const string RunButUntakenSource = """
+        module Probe.MutationRunButUntaken
+
+        pure Pick(n: Integer): Integer
+          verify "pick" {
+            (0) == 1
+          }
+        {
+          return match n {
+            _ when n >= 0 => 1
+            _ => 0
+          };
+        }
+
+        pure Big(n: Integer): Integer
+          verify "big" {
+            (0) == 0
+          }
+        {
+          return match n {
+            _ when n > 10 => 2
+            _ => 0
+          };
+        }
+
+        pure Band(n: Integer): Integer
+          verify "band" {
+            (5) == 1
+          }
+        {
+          return table (n) {
+            (< 0) => 0
+            (_) => 1
+          };
+        }
+        """;
+
+    /// <summary>
+    /// Only a variant in code that runs when the untaken outcome is taken is
+    /// left out (review r4438976701, N5): the `&gt;=` of a guard whose false
+    /// side no row takes, the `&gt;` of an arm no row takes, and the `&lt;` of a
+    /// table row no row takes all run under the one row, so each is mutated
+    /// and judged. The outcome's span named the first side of a leaf, and
+    /// the whole arm or row with its pattern and guard.
+    /// </summary>
+    [Fact]
+    public void AVariantThatARowRuns_InsideAnUntakenOutcomesDecision_IsMutated()
+    {
+        var baseline = Baseline(RunButUntakenSource);
+        using var runner = new MutationRunner(new CountingStage());
+        var report = runner.Run(baseline);
+
+        Assert.Equal(
+            ["Probe.MutationRunButUntaken.Band", "Probe.MutationRunButUntaken.Big", "Probe.MutationRunButUntaken.Pick"],
+            baseline.UntakenOutcomes.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "Pick 8:10 GuardDeletion _ when n >= 0 -> _",
+                "Pick 9:12 RelationalSwap >= -> >",
+                "Big 19:10 GuardDeletion _ when n > 10 -> _",
+                "Big 20:12 RelationalSwap > -> >=",
+                "Band 31:6 RelationalSwap < -> <=",
+            ],
+            report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
+    }
+
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {

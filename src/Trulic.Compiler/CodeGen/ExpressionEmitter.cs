@@ -77,11 +77,12 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Registers a match's decision point with the branch-table collector —
     /// shared by the statement and expression lowerings so both report the
-    /// same (branchId → arm span) shape for coverage.
+    /// same (branchId → arm body span) shape for coverage. The span is the
+    /// body's: the pattern and guard run whenever the match tries the arm.
     /// </summary>
     private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Match, match.Location,
-            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
+            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Body.Location, a.Arm.Body.End))]));
 
     /// <summary>
     /// The match arms actually emitted, dropping statically-unreachable ones so
@@ -6432,7 +6433,7 @@ public static partial class ExpressionEmitter
         if (_emitBranchTracking)
         {
             BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, BranchSiteKind.Table, table.Location,
-                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Location, row.End))]));
+                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Result.Location, row.Result.End))]));
         }
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();
