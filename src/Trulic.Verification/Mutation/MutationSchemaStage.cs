@@ -37,7 +37,8 @@ internal static class MutationSchemaStage
     {
         // Host C# can keep state across rows and call any emitted method, and
         // no syntax walk proves it does not, so a scope with host code loads per variant.
-        if (VerificationPipeline.CollectExternImplSources(scope.Modules, scope.ModulePaths, out _, out _).Count > 0)
+        // The same test as MutationScope.RunIndicesOf, so a batch never sees a run set wider than its scope.
+        if (scope.Modules.Any(module => module.ImplPaths.Count > 0))
             return SchemaBatch.Empty;
         var analyzed = SemanticAnalyzer.Analyze(
             scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory).Modules.ToList();

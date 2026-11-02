@@ -194,8 +194,9 @@ internal sealed class MutationRunner : IMutationRunner
             MaxDegreeOfParallelism = Math.Max(1, options.MaxDegreeOfParallelism),
             CancellationToken = cancellationToken,
         };
+        var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
         var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
-            .ToDictionary(m => m, m => MutationScope.Of(baseline, m));
+            .ToDictionary(m => m, m => MutationScope.Of(baseline, m, hostNames));
         // Prepare every variant first, so one batch per scope can serve the ones that reach execution.
         var prepared = new object[ordered.Count];
         Parallel.For(0, ordered.Count, parallelOptions, index =>

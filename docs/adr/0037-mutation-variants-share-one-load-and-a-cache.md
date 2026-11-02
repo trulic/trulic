@@ -6,10 +6,12 @@ amended: 2026-11-02
 
 > **Amendment 2026-11-02 (#1014).** A variant runs over its *scope*: the
 > mutated module, every module that imports it directly or through another,
-> and every module those import (`MutationScope`). Analysis reads one more
-> kind of module: an extern that returns `Result<T, E>` gives every error named
-> `E` its `Unexpected` case, in every module analyzed, so the scope also holds
-> the module of each such extern and what it imports. The variant's analysis
+> and every module those import (`MutationScope`). Host C# can call a module
+> with no Trulic import, so an extern module whose impl files name a module's
+> last name segment as an identifier counts as an importer of that module. Analysis reads one more
+> kind of module: an extern that returns `Result<T, E>` gives the error that
+> `E` resolves to its `Unexpected` case, so the scope also holds the module of
+> each extern that does so for an error of the scope, and what it imports. The variant's analysis
 > and landing proofs read the scope alone. Its emit, compile and rows read the
 > scope too, except where the scope holds host C#: host C# can name any
 > emitted module, so that variant compiles and runs over the whole system,
@@ -25,8 +27,10 @@ amended: 2026-11-02
 > with the server collector (also #1014), and a byte-identical
 > `mutation-baseline.json`. A row of a module outside the scope whose subject
 > calls a function of the mutated declaration's name no longer counts among
-> the variant's oracle rows; it could not reach the variant, so no verdict
-> changes. See the #1014 PR for the method.
+> the variant's oracle rows. It could not reach the variant, so only the
+> counts change, except that a variant whose only candidate rows were such
+> entangled rows is now Indistinguishable, not NoIndependentOracle. See the
+> #1014 PR for the method.
 
 > **Amendment 2026-10-21 (#922).** Mutation is a step of `trulic compile`;
 > `compile mutate` and its `--no-cache` flag are removed, so the outcome cache

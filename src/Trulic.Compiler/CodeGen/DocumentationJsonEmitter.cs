@@ -53,14 +53,12 @@ public static class DocumentationJsonEmitter
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
             // #380: the effective error surface includes variants codegen
-            // injects — `Unexpected` into any union an extern rejects.
+            // injects — `Unexpected` into each error an extern's Result names.
             // Computed across all modules so a union shared by externs in
             // different modules still shows the injected variant. The doc
             // artifact must agree with codegen, or the verified contract
             // understates the real error surface.
-            var allFunctions = modules
-                .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-                .ToList();
+            var injected = ExternContracts.InjectedErrors(modules);
 
             // #406 / ADR-0017: tag names whose sample values and verify literals
             // are always redacted from the artifact, collected across the whole
@@ -73,7 +71,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, moduleLookup, externTaint, config, allFunctions, redactingTagNames, verificationStatus, buildTrust, inferred);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -201,7 +199,7 @@ public static class DocumentationJsonEmitter
         Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
-        IReadOnlyList<FunctionDecl> allFunctions,
+        HashSet<(string Module, string Name)> injected,
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
@@ -280,7 +278,7 @@ public static class DocumentationJsonEmitter
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         w.WriteStartArray("errors");
         foreach (var e in errors)
-            WriteError(w, e, allFunctions);
+            WriteError(w, module.Name, e, injected);
         w.WriteEndArray();
 
         // Shapes
@@ -668,15 +666,16 @@ public static class DocumentationJsonEmitter
 
     private static void WriteError(
         Utf8JsonWriter w,
+        string declaringModule,
         ErrorDecl error,
-        IReadOnlyList<FunctionDecl> allFunctions)
+        HashSet<(string Module, string Name)> injected)
     {
         // #380: render the *effective* variants — declared plus any codegen
         // injects — so the doc artifact matches the emitted error surface.
         var declaredNames = new HashSet<string>(
             error.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
         var effectiveVariants = ExternContracts.GetEffectiveErrorVariants(
-            error.Name, error.Variants, allFunctions);
+            declaringModule, error.Name, error.Variants, injected);
         var injectedNames = new HashSet<string>(
             effectiveVariants.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
             System.StringComparer.Ordinal);

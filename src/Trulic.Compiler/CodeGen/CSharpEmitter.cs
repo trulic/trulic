@@ -371,13 +371,13 @@ public static class CSharpEmitter
 
         // Emit errors (same structure as unions). The effective declaration
         // scans externs across all visible modules — an extern in another
-        // module returning Result<_, ThisError> injects `Unexpected` here,
-        // matching the cross-module function set the analyzers use.
-        var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        // module whose Result<_, ThisError> resolves to this declaration
+        // injects `Unexpected` here, as the analyzers judge it.
+        var injected = ExternContracts.InjectedErrors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in errors)
         {
             var body = UnionEmitter.EmitError(
-                BuildEffectiveErrorDecl(visibleModules, decl), docCrefs);
+                BuildEffectiveErrorDecl(injected, module.Name, decl), docCrefs);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -534,18 +534,16 @@ public static class CSharpEmitter
         || type.TypeArgs.Any(TypeRefUsesDateOrTime);
 
     private static ErrorDecl BuildEffectiveErrorDecl(
-        IReadOnlyList<ModuleDecl> visibleModules,
+        HashSet<(string Module, string Name)> injected,
+        string declaringModule,
         ErrorDecl decl)
     {
-        var functions = visibleModules
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-            .ToList();
-        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
+        if (!ExternContracts.HasUnexpectedVariant(declaringModule, decl.Name, injected))
             return decl;
 
         return new ErrorDecl(
             decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
+            ExternContracts.GetEffectiveErrorVariants(declaringModule, decl.Name, decl.Variants, injected),
             decl.Doc,
             decl.Location);
     }

@@ -285,14 +285,20 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
-    public void AScopeOf_TakesTheModuleOfAnExternThatGivesItsErrorUnexpected()
+    public void AScopeOf_TakesTheModuleOfAnExternThatGivesAnErrorOfTheScopeUnexpected()
     {
-        // Ext returns Result<Integer, Oops>, so analysis gives App's own Oops its
-        // Unexpected case although App does not import Ext. Other declares no Oops.
+        // App imports Lib. Ext imports Lib too, and its Result<Integer, Oops> gives
+        // Lib's Oops its Unexpected case, so analysis of App needs Ext although App
+        // does not import it. Other declares its own Oops, which no extern reaches.
         List<ModuleDecl> modules =
         [
             Parse("""
                 module Probe.CoupledApp
+
+                import Probe.CoupledLib
+                """),
+            Parse("""
+                module Probe.CoupledLib
 
                 error Oops {
                   Bad
@@ -301,21 +307,22 @@ public sealed class MutationBatchTests : IDisposable
             Parse("""
                 extern module Probe.CoupledExt
 
+                import Probe.CoupledLib
+
                 public extern Get(n: Integer): Result<Integer, Oops>
                   because "a test double"
                 """),
             Parse("""
                 module Probe.CoupledOther
 
-                pure Same(n: Integer): Integer {
-                  return n;
+                error Oops {
+                  Bad
                 }
                 """),
         ];
 
-        Assert.Equal([0, 1], MutationScope.IndicesOf(modules, 0));
-        Assert.Equal([1], MutationScope.IndicesOf(modules, 1));
-        Assert.Equal([2], MutationScope.IndicesOf(modules, 2));
+        Assert.Equal([0, 1, 2], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([3], MutationScope.IndicesOf(modules, 3));
     }
 
     [Fact]
@@ -385,8 +392,51 @@ public sealed class MutationBatchTests : IDisposable
             .ToList();
 
         Assert.NotEmpty(lib);
-        // Lib's own two rows are the only judges; Twin's rows ran against Lib's variants before (#1014).
+        // Lib's own two rows are the only judges; Twin's rows counted among Lib's oracle rows before (#1014).
         Assert.All(lib, v => Assert.Equal(2, v.OracleRowCount + v.DisqualifiedRowCount));
+    }
+
+    [Fact]
+    public void AScopeOf_TakesHostCodeThatNamesTheModule_AsAnImporter()
+    {
+        // Caller's C# calls ScopeLib with no Trulic import; Client reaches ScopeLib through Caller.
+        var directory = Path.Combine(_tempDir, "host-names");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "Caller.impl.cs"), """
+            using Probe.ScopeLib;
+
+            namespace Probe.HostCaller;
+
+            public static partial class HostCallerFunctions
+            {
+                private static partial long Get__Impl(long n) => ScopeLibFunctions.Limit(n);
+            }
+            """);
+        List<ModuleDecl> modules =
+        [
+            Parse("module Probe.ScopeLib"),
+            Parse("""
+                extern module Probe.HostCaller impl "Caller.impl.cs"
+
+                public extern Get(n: Integer): Integer
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.HostClient
+
+                import Probe.HostCaller
+                """),
+            Parse("module Probe.HostOther"),
+        ];
+        var paths = modules.Select(m => Path.Combine(directory, m.Name + ".trulic")).ToList();
+
+        var hostNames = MutationScope.HostNamesOf(modules, paths);
+
+        Assert.Equal([0], hostNames[1]);
+        Assert.Equal([0], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([0, 1, 2], MutationScope.IndicesOf(modules, 0, hostNames));
+        Assert.Equal([0, 1, 2, 3], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 0, hostNames)));
+        Assert.Equal([3], MutationScope.IndicesOf(modules, 3, hostNames));
     }
 
     [Fact]

@@ -110,6 +110,49 @@ public class VariantDomainsTests
             domain!.PayloadOf("Unexpected")!.Select(f => f.Name));
     }
 
+    // An extern's Result error gives Unexpected to the ONE error it resolves
+    // to from the extern's module, not to every error that shares its name
+    // (#1014). App declares its own Oops and imports neither Ext nor Lib.
+    private const string SharedNameLib = """
+        module Test.SharedLib
+
+        error Oops {
+          Gone
+        }
+        """;
+
+    private const string SharedNameExt = """
+        extern module Test.SharedExt
+
+        import Test.SharedLib
+
+        public extern Fetch(key: String): Result<String, Oops>
+          because "a test double"
+        """;
+
+    private const string SharedNameApp = """
+        module Test.SharedApp
+
+        error Oops {
+          Bad
+        }
+        """;
+
+    [Fact]
+    public void AnExternsResultError_InjectsUnexpected_IntoTheErrorItResolvesTo_Only()
+    {
+        List<ModuleDecl> modules =
+            [TrulicParser.Parse(SharedNameLib), TrulicParser.Parse(SharedNameExt), TrulicParser.Parse(SharedNameApp)];
+
+        var injected = ExternContracts.InjectedErrors(modules);
+
+        Assert.Equal([("Test.SharedLib", "Oops")], injected);
+        Assert.Equal(["Gone", "Unexpected"], Names(VariantDomains.BuildIndex(modules[0], modules).Domains
+            .Single(d => d.Name == "Oops")));
+        Assert.Equal(["Bad"], Names(VariantDomains.BuildIndex(modules[2], modules).Domains
+            .Single(d => d.Name == "Oops")));
+    }
+
     [Fact]
     public void SymbolKeyed_ExternFaultBuiltIn_YieldsUnexpected()
     {

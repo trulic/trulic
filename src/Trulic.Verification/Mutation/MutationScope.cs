@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Ast;
+using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
@@ -10,14 +13,19 @@ namespace Trulic.Verification.Mutation;
 /// The modules a variant of one module can affect, and the modules they need
 /// to build: the module itself, every module that imports it directly or
 /// through another, and every module those import. Analysis reads one more
-/// kind of module: an extern that returns <c>Result&lt;T, E&gt;</c> gives
-/// every error named <c>E</c> its <c>Unexpected</c> case, matched by name in
-/// every module analyzed (<see cref="ExternContracts.HasUnexpectedVariant"/>),
-/// so the scope holds each such extern's module too. A variant is analyzed
+/// kind of module: an extern that returns <c>Result&lt;T, E&gt;</c> gives the
+/// error <c>E</c> resolves to its <c>Unexpected</c> case
+/// (<see cref="ExternContracts.InjectedError"/>), so the scope holds the
+/// module of each extern that injects into an error of the scope. A variant is analyzed
 /// over these modules alone (ADR-0037). The lists keep the baseline's module
 /// order.
 /// </summary>
 /// <remarks>
+/// Host C# needs no Trulic import to call a module: an impl file that names a
+/// module's last name segment as an identifier (a <c>using</c>, a qualified
+/// name, or its own namespace) can reach it, so the scope counts that host
+/// module as an importer (<see cref="HostNamesOf"/>). C# reaches a namespace
+/// only through such a token, because emitted code declares no global using.
 /// The variant compiles and runs over <see cref="RunIndices"/>. That is the
 /// scope, except where the scope holds host C#: host C# can name any emitted
 /// module, not only the ones its module imports, so then it is the whole
@@ -37,10 +45,16 @@ internal sealed record MutationScope(
 {
     /// <summary>The scope of <paramref name="baseline"/>'s module at
     /// <paramref name="moduleIndex"/>.</summary>
-    public static MutationScope Of(MutationBaseline baseline, int moduleIndex)
+    public static MutationScope Of(MutationBaseline baseline, int moduleIndex) =>
+        Of(baseline, moduleIndex, HostNamesOf(baseline.Modules, baseline.ModulePaths));
+
+    /// <summary>The scope of <paramref name="baseline"/>'s module at
+    /// <paramref name="moduleIndex"/>, given <see cref="HostNamesOf"/>.</summary>
+    public static MutationScope Of(
+        MutationBaseline baseline, int moduleIndex, IReadOnlyList<IReadOnlySet<int>> hostNames)
     {
         ArgumentNullException.ThrowIfNull(baseline);
-        var indices = IndicesOf(baseline.Modules, moduleIndex);
+        var indices = IndicesOf(baseline.Modules, moduleIndex, hostNames);
         var run = RunIndicesOf(baseline.Modules, indices);
         var runSet = run.ToHashSet();
         return new MutationScope(
@@ -98,7 +112,42 @@ internal sealed record MutationScope(
     /// <summary>A key equal for two scopes over the same modules.</summary>
     public string Key => string.Join(",", Indices);
 
-    internal static IReadOnlyList<int> IndicesOf(IReadOnlyList<ModuleDecl> modules, int moduleIndex)
+    /// <summary>
+    /// For each module, the other modules its host C# can name: those whose
+    /// last name segment is an identifier token of one of its impl files.
+    /// Empty for a module without host code.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlySet<int>> HostNamesOf(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> modulePaths)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(modulePaths);
+        var names = new IReadOnlySet<int>[modules.Count];
+        for (var i = 0; i < modules.Count; i++)
+        {
+            if (modules[i].ImplPaths.Count == 0)
+            {
+                names[i] = new HashSet<int>();
+                continue;
+            }
+            var identifiers = VerificationPipeline
+                .CollectExternImplSources([modules[i]], [modulePaths[i]], out _, out _)
+                .SelectMany(source => CSharpSyntaxTree.ParseText(source.SourceText).GetRoot().DescendantTokens())
+                .Where(token => token.IsKind(SyntaxKind.IdentifierToken))
+                .Select(token => token.ValueText)
+                .ToHashSet(StringComparer.Ordinal);
+            var index = i;
+            names[i] = Enumerable.Range(0, modules.Count)
+                .Where(j => j != index && identifiers.Contains(LastSegment(modules[j].Name)))
+                .ToHashSet();
+        }
+        return names;
+    }
+
+    private static string LastSegment(string moduleName) => moduleName[(moduleName.LastIndexOf('.') + 1)..];
+
+    internal static IReadOnlyList<int> IndicesOf(
+        IReadOnlyList<ModuleDecl> modules, int moduleIndex, IReadOnlyList<IReadOnlySet<int>>? hostNames = null)
     {
         var byName = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count; i++)
@@ -113,7 +162,8 @@ internal sealed record MutationScope(
         {
             added = false;
             for (var i = 0; i < modules.Count; i++)
-                if (!affected.Contains(i) && ImportsOf(i).Any(affected.Contains))
+                if (!affected.Contains(i)
+                    && (ImportsOf(i).Any(affected.Contains) || hostNames?[i].Any(affected.Contains) == true))
                     added |= affected.Add(i);
         }
         while (added);
@@ -129,18 +179,24 @@ internal sealed record MutationScope(
         }
         AddImports();
 
-        // An extern's Result error type gives every error of that name its Unexpected case.
+        // An extern gives the error its Result names its Unexpected case, so a
+        // module whose extern injects into an error of the scope joins it.
+        var injects = Enumerable.Range(0, modules.Count)
+            .Select(i => modules[i].Declarations.OfType<FunctionDecl>()
+                .Select(f => ExternContracts.InjectedError(
+                    modules[i], f, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
+                .OfType<(string Module, string Name)>()
+                .Select(target => target.Module)
+                .ToHashSet(StringComparer.Ordinal))
+            .ToList();
         bool grew;
         do
         {
-            var errors = scope.SelectMany(i => modules[i].Declarations.OfType<ErrorDecl>())
-                .Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            var names = scope.Select(i => modules[i].Name).ToHashSet(StringComparer.Ordinal);
             grew = false;
             for (var i = 0; i < modules.Count; i++)
             {
-                if (scope.Contains(i)
-                    || !modules[i].Declarations.OfType<FunctionDecl>()
-                        .Any(f => errors.Any(e => ExternContracts.InjectsUnexpectedVariant(f, e))))
+                if (scope.Contains(i) || !injects[i].Overlaps(names))
                     continue;
                 scope.Add(i);
                 pending.Push(i);

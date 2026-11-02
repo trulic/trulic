@@ -16,8 +16,12 @@ public class ServerGcTests
 {
     private const string Setting = "System.GC.Server";
 
+    // On one logical CPU the runtime always runs the workstation collector,
+    // whatever the configuration says; the runtime-config test below still
+    // holds the setting there.
     [Fact]
-    public void TheTestHost_RunsTheServerCollector() => Assert.True(GCSettings.IsServerGC);
+    public void TheTestHost_RunsTheServerCollector() =>
+        Assert.True(GCSettings.IsServerGC || Environment.ProcessorCount == 1);
 
     [Fact]
     public void EveryRuntimeConfigInTheOutput_AsksForTheServerCollector()

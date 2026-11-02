@@ -122,6 +122,16 @@ public sealed class SymbolTable
     public string ModuleName { get; }
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
+    private HashSet<(string Module, string Name)>? _injectedErrors;
+
+    /// <summary>
+    /// The error declarations an extern of a module this table has registered
+    /// (its own, and each import's, transitively) injects <c>Unexpected</c>
+    /// into (<see cref="ExternContracts.InjectedErrors"/>).
+    /// </summary>
+    internal HashSet<(string Module, string Name)> InjectedErrors =>
+        _injectedErrors ??= ExternContracts.InjectedErrors(_registeredModules.Values);
+
     /// <summary>
     /// Every TYPE name whose binding here is UNDETERMINED — a name a second
     /// declaration tried to bind and could not, plus the <c>{alias}.{name}</c>
@@ -167,6 +177,7 @@ public sealed class SymbolTable
     public void Register(ModuleDecl module)
     {
         _registeredModules[module.Name] = module;
+        _injectedErrors = null;
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -212,6 +223,7 @@ public sealed class SymbolTable
     {
         foreach (var pair in sourceModule._registeredModules)
             _registeredModules[pair.Key] = pair.Value;
+        _injectedErrors = null;
         // Every spelling that names this import, from the one owner — an `as`
         // alias ADDS a spelling rather than replacing the module path's last
         // segment. Registering the alias alone would leave `Lib.Risky(n)` under
