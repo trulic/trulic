@@ -61,6 +61,19 @@ public static class ManifestEmitter
         || TransitionDeclsWithVerify(module).Any();
 
     /// <summary>
+    /// True when <see cref="Emit"/> writes a manifest for
+    /// <paramref name="module"/>: it has a verify row
+    /// (<see cref="HasVerifyRows"/>) or a <c>verify … forall</c> claim
+    /// (ADR-0024). The question the early-out inside <see cref="Emit"/>
+    /// answers, stated once so that
+    /// <see cref="Analysis.EmitNamespaceCollisionAnalyzer"/> tracks the
+    /// manifest class exactly when it is emitted (#1276: it asked only about
+    /// rows, so a claim-only module's manifest clashed as CS0101).
+    /// </summary>
+    internal static bool EmitsManifest(ModuleDecl module) =>
+        HasVerifyRows(module) || ClaimOwners(module).Any();
+
+    /// <summary>
     /// The declarations carrying a <c>verify … forall</c> claim, in
     /// declaration order, each with the owner its claims are named and
     /// grouped under: a function, and the host of a transitions block (#744),
