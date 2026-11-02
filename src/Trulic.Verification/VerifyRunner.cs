@@ -184,9 +184,16 @@ public static class VerifyRunner
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> deadOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
+        // Set once the execution stage ran the program (#1276 pass 8, B12):
+        // a run that carries verify rows or claims and never reached this is
+        // one nothing ran in, whatever the diagnostics now say.
+        var executed = false;
+
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
             {
+                StoppedBeforeRunning = StoppedBeforeRunning(
+                    execute, parsedModules.Any(ManifestEmitter.EmitsManifest), executed),
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
                 Modules = parsedModules,
@@ -267,6 +274,7 @@ public static class VerifyRunner
         AddDiagnostics(null, fragment.Diagnostics);
         if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
+        executed = true;
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
 
@@ -701,6 +709,16 @@ public static class VerifyRunner
         }
         return failed;
     }
+
+    /// <summary>
+    /// Whether a run stopped before it ran anything it carries: execution
+    /// was asked for, the program carries a verify row or claim, and the
+    /// execution stage did not run it. Such a run proves nothing, so the
+    /// build fails on it (#1276 pass 8, B12) even when no diagnostic left
+    /// is an error, as when trulic.json lowered the one that stopped it.
+    /// </summary>
+    public static bool StoppedBeforeRunning(bool executionAsked, bool carriesVerifications, bool executed) =>
+        executionAsked && carriesVerifications && !executed;
 
     private static bool HasErrors(
         IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>

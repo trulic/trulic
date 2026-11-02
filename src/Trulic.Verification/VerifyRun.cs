@@ -87,6 +87,14 @@ public sealed record VerifyRun(
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
     /// <summary>
+    /// True when the run was asked to execute, the program carries a verify
+    /// row or claim, and nothing of it ran
+    /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). <c>trulic compile</c>
+    /// fails such a build.
+    /// </summary>
+    public bool StoppedBeforeRunning { get; init; }
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>trulic compile</c>'s exit code.
     /// </summary>

@@ -108,4 +108,19 @@ public class VerifyRunTests
 
         Assert.False(run.HasFailures);
     }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, false, false)]
+    public void StoppedBeforeRunning_OnlyWhenARunItCarriesWasAskedForAndNeverRan(
+        bool executionAsked, bool carriesVerifications, bool executed, bool expected)
+    {
+        // The CLI fails a build that carries verify rows or claims and ran
+        // none of them (#1276 pass 8, B12). A run asked not to execute, or a
+        // program with nothing to run, is not one.
+        Assert.Equal(expected, VerifyRunner.StoppedBeforeRunning(executionAsked, carriesVerifications, executed));
+    }
 }
