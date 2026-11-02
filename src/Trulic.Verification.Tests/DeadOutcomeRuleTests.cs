@@ -296,4 +296,54 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             rendered,
             "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
     }
+
+    [Fact]
+    public void ARecordsScopedRejection_AndItsCheck_RuleOutWhatTheyExclude()
+    {
+        // #1286's scoped error members (`Account.Negative`): a rejection of
+        // one, and the check that declares it, each make an outcome dead, as
+        // a module-level error's do.
+        Assert.Equal(
+            Lines(
+                "Error 19:21 Open: then branch (line 19) is unreachable: the conditions on lines 16 and 19 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Open` reaches this code; a verify row cannot take it.",
+                "Error 30:22 Held: then branch (line 30) is unreachable: the condition on line 30 and the checks of `Account` leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Held` reaches this code; a verify row cannot take it."),
+            Dead(Run("""
+                module Test.Dead
+
+                shape Account {
+                  Balance: Integer
+
+                  check Balance >= 0 rejects Negative("a balance is never negative")
+                }
+
+                pure Open(balance: Integer): Integer
+                  rejects Account.Negative
+                  verify "opens or rejects" {
+                    (5) == 5
+                    (-1) rejects Account.Negative
+                  }
+                {
+                  if (balance < 0) {
+                    reject Account.Negative;
+                  }
+                  if (balance < -5) {
+                    return 0;
+                  }
+                  return balance;
+                }
+
+                pure Held(a: Account): Integer
+                  verify "holds" {
+                    (Account { Balance: 3 }) == 3
+                  }
+                {
+                  if (a.Balance < 0) {
+                    return 0;
+                  }
+                  return a.Balance;
+                }
+                """)));
+    }
 }
