@@ -344,7 +344,7 @@ public sealed class MutationGateTests : IDisposable
             "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
             + "    \"Examples.MutationUntakenArm.Step\": {\n"
             + "      \"Logic\": \"b8e0efcc793c1f00\",\n"
-            + "      \"Rows\": \"11b3f6727617acbe\"\n"
+            + "      \"Rows\": \"be32af2fda373407\"\n"
             + "    }\n  }\n}\n",
             File.ReadAllText(BaselinePath));
     }
@@ -377,6 +377,39 @@ public sealed class MutationGateTests : IDisposable
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
+    }
+
+    /// <summary>
+    /// An edit above a declaration with untaken outcomes moves their lines
+    /// but not the outcomes, so the declaration is not measured again (review
+    /// N18): the untaken keys enter its rows hash by their line within the
+    /// declaration. Hashed at their absolute line, the two comment lines
+    /// above `Step` changed its rows hash, and it was mutated again.
+    /// </summary>
+    [Fact]
+    public void AnEditAboveADeclarationWithAnUntakenArm_DoesNotMeasureItAgain()
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        var (written, writtenOutput) = Compile("--update-baseline");
+        Assert.True(written == 0, writtenOutput);
+        var stored = File.ReadAllText(BaselinePath);
+
+        Write("Untaken.trulic", UntakenArmSource.Replace(
+            "module Examples.MutationUntakenArm\n",
+            "module Examples.MutationUntakenArm\n\n// A note.\n// Another.\n",
+            StringComparison.Ordinal));
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "  WRN TRULIC3005 Untaken.trulic(13,10): Step: else branch of `if (up)` (line 13) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+        Assert.Equal(stored, File.ReadAllText(BaselinePath));
     }
 
     // The two hashes of StrengthenedSource's ParcelFee, as the baseline stores them.
