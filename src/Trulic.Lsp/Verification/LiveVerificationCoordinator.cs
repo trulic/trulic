@@ -318,6 +318,28 @@ public sealed class LiveVerificationCoordinator : IDisposable
             PublishFile(filePath);
     }
 
+    /// <summary>
+    /// Called after a <c>trulic.json</c> reload: re-run every entry of every
+    /// module. The configured severities decide which errors stop a run
+    /// (#1276), and a reload changes no Logic Hash, so without this an entry
+    /// that a lowered error used to stop kept its "could not run" state until
+    /// its function was edited.
+    /// </summary>
+    public async Task ReverifyAllAsync(CancellationToken cancellationToken = default)
+    {
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> snapshot;
+        lock (_gate)
+        {
+            pool = _pool;
+            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+        }
+        if (pool is null) return;
+        pool.RetireAllShards();
+        foreach (var (filePath, module) in snapshot)
+            await RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task RunAndPublishAsync(
         DriverPool pool,
         IReadOnlyList<(string, ModuleDecl)> snapshot,

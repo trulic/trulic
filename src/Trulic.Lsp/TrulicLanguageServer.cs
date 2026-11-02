@@ -2142,6 +2142,9 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 foreach (var uri in after.Except(before, StringComparer.Ordinal))
                     await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
                         _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+                // The new overrides decide which errors stop a run (#1276),
+                // so every entry runs again under them.
+                await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 

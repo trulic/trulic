@@ -138,6 +138,25 @@ internal sealed class DriverPool : IDisposable
     }
 
     /// <summary>
+    /// Retire every shard, so the next edit routed to each component builds
+    /// it afresh and runs all its entries. A <c>trulic.json</c> reload changes
+    /// which errors stop a run (#1276) without changing any Logic Hash, so no
+    /// entry would re-dispatch on its own. The retired schedulers are
+    /// disposed off the lock, as superseded ones are.
+    /// </summary>
+    public void RetireAllShards()
+    {
+        List<VerificationScheduler> retired;
+        lock (_poolLock)
+        {
+            retired = _shards.Values.Select(s => s.Scheduler).ToList();
+            _shards.Clear();
+            _fileToShard.Clear();
+        }
+        DisposeOffLock(retired);
+    }
+
+    /// <summary>
     /// Drop a file from the pool. Reconciles against the remaining module set
     /// (which may split the file's old component) after removing it from the
     /// owning shard so its obligations stop participating in discharges.
