@@ -416,28 +416,28 @@ public static class TrulicCoverage
 
         // Verify rows that ran, per function they ran, so line hits are
         // counted per row rather than smeared across the function. A row runs
-        // its own target, every function whose body-entry record it holds and
-        // every function whose branches it took, and credits each (#1278 D):
-        // a row counts wherever its subject runs. The records cover the
-        // row's input and expected side too, so a function those reach is
-        // credited nothing by the row: the rule that keeps the row from
-        // judging that function's mutation variants (review B2).
-        var entanglement = MutationOracleIndex.ForRows(modules, rows.Select(r => r.Row));
-        var rowsByTarget = new Dictionary<string, List<RowOutcomes>>(StringComparer.Ordinal);
+        // its own target and every function its subject called, and credits
+        // each (#1278 D): a row counts wherever its subject runs. The records
+        // cover the row's input and expected side too, so only the calls
+        // inside the subject call's span of the path credit (review B2, B4).
+        var functions = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+                functions.Add($"{module.Name}.{fn.Name}");
+        var rowsByTarget = new Dictionary<string, List<(RowOutcomes Row, bool[] Credited)>>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (!RowOutcomes.Ran(row.Row)) continue;
+            var credited = SubjectCalls(row.Row, functions.Contains(row.Row.TargetFunction));
             var ran = new HashSet<string>(StringComparer.Ordinal) { row.Row.TargetFunction };
-            foreach (var call in row.Row.Calls ?? []) ran.Add(call.Function);
-            ran.UnionWith(row.Taken.Keys);
-            ran.RemoveWhere(target =>
-                !string.Equals(target, row.Row.TargetFunction, StringComparison.Ordinal)
-                && entanglement.RowEntangled(row.Row, target));
+            var calls = row.Row.Calls ?? [];
+            for (var i = 0; i < calls.Count; i++)
+                if (credited[i]) ran.Add(calls[i].Function);
             foreach (var target in ran)
             {
                 if (!rowsByTarget.TryGetValue(target, out var list))
                     rowsByTarget[target] = list = [];
-                list.Add(row);
+                list.Add((row, credited));
             }
         }
         var claimsByTarget = (claims ?? Array.Empty<ClaimCredit>())
@@ -455,7 +455,7 @@ public static class TrulicCoverage
                 var target = $"{module.Name}.{fn.Name}";
                 var ends = StatementEnds(fn.Body);
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
-                    .Select(r => RowRun.Of(r, target, ends))
+                    .Select(r => RowRun.Of(r.Row, r.Credited, target, ends))
                     .OrderBy(r => r.Own ? 0 : 1)
                     .ToList();
 
@@ -513,6 +513,55 @@ public static class TrulicCoverage
     }
 
     /// <summary>
+    /// Which of <paramref name="row"/>'s recorded calls its subject made
+    /// (review B4): a call of the row's function that no earlier call holds
+    /// (the call the row makes; one its expected side makes runs the subject
+    /// too), and every call inside such a call's span of the path. A call
+    /// the input or expected side makes runs outside it and credits nothing.
+    /// Calls are recorded in the order they began, so a later call is inside
+    /// an earlier one when it began before that one's span ended and ended
+    /// within it. A call with no steps that begins where the subject's span
+    /// ends is read as inside: it took no outcome, only lines. A row whose
+    /// subject is no function (a transition's) records no call of it, so
+    /// every call it made is read as the subject's.
+    /// </summary>
+    internal static bool[] SubjectCalls(VerificationResult row, bool subjectIsFunction)
+    {
+        var calls = row.Calls ?? [];
+        var credited = new bool[calls.Count];
+        if (!subjectIsFunction)
+        {
+            Array.Fill(credited, true);
+            return credited;
+        }
+        var subjects = new List<CallRecord>();
+        for (var j = 0; j < calls.Count; j++)
+        {
+            var call = calls[j];
+            var heldByEarlier = false;
+            for (var i = 0; i < j && !heldByEarlier; i++)
+                heldByEarlier = Holds(calls[i], call, strict: true);
+            if (!heldByEarlier && string.Equals(call.Function, row.TargetFunction, StringComparison.Ordinal))
+            {
+                subjects.Add(call);
+                credited[j] = true;
+            }
+            else if (subjects.Exists(subject => Holds(subject, call, strict: false)))
+            {
+                credited[j] = true;
+            }
+        }
+        return credited;
+
+        // `outer` began first; whether `inner` ran inside it. Strict reads a
+        // step-less call at the end of the span as outside.
+        static bool Holds(CallRecord outer, CallRecord inner, bool strict) =>
+            outer.PathFrom <= inner.PathFrom
+            && inner.PathTo <= outer.PathTo
+            && (inner.PathFrom < outer.PathTo || (!strict && inner.PathFrom == inner.PathTo));
+    }
+
+    /// <summary>
     /// What one verify row ran of its target, read from its body-entry
     /// records: how many of the target's <c>check</c> clauses it reached (the
     /// most any call of the target reached), and what each call of the target
@@ -523,7 +572,7 @@ public static class TrulicCoverage
     /// </summary>
     /// <param name="Own">Whether the row is one of the target's own rows,
     /// rather than a row of a function that calls it.</param>
-    /// <param name="Calls">The row's calls of the target, as recorded.</param>
+    /// <param name="Calls">The row's calls of the target its subject made, as recorded.</param>
     private sealed record RowRun(
         int ChecksReached, bool Unverified, bool Failed,
         VerificationResult Row, bool Own, IReadOnlyList<CallRecord> Calls, IReadOnlyList<CallRun> CallRuns)
@@ -534,7 +583,8 @@ public static class TrulicCoverage
         /// began the body.</summary>
         public int RanThrough => CallRuns.Count == 0 ? 0 : CallRuns.Max(c => c.RanThrough);
 
-        public static RowRun Of(RowOutcomes outcomes, string target, IReadOnlyDictionary<int, int> statementEnds)
+        public static RowRun Of(
+            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds)
         {
             var row = outcomes.Row;
             var checks = 0;
@@ -544,7 +594,7 @@ public static class TrulicCoverage
             for (var i = 0; i < recorded.Count; i++)
             {
                 var call = recorded[i];
-                if (!string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
+                if (!credited[i] || !string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
                 calls.Add(call);
                 checks = Math.Max(checks, call.ChecksReached);
                 // A call that did not begin the body records LastLine 0.

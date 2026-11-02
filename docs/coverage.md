@@ -105,11 +105,16 @@ travel together.
   redacts as each page redacts its own rows (ADR-0017): an argument at the
   callee's `@Secret` parameter and an input at the caller's read `[redacted]`
   (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`).
-  A row credits another function only with what its subject ran: a row
-  whose inputs or expected side reach a function (`(2) == Clamp(-1) + 42`)
-  credits that function nothing, the rule that keeps the row from judging
-  the function's mutation variants
-  (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`).
+  A row credits another function only with what its subject ran: a call
+  credits when it runs inside the subject call's span of the row's path. A
+  call on the row's input or expected side (`(2) == Clamp(-1) + 42`) credits
+  nothing (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`),
+  while the subject's own call of the same function still does
+  (`OutcomeObligationTests.TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo`),
+  and a field label that shares a function's name is no call
+  (`OutcomeObligationTests.AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited`).
+  A transition records no call of its own, so every call a transition's row
+  makes is read as the transition's.
   A row counts wherever it runs; a claim does not. A proven or sampled
   `verify … forall` credits only the function it is declared on: a proof
   on `Price` whose domain reaches `Clamp`'s then branch leaves that outcome

@@ -342,9 +342,8 @@ public sealed class OutcomeObligationTests : IDisposable
     /// A row credits another function only with what its subject ran there
     /// (review B2): the call of `Clamp` in `Price`'s expected side takes
     /// Clamp's then branch, which `Price(2)` never runs, so the branch is
-    /// still owed. A row whose input or expected side reaches a function
-    /// credits it nothing, by the rule that keeps such a row from judging
-    /// that function's mutation variants (MutationOracleIndex.RowEntangled).
+    /// still owed. A call is the subject's when it runs inside the subject
+    /// call's span of the row's path (review B4).
     /// </summary>
     [Fact]
     public void ACallInARowsExpectedSide_CreditsTheCalleeNothing()
@@ -385,6 +384,142 @@ public sealed class OutcomeObligationTests : IDisposable
                 "8:3:If#1 None",
             ],
             Outcomes(run, "Test.Entangled.Clamp"));
+    }
+
+    /// <summary>
+    /// The subject's own call of a helper credits it, though the row's
+    /// expected side calls the helper too (review B4): `Price(-3)` runs
+    /// `Clamp(-3)`, which takes the then branch, inside its span of the path;
+    /// `Clamp(7)` on the expected side runs after it and credits nothing.
+    /// </summary>
+    [Fact]
+    public void TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo()
+    {
+        var run = Run("""
+            module Test.Spans
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(n: Integer): Integer
+              verify "price" {
+                (-3) == Clamp(7) * 0
+              }
+            {
+              return Clamp(n);
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Spans.Clamp"));
+    }
+
+    /// <summary>
+    /// A field label that shares a function's name is no call of it (review
+    /// B4): the row's input `Item { Fee: -3 }` names the field `Fee`, and
+    /// `Price` calls the function `Fee`, whose then branch that call takes.
+    /// </summary>
+    [Fact]
+    public void AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited()
+    {
+        var run = Run("""
+            module Test.Labels
+
+            shape Item {
+              Fee: Integer
+            }
+
+            pure Fee(n: Integer): Integer
+              verify "fee" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(i: Item): Integer
+              verify "price" {
+                (Item { Fee: -3 }) == 0
+              }
+            {
+              return Fee(i.Fee) * 10;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "12:3:If#0 ByExample",
+                "12:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Labels.Fee"));
+    }
+
+    /// <summary>
+    /// A transition records no call of its own, so the calls its row makes
+    /// are the transition's: the guard's call `Ok(2)` takes Ok's then branch,
+    /// which Ok's own row leaves (Codex r4441000755, the build's side). The
+    /// row names `Door`, whose transitions call `Ok`, so a rule by name drops
+    /// that credit.
+    /// </summary>
+    [Fact]
+    public void ATransitionRowsGuardCall_CreditsTheHelper()
+    {
+        var run = Run("""
+            module Test.Guarded
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Ok(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 0) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Guarded.Ok"));
     }
 
     /// <summary>
