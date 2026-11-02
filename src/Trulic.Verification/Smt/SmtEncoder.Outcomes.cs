@@ -50,7 +50,13 @@ internal sealed partial class SmtEncoder
         IReadOnlyList<BoolExpr> Domain,
         IReadOnlyList<(BoolExpr Term, string TypeName)> Aliases,
         IReadOnlyList<IReadOnlyList<(BoolExpr Term, int Line)>?> RowChecks,
-        IReadOnlyList<OutcomeReach> Outcomes);
+        IReadOnlyList<OutcomeReach> Outcomes)
+    {
+        /// <summary>Each input the question ranges over, by name, as the
+        /// constant a model gives a value: the row suggestion reads them
+        /// (#1276 Q2).</summary>
+        public IReadOnlyList<(string Name, Expr Constant)> Inputs { get; init; } = [];
+    }
 
     /// <summary>
     /// Encodes the function's body once per call and records, for every
@@ -74,6 +80,7 @@ internal sealed partial class SmtEncoder
         var env = new Environment();
         var domain = new List<BoolExpr>();
         var aliases = new List<(BoolExpr, string)>();
+        var constants = new List<(string, Expr)>();
         try
         {
             var inputs = new List<(string Name, TypeRef Type)>();
@@ -89,6 +96,7 @@ internal sealed partial class SmtEncoder
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
+                constants.Add((name, z3Const));
                 var width = BindIntoSlot(z3Const, type, name);
                 _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
                 AddInputWidthBound(z3Const, width);
@@ -225,8 +233,7 @@ internal sealed partial class SmtEncoder
                 EncodeFunctionBody(Function, callEnv);
             }
             catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
-            {
-                // The body stopped encoding here; the outcomes entered so far
+            {                // The body stopped encoding here; the outcomes entered so far
                 // stand, and the rest are not listed.
             }
             finally
@@ -240,7 +247,7 @@ internal sealed partial class SmtEncoder
         }
 
         domain.AddRange(_exprEncoder.DomainAxioms);
-        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes);
+        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes) { Inputs = constants };
     }
 
     /// <summary>

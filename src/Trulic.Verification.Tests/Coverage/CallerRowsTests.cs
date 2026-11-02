@@ -221,7 +221,61 @@ public sealed class CallerRowsTests : IDisposable
             """);
 
         Assert.Equal(
-            ["TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row"],
+            ["TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state"],
             Errors(run));
+    }
+
+    /// <summary>
+    /// A call to an `extern` ends the recorded path there: the host's body is
+    /// C#, so it records no outcome and the report has no function for it,
+    /// while the caller's own outcomes after the call are still taken by its
+    /// rows.
+    /// </summary>
+    [Fact]
+    public void AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken()
+    {
+        File.WriteAllText(Path.Combine(_dir, "Ext.trulic"), """
+            extern module Lib.Ext impl "Ext.impl.cs"
+
+            public extern Twice(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            """.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(_dir, "Ext.impl.cs"), """
+            namespace Lib.Ext;
+
+            public static partial class ExtFunctions
+            {
+                private static partial long Twice__Impl(long n) =>
+                    n == 7 ? throw new System.InvalidOperationException("seven") : n * 2;
+            }
+            """);
+        var run = Run("""
+            module Test.Through
+            import Lib.Ext
+
+            pure Price(n: Integer): Integer
+              rejects ExternFault
+              verify "Price" {
+                (3) == 6
+                (-3) == 0
+                (7) rejects ExternFault.Unexpected
+              }
+            {
+              let doubled = Twice(n);
+              if (doubled < 0) {
+                return 0;
+              }
+              return doubled;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        var coverage = TrulicCoverage.Compute(run);
+        Assert.Equal(["Test.Through.Price"], coverage.Select(f => f.Target));
+        Assert.Equal(
+            ["13:If#0 ByExample", "13:If#1 ByExample"],
+            Outcomes(coverage.Single()));
     }
 }

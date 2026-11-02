@@ -462,23 +462,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
     }
 
     /// <summary>
-    /// The outcome obligation (TRULIC3005, #302) of the functions of
-    /// <paramref name="closure"/>'s first module, as <c>trulic compile</c>
-    /// judges it: over the rows of every current dead-outcome report (each
-    /// ran its function's rows against the text it names, and a row credits
-    /// every function it runs, #1278), the claims that answered, and the
-    /// outcomes Z3 proved dead.
-    /// <para>
-    /// A function is judged only once all of that is current, so the editor
-    /// never names an outcome a row it has not run yet takes: its own report
-    /// is current and was computed from the text in the closure, each of its
-    /// claims has a result, and every row that credits it ran against a build
-    /// whose decisions in it sit where they sit now. A closure that does not
-    /// resolve runs no row, so it reports nothing here (TRULIC3001 is
-    /// analysis's). Until then the function shows no TRULIC3005.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// The functions with a body that call each function of
     /// <paramref name="closure"/>, directly or through others: the functions
     /// whose rows can run it. Keyed <c>Module.Function</c>.
@@ -510,6 +493,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
         }
         return callers;
     }
+
+    /// <summary>
+    /// The outcome obligation (TRULIC3005, #302) of the functions of
+    /// <paramref name="closure"/>'s first module, as <c>trulic compile</c>
+    /// judges it: over the rows of every current dead-outcome report (each
+    /// ran its function's rows against the text it names, and a row credits
+    /// every function it runs, #1278), the claims that answered, and the
+    /// outcomes Z3 proved dead.
+    /// <para>
+    /// A function is judged only once all of that is current, so the editor
+    /// never names an outcome a row it has not run yet takes: its own report
+    /// is current and was computed from the text in the closure, each of its
+    /// claims has a result, and every row that credits it ran against a build
+    /// whose decisions in it sit where they sit now. A closure that does not
+    /// resolve runs no row, so it reports nothing here (TRULIC3001 is
+    /// analysis's). Until then the function shows no TRULIC3005.
+    /// </para>
+    /// </summary>
 
     private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
     {
@@ -599,7 +600,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var coverage = TrulicCoverage.Compute(closure, paths, rows, sites, claims, dead)
             .Where(f => judged.Contains(f.Target))
             .ToList();
-        return [.. OutcomeObligationRule.Check([module], coverage).Select(f => f.Diagnostic)];
+        // Each untaken outcome says which row `trulic compile fix` adds, as
+        // the build's does (#1276 Q2); Z3 reads the closure for the callees.
+        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true).Select(f => f.Diagnostic)];
     }
 
     private static bool SameDecisions(IReadOnlyList<EmittedBranchSite>? a, IReadOnlyList<EmittedBranchSite>? b)

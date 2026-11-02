@@ -84,11 +84,11 @@ public class GuardTraceCoverageTests : IDisposable
         // other leaf are taken; the false sides of `c` to `g` are not.
         Assert.Equal(new[]
         {
-            "TRULIC3005 (11,22): Pick: the false side of guard `c` (line 11) is reached by no verify row",
-            "TRULIC3005 (11,27): Pick: the false side of guard `d` (line 11) is reached by no verify row",
-            "TRULIC3005 (11,32): Pick: the false side of guard `e` (line 11) is reached by no verify row",
-            "TRULIC3005 (11,37): Pick: the false side of guard `f` (line 11) is reached by no verify row",
-            "TRULIC3005 (11,42): Pick: the false side of guard `g` (line 11) is reached by no verify row",
+            "TRULIC3005 (11,22): Pick: the false side of guard `c` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = false, d = false, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, false, false, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,27): Pick: the false side of guard `d` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = false, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, false, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,32): Pick: the false side of guard `e` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,37): Pick: the false side of guard `f` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = true, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, true, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,42): Pick: the false side of guard `g` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = true, f = true, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, true, true, false) == ___`, and the expected value is yours to state",
         }, Rendered(Errors(run)));
     }
 

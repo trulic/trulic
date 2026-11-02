@@ -94,6 +94,64 @@ internal static class OutcomeReachability
         return dead;
     }
 
+    /// <summary>
+    /// For each of <paramref name="keys"/>, the value of each parameter, as
+    /// Z3 prints it, of one call that passes <paramref name="fn"/>'s checks
+    /// and reaches the outcome: the inputs of the row the suggestion writes
+    /// (#1276 Q2). An outcome Z3 finds no such call for (unsatisfiable,
+    /// undecided, or a model that leans on the host's rounding) is left out,
+    /// as is every outcome when the body does not encode or the refusal
+    /// predicate declines it.
+    /// </summary>
+    internal static IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, string>> InputsReaching(
+        FunctionDecl fn,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        ExternTaintAnalyzer? externTaint,
+        IReadOnlyList<OutcomeKey> keys)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(keys);
+        var found = new Dictionary<OutcomeKey, IReadOnlyDictionary<string, string>>();
+        if (fn.Body is null || keys.Count == 0) return found;
+        if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return found;
+        using var encoder = new SmtEncoder(fn, module, analysis);
+        if (encoder.EncodeOutcomes(null) is not { } encoding) return found;
+        var parameters = fn.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var inputs = encoding.Inputs.Where(i => parameters.Contains(i.Name)).ToList();
+        if (inputs.Count != parameters.Count) return found;
+        var ctx = encoder.Context;
+        // A row reads best with small numbers: Z3 is asked for inputs within
+        // ±SmallInput first, and for any input when there are none.
+        var small = inputs
+            .Where(i => i.Constant is ArithExpr)
+            .Select(i => (ArithExpr)i.Constant)
+            .Select(x => x is IntExpr
+                ? ctx.MkAnd(ctx.MkLe(ctx.MkInt(-SmallInput), x), ctx.MkLe(x, ctx.MkInt(SmallInput)))
+                : ctx.MkAnd(ctx.MkLe(ctx.MkReal(-SmallInput), x), ctx.MkLe(x, ctx.MkReal(SmallInput))))
+            .ToArray();
+        Expr[] reads = [.. inputs.Select(i => i.Constant)];
+        BoolExpr[][] attempts = small.Length > 0 ? [small, []] : [[]];
+        foreach (var key in keys.Distinct())
+        {
+            if (!encoding.Outcomes.Any(o => o.Key == key && encoding.RowChecks[o.Row] is not null)) continue;
+            BoolExpr[] reach = [Reach(ctx, encoding, key)];
+            foreach (var assume in attempts)
+            {
+                var (solver, answer) = Ask(encoder, encoding, reach, reads, assume);
+                using var owned = solver;
+                if (answer is not { Status: Status.SATISFIABLE, Leans: false }) continue;
+                var model = solver.Model;
+                found[key] = inputs.ToDictionary(i => i.Name, i => model.Eval(i.Constant), StringComparer.Ordinal);
+                break;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>The bound a suggested row's numbers are first asked within.</summary>
+    private const int SmallInput = 1000;
+
     private static List<OutcomeKey> Keys(SmtEncoder.OutcomeEncoding encoding) =>
         encoding.Outcomes.Select(o => o.Key).Distinct().ToList();
 
@@ -128,7 +186,8 @@ internal static class OutcomeReachability
     /// refinement rounds a rounded model needs.
     /// </summary>
     private static (BoundedSolver Solver, RoundingRefinement.Answer Answer) Ask(
-        SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions)
+        SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions, Expr[]? reads = null,
+        BoolExpr[]? assume = null)
     {
         var ctx = encoder.Context;
         var rounded = conditions.Any(encoder.MentionsRounding)
@@ -139,10 +198,13 @@ internal static class OutcomeReachability
             if (rounded || !encoder.StatesRoundingOnly(term))
                 solver.Assert(term);
         foreach (var (term, _) in encoding.Aliases) solver.Assert(term);
+        foreach (var term in assume ?? []) solver.Assert(term);
         solver.Assert(Or(ctx, conditions));
+        // The model answers the conditions, and any value the caller reads.
+        Expr[] evaluations = reads is { Length: > 0 } ? [.. conditions, .. reads] : conditions;
         var answer = rounded
-            ? encoder.CheckRounded(solver, conditions)
-            : new RoundingRefinement.Answer(solver.Check(conditions), Leans: false);
+            ? encoder.CheckRounded(solver, evaluations)
+            : new RoundingRefinement.Answer(solver.Check(evaluations), Leans: false);
         return (solver, answer);
     }
 

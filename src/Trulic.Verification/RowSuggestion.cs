@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Coverage;
+using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
+
+namespace Trulic.Verification;
+
+/// <summary>
+/// The row suggestion for an untaken outcome (#1276 Q2 = A,
+/// <see cref="DiagnosticCodes.UntakenOutcome"/>): Z3 finds inputs that reach
+/// the outcome, over the path conditions the dead-outcome rule asks
+/// (<see cref="OutcomeReachability"/>), and <c>trulic compile fix</c> adds a
+/// verify row with those inputs and <see cref="TrulicIdentifier.RowBlank"/>
+/// as its expected value, on the function that owns the outcome. The
+/// expected value is never read from the code: a row that states what the
+/// code does is a snapshot of it, not a claim about what it should do, and
+/// mutation could not tell the two apart. The blank keeps the build red
+/// (TRULIC2002) until the author states the value.
+/// <para>A row is suggested only when every input has a literal form a row
+/// can write (whole numbers, <c>Decimal</c>, <c>Boolean</c>, <c>String</c>,
+/// and aliases of those) and the function takes no capability. When no
+/// such input is found, no row is suggested and TRULIC3005 says so: the
+/// body holds a form the encoder does not model (a <c>table</c>, a
+/// relational match pattern such as <c>&lt; 0</c>, a match without a closing
+/// arm), Z3 does not decide the question, or a value has no literal (a
+/// <c>String</c> the encoder knows only by equality).</para>
+/// <para><see cref="Plan"/> is the one insertion both surfaces apply:
+/// <c>trulic compile fix</c> (<see cref="Rewrite"/>) and the editor's quick
+/// fix.</para>
+/// </summary>
+public static class RowSuggestion
+{
+    /// <summary>The row Z3's inputs make for one untaken outcome.</summary>
+    /// <param name="Target"><c>Module.Function</c>.</param>
+    /// <param name="Key">The untaken outcome.</param>
+    /// <param name="Inputs">The inputs as the message names them: <c>n = -1</c>.</param>
+    /// <param name="Row">The row: <c>(-1) == ___</c>.</param>
+    public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row);
+
+    /// <summary>
+    /// The rows for the outcomes <paramref name="untaken"/> names, by target
+    /// (<c>Module.Function</c>) over <paramref name="modules"/>. An outcome
+    /// with no row is left out.
+    /// </summary>
+    public static IReadOnlyDictionary<(string Target, OutcomeKey Key), Suggested> Rows(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(untaken);
+        var rows = new Dictionary<(string, OutcomeKey), Suggested>();
+        if (untaken.Count == 0) return rows;
+        var externTaint = ExternTaintAnalyzer.Analyze(modules);
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        for (var i = 0; i < modules.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = modules[i].Name;
+            var asked = modules[i].Declarations.OfType<FunctionDecl>()
+                .Where(f => f.Body is not null && untaken.ContainsKey($"{name}.{f.Name}"))
+                .Select(f => f.Name)
+                .ToHashSet(StringComparer.Ordinal);
+            if (asked.Count == 0) continue;
+            var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var analysis = ModuleAnalysis.Build(normalized, modules);
+            var functions = normalized.Declarations.OfType<FunctionDecl>()
+                .Where(f => f.Body is not null && asked.Contains(f.Name))
+                .GroupBy(f => f.Name, StringComparer.Ordinal)
+                .Where(g => g.Count() == 1)
+                .Select(g => g.Single());
+            foreach (var fn in functions)
+            {
+                var target = $"{name}.{fn.Name}";
+                if (fn.Capabilities.Count > 0) continue;
+                var keys = untaken[target];
+                var found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys);
+                foreach (var (key, values) in found)
+                    if (Spell(fn, analysis, values) is var (inputs, row))
+                        rows[(target, key)] = new Suggested(target, key, inputs, row);
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>The inputs and the row, or null when an input has no literal.</summary>
+    private static (string Inputs, string Row)? Spell(
+        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyDictionary<string, string> values)
+    {
+        var literals = new List<string>();
+        foreach (var parameter in fn.Params)
+        {
+            if (!values.TryGetValue(parameter.Name, out var text)) return null;
+            var baseType = analysis.BaseTypeName(parameter.Type);
+            // The encoder knows a String only by equality, so an element of
+            // its opaque sort names no characters a row could write and still
+            // reach the outcome.
+            if (text.StartsWith(SmtTypeMapping.OpaqueSortPrefix, StringComparison.Ordinal)) return null;
+            if (EquivalenceWitness.Read(text, baseType) is not { } value
+                || EquivalenceWitness.Literal(value, baseType) is not { } literal)
+                return null;
+            literals.Add(literal);
+        }
+        var inputs = string.Join(", ", fn.Params.Select((p, i) => $"{p.Name} = {literals[i]}"));
+        return (inputs, $"({string.Join(", ", literals)}) == {TrulicIdentifier.RowBlank}");
+    }
+
+    /// <summary>The message's second sentence for an untaken outcome:
+    /// the suggested row, or that there is none.</summary>
+    internal static string Sentence(Suggested? suggested) => suggested is null
+        ? "The verifier could not name inputs a row can write that reach it, so no row is suggested"
+        : $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
+            + "and the expected value is yours to state";
+
+    private static readonly Regex SuggestedRow = new(
+        @"^(?<function>[^:\s]+): .* reach it: `trulic compile fix` adds the row `(?<row>.+)`, and the expected value is yours to state$",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The function and the row a TRULIC3005 message suggests, or null when
+    /// it suggests none: what the editor's quick fix inserts, read off the
+    /// diagnostic the live run published.
+    /// </summary>
+    public static (string Function, string Row)? FromMessage(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var match = SuggestedRow.Match(message);
+        return match.Success ? (match.Groups["function"].Value, match.Groups["row"].Value) : null;
+    }
+
+    /// <summary>
+    /// Whether a row is inserted under <paramref name="config"/>: only while
+    /// <see cref="DiagnosticCodes.UntakenOutcome"/> stays an error, so
+    /// <c>compile fix --check</c> passes on what <c>compile</c> passes.
+    /// </summary>
+    public static bool Inserts(Compiler.Config.TrulicProjectConfig? config)
+    {
+        if (config is null) return true;
+        var probe = new CompilerDiagnostic(DiagnosticCodes.UntakenOutcome, "", DiagnosticSeverity.Error, new SourceLocation(1, 1));
+        return Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(probe, config, out var configured)
+            && configured.Severity == DiagnosticSeverity.Error;
+    }
+
+    /// <summary>An insertion of <c>Text</c> at <c>At</c>.</summary>
+    public sealed record Insertion(SourceLocation At, string Text);
+
+    /// <summary>
+    /// The insertion of <paramref name="rows"/> into <paramref name="function"/>,
+    /// as parsed from <paramref name="source"/>: after the last row of its
+    /// first verify block, or, for a function with none, in a new block
+    /// named for the function, before its body. Null when there is no row,
+    /// or the block's closing brace (the body's opening brace) does not
+    /// start its own line.
+    /// </summary>
+    public static Insertion? Plan(string source, FunctionDecl function, IReadOnlyList<string> rows)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(function);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0) return null;
+        var lines = source.Split('\n');
+        if (function.VerifyBlocks.Count > 0 && function.VerifyBlocks[0] is var block)
+        {
+            if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
+            var indent = block.Assertions.Count > 0
+                ? new string(' ', block.Assertions[^1].Location.Column - 1)
+                : Indent(lines, block.Location.Line) + Unit;
+            return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}\n")));
+        }
+        if (function.Body is not { } body || !StartsItsLine(lines, body.Location.Line, body.Location.Column)) return null;
+        var outer = Indent(lines, function.Location.Line);
+        return new Insertion(
+            new SourceLocation(body.Location.Line, 1),
+            $"{outer}{Unit}verify \"{function.Name}\" {{\n"
+                + string.Concat(rows.Select(r => $"{outer}{Unit}{Unit}{r}\n"))
+                + $"{outer}{Unit}}}\n");
+    }
+
+    /// <summary>The formatter's indent step.</summary>
+    private const string Unit = "    ";
+
+    private static bool StartsItsLine(string[] lines, int line, int column) =>
+        line >= 1 && line <= lines.Length && column >= 1
+        && lines[line - 1].Length >= column
+        && lines[line - 1][..(column - 1)].Trim().Length == 0;
+
+    private static string Indent(string[] lines, int line) =>
+        line >= 1 && line <= lines.Length
+            ? new string(' ', lines[line - 1].Length - lines[line - 1].TrimStart(' ').Length)
+            : "";
+
+    /// <summary><paramref name="source"/> with <paramref name="insertion"/> applied.</summary>
+    public static string Apply(string source, Insertion insertion)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(insertion);
+        var offset = 0;
+        for (var line = 1; line < insertion.At.Line && offset < source.Length; line++)
+        {
+            var next = source.IndexOf('\n', offset);
+            if (next < 0) { offset = source.Length; break; }
+            offset = next + 1;
+        }
+        offset = Math.Min(source.Length, offset + insertion.At.Column - 1);
+        return source[..offset] + insertion.Text + source[offset..];
+    }
+
+    /// <summary>The outcome of one source: the rewritten text, or the input
+    /// unchanged when nothing applied.</summary>
+    public sealed record RewriteResult(string Output, int Applied);
+
+    /// <summary>
+    /// The <c>compile fix</c> rewrite over a whole system: the rows run, and
+    /// each TRULIC3005 with a suggested row gets it, one row per outcome on
+    /// the function that owns it. A system with an error other than
+    /// TRULIC3005, or a row that failed or did not run, is left as written:
+    /// its untaken outcomes are not yet the ones a passing set of rows
+    /// leaves, so a row for them could be one the author never needs.
+    /// <paramref name="cacheRoot"/> is the proof cache's root, as
+    /// <c>trulic compile</c> passes it.
+    /// </summary>
+    public static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Compiler.Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? paths = null,
+        string? configDirectory = null,
+        string? cacheRoot = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        var unchanged = sources.Select(source => new RewriteResult(source, 0)).ToList();
+        if (!Inserts(config)) return unchanged;
+        var parsed = new List<ParsedSource>();
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var (module, diagnostics) = TrulicParser.TryParse(sources[i]);
+            if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return unchanged;
+            parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
+        }
+        var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
+        if (run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.UntakenOutcome)
+            || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
+            || run.SuggestedRows.Count == 0)
+            return unchanged;
+
+        var results = new List<RewriteResult>(unchanged);
+        for (var i = 0; i < parsed.Count; i++)
+        {
+            var module = parsed[i].Module!;
+            var output = sources[i];
+            var insertions = new List<Insertion>();
+            foreach (var group in run.SuggestedRows
+                .Where(s => s.Target.StartsWith(module.Name + ".", StringComparison.Ordinal))
+                .GroupBy(s => s.Target[(module.Name.Length + 1)..], StringComparer.Ordinal))
+            {
+                var named = module.Declarations.OfType<FunctionDecl>()
+                    .Where(f => string.Equals(f.Name, group.Key, StringComparison.Ordinal))
+                    .ToList();
+                if (named.Count != 1) continue;
+                // One insertion per function: its rows in outcome order, each
+                // written once.
+                var rows = group
+                    .OrderBy(s => s.Key.Line).ThenBy(s => s.Key.Column).ThenBy(s => s.Key.OutcomeId)
+                    .Select(s => s.Row)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                if (Plan(output, named[0], rows) is { } insertion)
+                    insertions.Add(insertion);
+            }
+            if (insertions.Count == 0) continue;
+            // Bottom up, so an insertion leaves the lines of the ones above it.
+            foreach (var insertion in insertions.OrderByDescending(x => x.At.Line))
+                output = Apply(output, insertion);
+            results[i] = new RewriteResult(output, insertions.Count);
+        }
+        return results;
+    }
+}

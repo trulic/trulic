@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 
 namespace Trulic.Compiler.Analysis;
@@ -1207,6 +1208,23 @@ public static class UndefinedReferenceAnalyzer
 
     private static void CheckValueReference(IdentifierExpr id, HashSet<string> scope, Context context)
     {
+        if (string.Equals(id.Name, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
+        {
+            // The blank of a suggested row (#1276 Q2): only the author knows
+            // what the function should give, so the build stays red until
+            // they say.
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UndefinedSymbol,
+                $"'{TrulicIdentifier.RowBlank}' is the blank of a suggested row: state the value this row expects",
+                DiagnosticSeverity.Error,
+                id.Location)
+            {
+                Label = "the expected value is yours to state",
+                Help = "write what the function should give for these inputs, or `rejects` and the error it should reject with; "
+                    + "`trulic compile fix` never reads it from the code",
+            });
+            return;
+        }
         if (id.Name == "_" || scope.Contains(id.Name))
             return;
         // A bare name can also legitimately be: a function reference, a union/

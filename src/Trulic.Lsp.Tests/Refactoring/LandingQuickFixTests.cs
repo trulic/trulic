@@ -218,7 +218,7 @@ public class LandingQuickFixTests
             """,
             Apply(Source, action));
         AssertBuilds(Apply(Source, action),
-            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row");
+            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class LandingQuickFixTests
 
         Assert.Contains("WireId.OutOfRange => 1\n", fixedSource, StringComparison.Ordinal);
         AssertBuilds(fixedSource,
-            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row");
+            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public class LandingQuickFixTests
 
         Assert.Contains("  let o: On = match On(b) {\n    On.IsOff => true\n    landed => landed\n  };\n", fixedSource, StringComparison.Ordinal);
         AssertBuilds(fixedSource,
-            "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row");
+            "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]

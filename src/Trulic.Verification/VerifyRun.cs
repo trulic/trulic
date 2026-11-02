@@ -95,6 +95,13 @@ public sealed record VerifyRun(
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
     /// <summary>
+    /// The rows Z3's inputs make for the untaken outcomes (#1276 Q2), the
+    /// ones each TRULIC3005 names: what <c>trulic compile fix</c> inserts
+    /// (<see cref="RowSuggestion.Rewrite"/>).
+    /// </summary>
+    public IReadOnlyList<RowSuggestion.Suggested> SuggestedRows { get; init; } = [];
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
     /// state is present. Drives <c>trulic compile</c>'s exit code.
     /// </summary>

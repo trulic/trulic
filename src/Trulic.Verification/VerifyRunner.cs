@@ -177,6 +177,7 @@ public static class VerifyRunner
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> untakenOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+        IReadOnlyList<RowSuggestion.Suggested> suggestedRows = [];
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
@@ -191,6 +192,7 @@ public static class VerifyRunner
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
                 UntakenOutcomes = untakenOutcomes,
+                SuggestedRows = suggestedRows,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
@@ -317,10 +319,13 @@ public static class VerifyRunner
         // of every recorded decision has a row, a proof or a sample that meets
         // it, so it is judged once the rows, the claims and the dead-outcome
         // rule have answered.
-        var obligation = OutcomeObligationRule.Check(parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)));
+        // Each untaken outcome carries the row Z3's inputs make (#1276 Q2).
+        var obligation = OutcomeObligationRule.Check(
+            parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)), suggest: true, cancellationToken);
         AddAttributedDiagnostics(obligation.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
         untakenOutcomes = UntakenByTarget(obligation);
+        suggestedRows = [.. obligation.Where(f => f.Row is not null).Select(f => f.Row!)];
 
         // Phase 9: Whole-module verification conditions (#201, ADR-0003).
         // Walk every module and synthesize VCs across the four claim families

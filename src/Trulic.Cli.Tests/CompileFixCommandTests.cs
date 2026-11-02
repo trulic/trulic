@@ -179,6 +179,81 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 
+    // The then branch is an outcome no row takes (TRULIC3005).
+    private const string UntakenThen = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "sign" {
+                (3) == 1
+            }
+        {
+            if (n < 0) {
+                return -1;
+            }
+            return 1;
+        }
+
+        """;
+
+    /// <summary>
+    /// An untaken outcome gets the row TRULIC3005 names (#1276 Q2): the
+    /// inputs Z3 finds and `___` for the expected value, which the author
+    /// states. `--check` reports it first; after the write the build is red
+    /// (TRULIC2002) until the blank is filled, and `fix --check` passes.
+    /// </summary>
+    [Fact]
+    public void Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed()
+    {
+        var path = Write("a.trulic", UntakenThen);
+        Write("trulic.json", "{}");
+
+        var (checkExit, checkOutput) = RunFix("--check");
+        Assert.Equal(1, checkExit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", checkOutput, StringComparison.Ordinal);
+
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "sign" {
+                    (3) == 1
+                    (-1000) == ___
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+        var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, compiled);
+        Assert.StartsWith(
+            "  ERR TRULIC2002 a.trulic(6,20): '___' is the blank of a suggested row: state the value this row expects\n",
+            compileOutput.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A project that lowers TRULIC3005 gets no row: `compile`
+    /// passes, so `fix --check` does too.</summary>
+    [Fact]
+    public void Check_OnAnUntakenOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", UntakenThen);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void Default_MergesAProjection_IntoItsShape()
     {

@@ -1664,6 +1664,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(SuggestedRowActions(uri, module, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -1936,6 +1937,59 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 IsPreferred = true,
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit { Changes = changes },
+            });
+        }
+    }
+
+    /// <summary>
+    /// "Add verify row": the quick fix on an untaken outcome, TRULIC3005,
+    /// whose message suggests a row (#1276 Q2). It inserts what
+    /// <c>trulic compile fix</c> inserts, by the same
+    /// <see cref="Trulic.Verification.RowSuggestion.Plan"/>: Z3's inputs and
+    /// <c>___</c>, the expected value the author states. A project that
+    /// lowers TRULIC3005 gets no row, as <c>trulic compile fix</c> adds none.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || !Trulic.Verification.RowSuggestion.Inserts(_workspace.ProjectConfig))
+            yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
+            if (Trulic.Verification.RowSuggestion.FromMessage(diagnostic.Message) is not var (name, row)) continue;
+            // By name, as the rule names its function: a name declared twice
+            // is neither one.
+            var named = module.Declarations.OfType<FunctionDecl>()
+                .Where(f => string.Equals(f.Name, name, StringComparison.Ordinal))
+                .Take(2)
+                .ToList();
+            if (named.Count != 1) continue;
+            if (Trulic.Verification.RowSuggestion.Plan(source, named[0], [row]) is not { } insertion) continue;
+            var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Add verify row `{row}` to {name}",
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] =
+                        [
+                            new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    line, character, line, character),
+                                NewText = insertion.Text,
+                            },
+                        ],
+                    },
+                },
             });
         }
     }

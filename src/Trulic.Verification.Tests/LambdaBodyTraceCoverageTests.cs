@@ -73,8 +73,8 @@ public class LambdaBodyTraceCoverageTests : IDisposable
         Assert.Equal(3, VerifiedRows(run));
         Assert.Equal(new[]
         {
-            "TRULIC3005 (12,5): Pick: table row `(> 0) => x` (line 12) is reached by no verify row",
-            "TRULIC3005 (13,5): Pick: table row `(_) => 0 - x` (line 13) is reached by no verify row",
+            "TRULIC3005 (12,5): Pick: table row `(> 0) => x` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (13,5): Pick: table row `(_) => 0 - x` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
         }, Errors(run));
     }
 }

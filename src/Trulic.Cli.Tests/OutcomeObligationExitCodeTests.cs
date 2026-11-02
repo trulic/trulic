@@ -51,14 +51,34 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
     }
 
     private const string Diagnostic =
-        "TRULIC3005 Module.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row";
+        "TRULIC3005 Module.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
 
     /// <summary>The diagnostic lines of the output, and its last line: the
-    /// summary table between them carries a timing.</summary>
+    /// summary table between them carries a timing. The console wraps a
+    /// diagnostic wider than it at a space, so a line that follows one and
+    /// does not start with the indent is read back onto it.</summary>
     private static string[] DiagnosticsAndVerdict(string output)
     {
         var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
-        return [.. lines.Where(l => l.StartsWith("  ERR ", StringComparison.Ordinal) || l.StartsWith("  WRN ", StringComparison.Ordinal)), lines[^1]];
+        var diagnostics = new List<string>();
+        var inDiagnostic = false;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("  ERR ", StringComparison.Ordinal) || line.StartsWith("  WRN ", StringComparison.Ordinal))
+            {
+                diagnostics.Add(line);
+                inDiagnostic = true;
+            }
+            else if (inDiagnostic && line.Length > 0 && !line.StartsWith(' ') && !line.StartsWith('╭'))
+            {
+                diagnostics[^1] += line;
+            }
+            else
+            {
+                inDiagnostic = false;
+            }
+        }
+        return [.. diagnostics, lines[^1]];
     }
 
     [Fact]

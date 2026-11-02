@@ -243,6 +243,26 @@ public class LexerTests
         Assert.Equal(DiagnosticCodes.DoubleUnderscoreIdentifier, Assert.Single(result.Diagnostics).Code);
     }
 
+    /// <summary>
+    /// The row blank `___` (#1276 Q2) is the one `__` word the lexer takes as
+    /// a name, so a suggested row parses and formats; analysis reports it
+    /// (UndefinedReferenceAnalyzer). `____` is still reserved.
+    /// </summary>
+    [Theory]
+    [InlineData("___", false)]
+    [InlineData("____", true)]
+    public void TheRowBlank_LexesAsAName_AndNoLongerWordIsReserved(string word, bool reserved)
+    {
+        var result = Lexer.Tokenize(word);
+
+        var token = Assert.Single(
+            result.Tokens, t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof);
+        Assert.Equal((TokenKind.Identifier, word), (token.Kind, token.Value));
+        Assert.Equal(
+            reserved ? [DiagnosticCodes.DoubleUnderscoreIdentifier] : [],
+            result.Diagnostics.Select(d => d.Code).ToArray());
+    }
+
     // -----------------------------------------------------------------------
     // String literals
     // -----------------------------------------------------------------------

@@ -659,10 +659,10 @@ public class LiveVerificationCoordinatorTests
         await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("trace.trulic").Count(d => d.Code == "TRULIC3005") == 4);
         Assert.Equal(
             [
-                "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row",
-                "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row",
-                "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row",
-                "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row",
+                "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
             ],
             coordinator.ExtraDiagnosticsForFile("trace.trulic")
                 .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));

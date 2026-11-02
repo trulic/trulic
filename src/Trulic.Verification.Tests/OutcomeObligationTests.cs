@@ -76,17 +76,17 @@ public sealed class OutcomeObligationTests : IDisposable
     {
         Assert.Equal(
             [
-                "TRULIC3005 10:5 Classify: arm `0 => \"zero\"` (line 10) is reached by no verify row",
-                "TRULIC3005 11:5 Classify: arm `1 => \"one\"` (line 11) is reached by no verify row",
-                "TRULIC3005 12:5 Classify: arm `2 => \"two\"` (line 12) is reached by no verify row",
-                "TRULIC3005 13:5 Classify: arm `3 => \"three\"` (line 13) is reached by no verify row",
-                "TRULIC3005 14:5 Classify: arm `4 => \"four\"` (line 14) is reached by no verify row",
-                "TRULIC3005 15:5 Classify: arm `5 => \"five\"` (line 15) is reached by no verify row",
-                "TRULIC3005 16:5 Classify: arm `6 => \"six\"` (line 16) is reached by no verify row",
-                "TRULIC3005 17:5 Classify: arm `7 => \"seven\"` (line 17) is reached by no verify row",
-                "TRULIC3005 18:5 Classify: arm `8 => \"eight\"` (line 18) is reached by no verify row",
-                "TRULIC3005 19:5 Classify: arm `9 => \"nine\"` (line 19) is reached by no verify row",
-                "TRULIC3005 20:5 Classify: arm `_ => \"many\"` (line 20) is reached by no verify row",
+                "TRULIC3005 10:5 Classify: arm `0 => \"zero\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 11:5 Classify: arm `1 => \"one\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:5 Classify: arm `2 => \"two\"` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 13:5 Classify: arm `3 => \"three\"` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:5 Classify: arm `4 => \"four\"` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 15:5 Classify: arm `5 => \"five\"` (line 15) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 16:5 Classify: arm `6 => \"six\"` (line 16) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 17:5 Classify: arm `7 => \"seven\"` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 18:5 Classify: arm `8 => \"eight\"` (line 18) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 19:5 Classify: arm `9 => \"nine\"` (line 19) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 20:5 Classify: arm `_ => \"many\"` (line 20) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(Run(TwelveArms)));
     }
@@ -165,7 +165,7 @@ public sealed class OutcomeObligationTests : IDisposable
         var run = Run(FailedRowSource);
 
         Assert.Equal(
-            ["TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row"],
+            ["TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = 8) reach it: `trulic compile fix` adds the row `(8) == ___`, and the expected value is yours to state"],
             Errors(run).Where(e => e.StartsWith("TRULIC3005", StringComparison.Ordinal)));
         var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
         Assert.Equal(
@@ -250,11 +250,11 @@ public sealed class OutcomeObligationTests : IDisposable
 
         Assert.Equal(
             [
-                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row",
-                "TRULIC3005 12:38 Fee: else branch of `if (rush)` (line 12) is reached by no verify row",
-                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row",
-                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row",
-                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row",
+                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:38 Fee: else branch of `if (rush)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(run));
     }
@@ -330,8 +330,8 @@ public sealed class OutcomeObligationTests : IDisposable
 
         Assert.Equal(
             [
-                "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row",
-                "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row",
+                "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(run).Where(e => e.StartsWith("TRULIC3005", StringComparison.Ordinal)));
         // The compound guard is one site: `a` false and true, then `b` false

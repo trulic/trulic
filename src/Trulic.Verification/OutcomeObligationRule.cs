@@ -31,7 +31,13 @@ public static class OutcomeObligationRule
     /// <param name="Target"><c>Module.Function</c>.</param>
     /// <param name="Key">The untaken outcome; null for TRULIC3001.</param>
     /// <param name="Diagnostic">The diagnostic.</param>
-    public sealed record Finding(int ModuleIndex, string Target, OutcomeKey? Key, CompilerDiagnostic Diagnostic);
+    public sealed record Finding(int ModuleIndex, string Target, OutcomeKey? Key, CompilerDiagnostic Diagnostic)
+    {
+        /// <summary>The row the suggestion writes for <see cref="Key"/>
+        /// (#1276 Q2), or null: none was asked for, or the verifier named no input a
+        /// row can write.</summary>
+        public RowSuggestion.Suggested? Row { get; init; }
+    }
 
     /// <summary>
     /// The findings over <paramref name="coverage"/>, which
@@ -39,10 +45,16 @@ public static class OutcomeObligationRule
     /// A function the coverage does not hold is not judged, so a caller that
     /// computes coverage for some functions judges only those. A function name
     /// a module declares twice (a module mid-edit) is left out.
+    /// <para>With <paramref name="suggest"/>, Z3 is asked for inputs that
+    /// reach each untaken outcome (<see cref="RowSuggestion"/>), and each
+    /// TRULIC3005 says which row <c>trulic compile fix</c> adds, or that it
+    /// adds none.</para>
     /// </summary>
     public static IReadOnlyList<Finding> Check(
         IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<FunctionCoverage> coverage)
+        IReadOnlyList<FunctionCoverage> coverage,
+        bool suggest = false,
+        System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
@@ -87,7 +99,23 @@ public static class OutcomeObligationRule
                 }
             }
         }
-        return findings;
+        if (!suggest) return findings;
+
+        var asked = findings
+            .Where(f => f.Key is not null)
+            .GroupBy(f => f.Target, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<OutcomeKey>)[.. g.Select(f => f.Key!.Value)], StringComparer.Ordinal);
+        var rows = RowSuggestion.Rows(modules, asked, cancellationToken);
+        return [.. findings.Select(f =>
+        {
+            if (f.Key is not { } key) return f;
+            var row = rows.GetValueOrDefault((f.Target, key));
+            return f with
+            {
+                Row = row,
+                Diagnostic = f.Diagnostic with { Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" },
+            };
+        })];
     }
 
     private static CompilerDiagnostic Untaken(FunctionDecl fn, string what, SourceLocation at) =>

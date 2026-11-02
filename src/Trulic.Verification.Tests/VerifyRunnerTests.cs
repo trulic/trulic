@@ -622,10 +622,10 @@ public class VerifyRunnerTests : IDisposable
         Assert.True(run.HasFailures);
         Assert.Equal(new[]
         {
-            "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row",
-            "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row",
-            "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row",
-            "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row",
+            "(11,16) Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
+            "(12,16) Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
+            "(13,16) Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
+            "(14,3) Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
         }, UntakenOutcomes(run));
     }
 
@@ -726,10 +726,10 @@ public class VerifyRunnerTests : IDisposable
         Assert.True(run.HasFailures);
         Assert.Equal(new[]
         {
-            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row",
-            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row",
-            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row",
-            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row",
+            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
         }, UntakenOutcomes(run));
     }
 

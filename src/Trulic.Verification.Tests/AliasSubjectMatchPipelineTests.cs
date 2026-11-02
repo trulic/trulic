@@ -151,7 +151,7 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (20,5): Weigh: arm `Active(k) => k` (line 20) is reached by no verify row");
+            "TRULIC3005 (20,5): Weigh: arm `Active(k) => k` (line 20) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Equal(1, run.Results.Count(r =>
             r.Claim == ModuleVcClaim.None && r.State == VerificationState.Failed));
         Assert.Equal(1, run.Results.Count(r =>
@@ -195,7 +195,7 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (17,5): Keep: arm `_ => false` (line 17) is reached by no verify row");
+            "TRULIC3005 (17,5): Keep: arm `_ => false` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Empty(run.Results
             .Where(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards)
             .ToList());

@@ -66,8 +66,8 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Partial.trulic", PartialSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (10,5): Classify: arm `>= 0 => \"small\"` (line 10) is reached by no verify row",
-            "TRULIC3005 (11,5): Classify: arm `_ => \"negative\"` (line 11) is reached by no verify row");
+            "TRULIC3005 (10,5): Classify: arm `>= 0 => \"small\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (11,5): Classify: arm `_ => \"negative\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -111,7 +111,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("IfExpr.trulic", IfExpressionSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,30): Pick: else branch of `if (c)` (line 8) is reached by no verify row");
+            "TRULIC3005 (8,30): Pick: else branch of `if (c)` (line 8) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -166,7 +166,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("IfExprMulti.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (11,5): Pick: else branch of `if (c)` (line 11) is reached by no verify row");
+            "TRULIC3005 (11,5): Pick: else branch of `if (c)` (line 11) is reached by no verify row. The inputs (c = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -652,7 +652,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("CalleeLambda.trulic", source);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (21,53): Sorted: then branch of `if (x / 2.0 > 50.0)` (line 21) is reached by no verify row");
+            "TRULIC3005 (21,53): Sorted: then branch of `if (x / 2.0 > 50.0)` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
 
@@ -1165,8 +1165,8 @@ public class TrulicCoverageTests : IDisposable
             """);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,3): Route: the false side of `if (n > 100)` (line 8) is reached by no verify row",
-            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row");
+            "TRULIC3005 (8,3): Route: the false side of `if (n > 100)` (line 8) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1218,9 +1218,9 @@ public class TrulicCoverageTests : IDisposable
             """);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row",
-            "TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row",
-            "TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row");
+            "TRULIC3005 (12,5): Inner: arm `_ => 0` (line 12) is reached by no verify row. The inputs (n = 47) reach it: `trulic compile fix` adds the row `(47) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (23,5): Outer: arm `10 => 110` (line 23) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (25,5): Outer: arm `_ => 100` (line 25) is reached by no verify row. The inputs (n = 687) reach it: `trulic compile fix` adds the row `(687) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -1278,8 +1278,8 @@ public class TrulicCoverageTests : IDisposable
             """);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row",
-            "TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row");
+            "TRULIC3005 (8,3): Cap: the false side of `if (n > 10)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (23,5): Fee: table row `(_) => 12` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
 
@@ -1330,10 +1330,10 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Guarded.trulic", GuardedSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (9,5): Pick: arm `_ when a && b => 1` (line 9) is reached by no verify row",
-            "TRULIC3005 (9,12): Pick: the true side of guard `a` (line 9) is reached by no verify row",
-            "TRULIC3005 (9,17): Pick: the false side of guard `b` (line 9) is reached by no verify row",
-            "TRULIC3005 (9,17): Pick: the true side of guard `b` (line 9) is reached by no verify row");
+            "TRULIC3005 (9,5): Pick: arm `_ when a && b => 1` (line 9) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (9,12): Pick: the true side of guard `a` (line 9) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (9,17): Pick: the false side of guard `b` (line 9) is reached by no verify row. The inputs (a = true, b = false) reach it: `trulic compile fix` adds the row `(true, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (9,17): Pick: the true side of guard `b` (line 9) is reached by no verify row. The inputs (a = true, b = true) reach it: `trulic compile fix` adds the row `(true, true) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1380,7 +1380,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("GuardNested.trulic", GuardWithNestedMatchSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (10,34): Pick: arm `1 => true` (line 10) is reached by no verify row");
+            "TRULIC3005 (10,34): Pick: arm `1 => true` (line 10) is reached by no verify row. The inputs (n = -984, m = 1) reach it: `trulic compile fix` adds the row `(-984, 1) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -1730,7 +1730,7 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("Unverified.trulic", UnverifiedSource);
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row");
+            "TRULIC3005 (9,14): Square: then branch of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state");
         var crashed = Row(run, "Test.CoverageUnverified.Square", 6);
         Assert.Equal(VerificationState.Unverified, crashed.State);
         Assert.Equal(
