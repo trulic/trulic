@@ -57,6 +57,32 @@ public sealed class DocsCallerCreditTests : IDisposable
 
         """;
 
+    private const string SecretSource = """
+        module Test.Docs.Through
+
+        tag Secret propagates blocks [Logging]
+
+        pure Mask(pin: @Secret Integer, n: Integer): Integer
+            verify "mask" {
+                (1234, 5) == 5
+            }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        pure Login(code: @Secret Integer, n: Integer): Integer
+            verify "login" {
+                (9876, 20) == 10
+            }
+        {
+            return Mask(code, n);
+        }
+
+        """;
+
     /// <summary>The page section of one function: its heading up to the next.</summary>
     private static string Section(string page, string heading)
     {
@@ -102,5 +128,42 @@ public sealed class DocsCallerCreditTests : IDisposable
             """,
             Section(page, "### `pure Clamp(").TrimEnd('\n'));
         Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price("), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The quotes on the callee's page redact as each page redacts its own
+    /// rows (review r4438976623, ADR-0017): the argument at Mask's @Secret
+    /// parameter and the input of Login's row at Login's @Secret parameter
+    /// read `[redacted]`, so the secret appears nowhere on the page.
+    /// </summary>
+    [Fact]
+    public void TheHelpersPage_RedactsTheSecretsOfTheCallersRow()
+    {
+        var input = Path.Combine(_dir, "root");
+        CliCommandHarness.MakeRoot(input);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), SecretSource);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+
+        Assert.True(exit == 0, output);
+        var page = File.ReadAllText(Path.Combine(input, "docs", "generated", "Test.Docs.Through.md"));
+        Assert.Equal(
+            """
+            ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
+
+            **Obligations:** Happy paths 1/1
+
+            **Verified behaviors:**
+
+            - **mask** _[verified]_
+              - `([redacted], 5)` == 5
+
+            **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
+
+            - `Mask([redacted], 20) → 10 (via Login "login": ([redacted], 20) == 10)`
+            """,
+            Section(page, "### `pure Mask(").TrimEnd('\n'));
+        Assert.DoesNotContain("9876", page, StringComparison.Ordinal);
     }
 }

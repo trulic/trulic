@@ -56,6 +56,12 @@ public static class CallerRows
     /// by its qualified kind, <c>rejects GateError.TooBig</c>, as a verify
     /// row states it. Rows in the order they ran the body, calls in the order
     /// they began.
+    /// <para>A quote redacts as a doc page redacts its own rows (ADR-0017,
+    /// review r4438976623): an argument bound to a parameter of
+    /// <paramref name="fn"/> that carries <c>@Secret</c> or another
+    /// <c>blocks</c> tag, the value a call gave when the return type carries
+    /// one, and an input of the caller's row bound to such a parameter of
+    /// the caller, each read <see cref="DocRedaction.Placeholder"/>.</para>
     /// </summary>
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
     {
@@ -66,14 +72,22 @@ public static class CallerRows
         if (credited.Count == 0) return [];
         var decl = FunctionOf(modules, fn.Target);
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
+        var redacting = DocRedaction.CollectRedactingTagNames(modules);
+        var secretArguments = SecretParameters(decl, redacting);
+        var secretResult = decl is not null && DocRedaction.ShouldRedact(decl.ReturnTags, redacting);
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
             if (!credited.Contains(row)) continue;
-            var via = $"via {Label(modules, row)}" + (RowText(modules, row) is { } text ? $": {text}" : "");
+            var via = $"via {Label(modules, row)}" + (RowText(modules, row, redacting) is { } text ? $": {text}" : "");
             foreach (var call in calls)
             {
-                var quote = $"{name}({string.Join(", ", call.Arguments)}) → {Gave(call, decl, modules)} ({via})";
+                var arguments = call.Arguments.Select((argument, i) =>
+                    secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
+                var gave = secretResult && call.Exit == CallExit.Returned
+                    ? DocRedaction.Placeholder
+                    : Gave(call, decl, modules);
+                var quote = $"{name}({string.Join(", ", arguments)}) → {gave} ({via})";
                 if (!quotes.Contains(quote, StringComparer.Ordinal)) quotes.Add(quote);
             }
         }
@@ -108,8 +122,35 @@ public static class CallerRows
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    private static string? RowText(IReadOnlyList<ModuleDecl> modules, VerificationResult row) =>
-        Locate(modules, row) is { } at ? Formatter.FormatVerifyRow(at.Row, at.Function) : null;
+    /// <summary>The caller's row as written, with each input bound to a
+    /// redacting parameter of the caller read as the placeholder, as the
+    /// caller's own page shows it.</summary>
+    private static string? RowText(
+        IReadOnlyList<ModuleDecl> modules, VerificationResult row, IReadOnlyCollection<string> redacting)
+    {
+        if (Locate(modules, row) is not { } at) return null;
+        var secret = at.Function ? SecretParameters(FunctionOf(modules, row.TargetFunction), redacting) : [];
+        var assertion = secret.Count == 0
+            ? at.Row
+            : at.Row with
+            {
+                Inputs = [.. at.Row.Inputs.Select((input, i) =>
+                    secret.Contains(i) ? new IdentifierExpr(DocRedaction.Placeholder, input.Location) : input)],
+            };
+        return Formatter.FormatVerifyRow(assertion, at.Function);
+    }
+
+    /// <summary>The positions of <paramref name="decl"/>'s parameters that
+    /// carry a redacting tag.</summary>
+    private static HashSet<int> SecretParameters(FunctionDecl? decl, IReadOnlyCollection<string> redacting)
+    {
+        var positions = new HashSet<int>();
+        if (decl is null) return positions;
+        for (var i = 0; i < decl.Params.Count; i++)
+            if (DocRedaction.ShouldRedact(decl.Params[i].Tags, redacting))
+                positions.Add(i);
+        return positions;
+    }
 
     /// <summary>What the call gave: the value it returned, the qualified
     /// kind it rejected with, or the exception that left it.</summary>

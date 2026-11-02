@@ -850,9 +850,9 @@ public static class DocumentationMarkdownEmitter
             }
 
             // #1278 D: the rows of other functions that took this function's
-            // outcomes, quoted call by call. Their inputs are a caller's, so a
-            // redacting tag on this function's parameter does not reach them;
-            // the caller's own page redacts its row.
+            // outcomes, quoted call by call. CallerRows.Quotes redacts them
+            // (ADR-0017): an argument at this function's redacting
+            // parameter, and an input at the caller's.
             if (callerCredit is not null && callerCredit.TryGetValue(targetFunction, out var credit) && credit.Quotes.Count > 0)
             {
                 sb.Append("**Verified through callers:** ").Append(EscapePipe(credit.Summary)).Append("\n\n");

@@ -76,7 +76,10 @@ travel together.
   (`CallerRowsTests.TheMix_NamesTheCallerCredit_AsASubCountOfByExample`), and
   the function's doc page quotes the calls that took them, under "Verified
   through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
-  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`).
+  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A quote
+  redacts as each page redacts its own rows (ADR-0017): an argument at the
+  callee's `@Secret` parameter and an input at the caller's read `[redacted]`
+  (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`).
   A row credits another function only with what its subject ran: a row
   whose inputs or expected side reach a function (`(2) == Clamp(-1) + 42`)
   credits that function nothing, the rule that keeps the row from judging

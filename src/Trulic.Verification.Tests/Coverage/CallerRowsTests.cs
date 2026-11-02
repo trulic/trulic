@@ -130,6 +130,64 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(clamp, run.Modules));
     }
 
+    // `Mask`'s first parameter and `Login`'s first parameter are @Secret:
+    // Login's row passes its secret on, as the argument Mask's quote shows.
+    // `Vault`'s row passes a public input to Mask's secret parameter.
+    private const string SecretSource = """
+        module Test.Through
+
+        tag Secret propagates blocks [Logging]
+
+        pure Mask(pin: @Secret Integer, n: Integer): Integer
+          verify "mask" {
+            (1234, 5) == 5
+          }
+        {
+          if (n > 10) {
+            return 10;
+          }
+          return n;
+        }
+
+        pure Login(code: @Secret Integer, n: Integer): Integer
+          verify "login" {
+            (9876, 20) == 10
+          }
+        {
+          return Mask(code, n);
+        }
+
+        pure Vault(n: Integer): Integer
+          verify "vault" {
+            (30) == 10
+          }
+        {
+          return Mask(4321, n);
+        }
+        """;
+
+    /// <summary>
+    /// A quote on the callee's page redacts as each page redacts its own rows
+    /// (review r4438976623, ADR-0017): the argument bound to the callee's
+    /// @Secret parameter, and the input of the caller's row bound to the
+    /// caller's @Secret parameter, read `[redacted]`. Both were quoted as
+    /// written.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow()
+    {
+        var run = Run(SecretSource);
+        var mask = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Through.Mask");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "Mask([redacted], 20) → 10 (via Login \"login\": ([redacted], 20) == 10)",
+                "Mask([redacted], 30) → 10 (via Vault \"vault\": (30) == 10)",
+            ],
+            CallerRows.Quotes(mask, run.Modules));
+    }
+
     // A rejection a caller's row produced inside the callee's body, from the
     // callee's own callee: the quote reads by the qualified kind.
     private const string RejectSource = """
