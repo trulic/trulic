@@ -62,17 +62,22 @@ public class SuggestedRowQuickFixTests
         ActionsAsync(workspace, message,
             message == Suggesting ? RowData("Sign", "(-1000) == ___", workspace.GetDocumentContent(Uri)!) : null);
 
-    private static async Task<List<CodeAction>> ActionsAsync(
+    private static Task<List<CodeAction>> ActionsAsync(
         TrulicWorkspace workspace, string message, Newtonsoft.Json.Linq.JToken? data)
     {
         var at = new Position(7, 15);
-        var diagnostic = new LspDiagnostic
+        return ActionsAsync(workspace, [new LspDiagnostic
         {
             Code = DiagnosticCodes.UntakenOutcome,
             Message = message,
             Range = new LspRange(at, new Position(at.Line, at.Character + 1)),
             Data = data,
-        };
+        }]);
+    }
+
+    private static async Task<List<CodeAction>> ActionsAsync(TrulicWorkspace workspace, LspDiagnostic[] diagnostics)
+    {
+        var at = new Position(7, 15);
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher());
         var handler = new TrulicCodeActionHandler(workspace, () => coordinator);
         var result = await handler.Handle(
@@ -80,7 +85,7 @@ public class SuggestedRowQuickFixTests
             {
                 TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
                 Range = new LspRange(at, at),
-                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostics) },
             },
             CancellationToken.None);
         return [.. (result ?? new CommandOrCodeActionContainer())
@@ -102,7 +107,7 @@ public class SuggestedRowQuickFixTests
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
-        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        var edit = EditOf(action, workspace);
         Assert.Equal((5, 0, 5, 0, "        (-1000) == ___\n"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         Assert.Equal("""
@@ -198,7 +203,7 @@ public class SuggestedRowQuickFixTests
 
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
-        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        var edit = EditOf(action, workspace);
         Assert.Equal("""
             module M
 
@@ -244,7 +249,7 @@ public class SuggestedRowQuickFixTests
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
-        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        var edit = EditOf(action, workspace);
         Assert.Equal("""
             module M
 
@@ -261,6 +266,97 @@ public class SuggestedRowQuickFixTests
             }
 
             """, Apply(oneLine, edit));
+    }
+
+    private const string TwoOneLineBlocks = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "s" { (3) == 1 }
+        {
+            if (n < 0) {
+                return -1;
+            }
+            return 1;
+        }
+
+        pure Neg(n: Integer): Integer
+            verify "n" { (3) == 3 }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        """;
+
+    /// <summary>
+    /// Two one-line blocks each owe a row (review N23). The fix on a block
+    /// whose closing brace shares its line edits only the lines formatting
+    /// and the row change, in a document change that names the version it
+    /// was planned for, and one response offers one such fix: applying it,
+    /// asking again at the new version, and applying the next leaves the
+    /// text <c>trulic compile fix</c> writes. The fix replaced the whole
+    /// document in an unversioned change, and one response offered both: the
+    /// second, applied after the first, dropped Sign's row and doubled the
+    /// file's tail, and a fix applied after a keystroke dropped the
+    /// keystroke.
+    /// </summary>
+    [Fact]
+    public async Task TwoQuickFixes_OnOneLineBlocks_LeaveTheTextCompileFixWrites()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 1);
+
+        var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign", first.Title);
+        var firstEdit = EditOf(first, workspace);
+        Assert.Equal((3, 0, 4, 0), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
+        workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
+
+        var second = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
+        Assert.Equal("Add verify row `(11) == ___` to Neg", second.Title);
+        var secondEdit = EditOf(second, workspace);
+        workspace.UpdateDocument(Uri, Apply(workspace.GetDocumentContent(Uri)!, secondEdit), version: 3);
+
+        var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([TwoOneLineBlocks]));
+        Assert.Equal(2, compileFix.Applied);
+        Assert.Equal(compileFix.Output, workspace.GetDocumentContent(Uri));
+    }
+
+    /// <summary>
+    /// A fix planned before a keystroke is one a client refuses (review
+    /// N23): its document change names the version it was planned for.
+    /// </summary>
+    [Fact]
+    public async Task AQuickFix_NamesTheVersionItWasPlannedFor()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 7);
+
+        var action = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
+        var change = Assert.Single(action.Edit!.DocumentChanges!);
+        Assert.Equal(7, change.TextDocumentEdit!.TextDocument.Version);
+
+        workspace.UpdateDocument(Uri, "// typed\n" + TwoOneLineBlocks, version: 8);
+        Assert.NotEqual(workspace.GetDocumentVersion(Uri), change.TextDocumentEdit!.TextDocument.Version);
+    }
+
+    // TRULIC3005 on Sign and on Neg, each with its row and the hash of its
+    // function's entry over the workspace's text, as the server publishes
+    // them.
+    private static LspDiagnostic[] TwoDiagnostics(TrulicWorkspace workspace)
+    {
+        var text = workspace.GetDocumentContent(Uri)!;
+        LspDiagnostic At(string function, string row) => new()
+        {
+            Code = DiagnosticCodes.UntakenOutcome,
+            Message = $"{function}: then branch is reached by no verify row",
+            Range = new LspRange(new Position(0, 0), new Position(0, 1)),
+            Data = RowData(function, row, text),
+        };
+        return [At("Sign", "(-1000) == ___"), At("Neg", "(11) == ___")];
     }
 
     /// <summary>
@@ -309,6 +405,17 @@ public class SuggestedRowQuickFixTests
         };
 
         Assert.Empty(await ActionsAsync(workspace, Suggesting));
+    }
+
+    // The one edit of a fix: a single document change, for this document,
+    // at the version the workspace has, as a client applies only then.
+    private static TextEdit EditOf(CodeAction action, TrulicWorkspace workspace)
+    {
+        Assert.Null(action.Edit!.Changes);
+        var change = Assert.Single(action.Edit.DocumentChanges!).TextDocumentEdit!;
+        Assert.Equal(DocumentUri.From(Uri), change.TextDocument.Uri);
+        Assert.Equal(workspace.GetDocumentVersion(Uri), change.TextDocument.Version);
+        return Assert.Single(change.Edits);
     }
 
     private static string Apply(string source, TextEdit edit)

@@ -1990,9 +1990,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// carries), as the dead-outcome fix checks its finding's: a request can
     /// carry a diagnostic published for older text (Copilot r4441051896). A block whose closing
     /// brace shares a line is planned on the formatted text, which
-    /// <c>compile fix</c> writes too, so the edit replaces the document with
-    /// it (review N16). A project that lowers TRULIC3005 gets no row, as
-    /// <c>trulic compile fix</c> adds none.
+    /// <c>compile fix</c> writes too (review N16), so the edit replaces the
+    /// lines from the first that formatting and the row change to the last
+    /// (review N23). The edit is a document change at the version it was
+    /// planned for, so a client refuses it after a keystroke, and a response
+    /// offers one such fix: a second, planned on the same text, would not
+    /// compose with the first. A project that lowers TRULIC3005 gets no row,
+    /// as <c>trulic compile fix</c> adds none.
     /// </summary>
     private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
@@ -2001,6 +2005,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        var version = _workspace.GetDocumentVersion(uri);
         // Hashed once per request, as the dead-outcome fix does (N26).
         var currentHash = CurrentDeadOutcomeHashes(uri);
         foreach (var diagnostic in diagnostics)
@@ -2018,11 +2023,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TextEdit textEdit;
             if (formatted)
             {
-                textEdit = new TextEdit
-                {
-                    Range = TrulicRefactorCommandHandler.WholeDocumentRange(source),
-                    NewText = Trulic.Verification.RowSuggestion.Apply(planned, insertion),
-                };
+                textEdit = ChangedLines(source, Trulic.Verification.RowSuggestion.Apply(planned, insertion));
             }
             else
             {
@@ -2041,13 +2042,61 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit
                 {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
                     {
-                        [DocumentUri.From(uri)] = [textEdit],
-                    },
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier
+                        {
+                            Uri = DocumentUri.From(uri),
+                            Version = version,
+                        },
+                        Edits = new TextEditContainer(textEdit),
+                    })),
                 },
             });
+            // One per response (review N23): each is planned on this text.
+            yield break;
         }
+    }
+
+    /// <summary>
+    /// The edit that turns <paramref name="source"/> into
+    /// <paramref name="target"/> by replacing whole lines: from the first
+    /// line that differs to the last, keeping the lines both share at the
+    /// start and the end (review N23).
+    /// </summary>
+    internal static TextEdit ChangedLines(string source, string target)
+    {
+        var old = source.Split('\n');
+        var updated = target.Split('\n');
+        var prefix = 0;
+        while (prefix < old.Length && prefix < updated.Length
+            && string.Equals(old[prefix], updated[prefix], StringComparison.Ordinal))
+            prefix++;
+        // A line both texts keep stays a line the edit starts on.
+        if (prefix == old.Length || prefix == updated.Length) prefix = Math.Max(0, prefix - 1);
+        var suffix = 0;
+        while (suffix < old.Length - prefix && suffix < updated.Length - prefix
+            && string.Equals(old[old.Length - 1 - suffix], updated[updated.Length - 1 - suffix], StringComparison.Ordinal))
+            suffix++;
+        // The replaced text runs from the start of line `prefix` to the start
+        // of the first shared line at the end, or to the end of the text when
+        // none is shared.
+        static int Start(string[] lines, int line)
+        {
+            var offset = 0;
+            for (var i = 0; i < line; i++) offset += lines[i].Length + 1;
+            return offset;
+        }
+        var newStart = Start(updated, prefix);
+        var newEnd = suffix > 0 ? Start(updated, updated.Length - suffix) : target.Length;
+        var end = suffix > 0
+            ? new Position(old.Length - suffix, 0)
+            : new Position(old.Length - 1, old[^1].Length);
+        return new TextEdit
+        {
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(new Position(prefix, 0), end),
+            NewText = target[newStart..newEnd],
+        };
     }
 
     /// <summary>
