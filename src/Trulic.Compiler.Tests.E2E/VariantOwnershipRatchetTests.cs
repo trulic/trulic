@@ -94,7 +94,8 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Verification/Coverage/CallerRows.cs"] =
                 (1, "raw is right: a doc page quotes a caller's rejection by the error type of the callee's "
                     + "`rejects` clause that DECLARES the kind (#1278 D, PR 3 decision 6), the name the "
-                    + "author wrote; an injected variant has no declaring clause to name"),
+                    + "author wrote, bound in the caller's module (its own, then its imports; review N13); "
+                    + "an injected variant has no declaring clause to name"),
         };
 
     /// <summary>

@@ -204,10 +204,10 @@ public static class CallerRows
     private static ErrorDecl? ErrorNamed(string name, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
     {
         if (owner is null) return null;
-        if (owner.Declarations.OfType<ErrorDecl>().FirstOrDefault(e => e.Name == name) is { } own) return own;
-        return owner.Imports
+        var imported = owner.Imports
             .Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name, StringComparer.Ordinal))
-            .Select(i => modules.FirstOrDefault(m => m.Name == i.ModulePath))
+            .Select(i => modules.FirstOrDefault(m => m.Name == i.ModulePath));
+        return new[] { owner }.Concat(imported)
             .SelectMany(m => m?.Declarations.OfType<ErrorDecl>() ?? [])
             .FirstOrDefault(e => e.Name == name);
     }
