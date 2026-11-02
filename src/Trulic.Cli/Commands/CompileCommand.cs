@@ -177,7 +177,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
 
-        var errors =attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+        var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
         foreach (var (diag, sourceFile) in formatDiagnostics)
         {
             if (!TrulicProjectConfigLoader.TryApplyOverride(diag, config, out var effective))

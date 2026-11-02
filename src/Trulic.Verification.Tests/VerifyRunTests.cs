@@ -173,4 +173,74 @@ public class VerifyRunTests
         // program with nothing to run, is not one.
         Assert.Equal(expected, VerifyRunner.StoppedBeforeRunning(executionAsked, carriesVerifications, executed));
     }
+
+    [Theory]
+    [InlineData(false, "True 0 True TRULIC3012 Error")]
+    [InlineData(true, "False 1 False Twice_doubles Failed")]
+    public void AConfigBuiltInCode_CannotLowerAMissingExternImpl_AndTheRunSaysItRanNothing(bool implPresent, string expected)
+    {
+        // Pass-9 review N23: the loader refuses to lower TRULIC3012, but a
+        // config built in code reached TryApplyOverride without that check,
+        // and no test reached the run's fail-closed flag. The run over a
+        // missing impl stops before anything runs and says so, and the code
+        // stays an error under the lowering; the twin with the impl runs the
+        // wrong row.
+        var dir = System.IO.Directory.CreateTempSubdirectory("trulic-stopped-").FullName;
+        try
+        {
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "D.trulic"), """
+                extern module Test.Ext impl "D.impl.cs"
+
+                public extern Run(data: Bytes): Bytes
+                  because "x"
+                """);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "App.trulic"), """
+                module Test.App
+
+                pure Twice(n: Integer): Integer
+                  verify "doubles" {
+                    (2) == 5
+                  }
+                {
+                  return n * 2;
+                }
+                """);
+            if (implPresent)
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "D.impl.cs"), """
+                    using Trulic.Runtime;
+
+                    namespace Test.Ext;
+                    public static partial class ExtFunctions
+                    {
+                        private static partial TrulicBytes Run__Impl(TrulicBytes data) => data;
+                    }
+                    """);
+            }
+            var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+            {
+                Diagnostics = new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+                {
+                    [DiagnosticCodes.ExternImplFileNotFound] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+                },
+            };
+
+            var run = VerifyRunner.Run(dir, config: config);
+
+            var configured = Trulic.Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
+            var what = implPresent
+                ? string.Join(",", System.Linq.Enumerable.Select(run.Results, r => $"{r.EntryName} {r.State}"))
+                : string.Join(",", System.Linq.Enumerable.Select(
+                    System.Linq.Enumerable.Where(configured, d => d.Code == DiagnosticCodes.ExternImplFileNotFound),
+                    d => $"{d.Code} {d.Severity}"));
+            Assert.Equal(
+                expected,
+                $"{run.StoppedBeforeRunning} {run.Results.Count} "
+                + $"{Internal.VerificationPipeline.StopTheRun(run.Diagnostics, config)} {what}");
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+        }
+    }
 }
