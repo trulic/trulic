@@ -129,7 +129,7 @@ internal static class MutationGate
         }
 
         var baseline = baselineResult.Value;
-        var current = MutationRatchet.Current(baseline.Modules);
+        var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes);
         // A baseline another catalog measured is measured again in full; an
         // acceptance whose declaration and rows are unchanged still holds.
         var catalogChanged = storedCatalog != MutationRatchet.CatalogVersion;

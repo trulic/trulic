@@ -98,8 +98,17 @@ internal static class MutationRatchet
     };
 
     /// <summary>The current entry of every declaration the Logic Hasher
-    /// covers, with no acceptances.</summary>
-    public static IReadOnlyDictionary<string, Entry> Current(IReadOnlyList<ModuleDecl> modules)
+    /// covers, with no acceptances.
+    /// <para>A declaration with outcomes in <paramref name="untakenOutcomes"/>
+    /// (those TRULIC3005 names, <see cref="MutationBaseline.UntakenOutcomes"/>)
+    /// is measured without the variants inside them, so its rows hash folds
+    /// them in: when the set changes — a row takes one, or the project
+    /// switches TRULIC3005 off — the stored hash no longer matches and the
+    /// declaration is measured again (review r4438976672). A declaration with
+    /// none keeps its plain rows hash.</para></summary>
+    public static IReadOnlyDictionary<string, Entry> Current(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>>? untakenOutcomes = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var logic = LogicHasher.ComputeTargetHashes(modules);
@@ -107,11 +116,32 @@ internal static class MutationRatchet
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var (target, hash) in logic)
         {
-            current[target] = new Entry(
-                FormatLogicHash(hash),
-                FormatLogicHash(rows.TryGetValue(target, out var r) ? r : 0UL));
+            var rowsHash = rows.TryGetValue(target, out var r) ? r : 0UL;
+            if (untakenOutcomes is not null
+                && untakenOutcomes.TryGetValue(target, out var untaken)
+                && untaken.Count > 0)
+            {
+                rowsHash = WithUntaken(rowsHash, untaken);
+            }
+            current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash));
         }
         return current;
+    }
+
+    // FNV-1a over the rows hash and the untaken outcomes in a fixed order, so
+    // the same set gives the same bytes on every run and platform.
+    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken)
+    {
+        var text = new System.Text.StringBuilder(FormatLogicHash(rowsHash));
+        foreach (var key in untaken.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId))
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"|{key.Line}:{key.Column}:{key.Kind}#{key.OutcomeId}");
+        var hash = 14695981039346656037UL;
+        foreach (var c in text.ToString())
+        {
+            hash ^= c;
+            hash *= 1099511628211UL;
+        }
+        return hash;
     }
 
     /// <summary>The baseline file content: declarations in ordinal order, so

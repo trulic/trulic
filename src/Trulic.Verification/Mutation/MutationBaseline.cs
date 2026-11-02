@@ -76,8 +76,10 @@ internal sealed class MutationBaseline
     /// The outcomes TRULIC3005 names in the baseline run, by target (#302):
     /// no row takes them, so a variant inside one survives for the reason
     /// TRULIC3005 already gives. A run assesses no such variant, and the
-    /// baseline records nothing for it; once a row takes the outcome, the
-    /// declaration's rows hash changes and its variants are measured.
+    /// baseline records nothing for it. The stored rows hash folds these
+    /// outcomes in (<see cref="MutationRatchet.Current"/>), so when the set
+    /// changes — a row takes one, or the project switches TRULIC3005 off —
+    /// the declaration is measured again.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> UntakenOutcomes { get; private init; } =
         new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
