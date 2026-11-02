@@ -32,7 +32,7 @@ beyond the one fragment named — treat it as unpinned.
 
 | Output surface | Producer | Strategy | Pinned by |
 |---|---|---|---|
-| Mutation report commands and publication files | `MutationReportAdapter` | Whole contract tuples, exact Runtime errors, fresh-process stdout/stderr and file bytes | `WorkflowMutationHonestyTests` |
+| Mutation report commands and publication files | `MutationReportAdapter` | Whole contract tuples, exact replacement-artifact refusals, exact Runtime errors, fresh-process stdout/stderr and file bytes | `WorkflowMutationHonestyTests` |
 | Trulic Markdown preview HTML and editor tokens | `vscode-extension/src/markdown.ts` and the Markdown injection grammar | Whole-output HTML assertions, escaped-source round-trip for the README example, and token assertions against a pinned Markdown host grammar | `vscode-extension/test/markdown.test.ts`, `vscode-extension/test/markdownGrammar.test.ts` |
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |

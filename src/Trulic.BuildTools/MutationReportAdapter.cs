@@ -7,7 +7,10 @@ namespace Trulic.BuildTools;
 
 internal static class MutationReportAdapter
 {
-    internal const int ExpectedShards = 20;
+    internal static readonly string[] Analysis = ["analysis-binding", "analysis-a-b", "analysis-c-d", "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m", "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z"];
+    internal static readonly string[] Codegen = ["codegen-core-expression", "codegen-core-common", "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z"];
+    internal static readonly (string Shard, int Target)[] Targets = Analysis.Select(s => (s, 90)).Concat([("syntax", 90)]).Concat(Codegen.Select(s => (s, 85))).Concat([("codegen-docs", 70), ("formatting", 70), ("misc", 80)]).ToArray();
+    internal static int ExpectedShards => Targets.Length;
     internal static readonly string[] Markers = ["mutation-score", "mutation-shards"];
 
     internal static int Run(string root, string baseline, string repository, string? summaryPath, TextWriter output)
@@ -18,12 +21,14 @@ internal static class MutationReportAdapter
         var shards = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         var files = 0;
         var reportCount = 0;
+        var artifacts = new HashSet<string>(StringComparer.Ordinal);
         var invalid = new HashSet<string>(StringComparer.Ordinal);
         var shardRoot = Path.Combine(root, "shards");
         foreach (var path in Directory.Exists(shardRoot) ? Directory.GetFiles(shardRoot, "mutation-report.json", SearchOption.AllDirectories) : [])
         {
             reportCount++;
             var artifact = Path.GetRelativePath(shardRoot, path).Split(Path.DirectorySeparatorChar)[0];
+            artifacts.Add(artifact);
             var shard = artifact.StartsWith("mutation-report-", StringComparison.Ordinal) ? artifact[16..] : artifact;
             JsonDocument data;
             try { data = JsonDocument.Parse(File.ReadAllText(path)); }
@@ -65,7 +70,7 @@ internal static class MutationReportAdapter
         var absent = markers.Where(m => !spans.ContainsKey(m) || spans.Any(o => o.Key != m && Policy.Overlaps(spans[m].Index, spans[m].Index + spans[m].Length, o.Value.Index, o.Value.Index + o.Value.Length))).ToArray();
         var faults = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!Policy.MatrixComplete(baseline)) faults["matrix-result"] = $"the shard matrix finished as '{(baseline.Length == 0 ? "unknown" : baseline)}', not success";
-        if (!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount)) faults["shard-reports"] = shardCount < ExpectedShards ? $"only {shardCount}/{ExpectedShards} shards produced a scored report" : $"{reportCount} reports were found for {ExpectedShards} expected shards";
+        if (!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount, artifacts.SetEquals(Targets.Select(t => "mutation-report-" + t.Shard)))) faults["shard-reports"] = shardCount < ExpectedShards ? $"only {shardCount}/{ExpectedShards} shards produced a scored report" : reportCount != ExpectedShards ? $"{reportCount} reports were found for {ExpectedShards} expected shards" : "artifact names do not match the expected shard population";
         if (!Policy.HasScore(scored)) faults["scored-mutants"] = "no shard produced a scored mutant at all (e.g. an Actions billing/runner outage)";
         if (!Policy.MarkersComplete(absent.Length)) faults["readme-markers"] = "this run cannot write through the " + string.Join(", ", absent) + " markers — each opens no block of its own, carries a half more than once, or its block runs through another's, so there is nowhere to publish to";
         if (Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)) faults["score-floor"] = $"the complete score {F(score!.Value, "F2")}% is below the {floor.ToString(CultureInfo.InvariantCulture)}% compiler floor";
@@ -85,15 +90,12 @@ internal static class MutationReportAdapter
             var color = Policy.Badge((decimal)sc);
             var pct = BadgePercentage(sc);
             var badge = $"[![Mutation score](https://img.shields.io/badge/mutation-{pct}%25-{color})](https://github.com/{repository}/actions/workflows/mutation.yml)";
-            string[] analysis = ["analysis-binding", "analysis-a-b", "analysis-c-d", "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m", "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z"];
-            string[] codegen = ["codegen-core-expression", "codegen-core-common", "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z"];
             var core = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var sh in analysis.Concat(["syntax"]).Concat(codegen))
+            foreach (var sh in Analysis.Concat(["syntax"]).Concat(Codegen))
                 foreach (var p in shards.GetValueOrDefault(sh) ?? []) core[p.Key] = core.GetValueOrDefault(p.Key) + p.Value;
             var header = $"**All shards: {Fmt(score)} (floor {floor.ToString(CultureInfo.InvariantCulture)}%)** · **Semantic core (analysis + syntax + codegen-core): {Fmt(Score(core))}**";
             var rows = new List<string> { "| Shard | Score | Target | |", "|---|---|---:|:--:|" };
-            var targets = analysis.Select(s => (s, 90)).Concat([("syntax", 90)]).Concat(codegen.Select(s => (s, 85))).Concat([("codegen-docs", 70), ("formatting", 70), ("misc", 80)]);
-            foreach (var (sh, target) in targets)
+            foreach (var (sh, target) in Targets)
             {
                 var value = Score(shards.GetValueOrDefault(sh) ?? []);
                 var status = value is null ? "" : Policy.TargetMet((decimal)value.Value, target) ? "🟢" : "🔴";

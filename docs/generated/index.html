@@ -2530,17 +2530,18 @@ Kept in the template so the property survives every local edit.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ShardsComplete" data-name="shardscomplete">
-<h3><code>pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer): Boolean</code></h3>
+<h3><code>pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean</code></h3>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shard population</strong> <em>[verified]</em>
 <ul>
-<li><code>(20, 20, 20)</code> == true</li>
-<li><code>(19, 20, 20)</code> == false</li>
-<li><code>(21, 20, 21)</code> == false</li>
-<li><code>(20, 20, 21)</code> == false</li>
-<li><code>(20, 20, 19)</code> == false</li>
+<li><code>(20, 20, 20, true)</code> == true</li>
+<li><code>(20, 20, 20, false)</code> == false</li>
+<li><code>(19, 20, 20, true)</code> == false</li>
+<li><code>(21, 20, 21, true)</code> == false</li>
+<li><code>(20, 20, 21, true)</code> == false</li>
+<li><code>(20, 20, 19, true)</code> == false</li>
 </ul>
 </li>
 </ul>

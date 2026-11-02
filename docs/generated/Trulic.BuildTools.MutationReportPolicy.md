@@ -130,18 +130,19 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, 2, 1)` == false
   - `(true, 1, 2)` == false
 
-### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer): Boolean`
+### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
 
 **Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
 - **Shard population** _[verified]_
-  - `(20, 20, 20)` == true
-  - `(19, 20, 20)` == false
-  - `(21, 20, 21)` == false
-  - `(20, 20, 21)` == false
-  - `(20, 20, 19)` == false
+  - `(20, 20, 20, true)` == true
+  - `(20, 20, 20, false)` == false
+  - `(19, 20, 20, true)` == false
+  - `(21, 20, 21, true)` == false
+  - `(20, 20, 21, true)` == false
+  - `(20, 20, 19, true)` == false
 
 ### `pure HasScore(scored: Integer): Boolean`
 

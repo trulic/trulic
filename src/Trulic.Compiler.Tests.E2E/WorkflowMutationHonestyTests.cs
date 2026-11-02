@@ -217,6 +217,25 @@ public class WorkflowMutationHonestyTests
         Assert.Equal(expected, RunAggregate("success", reports, ShardNames(), ReadmeFixture, MutationScore.Above));
     }
 
+    [Theory]
+    [InlineData(ShardReports.ReplacedByUnexpected)]
+    [InlineData(ShardReports.ReplacedByWrongCase)]
+    [InlineData(ShardReports.ReplacedByMissingPrefix)]
+    public void ReplacementReports_RefuseWithTheEntireOutputContract(ShardReports reports)
+    {
+        const string detail = "artifact names do not match the expected shard population";
+        var summary = string.Join(Environment.NewLine, new[]
+        {
+            "# Mutation baseline (aggregated, unit suite)", "",
+            "**Score: 70.00%**  (280 detected / 400 scored mutants, 20 files, 20/20 shards)", "",
+            "**Incomplete run — not published:** " + detail + ".", "", "| Status | Count |", "|---|---|",
+            "| Killed | 280 |", "| Survived | 120 |", "",
+        });
+        var annotation = "::error::The mutation baseline is incomplete [shard-reports]: " + detail + ". The README badge still shows the last accepted score. Check runner/billing status and the shard logs.";
+        Assert.Equal(new AggregateRun(1, summary + Environment.NewLine + annotation + Environment.NewLine, ReadmeFixture, summary),
+            RunAggregate("success", reports, ShardNames(), ReadmeFixture, MutationScore.Above));
+    }
+
     [Fact]
     public void ReportStatusVocabulary_MapsEveryStateAndExactCounts()
     {
@@ -651,23 +670,16 @@ public class WorkflowMutationHonestyTests
                 + "and the run reports one cause for six.");
     }
 
-    /// <summary>
-    /// The partial-run check compares against a constant, and a constant that
-    /// drifts below the matrix length turns the check off silently: six shards
-    /// against an expectation of five passes with a fifth of the tree unmeasured.
-    /// One side comes from the script, the other from the matrix.
-    /// </summary>
     [Fact]
     public void TheExpectedShardCount_IsTheMatrixLength()
     {
-        var expected = ExpectedShardsInScript();
-        var matrix = ShardNames().Count;
-
-        Assert.True(
-            expected == matrix,
-            "The aggregate script expects " + expected + " shards and the matrix declares "
-                + matrix + " (" + string.Join(", ", ShardNames())
-                + "). The partial-run check is only as strong as that number.");
+        var names = ShardNames();
+        var targets = Trulic.BuildTools.MutationReportAdapter.Targets.Select(t => t.Shard).ToArray();
+        Assert.Equal(20, names.Count);
+        Assert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(names.Count, targets.Length);
+        Assert.Equal(names.Order(StringComparer.Ordinal), targets.Order(StringComparer.Ordinal));
+        Assert.Equal(names.Count, ExpectedShardsInScript());
     }
 
     // ---- What the script does with it ----------------------------------------
@@ -712,6 +724,9 @@ public class WorkflowMutationHonestyTests
         ExtraCompleteReport,
         DuplicateCompleteReport,
         DuplicateMalformedReport,
+        ReplacedByUnexpected,
+        ReplacedByWrongCase,
+        ReplacedByMissingPrefix,
     }
 
     [AxisWithNoOwner(
@@ -874,7 +889,7 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 2475;
+        const int Cells = 2970;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -1048,6 +1063,17 @@ public class WorkflowMutationHonestyTests
             {
                 WriteShardReport(work.FullName, shard, scored, score);
             }
+            if (reports is ShardReports.ReplacedByUnexpected or ShardReports.ReplacedByWrongCase or ShardReports.ReplacedByMissingPrefix)
+            {
+                var replacement = reports switch
+                {
+                    ShardReports.ReplacedByUnexpected => "mutation-report-extra",
+                    ShardReports.ReplacedByWrongCase => "mutation-report-SYNTAX",
+                    _ => "syntax",
+                };
+                Directory.Move(Path.Combine(work.FullName, "shards", "mutation-report-syntax"), Path.Combine(work.FullName, "replacement"));
+                Directory.Move(Path.Combine(work.FullName, "replacement"), Path.Combine(work.FullName, "shards", replacement));
+            }
             if (reports is ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed)
             {
                 var path = Directory.GetFiles(Path.Combine(work.FullName, "shards", "mutation-report-" + shards[0]), "mutation-report.json", SearchOption.AllDirectories).Single();
@@ -1139,7 +1165,8 @@ public class WorkflowMutationHonestyTests
             ShardReports.EveryShardScored or ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed
                 or ShardReports.ExtraMalformedReport or ShardReports.ExtraMalformedJson or ShardReports.ExtraPendingReport
                 or ShardReports.ExtraUnfamiliarReport or ShardReports.ExtraUnscoredReport or ShardReports.ExtraCompleteReport
-                or ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport => [.. shards.Select(shard => (shard, true))],
+                or ShardReports.DuplicateCompleteReport or ShardReports.DuplicateMalformedReport
+                or ShardReports.ReplacedByUnexpected or ShardReports.ReplacedByWrongCase or ShardReports.ReplacedByMissingPrefix => [.. shards.Select(shard => (shard, true))],
             ShardReports.OneShardScoredNothing => [.. shards.Select((shard, index) => (shard, index > 0))],
             ShardReports.ThreeShardsMissing => [.. shards.Skip(3).Select(shard => (shard, true))],
             ShardReports.NoShardReported => [],
@@ -1263,11 +1290,13 @@ public class WorkflowMutationHonestyTests
         var rows = Child(matrix, "shard") as YamlSequenceNode;
         Assert.True(rows is not null, WorkflowPath + " has no shard axis in the " + ShardJob + " matrix.");
 
-        var names = rows!.Children
-            .OfType<YamlMappingNode>()
-            .Select(row => Scalar(row, "name"))
-            .OfType<string>()
-            .ToList();
+        var names = rows!.Children.Select(row =>
+        {
+            var mapping = Assert.IsType<YamlMappingNode>(row);
+            var name = Scalar(mapping, "name");
+            Assert.False(string.IsNullOrEmpty(name));
+            return name!;
+        }).ToList();
 
         Assert.NotEmpty(names);
         return names;

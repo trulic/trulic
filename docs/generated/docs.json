@@ -8115,6 +8115,10 @@
             {
               "name": "reports",
               "type": "Integer"
+            },
+            {
+              "name": "namesMatch",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -8126,12 +8130,14 @@
                   "inputs": [
                     "20",
                     "20",
-                    "20"
+                    "20",
+                    "true"
                   ],
                   "inputTypes": [
                     "Integer",
                     "Integer",
-                    "Integer"
+                    "Integer",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8141,14 +8147,35 @@
                 },
                 {
                   "inputs": [
-                    "19",
                     "20",
-                    "20"
+                    "20",
+                    "20",
+                    "false"
                   ],
                   "inputTypes": [
                     "Integer",
                     "Integer",
-                    "Integer"
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "19",
+                    "20",
+                    "20",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8160,12 +8187,14 @@
                   "inputs": [
                     "21",
                     "20",
-                    "21"
+                    "21",
+                    "true"
                   ],
                   "inputTypes": [
                     "Integer",
                     "Integer",
-                    "Integer"
+                    "Integer",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8177,12 +8206,14 @@
                   "inputs": [
                     "20",
                     "20",
-                    "21"
+                    "21",
+                    "true"
                   ],
                   "inputTypes": [
                     "Integer",
                     "Integer",
-                    "Integer"
+                    "Integer",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8194,12 +8225,14 @@
                   "inputs": [
                     "20",
                     "20",
-                    "19"
+                    "19",
+                    "true"
                   ],
                   "inputTypes": [
                     "Integer",
                     "Integer",
-                    "Integer"
+                    "Integer",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",

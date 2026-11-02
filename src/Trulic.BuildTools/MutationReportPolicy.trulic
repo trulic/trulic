@@ -114,16 +114,22 @@ pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean
   return matched && starts == 1 && ends == 1;
 }
 
-pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer): Boolean
+pure ShardsComplete(
+  actual: Integer,
+  expected: Integer,
+  reports: Integer,
+  namesMatch: Boolean
+): Boolean
   verify "Shard population" {
-    (20, 20, 20) == true
-    (19, 20, 20) == false
-    (21, 20, 21) == false
-    (20, 20, 21) == false
-    (20, 20, 19) == false
+    (20, 20, 20, true) == true
+    (20, 20, 20, false) == false
+    (19, 20, 20, true) == false
+    (21, 20, 21, true) == false
+    (20, 20, 21, true) == false
+    (20, 20, 19, true) == false
   }
 {
-  return actual == expected && reports == expected;
+  return actual == expected && reports == expected && namesMatch;
 }
 
 pure HasScore(scored: Integer): Boolean
