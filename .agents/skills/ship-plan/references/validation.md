@@ -56,15 +56,15 @@ approves and after the rebase onto `origin/main`. Its purpose is that full CI
 on GitHub only confirms a result already seen locally.
 
 The workflow files under `.github/workflows/` are the source of truth. Read the
-`pull_request` jobs in `dotnet-tests.yml`, `analyzer.yml`, `extension.yml`, and
-`docs-drift.yml`, and run the steps of each job that the change can affect:
+`pull_request` jobs in `dotnet-tests.yml`, `analyzer.yml`, and `extension.yml`,
+and run the steps of each job that the change can affect:
 
 - Build and test in Release (`-c Release`), not Debug. IL-reading gates can
   differ between the two.
 - Set `TRULIC_GRIDS=sampled`, as CI does on a pull request.
 - Always run the `dotnet-tests.yml` `suites` job's test projects, and the
   `workflow-gates` filter.
-- Run the analyzer, extension, docs-drift, and platform jobs
+- Run the analyzer, extension, `trulic` (docs and baseline drift), and platform jobs
   (`windows-collation`, `timezone`) when the change touches their inputs.
 
 Record the gate as one validation record per command, with the head SHA. A job
