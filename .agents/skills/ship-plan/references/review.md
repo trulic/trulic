@@ -49,11 +49,11 @@ verdict to the builder; use the main skill's completion-message format for the
 coordinator. Link shared validation records instead of repeating their results.
 Do not launch nested review agents.
 
-The builder checks each finding and its severity against the code. Another
-path, a rare case, or a small cost is a nit, whatever its label. A required
-standard can block even when it does not change runtime behavior. Classify a
+The builder checks each finding and its severity against the code. Classify a
 finding by its consequence, not by the source's headline or the remaining
-budget.
+budget. Rarity, an alternate path, or a small repair cost does not make a
+confirmed bug a nit. A required standard can block even when it does not
+change runtime behavior.
 
 Keep the ledger in the plan's review file: ID, round, severity, outcome
 (`fixed`, `disagree`, `declined`, `open`), evidence, and reviewed SHA. Record

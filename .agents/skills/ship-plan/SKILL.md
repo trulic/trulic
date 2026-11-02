@@ -236,8 +236,10 @@ Review before the PR exists. Do not push to a PR during the loop.
   loss, concurrency, or a Trulic soundness guarantee while a `blocker` or
   `should` stays open with evidence, or when the user asks.
 - Batch each round's fixes, validate them, then start the next round. Stop
-  early when a round returns only nits. Declined nits and comment, doc, or
-  format-only fixes need no new round.
+  early when a round returns only nits. Declined nits need no new round.
+  Edits qualify for no new round only under
+  [Mechanical follow-through](#mechanical-follow-through). Review changes to
+  documented behavior or skill instructions as substantive changes.
 - The loop ends approved when the reviewer approves the current behavior diff,
   no `blocker` or `should` is open, and the builder has no concern of its own.
 - The loop ends stuck when a finding stays disputed after two replies, or the
