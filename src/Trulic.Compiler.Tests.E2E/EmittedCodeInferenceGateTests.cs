@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -31,6 +32,8 @@ public class EmittedCodeInferenceGateTests
     {
         var compilation = EmittedProgramCorpus.Compile(name);
         var violations = HostInference.Violations(compilation);
+        if (Environment.GetEnvironmentVariable("TRULIC_INFERENCE_ORACLE") == "1")
+            Assert.Equal(HostInferenceOracle.Violations(compilation), violations);
         Assert.True(violations.Count == 0,
             $"'{name}' emits C# that infers {violations.Count} type(s) or conversion(s) itself:\n"
             + string.Join("\n", violations.Take(40).Select(v => "  " + v)));
@@ -178,9 +181,73 @@ public class EmittedCodeInferenceGateTests
             [CSharpSyntaxTree.ParseText(source)],
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
+        Assert.Equal(HostInferenceOracle.Violations(compilation), HostInference.Violations(compilation));
         var violation = Assert.Single(HostInference.Violations(compilation));
         Assert.Equal("open-type-parameter", violation.Kind);
         Assert.Equal("T", violation.Text);
+    }
+
+    [Fact]
+    public void Operations_PreserveOrderedViolationsAcrossExecutableRoots()
+    {
+        const string source = """
+            using System;
+            public sealed record Age(long Value)
+            {
+                public static implicit operator long(Age self) => self.Value;
+            }
+            public class C
+            {
+                private static Age age = new Age(1);
+                private long field = age;
+                public long Property { get; } = age;
+                public long Arrow => age;
+                public long Accessor { get { return age; } }
+                public C() { field = age; }
+                public long M(bool flag)
+                {
+                    long nested = flag ? (age) : age;
+                    long wrapped = ((age));
+                    Func<long> lambda = () => age;
+                    long[] array = new long[] { age, (long)age };
+                    return nested + wrapped + lambda() + array[0];
+                }
+            }
+            """;
+        var compilation = Compile(source);
+        var expected = HostInferenceOracle.Violations(compilation);
+        Assert.Equal(11, expected.Count);
+        Assert.All(expected, v => Assert.Equal("implicit-conversion", v.Kind));
+        Assert.Equal(expected, HostInference.Violations(compilation));
+        var excluded = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(),
+            CSharpSyntaxTree.ParseText(source, path: HostInference.HostImplementationPrefix + "fixture.cs"));
+        Assert.Empty(HostInference.Violations(excluded));
+    }
+
+    [Fact]
+    public void Operations_DoNotQueryExplicitConversions()
+    {
+        var compilation = Compile("""
+            public record Age(long Value)
+            {
+                public static implicit operator long(Age age) => age.Value;
+                public static long M(Age age) => (long)age;
+            }
+            """);
+        var tree = compilation.SyntaxTrees.Single();
+        Assert.Empty(HostInference.ConversionCandidates(tree.GetRoot(), compilation.GetSemanticModel(tree)));
+    }
+
+    [Theory]
+    [InlineData("x + 1", "AddExpression")]
+    [InlineData("x", "IdentifierName")]
+    public void Operations_RejectAnUncoveredExecutableRoot(string argument, string kind)
+    {
+        var tree = CSharpSyntaxTree.ParseText($"class C(int x) : B({argument}) {{}} class B(int x) {{}}");
+        var compilation = CSharpCompilation.Create("Uncovered", [tree], RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+        var error = Assert.Throws<InvalidOperationException>(() => HostInference.Violations(compilation));
+        Assert.Equal($"Uncovered executable syntax: {kind}", error.Message);
     }
 
     private static CSharpCompilation Compile(string source)
@@ -191,6 +258,7 @@ public class EmittedCodeInferenceGateTests
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(HostInferenceOracle.Violations(compilation), HostInference.Violations(compilation));
         return compilation;
     }
 }
@@ -222,6 +290,7 @@ internal static class HostInference
                      !tree.FilePath.StartsWith(HostImplementationPrefix, StringComparison.Ordinal)))
         {
             var model = compilation.GetSemanticModel(tree);
+            var candidates = ConversionCandidates(tree.GetRoot(), model);
             foreach (var node in tree.GetRoot().DescendantNodes())
             {
                 var kind = node is IdentifierNameSyntax open
@@ -229,7 +298,7 @@ internal static class HostInference
                     && model.GetSymbolInfo(open).Symbol is null
                     && model.GetTypeInfo(open).Type is null or IErrorTypeSymbol
                         ? "open-type-parameter"
-                        : Classify(node, model);
+                        : Classify(node, model, candidates);
                 if (kind is null) continue;
                 var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 var text = node.ToString().ReplaceLineEndings(" ");
@@ -240,7 +309,7 @@ internal static class HostInference
         return violations;
     }
 
-    private static string? Classify(SyntaxNode node, SemanticModel model)
+    private static string? Classify(SyntaxNode node, SemanticModel model, HashSet<SyntaxNode> candidates)
     {
         switch (node)
         {
@@ -257,13 +326,67 @@ internal static class HostInference
             case ParameterSyntax { Type: null, Parent: ParameterListSyntax { Parent: ParenthesizedLambdaExpressionSyntax } }:
             case ParameterSyntax { Type: null, Parent: SimpleLambdaExpressionSyntax }:
                 return "untyped-lambda-parameter";
-            case ExpressionSyntax expression when expression.Parent is not CastExpressionSyntax:
+            case ExpressionSyntax expression when expression.Parent is not CastExpressionSyntax && candidates.Contains(expression):
                 var conversion = model.GetConversion(expression);
                 return conversion.IsUserDefined && conversion.IsImplicit ? "implicit-conversion" : null;
             default:
                 return null;
         }
     }
+
+    internal static HashSet<SyntaxNode> ConversionCandidates(SyntaxNode root, SemanticModel model)
+    {
+        var candidates = new HashSet<SyntaxNode>();
+        var roots = root.DescendantNodes().Where(IsOperationRoot)
+            .Where(node => node is not EqualsValueClauseSyntax || !node.Ancestors().Any(a => a is StatementSyntax))
+            .Where(node => node is not ArrowExpressionClauseSyntax || node.Parent is not BaseMethodDeclarationSyntax and not AccessorDeclarationSyntax)
+            .ToHashSet();
+        foreach (var expression in root.DescendantNodes().OfType<ExpressionSyntax>())
+        {
+            if (expression is OmittedArraySizeExpressionSyntax || expression.AncestorsAndSelf().Any(roots.Contains)) continue;
+            if (expression is TypeSyntax && model.GetOperation(expression) is null) continue;
+            throw new InvalidOperationException($"Uncovered executable syntax: {expression.Kind()}");
+        }
+        var visited = new HashSet<IOperation>();
+        foreach (var syntax in roots)
+        {
+            var operation = model.GetOperation(syntax);
+            if (operation is null)
+            {
+                if (syntax is BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null }
+                    or AccessorDeclarationSyntax { Body: null, ExpressionBody: null }) continue;
+                throw new InvalidOperationException($"No operation for executable root: {syntax.Kind()}");
+            }
+            while (operation.Parent is { } parent) operation = parent;
+            Visit(operation);
+        }
+        return candidates;
+
+        void Visit(IOperation operation)
+        {
+            if (!visited.Add(operation)) return;
+            if (operation is IConversionOperation { IsImplicit: true, Conversion.IsUserDefined: true })
+            {
+                Add(operation.Syntax);
+                foreach (var child in operation.ChildOperations) Add(child.Syntax);
+            }
+            foreach (var child in operation.ChildOperations) Visit(child);
+        }
+
+        void Add(SyntaxNode syntax)
+        {
+            candidates.Add(syntax);
+            while (syntax.Parent is ParenthesizedExpressionSyntax parent)
+            {
+                candidates.Add(parent);
+                syntax = parent;
+            }
+        }
+    }
+
+    private static bool IsOperationRoot(SyntaxNode node) => node is
+        BaseMethodDeclarationSyntax or AccessorDeclarationSyntax or EqualsValueClauseSyntax
+        or ArrowExpressionClauseSyntax or AttributeSyntax or GlobalStatementSyntax;
 
     private static bool IsTypePosition(IdentifierNameSyntax name) => name.Parent switch
     {
