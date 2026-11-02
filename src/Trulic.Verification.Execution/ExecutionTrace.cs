@@ -23,6 +23,66 @@ public sealed record BindingValue(int BindingId, string Name, string RenderedVal
 public sealed record BranchStep(int BranchId, int OutcomeId);
 
 /// <summary>
+/// The body-entry record of one call of an instrumented function during a
+/// verify entry's run (#1281): what the call was given, how far it got, and
+/// how it left. A row's records say which functions it ran, in call order, so
+/// that the body ran is observed, not inferred from a recorded branch.
+/// <para>The record holds text only, never a value of the run: a value can be
+/// of a type the run's collectible assembly declares, and a result a caller
+/// keeps (the LSP keeps each entry's latest) would keep that assembly loaded
+/// (review B3). The run's context renders each value once, when it builds the
+/// row's result.</para>
+/// </summary>
+/// <param name="Function">The function called, <c>Module.Function</c>.</param>
+/// <param name="Arguments">Each argument, rendered, in parameter order.</param>
+/// <param name="Capabilities">A contextual function's capabilities, in
+/// declaration order, each with the value the call ran with, rendered; empty
+/// for any other function. With <paramref name="Arguments"/> they are all the
+/// call's inputs, so a call can be replayed from its record.</param>
+/// <param name="ChecksReached">How many of the function's <c>check</c>
+/// clauses the call evaluated: all of them once the body began; the clause
+/// that rejected or threw, and those before it, otherwise; 0 for a call with
+/// no exit.</param>
+/// <param name="BodyEntered">True when every <c>check</c> clause held and the
+/// body began; false for a call with no exit.</param>
+/// <param name="LastLine">The source line of the last body statement the call
+/// began, the one it left from; 0 when the body did not begin, or the call has
+/// no exit.</param>
+/// <param name="Exit">How the call left, or null when no exit names it: the
+/// run ended with the call still open, so nothing is known of how far it
+/// got.</param>
+/// <param name="Result">The value returned, the rejection, or the exception's
+/// message, rendered (<see cref="Trulic.Runtime.TrulicRender.Absent"/> for an
+/// absent value); null when <paramref name="Exit"/> is.</param>
+/// <param name="PathFrom">The index in the row's
+/// <see cref="VerificationResult.BranchPath"/> of the first branch step this
+/// call recorded, callees' steps included: the path's length when the call
+/// began.</param>
+/// <param name="PathTo">The index just past the last step this call
+/// recorded: the path's length when the call left, or its whole length for a
+/// call no exit names. The call's own outcomes are the steps in
+/// [<paramref name="PathFrom"/>, <paramref name="PathTo"/>), so a row that
+/// calls a function twice tells each call's path from the other's.</param>
+public sealed record CallRecord(
+    string Function,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyList<CallCapability> Capabilities,
+    int ChecksReached,
+    bool BodyEntered,
+    int LastLine,
+    Trulic.Runtime.Verification.CallExit? Exit,
+    string? Result,
+    int PathFrom,
+    int PathTo);
+
+/// <summary>
+/// One capability a contextual call ran with (#1281): its name, as the
+/// function's <c>using</c> list spells it (<c>Moment</c>, <c>CauseId</c>,
+/// <c>Collation</c>), and its value, rendered.
+/// </summary>
+public sealed record CallCapability(string Name, string Value);
+
+/// <summary>
 /// The value-level execution trace captured when a verify entry is re-run on
 /// failure (#344): the ordered binding values (the headline "why did this
 /// produce that") and the ordered branch path taken. Bindings are

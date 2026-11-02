@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.8; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.8",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.9; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.9",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -107,6 +107,11 @@
       "type": ["integer", "null"],
       "minimum": 0,
       "description": "How many cases the sampler ran on a `verify … forall` claim Z3 refused (#922). Null when the sampler did not run: a verify row, a module VC, or a claim Z3 answered. A `Verified` row with a count is sampled, not proven, and is never an axiom; a `Refused` row with a count is a claim the sampler could not answer either."
+    },
+    "Calls": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/callRecord" },
+      "description": "The body-entry record (#1281): one entry per call of an instrumented function (one that declares verify blocks) the entry's run made, in call order. Null when the run called none (a row whose input fails its alias before the call) or never executed. Source coverage reads it: a check line is credited by the rows whose calls reached it, and a body line by the rows whose calls ran through it. Diagnostic-only: excluded from record equality, like `Trace`."
     }
   },
   "$defs": {
@@ -303,6 +308,84 @@
         }
       },
       "description": "The value-level execution trace captured when a verify entry is re-run on failure (#344)."
+    },
+    "callExit": {
+      "type": "string",
+      "enum": ["Returned", "Rejected", "Threw"],
+      "description": "How a recorded call left (#1281). `Returned`: the body produced a value. `Rejected`: a `check` clause or the body produced a rejection. `Threw`: an exception left the call, a runtime defect, the case an `Unverified` row records."
+    },
+    "callRecord": {
+      "type": "object",
+      "required": ["Function", "Arguments", "Capabilities", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
+      "additionalProperties": false,
+      "properties": {
+        "Function": {
+          "type": "string",
+          "description": "The function called, `Module.Function`."
+        },
+        "Arguments": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Each argument, rendered, in parameter order."
+        },
+        "Capabilities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/callCapability" },
+          "description": "A contextual function's capabilities, in declaration order, each with the value the call ran with; empty for any other function."
+        },
+        "ChecksReached": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise; 0 for a call with no exit."
+        },
+        "BodyEntered": {
+          "type": "boolean",
+          "description": "True when every `check` clause held and the body began; false for a call with no exit."
+        },
+        "LastLine": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The source line of the last body statement the call began, the one it left from; 0 when the body did not begin, or the call has no exit."
+        },
+        "Exit": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/callExit" }
+          ],
+          "description": "How the call left, or null when no exit names it: the run ended with the call still open."
+        },
+        "Result": {
+          "type": ["string", "null"],
+          "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value); null when `Exit` is."
+        },
+        "PathFrom": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index in the row's `BranchPath` of the first branch step this call recorded, callees' steps included: the path's length when the call began."
+        },
+        "PathTo": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index just past the last step this call recorded: the path's length when the call left, or the whole path's length for a call no exit names. The call's own outcomes are the steps in [`PathFrom`, `PathTo`)."
+        }
+      },
+      "description": "One call's body-entry record (#1281)."
+    },
+    "callCapability": {
+      "type": "object",
+      "required": ["Name", "Value"],
+      "additionalProperties": false,
+      "properties": {
+        "Name": {
+          "type": "string",
+          "description": "The capability, as the function's `using` list spells it: `Moment`, `CauseId` or `Collation`."
+        },
+        "Value": {
+          "type": "string",
+          "description": "The value the call ran with, rendered."
+        }
+      },
+      "description": "One capability a contextual call ran with (#1281)."
     }
   }
 }

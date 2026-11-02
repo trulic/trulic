@@ -91,7 +91,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.8", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.9", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -142,6 +142,8 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(ProofAssumption), "proofAssumption")]
     [InlineData(typeof(ProofObligationEvidence), "proofObligationEvidence")]
     [InlineData(typeof(ProofEvidenceReport), "proofEvidenceReport")]
+    [InlineData(typeof(CallRecord), "callRecord")]
+    [InlineData(typeof(CallCapability), "callCapability")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -178,6 +180,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(VerificationFailureReason), "verificationFailureReason")]
     [InlineData(typeof(WitnessKind), "witnessKind")]
     [InlineData(typeof(ProofEvidenceAvailability), "proofEvidenceAvailability")]
+    [InlineData(typeof(Trulic.Runtime.Verification.CallExit), "callExit")]
     public void Enum_MembersMirrorSchema(Type enumType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -212,7 +215,7 @@ public class VerificationResultSchemaTests
     {
         // A rich module-VC failure row that exercises every optional field and
         // every nested $def (witness tree, consumed refs, tier, branch path,
-        // execution trace) so the schema entries for them stay honest.
+        // execution trace, call record) so the schema entries for them stay honest.
         var witness = new WitnessModel(
             WitnessKind.Shape,
             Fields: new Dictionary<string, WitnessModel>
@@ -252,7 +255,9 @@ public class VerificationResultSchemaTests
                     [])]),
             Tier: VcTier.Fast,
             BranchPath: new[] { new BranchStep(0, 1) },
-            Trace: trace);
+            Trace: trace,
+            Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], [], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom", 1, 3),
+                new CallRecord("Billing.Total", [], [new CallCapability("Moment", "1970-01-01T00:00:00Z")], 0, false, 0, null, null, 3, 3)]);
 
         AssertConformsToSchema(result);
     }

@@ -114,4 +114,26 @@ public interface IVerificationRunContext
     /// </para>
     /// </summary>
     void RecordBinding(int bindingId, string name, string renderedValue, bool pii);
+
+    /// <summary>
+    /// Records that a call of an instrumented function began (#1281): the
+    /// function (<c>Module.Function</c>), how many <c>check</c> clauses it
+    /// has, its arguments in parameter order, and, for a contextual function,
+    /// the capabilities it runs with in declaration order:
+    /// <paramref name="capabilityNames"/>[i] (<c>Moment</c>, <c>CauseId</c>,
+    /// <c>Collation</c>) names <paramref name="capabilities"/>[i]. Both are
+    /// empty for any other function. Returns the handle
+    /// <see cref="ExitCall"/> names the call by.
+    /// </summary>
+    int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities);
+
+    /// <summary>
+    /// Records how call <paramref name="call"/> left (#1281).
+    /// <paramref name="stage"/> is the index of the <c>check</c> clause the
+    /// call was at, or the clause count once the body began;
+    /// <paramref name="line"/> is the source line of the last body statement
+    /// the call began, or 0. <paramref name="value"/> is the value returned,
+    /// the rejection, or the exception.
+    /// </summary>
+    void ExitCall(int call, int stage, int line, CallExit exit, object? value);
 }

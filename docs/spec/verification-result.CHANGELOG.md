@@ -24,7 +24,31 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.8 — 2026-10 (current)
+## 0.9 — 2026-10 (current)
+
+The body-entry record (#1281). Source coverage credits a line by what a row
+ran, so each row now records the calls its run made.
+
+- **`Calls` (new, nullable).** One `callRecord` per call of an instrumented
+  function (one that declares verify blocks) the entry's run made, in call
+  order: the function, its rendered arguments, how many `check` clauses it
+  evaluated, whether the body began, the last body line it began, how it left
+  and the rendered result. Null when the run called none or never executed.
+  Excluded from record equality, like `Trace`.
+- **`callRecord.PathFrom`, `callRecord.PathTo`.** The span of the row's
+  `BranchPath` that the call recorded, callees' steps included, as indexes
+  [`PathFrom`, `PathTo`). A row that calls a function twice credits a line
+  only by a call that ran it on its own outcomes, so coverage reads each
+  call's span, not the whole row's path.
+- **`callRecord.Capabilities`, `callCapability` (new).** A contextual
+  function's capabilities, in declaration order, each with the value the
+  call ran with, rendered (`Name`, `Value`); empty for any other function.
+  With `Arguments` they are all the call's inputs.
+- **`callExit` (new enum).** `Returned`, `Rejected`, `Threw`. A record whose
+  `Exit` is null names a call no exit recorded: the run ended with it still
+  open. Its `Result` is null too, and it reached no clause and no line.
+
+## 0.8 — 2026-10
 
 The landing gate (#751). One claim family for a value that lands at a
 constrained alias.

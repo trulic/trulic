@@ -159,7 +159,7 @@ public static partial class ExpressionEmitter
         var value = temp;
         if (rejects)
         {
-            sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({PropagatedError(temp + ".Error", resultErrorType)});");
+            sb.AppendLine($"{indent}if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({PropagatedError(temp + ".Error", resultErrorType)})")};");
             value += ".Value";
         }
         if (emits)

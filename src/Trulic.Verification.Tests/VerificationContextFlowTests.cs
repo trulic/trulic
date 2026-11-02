@@ -55,6 +55,58 @@ public class VerificationContextFlowTests
     }
 
     [Fact]
+    public void CallRecording_With_No_Current_Context_Is_NoOp()
+    {
+        VerificationContext.SetCurrent(null);
+
+        Assert.Equal(-1L, VerificationContext.EnterCall("M.F", 0, [1L]));
+        Assert.Equal(7L, VerificationContext.Exited<long>(-1, 0, 0, 7L));
+        Assert.Equal(
+            Trulic.Runtime.Result.Error<long, string>("TooBig"),
+            VerificationContext.Exited<long, string>(-1, 0, 0, Trulic.Runtime.Result.Error<long, string>("TooBig")));
+        Assert.False(VerificationContext.Threw(-1, 0, 0, new System.InvalidOperationException("boom")));
+    }
+
+    [Fact]
+    public void CallRecording_Forwards_EachExit_To_Current_Context()
+    {
+        // A return reports its value, a rejection its error, and each
+        // passes the value on unchanged; a throw reports the exception and
+        // lets it pass (false).
+        var stub = new StubRunContext(onRecord: (_, _) => { });
+        VerificationContext.SetCurrent(stub);
+        bool filter;
+        try
+        {
+            var call = VerificationContext.EnterCall("M.F", 2, [5L, "x"]);
+            Assert.Equal(5L, VerificationContext.Exited<long>(call, 2, 12, 5L));
+            VerificationContext.Exited<long, string>(call, 1, 0, Trulic.Runtime.Result.Error<long, string>("TooBig"));
+            Assert.Equal(9L, VerificationContext.Exited<long, string>(call, 2, 14, Trulic.Runtime.Result.Ok<long, string>(9L)).Value);
+            filter = VerificationContext.Threw(call, 0, 0, new System.InvalidOperationException("boom"));
+            // A call -1 names (no context when it began) records nothing.
+            VerificationContext.Exited<long>(-1, 0, 0, 3L);
+            // A contextual call passes its capabilities, name by name.
+            VerificationContext.EnterCall("M.C", 0, [1L], ["Moment", "CauseId"], ["t0", "c0"]);
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+        }
+
+        Assert.False(filter);
+        Assert.Equal(
+            [
+                "enter M.F checks=2 args=5,x",
+                "exit 0 stage=2 line=12 Returned 5",
+                "exit 0 stage=1 line=0 Rejected TooBig",
+                "exit 0 stage=2 line=14 Returned 9",
+                "exit 0 stage=0 line=0 Threw boom",
+                "enter M.C checks=0 args=1 caps=Moment=t0,CauseId=c0",
+            ],
+            stub.CallLog);
+    }
+
+    [Fact]
     public async Task Context_Flows_Across_Awaits()
     {
         // AsyncLocal flows through await boundaries — important because
@@ -142,5 +194,19 @@ public class VerificationContextFlowTests
         public void RecordBranch(int branchId, int outcomeId) => _onRecord(branchId, outcomeId);
         public bool CapturesBindings => false;
         public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+
+        public System.Collections.Generic.List<string> CallLog { get; } = new();
+
+        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
+        {
+            var caps = capabilityNames.Length == 0
+                ? ""
+                : $" caps={string.Join(",", capabilityNames.Select((n, i) => $"{n}={capabilities[i]}"))}";
+            CallLog.Add($"enter {function} checks={checks} args={string.Join(",", arguments)}{caps}");
+            return CallLog.Count - 1;
+        }
+
+        public void ExitCall(int call, int stage, int line, CallExit exit, object? value) =>
+            CallLog.Add($"exit {call} stage={stage} line={line} {exit} {(value is System.Exception e ? e.Message : value)}");
     }
 }

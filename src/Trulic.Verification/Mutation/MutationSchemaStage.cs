@@ -115,7 +115,9 @@ internal static class MutationSchemaStage
             try
             {
                 return new ExecutionStage.RunFragment(
-                    _diagnostics, stage.Execute(chosen, cancellationToken), _branchTables, Executed: true);
+                    // A variant's rows are scored, and their call records
+                    // have no reader: they record none (#1281).
+                    _diagnostics, stage.Execute(chosen, cancellationToken, recordCalls: false), _branchTables, Executed: true);
             }
             finally
             {

@@ -152,7 +152,7 @@ The badge of a forall claim Z3 discharged over the whole domain, defect-freedom 
 The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
 **Evidence** (of a decision outcome):
-What establishes that a decision outcome of a body is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
+What establishes that a decision outcome of a body is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
 _Avoid_: coverage percentage, proof coverage.
 
 **Dead outcome**:

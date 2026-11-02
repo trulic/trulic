@@ -433,74 +433,134 @@ public static class EmitOutcomesFunctions
 {
     public static long Double(long x)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
-        return checked(x * 2);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Double", 0, new object?[] { x }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
+            __line = 32;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(x * 2));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        string __Inner()
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            __intents.Add(OrderEvent.Submitted(orderId, total));
-            return orderId;
-        }
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            string __Inner()
+            {
+                __line = 47;
+                __intents.Add(OrderEvent.Submitted(orderId, total));
+                __line = 48;
+                return orderId;
+            }
 
-        string __result = __Inner();
-        return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            string __result = __Inner();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        Receipt __Inner()
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            __intents.Add(OrderEvent.Submitted(orderId, total));
-            return new Receipt(OrderId: orderId, Total: total);
-        }
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            Receipt __Inner()
+            {
+                __line = 58;
+                __intents.Add(OrderEvent.Submitted(orderId, total));
+                __line = 59;
+                return new Receipt(OrderId: orderId, Total: total);
+            }
 
-        Receipt __result = __Inner();
-        return new global::Trulic.Runtime.DomainOutcome<Receipt>(__result, __intents);
+            Receipt __result = __Inner();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<Receipt>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<Receipt>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        if (!(isDraft))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.NotDraft);
-        }
-        global::Trulic.Runtime.Result<string, OrderError> __Inner()
-        {
-            __intents.Add(OrderEvent.Submitted(orderId, 0));
-            return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
-        }
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            if (!(isDraft))
+            {
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.NotDraft));
+            }
+            __stage = 1;
+            global::Trulic.Runtime.Result<string, OrderError> __Inner()
+            {
+                __line = 79;
+                __intents.Add(OrderEvent.Submitted(orderId, 0));
+                __line = 80;
+                return global::Trulic.Runtime.Result.Ok<string, OrderError>(orderId);
+            }
 
-        global::Trulic.Runtime.Result<string, OrderError> __result = __Inner();
-        return __result.IsOk
-            ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
-            : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
+            global::Trulic.Runtime.Result<string, OrderError> __result = __Inner();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, __result.IsOk
+                ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
+                : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Quantity>(1, "qty", qty);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        string __Inner()
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            __intents.Add(OrderEvent.Submitted(orderId, (qty).Value));
-            return orderId;
-        }
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Quantity>(1, "qty", qty);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            string __Inner()
+            {
+                __line = 89;
+                __intents.Add(OrderEvent.Submitted(orderId, (qty).Value));
+                __line = 90;
+                return orderId;
+            }
 
-        string __result = __Inner();
-        return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            string __result = __Inner();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

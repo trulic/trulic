@@ -403,5 +403,7 @@ public class SiblingCallManifestE2ETests
         public void Refused(string reason) { Outcome = Outcome.Refused; Message = reason; }
         public void RecordBranch(int branchId, int outcomeId) { }
         public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) => -1;
+        public void ExitCall(int call, int stage, int line, CallExit exit, object? value) { }
     }
 }

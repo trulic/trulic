@@ -21,12 +21,15 @@ namespace Trulic.Verification.Coverage;
 /// document is deterministic — <c>timestamp</c> is fixed at 0 because the
 /// report is a pure function of the verification run.</para>
 ///
-/// <para>Evidence (#1276): a line's <c>hits</c> counts the rows, the proven
-/// claims and the sampled claims that reach it, so a tool that reads only
-/// <c>hits</c> reads no false red; a line no row reaches carries
-/// <c>proven="true"</c> when a proof reaches it, else <c>sampled="true"</c>
-/// when a sample ran it. An outcome is covered when a row, a proof or a
-/// sample establishes it. A dead line (Z3 proves no input reaches it) is
+/// <para>Evidence (#1276): a line's <c>hits</c> counts the rows (an
+/// <c>Unverified</c> one included, #1281), the proven claims and the sampled
+/// claims that reach it, so a tool that reads only <c>hits</c> reads no false
+/// red; a line no row reaches carries <c>proven="true"</c> when a proof
+/// reaches it, else <c>sampled="true"</c> when a sample ran it, else
+/// <c>unverified="true"</c> when only an <c>Unverified</c> row ran it (#1281),
+/// so a reader can tell why the line counts. An outcome is
+/// covered when the report counts its evidence
+/// (<see cref="OutcomeCoverage.CountsInReport"/>). A dead line (Z3 proves no input reaches it) is
 /// omitted, and a dead outcome is in neither <c>branches-valid</c> nor a
 /// line's <c>condition-coverage</c>.</para>
 /// </summary>
@@ -95,7 +98,7 @@ public static class CoberturaExporter
     private static IEnumerable<LineCoverage> Reported(FunctionCoverage fn) =>
         fn.Lines.Where(l => l.Evidence != CoverageEvidence.Dead);
 
-    private static int Hits(LineCoverage line) => line.Hits + line.ProofHits + line.SampledHits;
+    private static int Hits(LineCoverage line) => line.Hits + line.UnverifiedHits + line.ProofHits + line.SampledHits;
 
     private static XElement BuildLine(LineCoverage line)
     {
@@ -105,16 +108,18 @@ public static class CoberturaExporter
             new XAttribute("branch", line.IsBranchLine ? "true" : "false"));
         if (line.IsBranchLine)
         {
-            var credited = line.CreditedOutcomes;
-            var percent = (int)(100L * credited / line.TotalOutcomes);
+            var reported = line.ReportedOutcomes;
+            var percent = (int)(100L * reported / line.TotalOutcomes);
             element.Add(new XAttribute(
                 "condition-coverage",
-                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({credited.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
+                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({reported.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
         }
         if (line.Evidence == CoverageEvidence.ByProofOnly)
             element.Add(new XAttribute("proven", "true"));
         else if (line.Evidence == CoverageEvidence.SampledOnly)
             element.Add(new XAttribute("sampled", "true"));
+        else if (line.Evidence == CoverageEvidence.UnverifiedOnly)
+            element.Add(new XAttribute("unverified", "true"));
         return element;
     }
 
@@ -127,7 +132,7 @@ public static class CoberturaExporter
             linesValid++;
             if (Hits(line) > 0) linesCovered++;
             branchesValid += line.TotalOutcomes;
-            branchesCovered += line.CreditedOutcomes;
+            branchesCovered += line.ReportedOutcomes;
         }
         // An empty report (or one with no decisions) rates 1.0: nothing was
         // required, so nothing is uncovered — mirrors dotnet-coverage.

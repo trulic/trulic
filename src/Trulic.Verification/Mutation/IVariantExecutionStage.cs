@@ -94,7 +94,9 @@ internal sealed class ExecutionStageAdapter : IVariantExecutionStage, IVariantBa
         MetadataReference[] references,
         Func<VerifyEntry, bool>? entryFilter,
         CancellationToken cancellationToken) =>
-        ExecutionStage.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
+        // A variant's rows are scored, and their call records have no
+        // reader: they record none (#1281).
+        ExecutionStage.Run(modules, modulePaths, config, references, entryFilter, cancellationToken, recordCalls: false);
 }
 
 /// <summary>

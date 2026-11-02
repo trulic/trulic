@@ -780,12 +780,24 @@ public static class EntryCheckFunctions
 
     internal static global::Trulic.Runtime.Result<long, global::Snapshot.EntryCheck.Account.Rejection> Guarded__Body(Account a)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Account>(0, "a", a);
-        if (!((a.Balance <= 100)))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Guarded", 1, new object?[] { a }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            return global::Trulic.Runtime.Result.Error<long, global::Snapshot.EntryCheck.Account.Rejection>(global::Snapshot.EntryCheck.Account.Overdrawn);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Account>(0, "a", a);
+            if (!((a.Balance <= 100)))
+            {
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<long, global::Snapshot.EntryCheck.Account.Rejection>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<long, global::Snapshot.EntryCheck.Account.Rejection>(global::Snapshot.EntryCheck.Account.Overdrawn));
+            }
+            __stage = 1;
+            __line = 45;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long, global::Snapshot.EntryCheck.Account.Rejection>(__call, __stage, __line, global::Trulic.Runtime.Result.Ok<long, global::Snapshot.EntryCheck.Account.Rejection>(a.Balance));
         }
-        return global::Trulic.Runtime.Result.Ok<long, global::Snapshot.EntryCheck.Account.Rejection>(a.Balance);
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Main(this Holder h, Slot s, Box<Account> b, long n)
@@ -801,11 +813,22 @@ public static class EntryCheckFunctions
 
     internal static long Main__Body(Holder h, Slot s, Box<Account> b, long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Holder>(0, "h", h);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Slot>(1, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Box<Account>>(2, "b", b);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "n", n);
-        return checked(h.Main.Balance + n);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Main", 0, new object?[] { h, s, b, n }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Holder>(0, "h", h);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Slot>(1, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Box<Account>>(2, "b", b);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "n", n);
+            __line = 53;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(h.Main.Balance + n));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Ranks(this global::Trulic.Runtime.TrulicList<Account> xs)
@@ -819,8 +842,19 @@ public static class EntryCheckFunctions
 
     internal static long Ranks__Body(global::Trulic.Runtime.TrulicList<Account> xs)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<Account>>(0, "xs", xs);
-        return global::Trulic.Runtime.TrulicString.Length<long>(global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<Account>(xs).Select<Account, long>((Account a) => Read__Body(a))));
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Ranks", 0, new object?[] { xs }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<Account>>(0, "xs", xs);
+            __line = 61;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.TrulicString.Length<long>(global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<Account>(xs).Select<Account, long>((Account a) => Read__Body(a)))));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Read(this Account a)
@@ -831,8 +865,19 @@ public static class EntryCheckFunctions
 
     internal static long Read__Body(Account a)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Account>(0, "a", a);
-        return a.Balance;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Read", 0, new object?[] { a }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Account>(0, "a", a);
+            __line = 69;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, a.Balance);
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Depth(this Pile p)
@@ -853,14 +898,36 @@ public static class EntryCheckFunctions
 
     internal static long Depth__Body(Pile p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pile>(0, "p", p);
-        return global::Trulic.Runtime.TrulicString.Length<Account, Pile>((p).Value);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Depth", 0, new object?[] { p }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pile>(0, "p", p);
+            __line = 81;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.TrulicString.Length<Account, Pile>((p).Value));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Plain(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return n;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Plain", 0, new object?[] { n }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 89;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n);
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

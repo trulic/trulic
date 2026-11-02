@@ -273,6 +273,179 @@ public class CapturingRunContextTests
         }
     }
 
+    [Fact]
+    public void Each_Call_Records_Its_Own_Span_Of_The_Branch_Path()
+    {
+        // Review B1: a call's outcomes are the steps it recorded, callees'
+        // included; a call no exit names runs to the path's end.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        ctx.RecordBranch(9, 0);
+        var first = ctx.EnterCall("M.F", 0, [1L], [], []);
+        ctx.RecordBranch(0, 1);
+        var callee = ctx.EnterCall("M.G", 0, [], [], []);
+        ctx.RecordBranch(5, 0);
+        ctx.ExitCall(callee, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 0L);
+        ctx.ExitCall(first, 0, 4, Trulic.Runtime.Verification.CallExit.Returned, 1L);
+        ctx.EnterCall("M.F", 0, [7L], [], []);
+        ctx.RecordBranch(0, 0);
+        ctx.Pass();
+
+        var result = ctx.ToResult(CreateEntry("Spans", _ => { }), exceptionMessage: null);
+
+        Assert.Equal(
+            [("M.F", 1, 3), ("M.G", 2, 3), ("M.F", 3, 4)],
+            result.Calls!.Select(c => (c.Function, c.PathFrom, c.PathTo)));
+    }
+
+    [Fact]
+    public void A_Call_No_Exit_Names_Records_No_Exit_Not_A_Throw()
+    {
+        // Review N7: a call still open when the run ended has no exit and no
+        // result; it is not a throw at its first stage whose message reads
+        // "none", and it claims no clause or line it was not seen to reach.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        ctx.EnterCall("M.F", 1, [1L], [], []);
+        var thrown = ctx.EnterCall("M.G", 0, [], [], []);
+        ctx.ExitCall(thrown, 0, 0, Trulic.Runtime.Verification.CallExit.Threw, new InvalidOperationException("none"));
+        ctx.Pass();
+
+        var result = ctx.ToResult(CreateEntry("Open", _ => { }), exceptionMessage: null);
+
+        Assert.Equal(
+            ["M.F checks=0 body=False line=0 exit=<no exit> result=<null>",
+             "M.G checks=0 body=True line=0 exit=Threw result=none"],
+            result.Calls!.Select(c =>
+                $"{c.Function} checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} " +
+                $"exit={(c.Exit is { } exit ? exit.ToString() : "<no exit>")} result={c.Result ?? "<null>"}"));
+    }
+
+    [Fact]
+    public void A_Call_Renders_Its_Values_Once_When_The_Result_Is_Built()
+    {
+        // Reviews N5 and B3: a call renders nothing while the run goes on; the
+        // result renders each value once and keeps only the text, so a kept
+        // result holds no value of the run.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        var argument = new CountedRender("arg");
+        var moment = new CountedRender("now");
+        var value = new CountedRender("out");
+        var call = ctx.EnterCall("M.F", 0, [argument], ["Moment"], [moment]);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.Pass();
+        Assert.Equal((0, 0, 0), (argument.Renders, moment.Renders, value.Renders));
+
+        var record = Assert.Single(ctx.ToResult(CreateEntry("Once", _ => { }), exceptionMessage: null).Calls!);
+
+        Assert.Equal((1, 1, 1), (argument.Renders, moment.Renders, value.Renders));
+        Assert.Equal(["arg"], record.Arguments);
+        Assert.Equal([new CallCapability("Moment", "now")], record.Capabilities);
+        Assert.Equal("out", record.Result);
+        Assert.Equal((1, 1, 1), (argument.Renders, moment.Renders, value.Renders));
+    }
+
+    [Fact]
+    public void A_Run_That_Records_No_Calls_Renders_Nothing()
+    {
+        // Review N5: a run whose records have no reader (a mutation
+        // variant's) keeps no call and renders no value.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None, recordCalls: false);
+        var argument = new CountedRender("arg");
+        var value = new CountedRender("out");
+        var call = ctx.EnterCall("M.F", 0, [argument], [], []);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.RecordBranch(0, 1);
+        ctx.Pass();
+
+        var result = ctx.ToResult(CreateEntry("Unread", _ => { }), exceptionMessage: null);
+
+        Assert.Equal(-1, call);
+        Assert.Null(result.Calls);
+        Assert.Equal([new BranchStep(0, 1)], result.BranchPath!);
+        Assert.Equal((0, 0), (argument.Renders, value.Renders));
+    }
+
+    [Fact]
+    public void A_Value_That_Cannot_Be_Rendered_Leaves_The_Row_And_The_Next_Row_As_They_Ran()
+    {
+        // Copilot r4439655037: the record is rendered after the run, outside
+        // the run's own failure handling, so a host value whose rendering
+        // throws must not abort the executor: the row keeps its outcome, the
+        // next row still runs, and the record names the failure's type.
+        var unrenderable = VerificationExecutor.Run(
+        [
+            CreateEntry("Passes", ctx =>
+            {
+                var returned = ctx.EnterCall("M.F", 0, [new ThrowingRender()], ["Moment"], [new ThrowingRender()]);
+                ctx.ExitCall(returned, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, new ThrowingRender());
+                var threw = ctx.EnterCall("M.G", 0, [], [], []);
+                ctx.ExitCall(threw, 0, 4, Trulic.Runtime.Verification.CallExit.Threw, new ThrowingMessage());
+                ctx.Pass();
+            }),
+            CreateEntry("Next", ctx => ctx.Pass()),
+        ]);
+
+        var failure = Internal.CapturingRunContext.Unrenderable(typeof(InvalidOperationException));
+        Assert.Contains(nameof(InvalidOperationException), failure, StringComparison.Ordinal);
+        Assert.Equal(
+            [$"Passes Verified M.F({failure}) Moment={failure} Returned {failure}; M.G() Threw {failure}", "Next Verified "],
+            unrenderable.Select(r => $"{r.EntryName} {r.State} " + string.Join("; ", (r.Calls ?? []).Select(c =>
+                $"{c.Function}({string.Join(", ", c.Arguments)}){string.Concat(c.Capabilities.Select(k => $" {k.Name}={k.Value}"))} {c.Exit} {c.Result}"))));
+    }
+
+    [Fact]
+    public void A_Failed_Row_Keeps_The_First_Runs_Calls_With_The_Re_Runs_Trace()
+    {
+        // Review N10: the executor re-runs a failed row to capture its trace
+        // and takes only the trace from that run; the re-run records no calls,
+        // so the argument renders once, for the first run's record.
+        var argument = new CountedRender("arg");
+        var failed = Assert.Single(VerificationExecutor.Run(
+        [
+            CreateEntry("Fails", ctx =>
+            {
+                var call = ctx.EnterCall("M.F", 0, [argument], [], []);
+                ctx.RecordBranch(0, 1);
+                ctx.RecordBinding(0, "n", "7", pii: false);
+                ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 7L);
+                ctx.Fail("7", "8");
+            }),
+        ]));
+
+        Assert.Equal(VerificationState.Failed, failed.State);
+        Assert.Equal(["M.F(arg) Returned 7"], failed.Calls!.Select(c => $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"));
+        Assert.Equal([new BindingValue(0, "n", "7", false)], failed.Trace!.Bindings);
+        Assert.Equal([new BranchStep(0, 1)], failed.Trace.Branches);
+        Assert.Equal(1, argument.Renders);
+    }
+
+    /// <summary>A value whose rendering throws.</summary>
+    private sealed class ThrowingRender
+    {
+        public override string ToString() => throw new InvalidOperationException("no text");
+    }
+
+    /// <summary>An exception whose message throws.</summary>
+    private sealed class ThrowingMessage : Exception
+    {
+        public override string Message => throw new InvalidOperationException("no message");
+    }
+
+    /// <summary>A value that counts how often it is rendered.</summary>
+    private sealed class CountedRender(string text)
+    {
+        public int Renders { get; private set; }
+
+        public override string ToString()
+        {
+            Renders++;
+            return text;
+        }
+    }
+
     private static VerifyEntry CreateEntry(string name, Action<IVerificationRunContext> run) =>
         new VerifyEntry(
             Name: name,

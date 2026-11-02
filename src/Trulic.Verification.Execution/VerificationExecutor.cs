@@ -31,12 +31,24 @@ public static class VerificationExecutor
     public static IReadOnlyList<VerificationResult> Run(
         IReadOnlyList<VerifyEntry> entries,
         CancellationToken cancellationToken = default)
+        => Run(entries, recordCalls: true, cancellationToken);
+
+    /// <summary>
+    /// <see cref="Run(IReadOnlyList{VerifyEntry}, CancellationToken)"/>, with
+    /// each row's call records (#1281) only when <paramref name="recordCalls"/>:
+    /// a caller that reads no record (a mutation variant's run) passes false,
+    /// and its rows record and render none.
+    /// </summary>
+    internal static IReadOnlyList<VerificationResult> Run(
+        IReadOnlyList<VerifyEntry> entries,
+        bool recordCalls,
+        CancellationToken cancellationToken)
     {
         var results = new List<VerificationResult>(entries.Count);
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var result = RunCore(entry, captureBindings: false, cancellationToken);
+            var result = RunCore(entry, captureBindings: false, recordCalls, cancellationToken);
 
             // #344: on failure, re-run this single entry with binding capture
             // enabled to attach a value-level execution trace (branch path +
@@ -48,7 +60,8 @@ public static class VerificationExecutor
             // result, so skip the extra run if cancellation arrived meanwhile.
             if (result.State == VerificationState.Failed && !cancellationToken.IsCancellationRequested)
             {
-                var captured = RunCore(entry, captureBindings: true, cancellationToken);
+                // Only the trace is taken from the re-run, so it records no calls.
+                var captured = RunCore(entry, captureBindings: true, recordCalls: false, cancellationToken);
                 if (captured.Trace is { IsEmpty: false } trace)
                     result = result with { Trace = trace };
             }
@@ -65,14 +78,14 @@ public static class VerificationExecutor
     /// </summary>
     public static VerificationResult RunSingle(
         VerifyEntry entry, CancellationToken cancellationToken = default)
-        => RunCore(entry, captureBindings: false, cancellationToken);
+        => RunCore(entry, captureBindings: false, recordCalls: true, cancellationToken);
 
     /// <summary>
     /// Runs one entry against a fresh capturing context, optionally enabling
     /// the value-level binding/branch capture (#344).
     /// </summary>
     private static VerificationResult RunCore(
-        VerifyEntry entry, bool captureBindings, CancellationToken cancellationToken)
+        VerifyEntry entry, bool captureBindings, bool recordCalls, CancellationToken cancellationToken)
     {
         var ctx = new CapturingRunContext(
             now: CapabilityDefaults.Moment,
@@ -80,7 +93,8 @@ public static class VerificationExecutor
             collation: CapabilityDefaults.Collation,
             seed: CapabilityDefaults.Seed,
             cancellationToken: cancellationToken,
-            captureBindings: captureBindings);
+            captureBindings: captureBindings,
+            recordCalls: recordCalls);
 
         string? exceptionMessage = null;
         try

@@ -27,15 +27,30 @@ public static class ObligationPolicyFunctions
     public static long TccScaledTraces(long tcc)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
-        #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        long extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "extra", extra);
-        #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        return checked(1 + extra);
-        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces", 0, new object?[] { tcc }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
+            #line default
+            __line = 34;
+            #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            long extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "extra", extra);
+            #line default
+            __line = 35;
+            #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(1 + extra));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -47,45 +62,68 @@ public static class ObligationPolicyFunctions
     public static long RequiredTraces(long tcc, bool hasTables, long tableComplexity)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "hasTables", hasTables);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "tableComplexity", tableComplexity);
-        #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        if (hasTables)
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces", 0, new object?[] { tcc, hasTables, tableComplexity }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 1);
-            #line 53 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            long scaled = TccScaledTraces(tcc);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "scaled", scaled);
-            #line 54 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            if ((scaled > tableComplexity))
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "hasTables", hasTables);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "tableComplexity", tableComplexity);
+            #line default
+            __line = 52;
+            #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            if (hasTables)
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 1);
-                #line 55 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return scaled;
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 1);
+                #line default
+                __line = 53;
+                #line 53 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                long scaled = TccScaledTraces(tcc);
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "scaled", scaled);
+                #line default
+                __line = 54;
+                #line 54 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                if ((scaled > tableComplexity))
+                {
+                    #line default
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 1);
+                    #line default
+                    __line = 55;
+                    #line 55 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, scaled);
+                }
+                else
+                {
+                    #line default
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 0);
+                }
+                #line default
+                __line = 57;
+                #line 57 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, tableComplexity);
             }
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 0);
             }
-            #line 57 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return tableComplexity;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 0);
+            __line = 59;
+            #line 59 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, TccScaledTraces(tcc));
+            #line default
         }
-        #line 59 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        return TccScaledTraces(tcc);
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -97,39 +135,60 @@ public static class ObligationPolicyFunctions
     public static TraceObligation JudgeHappyPaths(long happyPaths, long required)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "happyPaths", happyPaths);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "required", required);
-        #line 74 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(happyPaths, 0)))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths", 0, new object?[] { happyPaths, required }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 1);
-            #line 75 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return TraceObligation.MissingHappyPath;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 0);
-        }
-        #line 77 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        if ((happyPaths < required))
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "happyPaths", happyPaths);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 1);
-            #line 78 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            return TraceObligation.InsufficientTraces(required);
-        }
-        else
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "required", required);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 0);
+            __line = 74;
+            #line 74 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(happyPaths, 0)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 1);
+                #line default
+                __line = 75;
+                #line 75 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.MissingHappyPath);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 0);
+            }
+            #line default
+            __line = 77;
+            #line 77 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            if ((happyPaths < required))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 1);
+                #line default
+                __line = 78;
+                #line 78 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.InsufficientTraces(required));
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 0);
+            }
+            #line default
+            __line = 80;
+            #line 80 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<TraceObligation>(__call, __stage, __line, TraceObligation.Satisfied);
+            #line default
         }
-        #line 80 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        return TraceObligation.Satisfied;
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

@@ -140,6 +140,46 @@ public static partial class ExpressionEmitter
     public static string ResetLineMapping(string indent) =>
         _sourceFile is null ? string.Empty : $"{indent}#line default\n";
 
+    /// <summary>
+    /// Whether each body statement stores its source line in the enclosing
+    /// call frame's <c>__line</c> before it runs (#1281), so a call's
+    /// body-entry record names the statement it left from.
+    /// <see cref="FunctionEmitter"/> sets it around a body it records.
+    /// </summary>
+    [System.ThreadStatic]
+    private static bool _recordStatementLines;
+
+    /// <summary>Turns <see cref="_recordStatementLines"/> on or off.</summary>
+    internal static void SetStatementLineRecording(bool enabled) => _recordStatementLines = enabled;
+
+    /// <summary>
+    /// The opening of the call that records how a call left (#1281), up to
+    /// its value argument (<c>VerificationContext.Exited&lt;…&gt;(__call,
+    /// __stage, __line, </c>), or null when the body being emitted returns
+    /// from no recording frame. <see cref="FunctionEmitter"/> sets it around a
+    /// body whose <c>return</c>s leave the function itself, so each one leaves
+    /// through the record call in the function's own method: one stack frame
+    /// per function, under its own name.
+    /// </summary>
+    [System.ThreadStatic]
+    private static string? _returnExitOpen;
+
+    /// <summary>Sets <see cref="_returnExitOpen"/>; null turns it off.</summary>
+    internal static void SetReturnExit(string? open) => _returnExitOpen = open;
+
+    /// <summary><paramref name="value"/> as a <c>return</c> statement's
+    /// operand: through the record call when the body returns from a recording
+    /// frame (<see cref="_returnExitOpen"/>), else as it is.</summary>
+    internal static string ReturnOperand(string value) =>
+        _returnExitOpen is null ? value : $"{_returnExitOpen}{value})";
+
+    /// <summary>The <c>__line</c> store for a statement at
+    /// <paramref name="location"/>, or empty when lines are not recorded.</summary>
+    private static string StatementLineStore(SourceLocation location, string indent) =>
+        _recordStatementLines && location.Line > 0
+            ? $"{ResetLineMapping(indent)}{indent}__line = {location.Line};\n"
+            : string.Empty;
+
     private static string EscapeLinePath(string path) =>
         path.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
@@ -2555,6 +2595,7 @@ public static partial class ExpressionEmitter
         if (block.TrailingExpr is not null)
         {
             // #344: map the trailing/return expression to its .trulic line.
+            sb.Append(StatementLineStore(block.TrailingExpr.Location, indent));
             sb.Append(LineDirective(block.TrailingExpr.Location, indent));
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
@@ -2568,9 +2609,9 @@ public static partial class ExpressionEmitter
                 if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
                     sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
                 else if (propagated)
-                    sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+                    sb.AppendLine($"{indent}return {ReturnOperand(Emit(block.TrailingExpr))};");
                 else
-                    sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
+                    sb.AppendLine($"{indent}return {ReturnOperand(EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType))};");
             }
             finally
             {
@@ -2590,6 +2631,7 @@ public static partial class ExpressionEmitter
         // instrumentation (RecordBranch, below) re-asserts #line default, and
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
+        sb.Append(StatementLineStore(node.Location, indent));
         sb.Append(LineDirective(node.Location, indent));
         // The hoist reads the statement's straight-line expression positions;
         // the blocks an `if` or a statement-shaped `match` carries hoist inside
@@ -2636,7 +2678,7 @@ public static partial class ExpressionEmitter
                     var temp = $"@__trulic_r{tempCounter++}";
                     letType = EmittedTypeOf(let.Value);
                     sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{letType}, {resultErrorType}> {temp} = {Emit(let.Value)};");
-                    sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error)")};");
                     sb.AppendLine($"{indent}{letType} {letName} = {temp}.Value;");
                 }
                 else
@@ -2665,11 +2707,11 @@ public static partial class ExpressionEmitter
                 if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
                 {
                     // Both return Result<T, E> — pass through directly
-                    sb.AppendLine($"{indent}return {Emit(ret.Value)};");
+                    sb.AppendLine($"{indent}return {ReturnOperand(Emit(ret.Value))};");
                 }
                 else
                 {
-                    sb.AppendLine($"{indent}return {EmitResultOk(ret.Value, resultReturnType, resultErrorType)};");
+                    sb.AppendLine($"{indent}return {ReturnOperand(EmitResultOk(ret.Value, resultReturnType, resultErrorType))};");
                 }
                 break;
 
@@ -2682,7 +2724,7 @@ public static partial class ExpressionEmitter
                 // stays as the fail-loud path for codegen invoked without
                 // analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
-                    sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
+                    sb.AppendLine($"{indent}return {ReturnOperand(EmitResultError(rej.Error, resultReturnType, resultErrorType))};");
                 else
                     sb.AppendLine($"{indent}{EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 break;
@@ -2743,7 +2785,7 @@ public static partial class ExpressionEmitter
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{EmittedTypeOf(expr.Expression)}, {resultErrorType}> {temp} = {Emit(expr.Expression)};");
-                    sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                    sb.AppendLine($"{indent}if ({temp}.IsError) return {ReturnOperand($"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error)")};");
                 }
                 else if (HoistedTextOf(expr.Expression) is not null)
                 {

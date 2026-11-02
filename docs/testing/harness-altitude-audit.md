@@ -143,6 +143,7 @@ remediation guidance below is where it is named.
 | `SamplerLandingTests` | 1 | named | medium | Two cases run `VerifyRunner` from source on disk; the one parse samples a landing in a lambda directly, a state the landing gate's `TRULIC3020` on that landing keeps out of a build today, so the sampler's own reading of it (a counter-example, not a rejected input) has a case (#751) |
 | `HostRoundingBoundTests` | 1 | named | low | Gates its fixture with `SemanticAnalyzer.Analyze`, which may report only the missing happy-path row, before it discharges the claim that the host's relative rounding bound proves (#751); the sampled host arithmetic beside it parses nothing |
 | `DecimalContractPinTests` | 1 | named | low | Every case runs `VerifyRunner` from source on disk; the one parse re-reads the halving fixture that run admitted to ask Z3 directly, because the pipeline hands the refused product to the sampler and Z3's own refusal is the half being pinned (#751) |
+| `TrulicCoverageTests` | 1 | named | medium | The one parse emits a body with each arm-body kind and reads every `__line` store in the emitted C# against the statement-end map (`EveryStatementLineTheEmitterStores_HasAStatementEnd`, #1281 review B2): a property of the emitted code over every statement position, which no run's line map shows, while the two whole-map pins beside it run `VerifyRunner` from source on disk |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and

@@ -136,17 +136,29 @@ public static class EventsFunctions
 {
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "sku", sku);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "quantity", quantity);
-        global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-        string __Inner()
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            __intents.Add(OrderEvent.ItemAdded(sku, quantity));
-            return sku;
-        }
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "sku", sku);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "quantity", quantity);
+            global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
+            string __Inner()
+            {
+                __line = 18;
+                __intents.Add(OrderEvent.ItemAdded(sku, quantity));
+                __line = 19;
+                return sku;
+            }
 
-        string __result = __Inner();
-        return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            string __result = __Inner();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

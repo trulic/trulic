@@ -25,16 +25,29 @@ public static class ConversionLatticePolicyFunctions
     public static long RankOf(string name)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
-        #line 63 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return name switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf", 0, new object?[] { name }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 63;
+            #line 63 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, name switch
         {
             "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? 1 : default!),
             "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? 2 : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 2) ? 0 : default!),
-        };
-        #line default
+        });
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -44,60 +57,89 @@ public static class ConversionLatticePolicyFunctions
     public static Step ScalarStep(string value, string slot)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "value", value);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "slot", slot);
-        #line 84 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(value, slot)))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep", 0, new object?[] { value, slot }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 1);
-            #line 85 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return Step.Identity;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 0);
-        }
-        #line 87 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long valueRank = RankOf(value);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "valueRank", valueRank);
-        #line 88 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long slotRank = RankOf(slot);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "slotRank", slotRank);
-        #line 89 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(slotRank, 0))))
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "value", value);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 1);
-            #line 90 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return Step.Refused;
-        }
-        else
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "slot", slot);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 0);
-        }
-        #line 92 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((valueRank > slotRank))
-        {
+            __line = 84;
+            #line 84 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(value, slot)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 1);
+                #line default
+                __line = 85;
+                #line 85 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, Step.Identity);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 0);
+            }
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 1);
-            #line 93 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return Step.Refused;
-        }
-        else
-        {
+            __line = 87;
+            #line 87 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            long valueRank = RankOf(value);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 0);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "valueRank", valueRank);
+            #line default
+            __line = 88;
+            #line 88 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            long slotRank = RankOf(slot);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "slotRank", slotRank);
+            #line default
+            __line = 89;
+            #line 89 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(slotRank, 0))))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 1);
+                #line default
+                __line = 90;
+                #line 90 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, Step.Refused);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 0);
+            }
+            #line default
+            __line = 92;
+            #line 92 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((valueRank > slotRank))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 1);
+                #line default
+                __line = 93;
+                #line 93 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, Step.Refused);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 0);
+            }
+            #line default
+            __line = 95;
+            #line 95 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, Step.Widen);
+            #line default
         }
-        #line 95 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return Step.Widen;
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -106,10 +148,18 @@ public static class ConversionLatticePolicyFunctions
     public static Step StepOf(this Relation relation)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Relation>(0, "relation", relation);
-        #line 111 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return relation switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf", 0, new object?[] { relation }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Relation>(0, "relation", relation);
+            #line default
+            __line = 111;
+            #line 111 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, relation switch
         {
             Relation.Variants.SameType => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 0) ? Step.Identity : default!),
             Relation.Variants.Scalars { Value: string value, Slot: string slot } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 1) ? ScalarStep(value, slot) : default!),
@@ -119,8 +169,13 @@ public static class ConversionLatticePolicyFunctions
             Relation.Variants.CaseOfUnion => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 5) ? Step.ToCase : default!),
             Relation.Variants.Unrelated => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 6) ? Step.Refused : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        };
-        #line default
+        });
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -129,15 +184,28 @@ public static class ConversionLatticePolicyFunctions
     public static bool Fills(this Step step)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Step>(0, "step", step);
-        #line 134 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return step switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills", 0, new object?[] { step }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Step>(0, "step", step);
+            #line default
+            __line = 134;
+            #line 134 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, step switch
         {
             Step.Variants.Refused => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0) ? false : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 1) ? true : default!),
-        };
-        #line default
+        });
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -147,60 +215,89 @@ public static class ConversionLatticePolicyFunctions
     public static string NumericJoin(string left, string right)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "left", left);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
-        #line 152 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin", 0, new object?[] { left, right }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 1);
-            #line 153 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return left;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 0);
-        }
-        #line 155 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long leftRank = RankOf(left);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "leftRank", leftRank);
-        #line 156 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        long rightRank = RankOf(right);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "rightRank", rightRank);
-        #line 157 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(rightRank, 0))))
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "left", left);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(9, 1);
-            #line 158 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return "";
-        }
-        else
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(9, 0);
-        }
-        #line 160 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((leftRank < rightRank))
-        {
+            __line = 152;
+            #line 152 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 1);
+                #line default
+                __line = 153;
+                #line 153 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, left);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(8, 0);
+            }
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 1);
-            #line 161 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return right;
-        }
-        else
-        {
+            __line = 155;
+            #line 155 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            long leftRank = RankOf(left);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 0);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "leftRank", leftRank);
+            #line default
+            __line = 156;
+            #line 156 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            long rightRank = RankOf(right);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "rightRank", rightRank);
+            #line default
+            __line = 157;
+            #line 157 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(rightRank, 0))))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(9, 1);
+                #line default
+                __line = 158;
+                #line 158 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "");
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(9, 0);
+            }
+            #line default
+            __line = 160;
+            #line 160 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((leftRank < rightRank))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 1);
+                #line default
+                __line = 161;
+                #line 161 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, right);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 0);
+            }
+            #line default
+            __line = 163;
+            #line 163 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, left);
+            #line default
         }
-        #line 163 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return left;
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -211,37 +308,58 @@ public static class ConversionLatticePolicyFunctions
     public static JoinOutcome JoinOf(long candidates)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "candidates", candidates);
-        #line 177 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 0)))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf", 0, new object?[] { candidates }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(11, 1);
-            #line 178 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return JoinOutcome.NoCandidate;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(11, 0);
-        }
-        #line 180 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 1)))
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "candidates", candidates);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(12, 1);
-            #line 181 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return JoinOutcome.Joined;
-        }
-        else
-        {
+            __line = 177;
+            #line 177 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 0)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(11, 1);
+                #line default
+                __line = 178;
+                #line 178 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<JoinOutcome>(__call, __stage, __line, JoinOutcome.NoCandidate);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(11, 0);
+            }
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(12, 0);
+            __line = 180;
+            #line 180 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 1)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(12, 1);
+                #line default
+                __line = 181;
+                #line 181 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<JoinOutcome>(__call, __stage, __line, JoinOutcome.Joined);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(12, 0);
+            }
+            #line default
+            __line = 183;
+            #line 183 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<JoinOutcome>(__call, __stage, __line, JoinOutcome.Ambiguous);
+            #line default
         }
-        #line 183 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return JoinOutcome.Ambiguous;
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -255,52 +373,77 @@ public static class ConversionLatticePolicyFunctions
     public static CaseFit CaseFitOf(long ownType, long converting)
     {
         #line default
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "ownType", ownType);
-        #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "converting", converting);
-        #line 214 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((ownType > 0))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf", 0, new object?[] { ownType, converting }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 1);
-            #line 215 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return CaseFit.OwnType;
-        }
-        else
-        {
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 0);
-        }
-        #line 217 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 0)))
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "ownType", ownType);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 1);
-            #line 218 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return CaseFit.NoCase;
-        }
-        else
-        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "converting", converting);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 0);
-        }
-        #line 220 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 1)))
-        {
+            __line = 214;
+            #line 214 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((ownType > 0))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 1);
+                #line default
+                __line = 215;
+                #line 215 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<CaseFit>(__call, __stage, __line, CaseFit.OwnType);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 0);
+            }
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 1);
-            #line 221 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return CaseFit.Converted;
-        }
-        else
-        {
+            __line = 217;
+            #line 217 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 0)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 1);
+                #line default
+                __line = 218;
+                #line 218 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<CaseFit>(__call, __stage, __line, CaseFit.NoCase);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 0);
+            }
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 0);
+            __line = 220;
+            #line 220 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 1)))
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 1);
+                #line default
+                __line = 221;
+                #line 221 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<CaseFit>(__call, __stage, __line, CaseFit.Converted);
+            }
+            else
+            {
+                #line default
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 0);
+            }
+            #line default
+            __line = 223;
+            #line 223 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<CaseFit>(__call, __stage, __line, CaseFit.Ambiguous);
+            #line default
         }
-        #line 223 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        return CaseFit.Ambiguous;
-        #line default
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

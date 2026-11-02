@@ -26,9 +26,50 @@ travel together.
   many executed verify rows reached the line
   (`TrulicCoverageTests.PartiallyVerifiedMatch_ReportsExactlyTheTakenArm`),
   plus, in Cobertura, the claims that reach it (see
-  [What a proof covers](#what-a-proof-covers)). A `check` line counts every
-  executed row, and a row its `check` rejected does not count on the body's
-  lines (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`).
+  [What a proof covers](#what-a-proof-covers)). A line counts the rows that
+  ran it, read from each row's body-entry record (#1281): one record per call
+  of the function, with its arguments, how many `check` clauses it evaluated,
+  the last body statement it began and how it left (the value, the rejection
+  or the exception)
+  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
+  and, for a contextual function, the capabilities it ran with
+  (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
+- **`check` lines**: a `check` line counts the rows that reached it. A row
+  the first clause rejects counts on the first clause's line and not on the
+  next (`TrulicCoverageTests.CheckLine_IsCreditedOnlyByTheRowsThatReachedIt`).
+  A row whose input fails its alias before the call reaches no clause and
+  counts on no line of the function
+  (`TrulicCoverageTests.RowWhoseInputFailsItsAliasBeforeTheCall_CreditsNoCheckLine`).
+  A row a `check` rejected counts on no body line, also when the clause calls
+  another function
+  (`TrulicCoverageTests.CheckRejectionRow_DoesNotCreditBodyLines`,
+  `TrulicCoverageTests.CheckRejectedRow_WhoseCheckCallsAnInstrumentedFunction_CreditsNoBodyLine`).
+- **`rejects` rows**: a `rejects` row whose body ran counts on the body lines
+  it ran, up to the statement it rejected from, also when it passed no
+  decision on the way
+  (`TrulicCoverageTests.RejectsRowThatLandsWithoutADecision_CreditsTheBodyLinesItRan`,
+  `TrulicCoverageTests.RejectsRowThatRejectsThroughACallee_CreditsTheBodyLinesItRan`,
+  `TrulicCoverageTests.BodyRejectRow_WithBranchEvidence_StillCreditsBodyLines`).
+  The same cut holds for a row that returns early: it does not count on the
+  lines after the statement it returned from
+  (`TrulicCoverageTests.RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch`).
+- **A match arm whose body is not a block** is a statement of its own: a
+  row that returns, rejects or throws in it counts on the arm through its
+  last line
+  (`TrulicCoverageTests.RowThatReturnsFromAStatementArm_CreditsTheWholeArmStatement`,
+  `TrulicCoverageTests.RowThatLeavesFromAMultiLineExpressionArm_CreditsTheWholeArmStatement`).
+  Every statement whose line a call records has its last line on the map
+  (`TrulicCoverageTests.EveryStatementLineTheEmitterStores_HasAStatementEnd`).
+- **A row that calls the function more than once** counts on a line only when
+  one of its calls ran the line on that call's own outcomes, read from the
+  call's span of the row's branch path: two calls on two paths run no line
+  that neither ran
+  (`TrulicCoverageTests.RowThatCallsItsTargetTwice_CreditsOnlyTheLinesOneCallRan`).
+- **A decision inside the statement a call left from**, after that
+  statement's first line, counts the call only when the call recorded one of
+  the decision's outcomes: a row that throws in an operand before a `match`
+  later in the same statement does not count on the `match`
+  (`TrulicCoverageTests.RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
@@ -51,6 +92,24 @@ travel together.
   `TrulicCoverageTests.ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
+- An `Unverified` row (one whose run threw) counts on the lines and outcomes
+  it reached, up to the statement it threw from, and its evidence is
+  *unverified only*: the report counts it, in `hits` and in
+  `condition-coverage`, a line only such rows reach carries
+  `unverified="true"`, and it meets no coverage obligation
+  (`TrulicCoverageTests.UnverifiedRow_CreditsTheLinesAndOutcomesItRan_AndMeetsNoObligation`,
+  `TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine`). Which
+  kinds the report counts and which meet an obligation are `CountsInReport`
+  and `MeetsObligation` in `src/Trulic.Verification/CoveragePolicy.trulic`
+  (`CoverageEvidencePolicyTests.ReportAndObligation_SplitEveryKind_AnUnverifiedRowCountsInTheReportOnly`).
+  Each count names its side: a line's `ReportedOutcomes` is the report's
+  figure, `ObligedOutcomes` the outcomes that meet an obligation, and a
+  function's `UnmetObligations()` lists the outcomes that owe one and do not
+  meet it, a crashed row's among them
+  (`TrulicCoverageTests.ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly`).
+  `ExampleOutcomes` counts the outcomes rows took and nothing else: a proved
+  outcome meets the obligation and is not one of them
+  (`TrulicCoverageTests.ExampleOutcomes_CountsTheRowsOnly_NotTheReportNorTheObligation`).
 
 ## What a proof covers
 
@@ -62,6 +121,7 @@ with the strongest evidence that establishes it, strongest first:
 | by example | an executed verify row (`Verified` or `Failed`) took it |
 | by proof only | no row took it, and Z3 finds an input in the domain of a proven `verify … forall` claim (its bindings, its `where`, their aliases' checks and the function's `check`s) whose path takes it |
 | sampled only | no row took it and no proof reaches it, and a run of a sampled `forall` claim took it |
+| unverified only | none of the above reaches it, and an `Unverified` row took it; the report counts it, and it meets no obligation |
 | dead | Z3 proves that no legal input reaches it |
 
 A line takes the strongest evidence of the paths that reach it. An outcome a
@@ -180,10 +240,12 @@ generated from it
 **Cobertura.** A line's `hits` counts the rows, the proven claims and the
 sampled claims that reach it, so a tool that reads only `hits` reads no false
 red. A line no row reaches carries `proven="true"` when a proof reaches it,
-or `sampled="true"` when only a sample ran it; an outcome a proof or a sample
+or `sampled="true"` when only a sample ran it, or `unverified="true"` when
+only an `Unverified` row ran it; an outcome a proof or a sample
 establishes counts as covered in `condition-coverage` and `branches-covered`
 (`TrulicCoverageTests.CoberturaReport_CountsAProofInHits_AndMarksTheProofOnlyLine`,
 `TrulicCoverageTests.CoberturaReport_CountsASampleInHits_AndMarksTheSampledOnlyLine`,
+`TrulicCoverageTests.CoberturaReport_CountsAnUnverifiedRowInHits_AndMarksTheUnverifiedOnlyLine`,
 `CompileCommandTests.Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine`).
 
 **Dead outcomes.** An outcome Z3 proves unreachable (an `else` the guards

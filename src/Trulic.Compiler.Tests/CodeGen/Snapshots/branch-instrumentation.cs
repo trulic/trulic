@@ -19,32 +19,56 @@ public static class BranchInstrumentationFunctions
     /// </summary>
     public static string Classify(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        if ((n < 0))
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Classify", 0, new object?[] { n }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
-            return "negative";
-        }
-        else
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
-        }
-        return n switch
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 14;
+            if ((n < 0))
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                __line = 15;
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "negative");
+            }
+            else
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+            }
+            __line = 18;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, n switch
         {
             >= 10 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "small" : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     public static long Bucket(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
-        return n switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Bucket", 0, new object?[] { n }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
+            __line = 31;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
         {
             0 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!),
             1 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(-(1)) : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

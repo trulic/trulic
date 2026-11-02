@@ -431,6 +431,67 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// Review N3 of #1281: the frame that writes a call's body-entry record
+    /// leaves the stack trace a user sees as it was. An exception thrown in an
+    /// instrumented function's body shows one frame for the function, under
+    /// its own name, at the body's <c>.trulic</c> line, with no verification
+    /// in flight (production) and with one.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstrumentedFunction_ThatThrows_ShowsOneFrame_UnderItsName_AtItsTrulicLine(bool verifying)
+    {
+        var module = TrulicParser.Parse("""
+            module Test.TraceShape
+            pure Step(n: Integer): Integer
+              verify "step" {
+                (1) == 2
+              }
+            {
+              let squared = n * n;
+              return squared + 1;
+            }
+            """);
+        var emitted = CSharpEmitter.Emit(module, sourceFile: "Step.trulic").ToList();
+        Assert.Contains("VerificationContext.EnterCall(", string.Join("\n", emitted.Select(e => e.SourceText)));
+        var compilation = CSharpCompilation.Create(
+            "TraceShape_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName, encoding: System.Text.Encoding.UTF8)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug));
+        using var pe = new MemoryStream();
+        using var pdb = new MemoryStream();
+        var result = compilation.Emit(pe, pdb, options: new Microsoft.CodeAnalysis.Emit.EmitOptions(
+            debugInformationFormat: Microsoft.CodeAnalysis.Emit.DebugInformationFormat.PortablePdb));
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        var assembly = System.Reflection.Assembly.Load(pe.ToArray(), pdb.ToArray());
+        var step = assembly.GetTypes()
+            .Select(t => t.GetMethod("Step", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+            .Single(m => m is not null)!;
+
+        var context = new RecordingRunContext();
+        if (verifying)
+            Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+        Exception thrown;
+        try
+        {
+            thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => step.Invoke(null, [5_000_000_000L])).InnerException!;
+        }
+        finally
+        {
+            if (verifying)
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+        }
+
+        Assert.IsType<OverflowException>(thrown);
+        var frames = new System.Diagnostics.StackTrace(thrown, fNeedFileInfo: true).GetFrames()
+            .Where(f => f.GetMethod()?.DeclaringType?.Assembly == assembly)
+            .Select(f => $"{f.GetMethod()!.Name} {Path.GetFileName(f.GetFileName())}:{f.GetFileLineNumber()}");
+        Assert.Equal(["Step Step.trulic:7"], frames);
+    }
+
+    /// <summary>
     /// #344 — emitting WITH a source path threads `#line` directives into the
     /// generated C#. Roslyn must still compile the directive-laden output, and
     /// the directives must actually be present (otherwise the mapping is a no-op).

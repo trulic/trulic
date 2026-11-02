@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 
 namespace Trulic.Runtime.Verification;
@@ -6,9 +7,10 @@ namespace Trulic.Runtime.Verification;
 /// AsyncLocal-backed ambient context used by branch instrumentation in
 /// emitted Trulic function bodies (#42). Emitted code reads
 /// <see cref="Current"/> at every branch site and calls
-/// <see cref="RecordBranch"/> when set, no-op when null — so production
-/// callers (no verification in flight) pay only an AsyncLocal indirection
-/// plus a null check.
+/// <see cref="RecordBranch"/> when set, no-op when null. Every recorder
+/// reads the process-wide <see cref="IsActive"/> first and the AsyncLocal
+/// only while some flow has a context, so production callers (no
+/// verification in flight anywhere) pay one static read.
 /// <para>
 /// The manifest's <c>Run</c> delegate sets the current context at the
 /// start of a verification execution and clears it in a <c>finally</c>;
@@ -17,7 +19,24 @@ namespace Trulic.Runtime.Verification;
 /// </summary>
 public static class VerificationContext
 {
-    private static readonly AsyncLocal<IVerificationRunContext?> _current = new();
+    private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
+
+    // How many threads are running with a context (#1281, review N8). The
+    // runtime reports each change of the slot's value on a thread, a set or
+    // a switch to another flow's execution context, so the count follows
+    // where code runs, not which flow set what: a flow that inherited a
+    // context and clears it un-counts only its own thread, never its
+    // parent's. A thread that ends with a context set leaves the count
+    // high, which costs time, never a record.
+    private static int _activeThreads;
+
+    private static void OnCurrentChanged(AsyncLocalValueChangedArgs<IVerificationRunContext?> change)
+    {
+        if (change.PreviousValue is null && change.CurrentValue is not null)
+            Interlocked.Increment(ref _activeThreads);
+        else if (change.PreviousValue is not null && change.CurrentValue is null)
+            Interlocked.Decrement(ref _activeThreads);
+    }
 
     /// <summary>
     /// The active <see cref="IVerificationRunContext"/>, or <c>null</c>
@@ -31,8 +50,21 @@ public static class VerificationContext
     /// before invoking the function under test, and clears it with
     /// <c>null</c> in a <c>finally</c> block afterwards.
     /// </summary>
-    public static void SetCurrent(IVerificationRunContext? context) =>
-        _current.Value = context;
+    public static void SetCurrent(IVerificationRunContext? context) => _current.Value = context;
+
+    /// <summary>
+    /// Whether any thread in the process is running with a context set: true
+    /// whenever code of a flow that has a context runs. Emitted code reads it
+    /// before it builds a call's record (#1281), and so does every recorder
+    /// here before it reads <see cref="Current"/>: while it is false, a call
+    /// of an instrumented function costs what it cost before the record
+    /// existed. True says only that some flow may be verifying; the context of
+    /// this flow is <see cref="Current"/>.
+    /// </summary>
+    public static bool IsActive => Volatile.Read(ref _activeThreads) != 0;
+
+    /// <summary>This flow's context, read only while some flow has one.</summary>
+    private static IVerificationRunContext? Active => IsActive ? _current.Value : null;
 
     /// <summary>
     /// Records a branch visit when a verification is in flight; no-op
@@ -40,7 +72,7 @@ public static class VerificationContext
     /// enumerated by <c>BranchSites</c>.
     /// </summary>
     public static void RecordBranch(int branchId, int outcomeId) =>
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
 
     /// <summary>
     /// Records a branch visit and returns <paramref name="value"/>
@@ -53,7 +85,7 @@ public static class VerificationContext
     /// </summary>
     public static T WithBranch<T>(int branchId, int outcomeId, T value)
     {
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
         return value;
     }
 
@@ -68,7 +100,7 @@ public static class VerificationContext
     /// </summary>
     public static bool RecordBranchTaken(int branchId, int outcomeId)
     {
-        _current.Value?.RecordBranch(branchId, outcomeId);
+        Active?.RecordBranch(branchId, outcomeId);
         return true;
     }
 
@@ -85,7 +117,7 @@ public static class VerificationContext
     /// </summary>
     public static bool RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value)
     {
-        _current.Value?.RecordBranch(branchId, value ? trueOutcomeId : falseOutcomeId);
+        Active?.RecordBranch(branchId, value ? trueOutcomeId : falseOutcomeId);
         return value;
     }
 
@@ -97,7 +129,7 @@ public static class VerificationContext
     /// </summary>
     public static void RecordBinding<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is null || !ctx.CapturesBindings) return;
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
     }
@@ -109,7 +141,7 @@ public static class VerificationContext
     /// </summary>
     public static T WithBinding<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is not null && ctx.CapturesBindings)
             ctx.RecordBinding(bindingId, name, FormatValue(value), pii: false);
         return value;
@@ -122,14 +154,88 @@ public static class VerificationContext
     /// </summary>
     public static void RecordBindingPii<T>(int bindingId, string name, T value)
     {
-        var ctx = _current.Value;
+        var ctx = Active;
         if (ctx is null || !ctx.CapturesBindings) return;
         ctx.RecordBinding(bindingId, name, FormatValue(value), pii: true);
     }
 
+    /// <summary>
+    /// Records that a call of an instrumented function began (#1281) and
+    /// returns its handle, or -1 when no verification is in flight. Emitted
+    /// code calls it only when <see cref="IsActive"/> is true, so the argument
+    /// array is built only then. The handle and the positions are
+    /// <c>long</c> in the emitted frame, which spells no narrower integer
+    /// than Trulic's own.
+    /// </summary>
+    public static long EnterCall(string function, int checks, object?[] arguments) =>
+        Active?.EnterCall(function, checks, arguments, NoCapabilityNames, NoCapabilities) ?? -1;
+
+    /// <summary>
+    /// Records that a call of a contextual function began (#1281), with the
+    /// capabilities it runs with: <paramref name="capabilityNames"/>[i]
+    /// names <paramref name="capabilities"/>[i], in declaration order, so a
+    /// call can be replayed from its record. Otherwise as
+    /// <see cref="EnterCall(string, int, object?[])"/>.
+    /// </summary>
+    public static long EnterCall(
+        string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) =>
+        Active?.EnterCall(function, checks, arguments, capabilityNames, capabilities) ?? -1;
+
+    private static readonly string[] NoCapabilityNames = Array.Empty<string>();
+    private static readonly object?[] NoCapabilities = Array.Empty<object?>();
+
+    /// <summary>
+    /// Records that call <paramref name="call"/> returned
+    /// <paramref name="value"/> at <paramref name="stage"/>, from the
+    /// statement on <paramref name="line"/>, and returns the value unchanged:
+    /// each <c>return</c> of a function that records its calls passes its
+    /// value through here, in the function's own method, so its stack frame
+    /// stays the only one. Emitted code spells the type argument (#1241). The
+    /// value is boxed only for a call the frame opened.
+    /// </summary>
+    public static T Exited<T>(long call, long stage, long line, T value)
+    {
+        if (call >= 0)
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value);
+        return value;
+    }
+
+    /// <summary>
+    /// Records how call <paramref name="call"/> of a rejecting function left,
+    /// and returns <paramref name="value"/> unchanged: rejected with its
+    /// error, or returned its success value. Otherwise as
+    /// <see cref="Exited{T}(long, long, long, T)"/>; a <c>check</c> clause's
+    /// rejection when <paramref name="stage"/> is below the clause count, else
+    /// the body's.
+    /// </summary>
+    public static Result<T, E> Exited<T, E>(long call, long stage, long line, Result<T, E> value)
+    {
+        if (call >= 0)
+        {
+            if (value.IsError)
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Rejected, value.Error);
+            else
+                Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Returned, value.Value);
+        }
+        return value;
+    }
+
+    /// <summary>
+    /// Records that <paramref name="exception"/> left call
+    /// <paramref name="call"/> at <paramref name="stage"/>, in the statement on
+    /// <paramref name="line"/>. Returns false, so an exception filter that
+    /// calls it lets the exception pass unchanged.
+    /// </summary>
+    public static bool Threw(long call, long stage, long line, Exception exception)
+    {
+        if (call >= 0)
+            Active?.ExitCall((int)call, (int)stage, (int)line, CallExit.Threw, exception);
+        return false;
+    }
+
     private static string FormatValue<T>(T value) => value switch
     {
-        null => "none",
+        null => TrulicRender.Absent,
         // Invariant formatting so a captured trace reads identically regardless
         // of machine locale (a Decimal/DateTimeOffset would otherwise render
         // "100,5" under a comma-decimal culture and make output nondeterministic).

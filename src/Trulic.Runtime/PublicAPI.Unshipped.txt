@@ -101,6 +101,7 @@ static Trulic.Runtime.Verification.VerificationContext.RecordBindingPii<T>(int b
 static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
 static Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
 static Trulic.Runtime.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
+static Trulic.Runtime.Verification.VerificationContext.IsActive.get -> bool
 static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
 static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
@@ -153,6 +154,7 @@ Trulic.Runtime.TrulicOrdering
 static Trulic.Runtime.TrulicOrdering.Compare<T>(T? left, T? right) -> int
 static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
 Trulic.Runtime.TrulicRender
+const Trulic.Runtime.TrulicRender.Absent = "none" -> string!
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
@@ -361,6 +363,17 @@ Trulic.Runtime.LandingRejectionException.LandingRejectionException(object! kind,
 Trulic.Runtime.LandingRejectionException.Kind.get -> object!
 Trulic.Runtime.IRejectionUnion
 Trulic.Runtime.IRejectionUnion.Kind.get -> object!
+Trulic.Runtime.Verification.CallExit
+Trulic.Runtime.Verification.CallExit.Rejected = 1 -> Trulic.Runtime.Verification.CallExit
+Trulic.Runtime.Verification.CallExit.Returned = 0 -> Trulic.Runtime.Verification.CallExit
+Trulic.Runtime.Verification.CallExit.Threw = 2 -> Trulic.Runtime.Verification.CallExit
+Trulic.Runtime.Verification.IVerificationRunContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> int
+Trulic.Runtime.Verification.IVerificationRunContext.ExitCall(int call, int stage, int line, Trulic.Runtime.Verification.CallExit exit, object? value) -> void
+static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments) -> long
+static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! function, int checks, object?[]! arguments, string![]! capabilityNames, object?[]! capabilities) -> long
+static Trulic.Runtime.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
+static Trulic.Runtime.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
+static Trulic.Runtime.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
 Trulic.Runtime.RecordValidationException
 Trulic.Runtime.RecordValidationException.RecordValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
 Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?

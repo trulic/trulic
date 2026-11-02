@@ -13,9 +13,20 @@ public static class FunctionsFunctions
 {
     public static long Add(long a, long b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
-        return checked(a + b);
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Add", 0, new object?[] { a, b }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
+            __line = 11;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(a + b));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

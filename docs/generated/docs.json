@@ -19118,7 +19118,7 @@
     {
       "name": "Trulic.Verification.CoveragePolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for which evidence source coverage credits a\ndecision outcome or a line with (#1276): of what reaches it, the\nstrongest kind wins, in the order by example, by proof only, sampled\nonly, dead, unestablished. A row is an executed example; a proven forall claim\ncovers every input of its domain; a sampled one held on the cases it\nran; a dead outcome is one Z3 proves no legal input reaches, which a\npath some evidence reaches cannot be. Source coverage calls the function\ngenerated from this module; the C# adapter translates vocabulary only.",
+      "rationale": "Single source of truth for which evidence source coverage credits a\ndecision outcome or a line with (#1276), and what each kind is worth: of\nwhat reaches it, the strongest kind wins, in the order by example, by\nproof only, sampled only, unverified only, dead, unestablished. A row is\nan executed example; a proven forall claim covers every input of its\ndomain; a sampled one held on the cases it ran; an Unverified row ran the\ncode but finished with no judged result (#1281); a dead outcome is one Z3\nproves no legal input reaches, which a path some evidence reaches cannot\nbe. The report counts every kind but dead and unestablished; an\nobligation is met by a row, a proof or a sample, not by an Unverified\nrow. Source coverage calls the functions generated from this module; the\nC# adapter translates vocabulary only.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -19139,6 +19139,10 @@
             {
               "name": "SampledOnly",
               "docs": "No row took it and no proof reaches it; a sampled claim's run took it."
+            },
+            {
+              "name": "UnverifiedOnly",
+              "docs": "No row, proof or sample establishes it; an Unverified row ran it."
             },
             {
               "name": "Dead",
@@ -19166,6 +19170,11 @@
               "docs": "No row took it and no proof reaches it; a sampled claim's run took it."
             },
             {
+              "name": "UnverifiedOnly",
+              "kind": "inline",
+              "docs": "No row, proof or sample establishes it; an Unverified row ran it."
+            },
+            {
               "name": "Dead",
               "kind": "inline",
               "docs": "Z3 proves that no legal input reaches it, and nothing else does."
@@ -19185,7 +19194,7 @@
       "functions": [
         {
           "name": "EvidenceOf",
-          "docs": "The strongest evidence of what reaches one outcome or line: a row\nbefore a proof, a proof before a sample, any of them before a dead\npath, and a dead path before nothing (Unestablished).",
+          "docs": "The strongest evidence of what reaches one outcome or line: a row\nbefore a proof, a proof before a sample, a sample before an Unverified\nrow, any of them before a dead path, and a dead path before nothing\n(Unestablished).",
           "kind": "pure",
           "returns": "OutcomeEvidence",
           "obligations": {
@@ -19209,6 +19218,10 @@
               "type": "Boolean"
             },
             {
+              "name": "byUnverified",
+              "type": "Boolean"
+            },
+            {
               "name": "dead",
               "type": "Boolean"
             }
@@ -19223,9 +19236,11 @@
                     "true",
                     "true",
                     "true",
+                    "true",
                     "true"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19239,6 +19254,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "true",
                     "true",
@@ -19248,6 +19264,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19258,6 +19275,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "true",
                     "false",
@@ -19267,6 +19285,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19277,6 +19296,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "true",
                     "false",
@@ -19286,6 +19306,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19296,6 +19317,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "false",
                     "true",
@@ -19305,6 +19327,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19315,6 +19338,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "false",
                     "true",
@@ -19324,6 +19348,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19335,11 +19360,13 @@
                 {
                   "inputs": [
                     "true",
+                    "true",
                     "false",
                     "false",
                     "true"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19353,6 +19380,7 @@
                 },
                 {
                   "inputs": [
+                    "true",
                     "true",
                     "false",
                     "false",
@@ -19362,6 +19390,175 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true",
+                    "true",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true",
+                    "true",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false",
+                    "true",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByExample",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19375,9 +19572,11 @@
                     "false",
                     "true",
                     "true",
+                    "true",
                     "true"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19394,9 +19593,11 @@
                     "false",
                     "true",
                     "true",
+                    "true",
                     "false"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19411,6 +19612,7 @@
                 {
                   "inputs": [
                     "false",
+                    "true",
                     "true",
                     "false",
                     "true"
@@ -19419,6 +19621,7 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19430,6 +19633,7 @@
                 {
                   "inputs": [
                     "false",
+                    "true",
                     "true",
                     "false",
                     "false"
@@ -19438,6 +19642,91 @@
                     "Boolean",
                     "Boolean",
                     "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByProofOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false",
+                    "true",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByProofOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByProofOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.ByProofOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
                     "Boolean"
                   ],
                   "expected": {
@@ -19451,9 +19740,11 @@
                     "false",
                     "false",
                     "true",
+                    "true",
                     "true"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19470,9 +19761,53 @@
                     "false",
                     "false",
                     "true",
+                    "true",
                     "false"
                   ],
                   "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.SampledOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.SampledOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19489,9 +19824,53 @@
                     "false",
                     "false",
                     "false",
+                    "true",
                     "true"
                   ],
                   "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.UnverifiedOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OutcomeEvidence.UnverifiedOnly",
+                    "valueType": "OutcomeEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19508,9 +19887,11 @@
                     "false",
                     "false",
                     "false",
+                    "false",
                     "false"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Boolean",
                     "Boolean",
                     "Boolean",
@@ -19520,6 +19901,216 @@
                     "kind": "equality",
                     "value": "OutcomeEvidence.Unestablished",
                     "valueType": "OutcomeEvidence"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CountsInReport",
+          "docs": "Whether a coverage report counts an outcome or a line with this\nevidence as covered: what ran, ran.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "evidence",
+              "type": "OutcomeEvidence"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Report credit per evidence kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "OutcomeEvidence.ByExample"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.ByProofOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.SampledOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.UnverifiedOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.Dead"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.Unestablished"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MeetsObligation",
+          "docs": "Whether evidence of this kind meets a coverage obligation. An Unverified\nrow meets none: a crash is no evidence of the outcome's result.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "evidence",
+              "type": "OutcomeEvidence"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Obligation credit per evidence kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "OutcomeEvidence.ByExample"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.ByProofOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.SampledOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.UnverifiedOnly"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.Dead"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutcomeEvidence.Unestablished"
+                  ],
+                  "inputTypes": [
+                    "OutcomeEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
                   }
                 }
               ]

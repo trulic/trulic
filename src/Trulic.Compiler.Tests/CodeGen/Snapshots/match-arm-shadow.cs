@@ -898,15 +898,27 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Describe(this Shape s, long factor)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "factor", factor);
-        long r = checked(factor * 2);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Describe", 0, new object?[] { s, factor }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "factor", factor);
+            __line = 25;
+            long r = checked(factor * 2);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
+            __line = 26;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
             Shape.Variants.Circle { Radius: long __arm0_r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_r : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -915,13 +927,24 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Pick(this Shape s, long w)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "w", w);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Pick", 0, new object?[] { s, w }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "w", w);
+            __line = 40;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
             Shape.Variants.Rect { Width: long __arm0_w, Height: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_w : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? w : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -930,15 +953,26 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static string Classify(this Shape s, long r)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Classify", 0, new object?[] { s, r }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
+            __line = 56;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, s switch
         {
             Shape.Variants.Circle { Radius: long __arm0_r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (__arm0_r > 10)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "big" : default!),
             Shape.Variants.Circle { Radius: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "small" : default!),
             _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (r > 0)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "pos" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "other" : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -947,9 +981,15 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Nested(this Shape a, Shape b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(1, "b", b);
-        return a switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Nested", 0, new object?[] { a, b }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "a", a);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(1, "b", b);
+            __line = 73;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, a switch
         {
             Shape.Variants.Circle { Radius: long r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b switch
         {
@@ -957,7 +997,12 @@ public static class MatchArmShadowFunctions
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? r : default!),
         } : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -967,25 +1012,39 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Bucket(this Shape s, long r)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-        switch (s)
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Bucket", 0, new object?[] { s, r }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            case Shape.Variants.Circle { Radius: long __arm0_r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (__arm0_r > 3)):
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
+            __line = 92;
+            switch (s)
             {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
-                return checked(__arm0_r * 10);
+                case Shape.Variants.Circle { Radius: long __arm0_r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (__arm0_r > 3)):
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+                    __line = 94;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(__arm0_r * 10));
+                }
+                case Shape.Variants.Circle { Radius: long __arm1_r }:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                    __line = 97;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, __arm1_r);
+                }
+                default:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
+                    __line = 100;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, r);
+                }
             }
-            case Shape.Variants.Circle { Radius: long __arm1_r }:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
-                return __arm1_r;
-            }
-            default:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
-                return r;
-            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -996,16 +1055,29 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Later(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        long picked = s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Later", 0, new object?[] { s }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 114;
+            long picked = s switch
         {
             Shape.Variants.Circle { Radius: long __arm0_r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_r : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
         };
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", picked);
-        long r = 10;
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
-        return checked(picked + r);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", picked);
+            __line = 118;
+            long r = 10;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
+            __line = 119;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(picked + r));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1015,23 +1087,38 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rebound(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        switch (s)
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rebound", 0, new object?[] { s }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
-            case Shape.Variants.Circle { Radius: long __arm0_r }:
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            __line = 131;
+            switch (s)
             {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
-                long doubled = checked(__arm0_r * 2);
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "doubled", doubled);
-                long r = checked(doubled + 1);
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
-                return r;
+                case Shape.Variants.Circle { Radius: long __arm0_r }:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
+                    __line = 133;
+                    long doubled = checked(__arm0_r * 2);
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "doubled", doubled);
+                    __line = 134;
+                    long r = checked(doubled + 1);
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
+                    __line = 135;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, r);
+                }
+                default:
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
+                    __line = 138;
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, 0);
+                }
             }
-            default:
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
-                return 0;
-            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -1041,13 +1128,24 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Score(this Shape s, long r)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-        return (s, r) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Score", 0, new object?[] { s, r }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
+            __line = 151;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (s, r) switch
         {
             (Shape.Variants.Circle { Radius: long __arm0_r }, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(__arm0_r * 2) : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1058,22 +1156,35 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Gate(this Shape s)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        if (!(s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Gate", 1, new object?[] { s }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            if (!(s switch
         {
             Shape.Variants.Circle { Radius: long __arm0_r } => (__arm0_r > 0),
             _ => true,
         }))
-        {
-            throw new global::System.InvalidOperationException("Unexpected rejection: " + "non-positive circle");
-        }
-        long r = 5;
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-        return s switch
+            {
+                throw new global::System.InvalidOperationException("Unexpected rejection: " + "non-positive circle");
+            }
+            __stage = 1;
+            __line = 183;
+            long r = 5;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
+            __line = 184;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
             Shape.Variants.Circle { Radius: long q } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(q + r) : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1083,13 +1194,24 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static bool AnyBig(this Shape s, global::Trulic.Runtime.TrulicList<long> xs)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(1, "xs", xs);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.AnyBig", 0, new object?[] { s, xs }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(1, "xs", xs);
+            __line = 200;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, s switch
         {
             Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, global::Trulic.Runtime.TrulicSequence.Elements<long>(xs).Any<long>((long r) => (r > 5))) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? true : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? false : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1101,12 +1223,23 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rightmost(this Pairing p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "p", p);
-        return p switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightmost", 0, new object?[] { p }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "p", p);
+            __line = 227;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, p switch
         {
             Pairing.Variants.Both { Left: long __arm0_r, Right: long __arm1_r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm1_r : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1117,13 +1250,24 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Rightward(this Pairing a, Pairing b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(1, "b", b);
-        return (a, b) switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rightward", 0, new object?[] { a, b }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(0, "a", a);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Pairing>(1, "b", b);
+            __line = 251;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (a, b) switch
         {
             (Pairing.Variants.Both { Left: long __arm0_r, Right: _ }, Pairing.Variants.Both { Left: long __arm1_r, Right: _ }) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm1_r : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1132,13 +1276,24 @@ public static class MatchArmShadowFunctions
     /// </summary>
     public static long Unwrap(this Wrapper w, long r)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Wrapper>(0, "w", w);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
-        return w switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Unwrap", 0, new object?[] { w, r }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Wrapper>(0, "w", w);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "r", r);
+            __line = 265;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, w switch
         {
             Wrapper.Variants.Holds { Slot: Cell.Variants.One { Value: long __arm0_r } } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_r : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
     /// <summary>
@@ -1150,13 +1305,24 @@ public static class MatchArmShadowFunctions
     public static long Stamp(this Shape s, long fallback, global::System.DateTimeOffset moment)
     {
         moment = moment.ToUniversalTime();
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "fallback", fallback);
-        return s switch
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Stamp", 0, new object?[] { s, fallback }, new string[] { "Moment" }, new object?[] { moment }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "fallback", fallback);
+            __line = 297;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
             Shape.Variants.Circle { Radius: long __arm0_moment } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_moment : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? fallback : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
     }
 
 }

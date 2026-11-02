@@ -3,13 +3,17 @@
 ## Rationale
 
 > Single source of truth for which evidence source coverage credits a
-> decision outcome or a line with (#1276): of what reaches it, the
-> strongest kind wins, in the order by example, by proof only, sampled
-> only, dead, unestablished. A row is an executed example; a proven forall claim
-> covers every input of its domain; a sampled one held on the cases it
-> ran; a dead outcome is one Z3 proves no legal input reaches, which a
-> path some evidence reaches cannot be. Source coverage calls the function
-> generated from this module; the C# adapter translates vocabulary only.
+> decision outcome or a line with (#1276), and what each kind is worth: of
+> what reaches it, the strongest kind wins, in the order by example, by
+> proof only, sampled only, unverified only, dead, unestablished. A row is
+> an executed example; a proven forall claim covers every input of its
+> domain; a sampled one held on the cases it ran; an Unverified row ran the
+> code but finished with no judged result (#1281); a dead outcome is one Z3
+> proves no legal input reaches, which a path some evidence reaches cannot
+> be. The report counts every kind but dead and unestablished; an
+> obligation is met by a row, a proof or a sample, not by an Unverified
+> row. Source coverage calls the functions generated from this module; the
+> C# adapter translates vocabulary only.
 
 ## Unions
 
@@ -21,38 +25,90 @@ first.
 - **`ByExample`** — An executed verify row took it.
 - **`ByProofOnly`** — No row took it; the domain of a proven forall claim reaches it.
 - **`SampledOnly`** — No row took it and no proof reaches it; a sampled claim's run took it.
+- **`UnverifiedOnly`** — No row, proof or sample establishes it; an Unverified row ran it.
 - **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
 - **`Unestablished`** — Nothing establishes it.
 
 ## Functions
 
-### `pure EvidenceOf(byRow: Boolean, byProof: Boolean, bySample: Boolean, dead: Boolean): OutcomeEvidence`
+### `pure EvidenceOf(byRow: Boolean, byProof: Boolean, bySample: Boolean, byUnverified: Boolean, dead: Boolean): OutcomeEvidence`
 
 The strongest evidence of what reaches one outcome or line: a row
-before a proof, a proof before a sample, any of them before a dead
-path, and a dead path before nothing (Unestablished).
+before a proof, a proof before a sample, a sample before an Unverified
+row, any of them before a dead path, and a dead path before nothing
+(Unestablished).
 
 **Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_
-  - `(true, true, true, true)` == OutcomeEvidence.ByExample
-  - `(true, true, true, false)` == OutcomeEvidence.ByExample
-  - `(true, true, false, true)` == OutcomeEvidence.ByExample
-  - `(true, true, false, false)` == OutcomeEvidence.ByExample
-  - `(true, false, true, true)` == OutcomeEvidence.ByExample
-  - `(true, false, true, false)` == OutcomeEvidence.ByExample
-  - `(true, false, false, true)` == OutcomeEvidence.ByExample
-  - `(true, false, false, false)` == OutcomeEvidence.ByExample
-  - `(false, true, true, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, true, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, false, true, true)` == OutcomeEvidence.SampledOnly
-  - `(false, false, true, false)` == OutcomeEvidence.SampledOnly
-  - `(false, false, false, true)` == OutcomeEvidence.Dead
-  - `(false, false, false, false)` == OutcomeEvidence.Unestablished
+  - `(true, true, true, true, true)` == OutcomeEvidence.ByExample
+  - `(true, true, true, true, false)` == OutcomeEvidence.ByExample
+  - `(true, true, true, false, true)` == OutcomeEvidence.ByExample
+  - `(true, true, true, false, false)` == OutcomeEvidence.ByExample
+  - `(true, true, false, true, true)` == OutcomeEvidence.ByExample
+  - `(true, true, false, true, false)` == OutcomeEvidence.ByExample
+  - `(true, true, false, false, true)` == OutcomeEvidence.ByExample
+  - `(true, true, false, false, false)` == OutcomeEvidence.ByExample
+  - `(true, false, true, true, true)` == OutcomeEvidence.ByExample
+  - `(true, false, true, true, false)` == OutcomeEvidence.ByExample
+  - `(true, false, true, false, true)` == OutcomeEvidence.ByExample
+  - `(true, false, true, false, false)` == OutcomeEvidence.ByExample
+  - `(true, false, false, true, true)` == OutcomeEvidence.ByExample
+  - `(true, false, false, true, false)` == OutcomeEvidence.ByExample
+  - `(true, false, false, false, true)` == OutcomeEvidence.ByExample
+  - `(true, false, false, false, false)` == OutcomeEvidence.ByExample
+  - `(false, true, true, true, true)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, true, true, false)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, true, false, true)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, true, false, false)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, false, true, true)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, false, true, false)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, false, false, true)` == OutcomeEvidence.ByProofOnly
+  - `(false, true, false, false, false)` == OutcomeEvidence.ByProofOnly
+  - `(false, false, true, true, true)` == OutcomeEvidence.SampledOnly
+  - `(false, false, true, true, false)` == OutcomeEvidence.SampledOnly
+  - `(false, false, true, false, true)` == OutcomeEvidence.SampledOnly
+  - `(false, false, true, false, false)` == OutcomeEvidence.SampledOnly
+  - `(false, false, false, true, true)` == OutcomeEvidence.UnverifiedOnly
+  - `(false, false, false, true, false)` == OutcomeEvidence.UnverifiedOnly
+  - `(false, false, false, false, true)` == OutcomeEvidence.Dead
+  - `(false, false, false, false, false)` == OutcomeEvidence.Unestablished
+
+### `pure CountsInReport(evidence: OutcomeEvidence): Boolean`
+
+Whether a coverage report counts an outcome or a line with this
+evidence as covered: what ran, ran.
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **Report credit per evidence kind** _[verified]_
+  - `OutcomeEvidence.ByExample` == true
+  - `OutcomeEvidence.ByProofOnly` == true
+  - `OutcomeEvidence.SampledOnly` == true
+  - `OutcomeEvidence.UnverifiedOnly` == true
+  - `OutcomeEvidence.Dead` == false
+  - `OutcomeEvidence.Unestablished` == false
+
+### `pure MeetsObligation(evidence: OutcomeEvidence): Boolean`
+
+Whether evidence of this kind meets a coverage obligation. An Unverified
+row meets none: a crash is no evidence of the outcome's result.
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **Obligation credit per evidence kind** _[verified]_
+  - `OutcomeEvidence.ByExample` == true
+  - `OutcomeEvidence.ByProofOnly` == true
+  - `OutcomeEvidence.SampledOnly` == true
+  - `OutcomeEvidence.UnverifiedOnly` == false
+  - `OutcomeEvidence.Dead` == false
+  - `OutcomeEvidence.Unestablished` == false
 
 ## Trust
 

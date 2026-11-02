@@ -69,6 +69,8 @@ internal sealed class RecordingRunContext : IVerificationRunContext
     public void Refused(string reason) { Outcome = VerifyOutcome.Refused; Message = reason; }
     public void RecordBranch(int branchId, int outcomeId) { }
     public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+    public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) => -1;
+    public void ExitCall(int call, int stage, int line, CallExit exit, object? value) { }
 
     public override string ToString() =>
         $"{Outcome} (actual={Actual}, expected={Expected}, message={Message})";
