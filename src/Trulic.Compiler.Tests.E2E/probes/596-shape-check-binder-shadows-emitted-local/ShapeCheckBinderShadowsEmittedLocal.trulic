@@ -7,8 +7,9 @@ union Gauge {
 
 /// Review round 2 on PR #625: a shape check destructuring into a binder
 /// named `errors` collided with the generated `errors` local in BOTH
-/// Validate() and the boundary parser's ParseAt (which also declares one
-/// local per field).
+/// the record's accumulating check method (since replaced by the run-time
+/// guard) and the boundary parser's ParseAt (which also declares one local
+/// per field).
 shape Meter {
   Reading: Gauge
   check match Reading {

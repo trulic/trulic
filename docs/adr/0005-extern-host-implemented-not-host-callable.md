@@ -105,6 +105,15 @@ another name, and under source-as-canonical it would ship to every consumer.
 There is no in-source suppression. The designed escape for genuine impurity is a
 **capability** (`Moment`, `Seed`, `CauseId`, per ADR-0001), not an extern.
 
+**A record an extern returns is a host entry (#751).** The purity gate does not
+ban C# `with`, which copies a shape or an entity without running its checks,
+so a host body can return a record its checks refuse. The wrapper re-checks
+every record the result holds, at any depth (a bare result, an `Option`'s
+value, a `Result`'s success), inside its `try`, as a generated entry re-checks
+the records it is handed. A failed check is the extern's
+`ExternFault.Unexpected`, so a Trulic caller, and the Z3 tier that reads a
+record as passing its checks, never sees the broken record.
+
 ## Boundaries
 
 - **Library = compilation unit, for now.** `internal` enforcement leans on C#

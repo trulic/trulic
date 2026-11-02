@@ -48,31 +48,41 @@ internal static class EquivalenceWitness
                 arguments[parameter.Name] = zero;
                 continue;
             }
-            var value = Value(field, parameter.Type.Name, analysis);
+            var value = Value(field, analysis.BindType(parameter.Type), analysis);
             if (value is null) return null;
             arguments[parameter.Name] = value;
         }
         return arguments;
     }
 
-    /// <summary>A witness value read at <paramref name="typeName"/>: a record
-    /// from its fields, anything else from its primitive text.</summary>
-    private static object? Value(WitnessModel witness, string typeName, ModuleAnalysis analysis)
+    /// <summary>A witness value read at <paramref name="type"/>: a record
+    /// from its fields, anything else from its primitive text. The type is
+    /// the one the binder resolves, and a record's field the type its own
+    /// declaration names, read in its own module (Codex P2 on #1286).</summary>
+    private static object? Value(WitnessModel witness, BoundType? type, ModuleAnalysis analysis)
     {
-        if (analysis.AggregateEqualityFor(typeName) is { } record)
+        if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
+            return null;
+        if (analysis.DeclarationOf(resolved.Base)?.Declaration is (ShapeDecl or EntityDecl) and var declaration)
         {
             if (witness.Kind != WitnessKind.Shape || witness.Fields is null) return null;
-            var values = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var (name, type) in record.FieldSignature)
+            var (name, fields) = declaration switch
             {
-                if (!witness.Fields.TryGetValue(name, out var field)) return null;
-                if (Value(field, type, analysis) is not { } value) return null;
-                values[name] = value;
+                ShapeDecl shape => (shape.Name, shape.Fields),
+                EntityDecl entity => (entity.Name, entity.Fields),
+                _ => throw new InvalidOperationException(),
+            };
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var field in fields)
+            {
+                if (!witness.Fields.TryGetValue(field.Name, out var read)) return null;
+                if (Value(read, analysis.MemberTypeOf(resolved.Base, field.Name), analysis) is not { } value) return null;
+                values[field.Name] = value;
             }
-            return new ConjectureSampler.RecordValue(typeName, values);
+            return new ConjectureSampler.RecordValue(name, values, ConjectureSampler.EqualityFieldsOf(declaration));
         }
-        return witness.Kind == WitnessKind.Primitive
-            ? Read(witness.PrimitiveValue, analysis.BaseTypeName(typeName))
+        return witness.Kind == WitnessKind.Primitive && resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            ? Read(witness.PrimitiveValue, builtIn.Name)
             : null;
     }
 
@@ -80,7 +90,7 @@ internal static class EquivalenceWitness
     /// parameter order.</summary>
     public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         string.Join(", ", function.Params.Select(p =>
-            $"{p.Name} = {Literal(arguments[p.Name], p.Type.Name, analysis)}"));
+            $"{p.Name} = {Literal(arguments[p.Name], p.Type, analysis)}"));
 
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
@@ -115,14 +125,14 @@ internal static class EquivalenceWitness
         note = null;
         if (function.Capabilities.Count > 0) return null;
         var inputs = function.Params
-            .Select(p => Literal(arguments[p.Name], p.Type.Name, analysis))
+            .Select(p => Literal(arguments[p.Name], p.Type, analysis))
             .ToList();
         if (inputs.Any(i => i is null)) return null;
         var tuple = "(" + string.Join(", ", inputs) + ")";
         switch (ConjectureSampler.EvaluateCall(function, analysis, arguments, callable))
         {
             case ConjectureSampler.CallOutcome.Returned returned
-                when Literal(returned.Value, function.ReturnType.Name, analysis) is { } output:
+                when Literal(returned.Value, function.ReturnType, analysis) is { } output:
                 return $"{tuple} == {output}";
             case ConjectureSampler.CallOutcome.Rejected rejected:
             {
@@ -135,7 +145,7 @@ internal static class EquivalenceWitness
                 foreach (var parameter in owner.Params)
                 {
                     if (rejected.Arguments.TryGetValue(parameter.Name, out var value)
-                        && Literal(value, parameter.Type.Name, analysis) is { } literal)
+                        && Literal(value, parameter.Type, analysis) is { } literal)
                         values[parameter.Name] = literal;
                 }
                 if (Substitute(rejected.Check.RejectsExpr, parameters, values) is { } payload)
@@ -144,7 +154,7 @@ internal static class EquivalenceWitness
                 return $"{tuple} rejects {TrulicExpressionFormatter.Format(Member(rejected.Check.RejectsExpr))}";
             }
             case ConjectureSampler.CallOutcome.LandingRejected landing
-                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Alias) is { } rejection:
+                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Type.Name) is { } rejection:
                 return $"{tuple} rejects {rejection}";
             default:
                 return null;
@@ -250,16 +260,28 @@ internal static class EquivalenceWitness
         return ToDecimal(numerator, denominator);
     }
 
-    /// <summary>The literal for a value at <paramref name="typeName"/>.</summary>
-    private static string? Literal(object value, string typeName, ModuleAnalysis analysis)
+    /// <summary>The literal for a value at <paramref name="type"/>, as
+    /// written in its function: each field of a record at the type its own
+    /// declaration names (Codex P2 on #1286).</summary>
+    private static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
+        Literal(value, analysis.BindType(type), analysis);
+
+    private static string? Literal(object value, BoundType? type, ModuleAnalysis analysis)
     {
+        if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
+            return null;
         if (value is not ConjectureSampler.RecordValue record)
-            return Literal(value, analysis.BaseTypeName(typeName));
-        if (analysis.AggregateEqualityFor(record.TypeName) is not { } declared) return null;
+            return Literal(value, resolved.Base.Identity switch
+            {
+                BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+                BoundTypeIdentity.Declared declared => declared.Name,
+                _ => resolved.Base.Type.Name,
+            });
         var fields = new List<string>();
-        foreach (var (name, type) in declared.FieldSignature)
+        foreach (var name in record.Fields.Keys)
         {
-            if (!record.Fields.TryGetValue(name, out var field) || Literal(field, type, analysis) is not { } text)
+            if (analysis.MemberTypeOf(resolved.Base, name) is not { } fieldType
+                || Literal(record.Fields[name], fieldType, analysis) is not { } text)
                 return null;
             fields.Add($"{name}: {text}");
         }

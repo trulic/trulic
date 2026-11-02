@@ -85,20 +85,28 @@ public static class HoverProvider
     {
         if (workspace.GetSymbolGraph().FindSymbolAt(uri, line, column) is not { Kind: SymbolKind.Variant } key)
             return null;
-        var alias = workspace.GetAllModules()
+        // An alias's, a shape's or an entity's own rejection.
+        var owner = workspace.GetAllModules()
             .Where(m => string.Equals(m.Name, key.Module, StringComparison.Ordinal))
-            .SelectMany(m => m.Declarations.OfType<TypeAliasDecl>())
-            .FirstOrDefault(a => string.Equals(a.Name, key.Container, StringComparison.Ordinal));
-        var check = alias?.Checks.FirstOrDefault(c =>
+            .SelectMany(m => m.Declarations)
+            .Select(d => d switch
+            {
+                TypeAliasDecl a => (Name: a.Name, Checks: a.Checks),
+                ShapeDecl s => (Name: s.Name, Checks: s.Checks),
+                EntityDecl e => (Name: e.Name, Checks: e.Checks),
+                _ => ((string Name, IReadOnlyList<CheckClause> Checks)?)null,
+            })
+            .FirstOrDefault(o => o is { } found && string.Equals(found.Name, key.Container, StringComparison.Ordinal));
+        var check = owner?.Checks.FirstOrDefault(c =>
             RejectionForms.Resolve(c.RejectsExpr) is { Owner: null } form
             && string.Equals(form.Variant, key.Name, StringComparison.Ordinal));
-        if (alias is null || check is null)
+        if (owner is not { } type || check is null)
             return null;
         var sb = new StringBuilder();
-        sb.Append("```trulic\n(rejection) ").Append(alias.Name).Append('.').AppendLine(key.Name);
+        sb.Append("```trulic\n(rejection) ").Append(type.Name).Append('.').AppendLine(key.Name);
         sb.AppendLine("```");
         sb.Append("Raised when `").Append(TrulicExpressionFormatter.Format(check.Condition))
-          .Append("` does not hold for a `").Append(alias.Name).Append("`.");
+          .Append("` does not hold for a `").Append(type.Name).Append("`.");
         if (AliasRejectionKinds.MessageOf(check) is { } message)
         {
             sb.AppendLine();

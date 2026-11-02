@@ -68,7 +68,9 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("public static readonly Flags Default", code);
+        // #751, plan H: an example is built on its first read and kept.
+        Assert.Contains("public static Flags Default => __example_Default ??= new(", code);
+        Assert.Contains("private static Flags? __example_Default;", code);
         Assert.Contains("Example: Default", code);
     }
 
@@ -180,7 +182,7 @@ public class ShapeEmitterTests
     }
 
     [Fact]
-    public void ShapeWithCheck_GeneratesValidateMethod()
+    public void ShapeWithCheck_GeneratesTheGuardAndCreate()
     {
         var code = EmitShape("""
             module Test.S
@@ -192,8 +194,12 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("IReadOnlyList<string> Validate()", code);
-        Assert.Contains("errors.Add", code);
+        // The checks guard the constructor fail-fast and Create returns the
+        // rejection (§3.6); the accumulating Validate() is gone.
+        Assert.Contains("private readonly bool __guarded = __Guard(Total);", code);
+        Assert.Contains("throw new global::Trulic.Runtime.RecordValidationException(", code);
+        Assert.Contains("public static global::Trulic.Runtime.Result<Order, Rejection> Create(decimal Total)", code);
+        Assert.DoesNotContain("Validate()", code);
     }
 
     [Fact]

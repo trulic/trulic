@@ -331,7 +331,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.28", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.29", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -906,7 +906,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.28", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.29", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -967,6 +967,45 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("a wire id is not negative", checks[0].GetProperty("message").GetString());
         Assert.Equal("MathError.Overflow", checks[1].GetProperty("rejection").GetString());
         Assert.False(checks[1].TryGetProperty("message", out _));
+    }
+
+    [Fact]
+    public void ShapeAndEntityChecks_CarryTheirScopedRejectionAndMessage()
+    {
+        // Since 0.29 a shape's and an entity's check name their rejection as an
+        // alias's does: scoped to the record when the name is its own.
+        var json = EmitJson("""
+            module Test.RecordRejections
+
+            error MathError {
+              Overflow
+            }
+
+            shape Account {
+              Balance: Integer
+
+              check Balance >= 0 rejects Negative("a balance is never negative")
+              check Balance <= 1000 rejects MathError.Overflow
+            }
+
+            entity Ledger {
+              Id: String
+              Total: Integer
+
+              check Total >= 0 rejects Overdrawn
+            }
+            """);
+        var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+        var shapeChecks = module.GetProperty("shapes")[0].GetProperty("checks");
+        Assert.Equal("Account.Negative", shapeChecks[0].GetProperty("rejection").GetString());
+        Assert.Equal("a balance is never negative", shapeChecks[0].GetProperty("message").GetString());
+        Assert.Equal("MathError.Overflow", shapeChecks[1].GetProperty("rejection").GetString());
+        Assert.False(shapeChecks[1].TryGetProperty("message", out _));
+
+        var entityCheck = module.GetProperty("entities")[0].GetProperty("checks")[0];
+        Assert.Equal("Ledger.Overdrawn", entityCheck.GetProperty("rejection").GetString());
+        Assert.False(entityCheck.TryGetProperty("message", out _));
     }
 
     [Fact]

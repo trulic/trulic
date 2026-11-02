@@ -311,7 +311,7 @@ public class ProjectionHandlerPatternE2ETests
     {
         var assembly = ShadowCompiled.Value;
         var box = assembly.GetType("Test.TransitionPatternShadow.Box")!;
-        var self = box.GetField(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var self = box.GetProperty(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 
         var transitions = assembly.GetType("Test.TransitionPatternShadow.BoxTransitions")!;
         var result = transitions.GetMethod(transition, BindingFlags.Public | BindingFlags.Static)!
@@ -340,7 +340,7 @@ public class ProjectionHandlerPatternE2ETests
     {
         var assembly = NestedShadowCompiled.Value;
         var crate = assembly.GetType("Test.TransitionNestedPatternShadow.Crate")!;
-        var self = crate.GetField(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var self = crate.GetProperty(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 
         var transitions = assembly.GetType("Test.TransitionNestedPatternShadow.CrateTransitions")!;
         var result = transitions.GetMethod(transition, BindingFlags.Public | BindingFlags.Static)!

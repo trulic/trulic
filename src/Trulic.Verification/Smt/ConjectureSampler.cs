@@ -27,6 +27,8 @@ namespace Trulic.Verification.Smt;
 ///   small denominators; exact under string serialisation.</item>
 ///   <item><c>Boolean</c> — both values.</item>
 ///   <item><c>String</c> — refused per #279.</item>
+///   <item>A shape or an entity — field by field from these, nested records
+///   and lists of them included, kept only when its checks pass (#751).</item>
 ///   <item>Other types — refused; the entry reports the missing generator.</item>
 ///   <item><c>extern</c> functions — refused regardless of domain; the
 ///   interpreter cannot evaluate a host body, and sampling against the
@@ -173,10 +175,13 @@ public sealed class ConjectureSampler
     /// the domain it states is the same claim as a `Verified` one. The
     /// generator-fault return is the exception: it reports a fault of the
     /// sampler, and no sample of the claim was measured.</summary>
-    private static string Excluded(int count) =>
-        count == 0
+    private static string Excluded(int count, int recordExhausted = 0) =>
+        (count == 0
             ? ""
-            : $"; {count} {ExclusionMarker} — the domain filter could not be evaluated on them";
+            : $"; {count} {ExclusionMarker} — the domain filter could not be evaluated on them")
+        + (recordExhausted == 0
+            ? ""
+            : $"; {recordExhausted} {ExclusionMarker} — no record drawn within the budget passed its checks");
 
     /// <summary>How many cases the deterministic boundary phase needs to reach
     /// every ordered tuple it promises: one all-zero smoke case plus
@@ -355,7 +360,7 @@ public sealed class ConjectureSampler
         // inherited `check` clauses (#458b): samples are drawn from the base
         // sort, so values the alias excludes must be filtered out or they
         // surface as impossible counter-examples.
-        var bindings = new List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)>();
+        var bindings = new List<DrawnBinding>();
         foreach (var b in DrawnBindings(conjecture, enclosingFunction))
         {
             // A binding its uses type (#1241, D12) reads the typing pass.
@@ -373,6 +378,26 @@ public sealed class ConjectureSampler
             // to its primitive base — otherwise it is spuriously refused as a
             // type "for which no generator exists yet".
             var baseName = analysis.BaseTypeName(typeRef);
+            // A shape or an entity is drawn field by field (#751), and only a
+            // record its checks admit is kept: no path builds another.
+            if (!Generators.ContainsKey(baseName) && baseName != "String"
+                && RecordDeclarationOf(typeRef, analysis) is not null)
+            {
+                var built = analysis.BindType(typeRef) is { } boundType
+                    ? GenFor(boundType, analysis, depth: 0)
+                    : (Gen: null, WhyNot: "for which no generator exists yet");
+                if (built.Gen is null)
+                {
+                    return new Result(Outcome.Refused,
+                        $"binding `{b.Name}` is of type `{typeRef.Format()}`, {built.WhyNot}",
+                        seed, 0, Decline.BindingDomain);
+                }
+                // The alias's checks also stand on the binding, so the
+                // value lands at its parameter as any alias value does.
+                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(),
+                    built.Gen is RecordGen { AliasChecks: var narrowed } ? narrowed : [], built.Gen));
+                continue;
+            }
             if (baseName == "String")
             {
                 return new Result(Outcome.Refused,
@@ -385,7 +410,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
                     seed, 0, Decline.BindingDomain);
             }
-            bindings.Add((b.Name, baseName, analysis.CollectInheritedChecks(typeRef.Name)));
+            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.AliasChecksOf(typeRef)));
         }
 
         // XOR-fold the 64-bit seed before casting to int so the upper
@@ -435,6 +460,9 @@ public sealed class ConjectureSampler
 
         var casesRun = 0;
         var filterUnevaluated = 0;
+        // Cases whose record the budget could not fill with a draw its checks
+        // admit; left out, and counted, as a filtered sample is.
+        var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
             // DRAWING the sample is the generator's work and not the author's
@@ -444,13 +472,23 @@ public sealed class ConjectureSampler
             // generator before the loop starts, and no surface describes it as
             // an outcome.
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
+            var drawn = true;
             try
             {
-                for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
+                for (int bindingIdx = 0; bindingIdx < bindings.Count && drawn; bindingIdx++)
                 {
-                    var (name, typeName, _) = bindings[bindingIdx];
-                    assignment[name] = Draw(
-                        typeName, boundaries[bindingIdx], rng,
+                    var binding = bindings[bindingIdx];
+                    if (binding.Record is { } record)
+                    {
+                        var budget = RecordDrawBudget;
+                        if (DrawValue(record, rng, interpreter, ref budget) is { } value)
+                            assignment[binding.Name] = value;
+                        else
+                            drawn = false;
+                        continue;
+                    }
+                    assignment[binding.Name] = Draw(
+                        binding.TypeName, boundaries[bindingIdx], rng,
                         caseIdx, crossedIndex[bindingIdx], crossedCount, sweepRadix);
                 }
             }
@@ -460,6 +498,11 @@ public sealed class ConjectureSampler
                     $"the generator could not draw case {caseIdx}: "
                     + $"{generatorFault.GetType().Name}: {generatorFault.Message}",
                     seed, casesRun);
+            }
+            if (!drawn)
+            {
+                recordExhausted++;
+                continue;
             }
 
             var counted = false;
@@ -526,7 +569,7 @@ public sealed class ConjectureSampler
                     {
                         return new Result(Outcome.Failed,
                             $"counter-example at case {caseIdx}: "
-                            + FormatAssignment(assignment) + Excluded(filterUnevaluated),
+                            + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
                             seed, casesRun);
                     }
                 }
@@ -551,7 +594,7 @@ public sealed class ConjectureSampler
                 // a counter-example as a defect is.
                 return new Result(Outcome.Failed,
                     $"counter-example at case {caseIdx}: {threw.Message}; "
-                    + FormatAssignment(assignment) + Excluded(filterUnevaluated),
+                    + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
                     seed, counted ? casesRun : casesRun + 1);
             }
             catch (Exception escaped)
@@ -564,7 +607,7 @@ public sealed class ConjectureSampler
                 return EscapedSample(
                     escaped, seed, casesRun, counted,
                     $"at case {caseIdx}",
-                    "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated));
+                    "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted));
             }
         }
 
@@ -577,18 +620,18 @@ public sealed class ConjectureSampler
             // caseCount that drew no samples at all.
             var hasFilter = conjecture.Where is not null
                 || enclosingFunction.Checks.Count > 0
-                || bindings.Exists(b => b.AliasChecks.Count > 0);
+                || bindings.Exists(b => b.AliasChecks.Count > 0 || b.Record is { HasChecks: true });
             var cause = hasFilter
                 ? $"where clause / check constraints rejected all {caseCount} attempted samples"
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
-                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated)}",
+                $"{cause}, seed 0x{seed:X8}; no assertions were evaluated{Excluded(filterUnevaluated, recordExhausted)}",
                 seed, 0, Decline.NoSampleReached);
         }
 
         return new Result(Outcome.Verified,
             $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
-            + Excluded(filterUnevaluated) + Truncated(phaseCases, caseCount),
+            + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
             seed, casesRun, Taken: interpreter.TakenInBody());
     }
 
@@ -598,11 +641,11 @@ public sealed class ConjectureSampler
     // evaluate surfaces as InterpreterUnknownException → Unverified, matching
     // the encoder's failure mode for the same construct.
     private static bool SatisfiesAliasChecks(
-        List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)> bindings,
+        List<DrawnBinding> bindings,
         Dictionary<string, object> assignment,
         Interpreter interp)
     {
-        foreach (var (name, _, aliasChecks) in bindings)
+        foreach (var (name, _, aliasChecks, _) in bindings)
         {
             if (aliasChecks.Count == 0) continue;
             var valueEnv = new Dictionary<string, object>(StringComparer.Ordinal)
@@ -734,6 +777,11 @@ public sealed class ConjectureSampler
             return av.Union == bv.Union && av.Variant == bv.Variant
                 && (av.Payload ?? []).Count == (bv.Payload ?? []).Count
                 && (av.Payload ?? []).Zip(bv.Payload ?? [], ValueEquals).All(same => same);
+        if (a is RecordValue ar && b is RecordValue br)
+            return ar.TypeName == br.TypeName
+                && (ar.EqualityFields ?? [.. ar.Fields.Keys]).All(field =>
+                    ar.Fields.TryGetValue(field, out var left) && br.Fields.TryGetValue(field, out var right)
+                    && ValueEquals(left, right));
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
@@ -1138,7 +1186,232 @@ public sealed class ConjectureSampler
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
-        string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
+        string.Join(", ", a.Select(kv => kv.Value is RecordValue or System.Collections.IList
+            ? $"{kv.Key} = {Show(kv.Value)}"
+            : FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
+
+    /// <summary>One name the sampler draws: a scalar binding by its base
+    /// type, with the alias checks it inherits, or a record by its
+    /// generator.</summary>
+    private sealed record DrawnBinding(
+        string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks, ValueGen? Record = null);
+
+    /// <summary>
+    /// How a value of one type is drawn inside a record (#751): a scalar
+    /// from its base type's generator, filtered by the alias checks it
+    /// inherits; a list of up to <see cref="MaxDrawnListLength"/> elements;
+    /// a shape or an entity field by field, kept only when its own checks
+    /// pass. Built once per claim, before any case is drawn.
+    /// </summary>
+    private abstract record ValueGen
+    {
+        /// <summary>Whether a draw can be refused by a check, here or in a
+        /// value it holds.</summary>
+        public abstract bool HasChecks { get; }
+    }
+
+    private sealed record ScalarGen(
+        string BaseType, IReadOnlyList<CheckClause> AliasChecks, IReadOnlyList<object> Boundaries) : ValueGen
+    {
+        public override bool HasChecks => AliasChecks.Count > 0;
+    }
+
+    /// <param name="Element">Null where the element is a record nested
+    /// past <see cref="MaxRecordDepth"/>: the list is drawn empty there,
+    /// which ends a type that holds a list of itself.</param>
+    private sealed record ListGen(ValueGen? Element) : ValueGen
+    {
+        public override bool HasChecks => Element?.HasChecks == true;
+    }
+
+    /// <param name="AliasChecks">The checks an alias over the record adds
+    /// (<c>type Rich: Account check value.Balance &gt;= 1000.0</c>), read
+    /// with <c>value</c> bound to the drawn record: a draw is kept only when
+    /// they hold too (review B2).</param>
+    private sealed record RecordGen(
+        string TypeName,
+        IReadOnlyList<(string Name, ValueGen Gen)> Fields,
+        IReadOnlyList<CheckClause> Checks,
+        IReadOnlyList<string> EqualityFields,
+        IReadOnlyList<CheckClause> AliasChecks) : ValueGen
+    {
+        public override bool HasChecks => Checks.Count > 0 || AliasChecks.Count > 0 || Fields.Any(f => f.Gen.HasChecks);
+    }
+
+    /// <summary>How deep records nest inside the record a binding draws.
+    /// A field past it refuses the binding; a list past it is drawn empty.</summary>
+    internal const int MaxRecordDepth = 3;
+
+    /// <summary>The longest list a record's field is drawn with.</summary>
+    internal const int MaxDrawnListLength = 3;
+
+    /// <summary>The draws one binding's record may take, nested records and
+    /// list elements included, before its case is left out. Bounded, because
+    /// a cross-field check is filtered rather than solved.</summary>
+    internal const int RecordDrawBudget = 256;
+
+    /// <summary>The shape or the entity <paramref name="type"/> names, through
+    /// any alias; null for every other type.</summary>
+    private static AstNode? RecordDeclarationOf(TypeRef type, ModuleAnalysis analysis)
+    {
+        try
+        {
+            return analysis.BindType(type) is { } bound ? RecordDeclarationOf(bound, analysis) : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The same, of a type the binder resolved.</summary>
+    private static AstNode? RecordDeclarationOf(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolvedDeclarationOf(type)?.Declaration is (ShapeDecl or EntityDecl) and var declaration
+            ? declaration
+            : null;
+
+    /// <summary>The fields a value of a shape or an entity compares by
+    /// (§3.7.5), read off its declaration: every field of a shape, an
+    /// entity's identity.</summary>
+    internal static IReadOnlyList<string> EqualityFieldsOf(AstNode declaration) => declaration switch
+    {
+        EntityDecl entity => EntityIdentityAnalyzer.ResolveForCodeGen(entity),
+        ShapeDecl shape => shape.Fields.Select(f => f.Name).ToList(),
+        _ => [],
+    };
+
+    /// <summary>
+    /// The generator for a value of <paramref name="type"/>, or why there is
+    /// none, phrased to follow "binding `b` is of type `T`, ". The type is the
+    /// one the binder resolves, and a record's field is the type its own
+    /// declaration names, read in its own module at the record's type
+    /// arguments (<see cref="ModuleAnalysis.MemberTypeOf"/>): an imported
+    /// <c>Account</c>'s <c>Amount: Signed</c> draws its module's
+    /// <c>Signed</c>, never this module's alias of that name (Codex P2 on
+    /// #1286), and <c>Box&lt;Integer&gt;</c>'s <c>Item: T</c> draws an
+    /// <c>Integer</c>. One with no generator refuses as any field does.
+    /// </summary>
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth)
+    {
+        if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
+        {
+            var elementType = type.TypeArguments[0];
+            if (RecordDeclarationOf(elementType, analysis) is not null && depth >= MaxRecordDepth)
+                return (new ListGen(null), null);
+            var element = GenFor(elementType, analysis, depth);
+            return element.Gen is null ? element : (new ListGen(element.Gen), null);
+        }
+        if (analysis.ResolveBaseType(type) is not { } resolved)
+            return (null, "for which no generator exists yet");
+        var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
+        if (baseName == "String")
+            return (null, "which is a raw `String`, not in the day-one generator set (#279)");
+        if (baseName is not null && Generators.ContainsKey(baseName))
+        {
+            var aliasChecks = analysis.AliasChecksOf(type);
+            return (new ScalarGen(baseName, aliasChecks, BoundariesFor(baseName, aliasChecks)), null);
+        }
+        var declaration = RecordDeclarationOf(type, analysis);
+        var (fields, checks, typeParams, name) = declaration switch
+        {
+            ShapeDecl shape => (shape.Fields, shape.Checks, shape.TypeParams, shape.Name),
+            EntityDecl entity => (entity.Fields, entity.Checks, entity.TypeParams, entity.Name),
+            _ => (null, null, null, null),
+        };
+        if (declaration is null || fields is null || checks is null || typeParams is null || name is null)
+            return (null, "for which no generator exists yet");
+        if (depth >= MaxRecordDepth)
+            return (null, $"which nests records deeper than {MaxRecordDepth}, past which the sampler draws none");
+        if (typeParams.Count != resolved.Base.TypeArguments.Count)
+            return (null, $"which names `{name}` without its {typeParams.Count} type argument(s)");
+
+        var drawnFields = new List<(string, ValueGen)>();
+        foreach (var field in fields)
+        {
+            var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
+            var fieldGen = fieldType is null
+                ? (null, "for which no generator exists yet")
+                : GenFor(fieldType, analysis, depth + 1);
+            if (fieldGen.Gen is null)
+            {
+                // Each record on the way out names the field that holds the
+                // type with no generator.
+                return (null,
+                    $"whose field `{field.Name}` is of type `{(fieldType?.Type ?? field.Type).Format()}`, {fieldGen.WhyNot}");
+            }
+            // A record's own check literals are boundaries of the fields it
+            // reads, so a check's edge is drawn rather than missed. Over-
+            // approximate on purpose, as for an alias.
+            if (fieldGen.Gen is ScalarGen scalar && checks.Count > 0)
+                fieldGen = (scalar with { Boundaries = BoundariesFor(scalar.BaseType, [.. scalar.AliasChecks, .. checks]) }, null);
+            drawnFields.Add((field.Name, fieldGen.Gen!));
+        }
+        // A type that names the record through an alias narrows it with the
+        // alias's own checks, each alias on the chain's.
+        return (new RecordGen(name, drawnFields, checks, EqualityFieldsOf(declaration), analysis.AliasChecksOf(type)), null);
+    }
+
+    /// <summary>
+    /// One value from <paramref name="gen"/>, or null when the budget ran out
+    /// before a draw passed its checks. A scalar takes a boundary a third of
+    /// the time and the random arm otherwise; a record keeps a draw only when
+    /// each of its checks holds of it, and a check that raises a defect or a
+    /// rejection admits nothing, as the host's guard would build nothing.
+    /// </summary>
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
+    private static object? DrawValue(ValueGen gen, Random rng, Interpreter interp, ref int budget)
+    {
+        switch (gen)
+        {
+            case ScalarGen scalar:
+                while (budget > 0)
+                {
+                    var value = scalar.Boundaries.Count > 0 && rng.Next(0, 3) == 0
+                        ? scalar.Boundaries[rng.Next(0, scalar.Boundaries.Count)]
+                        : Generators[scalar.BaseType].Random(rng);
+                    if (scalar.AliasChecks.Count == 0 || interp.ChecksHold(scalar.AliasChecks, ValueEnv(value)))
+                        return value;
+                    budget--;
+                }
+                return null;
+            case ListGen list:
+            {
+                var items = new List<object>();
+                if (list.Element is null) return items;
+                var length = rng.Next(0, MaxDrawnListLength + 1);
+                for (var i = 0; i < length; i++)
+                {
+                    if (DrawValue(list.Element, rng, interp, ref budget) is not { } item) return null;
+                    items.Add(item);
+                }
+                return items;
+            }
+            case RecordGen record:
+                while (budget > 0)
+                {
+                    var fields = new Dictionary<string, object>(StringComparer.Ordinal);
+                    foreach (var (name, fieldGen) in record.Fields)
+                    {
+                        if (DrawValue(fieldGen, rng, interp, ref budget) is not { } field) return null;
+                        fields[name] = field;
+                    }
+                    var drawn = new RecordValue(record.TypeName, fields, record.EqualityFields);
+                    // A check the interpreter cannot read throws, and the
+                    // case is unverified, never drawn from a wider domain.
+                    if (interp.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn))
+                        && (record.AliasChecks.Count == 0 || interp.ChecksHold(record.AliasChecks, ValueEnv(drawn))))
+                        return drawn;
+                    budget--;
+                }
+                return null;
+            default:
+                throw new InvalidOperationException($"no generator for {gen.GetType().Name}");
+        }
+    }
+
+    private static Dictionary<string, object> ValueEnv(object value) =>
+        new(StringComparer.Ordinal) { ["value"] = value };
 
     /// <summary>A variant of a union, as a value (#744): payload-free, or
     /// with its payload in field order (local recheck R3).</summary>
@@ -1150,8 +1423,27 @@ public sealed class ConjectureSampler
                 : Variant;
     }
 
-    /// <summary>A shape or entity value: its type and its fields by name.</summary>
-    internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
+    /// <summary>A shape or entity value: its type, its fields by name in
+    /// declaration order, and the fields its declared equality compares
+    /// (§3.7.5): every field of a shape, an entity's identity; null compares
+    /// every field.</summary>
+    internal sealed record RecordValue(
+        string TypeName, IReadOnlyDictionary<string, object> Fields, IReadOnlyList<string>? EqualityFields = null)
+    {
+        public override string ToString() =>
+            $"{TypeName} {{ {string.Join(", ", Fields.Select(f => $"{f.Key}: {Show(f.Value)}"))} }}";
+    }
+
+    /// <summary>A value as a counter-example names it: a record by its
+    /// fields, a list by its items, a scalar by its invariant text.</summary>
+    internal static string Show(object? value) => value switch
+    {
+        RecordValue record => record.ToString(),
+        string text => text,
+        System.Collections.IEnumerable items =>
+            $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
+    };
 
     /// <summary>What one call of a function did: returned a value, was
     /// rejected by a <c>check</c> clause, its own or a callee's, or could not
@@ -1172,10 +1464,10 @@ public sealed class ConjectureSampler
 
         public sealed record Unknown(string Why) : CallOutcome;
 
-        /// <summary>A value landed at <paramref name="Alias"/>, failed
+        /// <summary>A value landed at <paramref name="Type"/> (an alias, a shape or an entity), failed
         /// <paramref name="Check"/>, and the function's <c>rejects</c> clause
         /// carries that rejection, so the call rejects with it (#751).</summary>
-        public sealed record LandingRejected(TypeAliasDecl Alias, CheckClause Check) : CallOutcome;
+        public sealed record LandingRejected(CheckedType Type, CheckClause Check) : CallOutcome;
     }
 
     /// <summary>
@@ -1201,7 +1493,7 @@ public sealed class ConjectureSampler
 
         var location = function.Location;
         var bindings = function.Params
-            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.CollectInheritedChecks(p.Type.Name)))
+            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.AliasChecksOf(p.Type)))
             .ToList();
         var scope = new ForallBlock(
             "row",
@@ -1226,7 +1518,7 @@ public sealed class ConjectureSampler
         }
         catch (LandingRejectedException landing)
         {
-            return new CallOutcome.LandingRejected(landing.Alias, landing.Check);
+            return new CallOutcome.LandingRejected(landing.Type, landing.Check);
         }
         catch (SampleRejectedException rejected)
         {
@@ -1383,30 +1675,70 @@ public sealed class ConjectureSampler
         private void Land(AstNode node, object value)
         {
             foreach (var (alias, declaring) in LandingSites.LandingsAt(node, _analysis!))
+                LandAt(CheckedType.Of(alias), declaring, value, ValueEnv(value));
+            // A record literal or a `with` builds the record, and its guard
+            // runs the record's checks there (#751).
+            if (value is RecordValue built && LandingSites.RecordLandingAt(node, _analysis!) is { } record)
+                LandAt(record.Record, record.Declaring, value, RecordEnv(built));
+        }
+
+        private void LandAt(CheckedType type, ModuleDecl declaring, object value, Dictionary<string, object> checkEnv)
+        {
+            foreach (var check in type.Checks)
             {
-                var valueEnv = new Dictionary<string, object>(StringComparer.Ordinal) { ["value"] = value };
-                foreach (var check in alias.Checks)
-                {
-                    if (Eval(check.Condition, valueEnv) is not bool holds)
-                        throw new InterpreterUnknownException($"a check of `{alias.Name}` did not evaluate to a boolean");
-                    if (holds)
-                        continue;
-                    if (_frames.Count == 0)
-                        throw new LandingRejectedException(_enclosing, alias, check, valueEnv);
-                    if (_frames[^1] is { } function && Carries(function, alias, declaring, check))
-                        throw new LandingRejectedException(function, alias, check, valueEnv);
-                    throw new LandingThrewException(alias, check, value);
-                }
+                if (Eval(check.Condition, checkEnv) is not bool holds)
+                    throw new InterpreterUnknownException($"a check of `{type.Name}` did not evaluate to a boolean");
+                if (holds)
+                    continue;
+                if (_frames.Count == 0)
+                    throw new LandingRejectedException(_enclosing, type, check, checkEnv);
+                if (_frames[^1] is { } function && Carries(function, type, declaring, check))
+                    throw new LandingRejectedException(function, type, check, checkEnv);
+                throw new LandingThrewException(type, check, value);
             }
         }
 
-        private bool Carries(FunctionDecl function, TypeAliasDecl alias, ModuleDecl declaring, CheckClause check)
+        /// <summary>The environment a record's checks read: each field by
+        /// its name, and the record as <c>self</c>.</summary>
+        public static Dictionary<string, object> RecordEnv(RecordValue record)
+        {
+            var env = new Dictionary<string, object>(record.Fields, StringComparer.Ordinal);
+            env.TryAdd("self", record);
+            return env;
+        }
+
+        /// <summary>Whether each of <paramref name="checks"/> holds in
+        /// <paramref name="env"/>, for a value the sampler draws. A check
+        /// that raises a defect or a rejection admits nothing, as the host's
+        /// guard throws there; one this interpreter cannot read is its limit
+        /// and stays an <see cref="InterpreterUnknownException"/>.</summary>
+        public bool ChecksHold(IReadOnlyList<CheckClause> checks, Dictionary<string, object> env)
+        {
+            foreach (var check in checks)
+            {
+                object? holds;
+                try
+                {
+                    holds = Eval(check.Condition, env);
+                }
+                catch (Exception e) when (e is DefectException or SampleRejectedException or LandingThrewException)
+                {
+                    return false;
+                }
+                if (holds is not bool passed)
+                    throw new InterpreterUnknownException("a check of a drawn value did not evaluate to a boolean");
+                if (!passed) return false;
+            }
+            return true;
+        }
+
+        private bool Carries(FunctionDecl function, CheckedType type, ModuleDecl declaring, CheckClause check)
         {
             var analysis = _analysis!;
             var accepted = RejectionChannels.AcceptedAt(
-                RejectionChannels.Of(function, analysis.RejectionDomains), alias, declaring, analysis);
+                RejectionChannels.Of(function, analysis.RejectionDomains), type, declaring, analysis);
             var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-            return AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is { } kind
+            return AliasRejectionKinds.KindOf(check, declaring.Name, type, scope) is { } kind
                 && accepted.Any(k => k.SameAs(kind));
         }
 
@@ -1445,6 +1777,10 @@ public sealed class ConjectureSampler
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
                 case CallExpr or ConstructExpr when PayloadCaseOf(node, env) is { } built:
                     return new VariantValue(built.Union, built.Case.Name, [.. built.Values.Select(value => Eval(value, env))]);
+                case ConstructExpr construct when RecordDeclarationOfNode(construct) is { } declaration:
+                    return Construct(construct, declaration, env);
+                case WithExpr with:
+                    return EvalWith(with, env);
                 case CallExpr call:
                     return EvalCall(call, env);
                 case MatchExpr match:
@@ -1455,6 +1791,10 @@ public sealed class ConjectureSampler
                     return field;
                 case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
                     return variant;
+                case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+                    when env.TryGetValue(path.Parts[0], out var head):
+                    return path.Parts.Skip(1).Aggregate(head, (value, part) => Member(value, part)
+                        ?? throw new InterpreterUnknownException($"member `{part}` of `{path.Parts[0]}`"));
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
             }
@@ -1499,15 +1839,76 @@ public sealed class ConjectureSampler
         {
             try
             {
-                return Eval(member.Object, env) is RecordValue record
-                    && record.Fields.TryGetValue(member.MemberName, out var field)
-                    ? field
-                    : null;
+                return Member(Eval(member.Object, env), member.MemberName);
             }
             catch (InterpreterUnknownException)
             {
                 return null;
             }
+        }
+
+        /// <summary>A record's field, or a list's <c>Length</c>; null for
+        /// any other member, which stays outside this interpreter.</summary>
+        private static object? Member(object value, string name) => value switch
+        {
+            RecordValue record when record.Fields.TryGetValue(name, out var field) => field,
+            System.Collections.IList list when name == "Length" => (BigInteger)list.Count,
+            _ => null,
+        };
+
+        /// <summary>The shape or the entity a record literal builds; null for
+        /// any other literal, or without an analysis.</summary>
+        private AstNode? RecordDeclarationOfNode(ConstructExpr construct)
+        {
+            if (_analysis is null || construct.OptionAliasWrap) return null;
+            if (_analysis.Typed.TypeOf(construct) is { } typed
+                && _analysis.DeclarationOf(typed)?.Declaration is (ShapeDecl or EntityDecl) and var declared)
+                return declared;
+            return RecordDeclarationOf(construct.Type, _analysis);
+        }
+
+        /// <summary>A record literal (#751): each field the literal names, a
+        /// default for one it leaves out. The record's checks run where the
+        /// literal is evaluated, as its landing.</summary>
+        private RecordValue Construct(ConstructExpr construct, AstNode declaration, Dictionary<string, object> env)
+        {
+            var (name, fields) = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, shape.Fields),
+                EntityDecl entity => (entity.Name, entity.Fields),
+                _ => throw new InterpreterUnknownException("record literal of no shape or entity"),
+            };
+            if (construct.Assignments.Any(a => a.Path.Count != 1 || a.Key is not null))
+                throw new InterpreterUnknownException("record literal with a nested path");
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var field in fields)
+            {
+                var assignment = construct.Assignments.FirstOrDefault(a => a.Path[0] == field.Name);
+                values[field.Name] = assignment is not null
+                    ? Eval(assignment.Value, env)
+                    : field.Default is { } fallback
+                        ? Eval(fallback, new Dictionary<string, object>(StringComparer.Ordinal))
+                        : throw new InterpreterUnknownException($"record literal leaves `{field.Name}` unset");
+            }
+            return new RecordValue(name, values, EqualityFieldsOf(declaration));
+        }
+
+        /// <summary>A <c>with</c> over a record: the base's fields, the named
+        /// ones replaced. The record's checks run again where it is
+        /// evaluated, as its landing.</summary>
+        private RecordValue EvalWith(WithExpr with, Dictionary<string, object> env)
+        {
+            if (Eval(with.Base, env) is not RecordValue record)
+                throw new InterpreterUnknownException("`with` over a value that is not a record");
+            var values = new Dictionary<string, object>(record.Fields, StringComparer.Ordinal);
+            foreach (var assignment in with.Assignments)
+            {
+                if (assignment is not FieldAssignment { Path.Count: 1, Key: null } field
+                    || !values.ContainsKey(field.Path[0]))
+                    throw new InterpreterUnknownException("`with` with a nested path");
+                values[field.Path[0]] = Eval(field.Value, env);
+            }
+            return record with { Fields = values };
         }
 
         public object EvalBlock(Block block, Dictionary<string, object> env)
@@ -1583,8 +1984,8 @@ public sealed class ConjectureSampler
         /// <para><b>Where this tier and the symbolic one differ.</b>
         /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a third
         /// form — a union variant, bare or destructuring a payload — which this
-        /// tier does not, and cannot: <see cref="Draw"/> generates Integer,
-        /// Decimal and Boolean and nothing else, so no union
+        /// tier does not, and cannot: the generators draw Integer, Decimal,
+        /// Boolean and records built from them, and no union, so no union
         /// value exists for a subject to hold. A conjecture whose BINDING is a
         /// union is refused before the interpreter runs, with
         /// <see cref="Decline.BindingDomain"/> naming the missing generator; a
@@ -1822,7 +2223,13 @@ public sealed class ConjectureSampler
                 return EvalSort(member.Object, call.Arguments, env);
             // An explicit alias call `WireId(i)` is its argument's value; the
             // landing it makes runs where the call node is evaluated.
-            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is not null)
+            // In a check another module declares, a name is that module's:
+            // an alias call is one where its scope names the same alias, and
+            // a function answers the call only where that module declares it
+            // (Codex P2 on #1286).
+            var foreign = _analysis?.ForeignCheckOwner(call);
+            if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
+                && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
                 return Eval(call.Arguments[0], env);
             var name = call.Target switch
             {
@@ -1833,6 +2240,11 @@ public sealed class ConjectureSampler
             if (!_functionsByName.TryGetValue(name, out var callee))
             {
                 throw new InterpreterUnknownException($"call to `{name}` not in module");
+            }
+            if (foreign is not null && !foreign.Declarations.Any(d => ReferenceEquals(d, callee)))
+            {
+                throw new InterpreterUnknownException(
+                    $"call to `{name}` in a check of `{foreign.Name}`: no function this module reads by that name is that module's");
             }
             if (callee.Body is null)
             {
@@ -2073,14 +2485,14 @@ internal class SampleRejectedException : Exception
 internal sealed class LandingRejectedException : SampleRejectedException
 {
     public LandingRejectedException(
-        FunctionDecl owner, TypeAliasDecl alias, CheckClause check, IReadOnlyDictionary<string, object> arguments)
-        : base(owner, check, arguments, $"sample rejected by a landing at {alias.Name}")
+        FunctionDecl owner, CheckedType type, CheckClause check, IReadOnlyDictionary<string, object> arguments)
+        : base(owner, check, arguments, $"sample rejected by a landing at {type.Name}")
     {
-        Alias = alias;
+        Type = type;
     }
 
-    /// <summary>The alias whose check failed.</summary>
-    public TypeAliasDecl Alias { get; }
+    /// <summary>The alias, shape or entity whose check failed.</summary>
+    public CheckedType Type { get; }
 }
 
 /// <summary>
@@ -2090,16 +2502,16 @@ internal sealed class LandingRejectedException : SampleRejectedException
 /// </summary>
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(TypeAliasDecl alias, CheckClause check, object value)
-        : base($"`{value}` lands as a {alias.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
+    public LandingThrewException(CheckedType type, CheckClause check, object value)
+        : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{TrulicExpressionFormatter.Format(check.Condition)}`, "
             + "and the function does not carry that rejection, so the host throws")
     {
-        Alias = alias;
+        Type = type;
         Check = check;
     }
 
-    /// <summary>The alias whose check failed.</summary>
-    public TypeAliasDecl Alias { get; }
+    /// <summary>The alias, shape or entity whose check failed.</summary>
+    public CheckedType Type { get; }
 
     /// <summary>The check that failed.</summary>
     public CheckClause Check { get; }

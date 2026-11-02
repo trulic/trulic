@@ -982,7 +982,7 @@ public sealed class ContractValidator
         if (channels.HasProblem || channels.Groups.Count == 0)
             return null;
         var landed = LandingSites.InFunction(func, analysis)
-            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Declaring, analysis))
+            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
         var listsChannels = channels.Groups.Count > 1
             || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });

@@ -200,7 +200,7 @@ public class ExampleBlockQualifierShadowingE2ETests
         var holder = CompileToAssembly(SilentAppSource).GetType(typeName);
         Assert.NotNull(holder);
 
-        var sample = holder!.GetField("Sample", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        var sample = holder!.GetProperty("Sample", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
         Assert.NotNull(sample);
 
         var flag = sample!.GetType().GetProperty("Flag", BindingFlags.Public | BindingFlags.Instance)?.GetValue(sample);
@@ -217,7 +217,7 @@ public class ExampleBlockQualifierShadowingE2ETests
         var holder = CompileToAssembly(LoudAppSource).GetType(typeName);
         Assert.NotNull(holder);
 
-        var sample = holder!.GetField("Sample", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        var sample = holder!.GetProperty("Sample", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
         Assert.NotNull(sample);
 
         var level = sample!.GetType().GetProperty("Level", BindingFlags.Public | BindingFlags.Instance)?.GetValue(sample);

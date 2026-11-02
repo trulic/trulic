@@ -49,10 +49,11 @@ public sealed record LineItem(
     /// <summary>
     /// Example: Standard
     /// </summary>
-    public static readonly LineItem Standard = new(
+    public static LineItem Standard => __example_Standard ??= new(
         Sku: "WIDGET-001",
         Quantity: 2
     );
+    private static LineItem? __example_Standard;
 
 
     public static global::Trulic.Runtime.ParseResult<LineItem> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

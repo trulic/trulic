@@ -103,12 +103,12 @@ internal sealed class MatchVariantModel
     /// <c>union Only(Positive)</c>. Empty for an inline case, a type that is
     /// no refined alias, or a union the binder cannot pin. Read from the
     /// declared case type, not the collapsed one, as for a payload field,
-    /// along its bound chain (<see cref="ModuleAnalysis.BoundAliasChecks(BoundType)"/>,
-    /// #1276); null when those checks do not read in this module.
+    /// along its bound chain (<see cref="ModuleAnalysis.AliasChecksOf(BoundType)"/>,
+    /// #1276).
     /// </summary>
-    public IReadOnlyList<CheckClause>? TypeCaseAliasChecks(string unionName, string caseName) =>
+    public IReadOnlyList<CheckClause> TypeCaseAliasChecks(string unionName, string caseName) =>
         CaseType(unionName, caseName) is { } caseType
-            ? _analysis.BoundAliasChecks(caseType)
+            ? _analysis.AliasChecksOf(caseType)
             : Array.Empty<CheckClause>();
 
     /// <summary>
@@ -122,14 +122,12 @@ internal sealed class MatchVariantModel
     /// check that excludes every positive value reports its type INHABITED —
     /// the same loss <c>MemberAliasChecks</c> closes for a field (#946).
     /// The chain is the bound one, read where the union declares the field
-    /// (<see cref="ModuleAnalysis.BoundAliasChecks(TypeRef)"/>, #1276, review
+    /// (<see cref="ModuleAnalysis.AliasChecksOf(TypeRef)"/>, #1276, review
     /// B11): a local alias named like a hop is never assumed in its place.
-    /// Null when those checks do not read in this module, and the read
-    /// refuses.
     /// </remarks>
-    public IReadOnlyList<CheckClause>? PayloadAliasChecks(
+    public IReadOnlyList<CheckClause> PayloadAliasChecks(
         string unionName, string variantName, string fieldName) =>
         _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared
-            ? _analysis.BoundAliasChecks(declared)
+            ? _analysis.AliasChecksOf(declared)
             : Array.Empty<CheckClause>();
 }

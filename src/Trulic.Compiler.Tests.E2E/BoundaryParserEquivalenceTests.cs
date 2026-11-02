@@ -85,8 +85,8 @@ public sealed class BoundaryParserEquivalenceTests
     /// <summary>
     /// Invokes the generated <c>Parse</c> / <c>ParseDraft</c> and also returns
     /// the parsed <c>Value</c> (null on failure), so a test can hand a
-    /// draft-parsed value to the fail-fast <c>Validate</c> and pin the
-    /// draft-vs-validate divergence (#379).
+    /// draft-parsed value to the record's fail-fast guard and pin the
+    /// draft-vs-guard divergence (#379).
     /// </summary>
     private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) ParseWithValue(
         string typeName, IReadOnlyDictionary<string, object?> input, bool draft = false)
@@ -103,12 +103,21 @@ public sealed class BoundaryParserEquivalenceTests
         return (isSuccess, errors, value);
     }
 
-    /// <summary>Invokes the shape's fail-fast <c>Validate</c>, returning its `because` messages.</summary>
-    private static List<string> Validate(object value)
+    /// <summary>Re-runs the record's fail-fast guard over <paramref name="value"/>
+    /// (§3.6), returning the message of the check that failed, or null.</summary>
+    private static string? Guard(object value)
     {
-        var method = value.GetType().GetMethod("Validate", BindingFlags.Public | BindingFlags.Instance)
-            ?? throw new InvalidOperationException("Validate not found");
-        return ((IEnumerable)method.Invoke(value, null)!).Cast<string>().ToList();
+        var method = value.GetType().GetMethod("__Rechecked", BindingFlags.Public | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("__Rechecked not found");
+        try
+        {
+            method.Invoke(value, null);
+            return null;
+        }
+        catch (TargetInvocationException e) when (e.InnerException is RecordValidationException failed)
+        {
+            return failed.Error.Message;
+        }
     }
 
     /// <summary>Reads the boolean <c>Option&lt;string&gt;.IsNone</c> of the parsed Order's <c>Memo</c>.</summary>
@@ -277,7 +286,7 @@ public sealed class BoundaryParserEquivalenceTests
         // A partial value: Subtotal/Total present and individually valid, every
         // other required field absent. Draft defers completeness (the absent
         // required fields) and the cross-field Total >= Subtotal invariant, so
-        // ParseDraft accepts it — but that success is NOT a Validate guarantee.
+        // ParseDraft accepts it — but that success is NOT the guard's guarantee.
         var partial = new Dictionary<string, object?> { ["Subtotal"] = 100m, ["Total"] = 10m };
 
         var (draftOk, draftErrors, draftValue) = ParseWithValue("Order", partial, draft: true);
@@ -303,9 +312,8 @@ public sealed class BoundaryParserEquivalenceTests
             fullErrors.Select(e => (e.Path, e.Code)).ToArray());
 
         // Divergence, cross-field half: the value ParseDraft accepted fails the
-        // fail-fast Validate on the deferred invariant — exactly one message.
-        var messages = Validate(draftValue!);
-        Assert.Equal(new[] { "Total cannot be less than subtotal" }, messages);
+        // record's fail-fast guard on the deferred invariant.
+        Assert.Equal("Total cannot be less than subtotal", Guard(draftValue!));
     }
 
     [Fact]

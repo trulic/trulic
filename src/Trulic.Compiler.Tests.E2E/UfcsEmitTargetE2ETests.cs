@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// lowers a member access to a bare call (<c>value.Validate()</c> →
 /// <c>Validate(value)</c>), and a bare name resolves only inside the module's
 /// own <c>…Functions</c> class — so a lowering that happens inside a refined
-/// alias struct, a shape record's <c>Validate</c>, a <c>…Transitions</c> class
+/// alias struct, a shape record's guard, a <c>…Transitions</c> class
 /// or a read model's fold must carry that class or the emitted C# names nothing.
 /// <para>
 /// Two of the four sites fail LOUDLY (CS0103 / CS0119) and are caught by
@@ -157,11 +157,17 @@ public class UfcsEmitTargetE2ETests
     [InlineData(0L, 1)]
     public void ShapeCheck_ValidatesThroughTheModuleFunction(long v, int expectedErrors)
     {
-        var amount = Activator.CreateInstance(Type("Amount"), v)!;
-        var errors = (System.Collections.ICollection)amount.GetType()
-            .GetMethod("Validate", BindingFlags.Public | BindingFlags.Instance)!
-            .Invoke(amount, null)!;
-        Assert.Equal(expectedErrors, errors.Count);
+        // The record's constructor runs its checks (§3.6).
+        var errors = 0;
+        try
+        {
+            Activator.CreateInstance(Type("Amount"), v);
+        }
+        catch (TargetInvocationException e) when (e.InnerException is Trulic.Runtime.RecordValidationException)
+        {
+            errors = 1;
+        }
+        Assert.Equal(expectedErrors, errors);
     }
 
     [Theory]
@@ -255,7 +261,7 @@ public class UfcsEmitTargetE2ETests
         ?? throw new InvalidOperationException($"Type '{ModuleName}.{name}' not found");
 
     private static object Example(string typeName, string exampleName) =>
-        Type(typeName).GetField(exampleName, BindingFlags.Public | BindingFlags.Static)!
+        Type(typeName).GetProperty(exampleName, BindingFlags.Public | BindingFlags.Static)!
             .GetValue(null)!;
 
     private static List<(string HintName, string SourceText)> EmitFixture(string trulicSource)

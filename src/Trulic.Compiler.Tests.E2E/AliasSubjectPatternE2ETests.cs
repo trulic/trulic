@@ -532,4 +532,95 @@ public class AliasSubjectPatternE2ETests
         Assert.Equal(2L, (long)tier.Invoke(null, [Activator.CreateInstance(levelType, 50L)])!);
         Assert.Equal(1L, (long)tier.Invoke(null, [Activator.CreateInstance(levelType, 5L)])!);
     }
+
+    // -----------------------------------------------------------------------
+    // A type case's binder as a table column. The binder holds the case's
+    // value, an alias over a primitive, so the column reads the base value
+    // as a parameter of that alias does; it was left the alias record, and
+    // a comparison row was a C# error the author never wrote ("A constant
+    // value of type 'Years' is expected", TRULIC0001). Bound in this module,
+    // and in a module that imports the union.
+    // -----------------------------------------------------------------------
+
+    private const string TypeCaseLib = """
+        module Test.CaseLib
+
+        type Years: Integer
+          check value > 0 rejects NotPositive
+
+        union Pick(Years) {
+          Empty
+        }
+        """;
+
+    private const string TypeCaseTable = """
+        pure Halve(p: Pick): Integer
+          verify "halves" {
+            (Pick.Empty) == 0
+            (Years(2)) == 2
+            (Years(1)) == 1
+          }
+        {
+          return match p {
+            Years y => table (y) {
+              (> 1) => 2
+              (_) => 1
+            }
+            Pick.Empty => 0
+          };
+        }
+        """;
+
+    [Fact]
+    public void ATypeCaseBindersColumn_ReadsTheValueItsAliasHolds()
+    {
+        var module = TrulicParser.Parse(TypeCaseLib + "\n" + TypeCaseTable);
+        AssertTypeCaseTableRuns([module], "Test.CaseLib", "Test.CaseLib", "CaseLibFunctions");
+    }
+
+    [Fact]
+    public void AnImportedTypeCaseBindersColumn_ReadsTheValueItsAliasHolds()
+    {
+        var app = TrulicParser.Parse("""
+            module Test.CaseApp
+
+            import Test.CaseLib { Pick, Years }
+
+            """ + TypeCaseTable);
+        AssertTypeCaseTableRuns(
+            [TrulicParser.Parse(TypeCaseLib), app], "Test.CaseLib", "Test.CaseApp", "CaseAppFunctions");
+    }
+
+    private static void AssertTypeCaseTableRuns(
+        List<Trulic.Compiler.Ast.ModuleDecl> modules, string unionModule, string functionModule, string functions)
+    {
+        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList());
+
+        var emitted = CodeGenPipeline.EmitProject(
+            modules, [.. modules.Select(m => m.Name + ".trulic")], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TypeCaseTable_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        Assert.True(result.Success, string.Join(
+            Environment.NewLine,
+            result.Diagnostics
+                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .Select(d => $"  {d.Id}: {d.GetMessage()}")));
+
+        var assembly = Assembly.Load(peStream.ToArray());
+        var years = assembly.GetType($"{unionModule}.Years")!;
+        var pick = assembly.GetType($"{unionModule}.Pick")!;
+        var halve = assembly.GetType($"{functionModule}.{functions}")!
+            .GetMethod("Halve", BindingFlags.Public | BindingFlags.Static)!;
+        object Case(long n) => Activator.CreateInstance(pick, Activator.CreateInstance(years, n))!;
+        Assert.Equal(2L, (long)halve.Invoke(null, [Case(2L)])!);
+        Assert.Equal(1L, (long)halve.Invoke(null, [Case(1L)])!);
+        Assert.Equal(0L, (long)halve.Invoke(null, [pick.GetField("Empty")!.GetValue(null)])!);
+    }
 }

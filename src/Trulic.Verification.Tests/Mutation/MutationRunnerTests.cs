@@ -314,14 +314,16 @@ public sealed class MutationRunnerTests : IDisposable
               return lamp.Level;
             }
 
-            pure MakeLamp(level: Integer): Lamp
+            pure MakeLamp(): Lamp
               verify "made" {
-                (10) == Lamp { State: LampState.Off, Level: 10 }
+                () == Lamp { State: LampState.Off, Level: 10 }
               }
             {
-              return Lamp { State: LampState.Off, Level: level };
+              return Lamp { State: LampState.Off, Level: 10 };
             }
             """;
+        // MakeLamp builds a constant Lamp: a level it took unguarded would
+        // owe the landing proof of Lamp's check (#751).
         using var runner = new MutationRunner();
         var report = runner.Run(Baseline(source));
 

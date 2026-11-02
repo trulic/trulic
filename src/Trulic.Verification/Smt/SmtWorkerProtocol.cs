@@ -46,7 +46,6 @@ internal static class SmtWorkerProtocol
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    internal static event Action? __WorkerStartedForTests;
     private static readonly SmtWorkerPool WorkerPool = new(
         Math.Max(1, Environment.ProcessorCount), Start);
 
@@ -103,7 +102,7 @@ internal static class SmtWorkerProtocol
         try
         {
             using var lease = WorkerPool.Rent(cancellationToken);
-            __WorkerStartedForTests?.Invoke();
+            SolverBounds.WorkerStartObserverForTests?.Invoke();
             var timeout = SolverBounds.WatchdogTimeout;
             try
             {
@@ -180,7 +179,7 @@ internal static class SmtWorkerProtocol
     {
         if (request.TestDelayMs > 0)
             Thread.Sleep(request.TestDelayMs);
-        using var context = Z3ContextGate.Create([]);
+        using var context = new Context();
         if (request.Objectives.Count == 0)
             return ExecuteSolver(context, request);
         return ExecuteOptimize(context, request);

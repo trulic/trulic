@@ -138,5 +138,6 @@ which no feed has.
 
   Adopting any of the first two is an encoder change with its own proof
   obligations, so none of it rides here.
-- **The native-init race of #524 still holds.** `Z3ContextGate` serializes
-  context construction, and 5.1.0 changes nothing about that.
+- **#524 is not a Z3 fault.** This ADR first named a Z3 native-init race. The
+  cause is a .NET runtime defect; [ADR-0043](0043-thread-pool-threads-outlive-generated-code.md)
+  records it and supersedes that statement.
