@@ -43,7 +43,9 @@ public static class RowSuggestion
     /// <param name="Key">The untaken outcome.</param>
     /// <param name="Inputs">The inputs as the message names them: <c>n = -1</c>.</param>
     /// <param name="Row">The row: <c>(-1) == ___</c>.</param>
-    public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row);
+    /// <param name="ModuleIndex">Index of the function's module in the list
+    /// <see cref="Rows"/> was given.</param>
+    public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex);
 
     /// <summary>
     /// The rows for the outcomes <paramref name="untaken"/> names, by target
@@ -85,7 +87,7 @@ public static class RowSuggestion
                 var found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys);
                 foreach (var (key, values) in found)
                     if (Spell(fn, analysis, values) is var (inputs, row))
-                        rows[(target, key)] = new Suggested(target, key, inputs, row);
+                        rows[(target, key)] = new Suggested(target, key, inputs, row, i);
             }
         }
         return rows;
@@ -142,43 +144,46 @@ public static class RowSuggestion
     /// first verify block, or, for a function with none, in a new block
     /// named for the function, before its body. Null when there is no row,
     /// or the block's closing brace (the body's opening brace) does not
-    /// start its own line.
+    /// start its own line. A new block, or a row of an empty one, steps in by
+    /// <paramref name="options"/>' indent (trulic.json <c>formatting</c>,
+    /// review N10), as the formatter writes it.
     /// </summary>
-    public static Insertion? Plan(string source, FunctionDecl function, IReadOnlyList<string> rows)
+    public static Insertion? Plan(
+        string source, FunctionDecl function, IReadOnlyList<string> rows,
+        Compiler.Formatting.FormattingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Count == 0) return null;
+        var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
         var lines = source.Split('\n');
         if (function.VerifyBlocks.Count > 0 && function.VerifyBlocks[0] is var block)
         {
             if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
             var indent = block.Assertions.Count > 0
-                ? new string(' ', block.Assertions[^1].Location.Column - 1)
-                : Indent(lines, block.Location.Line) + Unit;
+                ? LeadingWhitespace(lines, block.Assertions[^1].Location.Line)
+                : LeadingWhitespace(lines, block.Location.Line) + unit;
             return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}\n")));
         }
         if (function.Body is not { } body || !StartsItsLine(lines, body.Location.Line, body.Location.Column)) return null;
-        var outer = Indent(lines, function.Location.Line);
+        var outer = LeadingWhitespace(lines, function.Location.Line);
         return new Insertion(
             new SourceLocation(body.Location.Line, 1),
-            $"{outer}{Unit}verify \"{function.Name}\" {{\n"
-                + string.Concat(rows.Select(r => $"{outer}{Unit}{Unit}{r}\n"))
-                + $"{outer}{Unit}}}\n");
+            $"{outer}{unit}verify \"{function.Name}\" {{\n"
+                + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}\n"))
+                + $"{outer}{unit}}}\n");
     }
-
-    /// <summary>The formatter's indent step.</summary>
-    private const string Unit = "    ";
 
     private static bool StartsItsLine(string[] lines, int line, int column) =>
         line >= 1 && line <= lines.Length && column >= 1
         && lines[line - 1].Length >= column
         && lines[line - 1][..(column - 1)].Trim().Length == 0;
 
-    private static string Indent(string[] lines, int line) =>
+    /// <summary>The spaces and tabs a line starts with.</summary>
+    private static string LeadingWhitespace(string[] lines, int line) =>
         line >= 1 && line <= lines.Length
-            ? new string(' ', lines[line - 1].Length - lines[line - 1].TrimStart(' ').Length)
+            ? lines[line - 1][..(lines[line - 1].Length - lines[line - 1].TrimStart(' ', '\t').Length)]
             : "";
 
     /// <summary><paramref name="source"/> with <paramref name="insertion"/> applied.</summary>
@@ -241,29 +246,35 @@ public static class RowSuggestion
             || run.SuggestedRows.Count == 0)
             return unchanged;
 
+        var options = config?.Formatting ?? Compiler.Formatting.FormattingOptions.Default;
         var results = new List<RewriteResult>(unchanged);
         for (var i = 0; i < parsed.Count; i++)
         {
-            var module = parsed[i].Module!;
-            var output = sources[i];
-            var insertions = new List<Insertion>();
-            foreach (var group in run.SuggestedRows
-                .Where(s => s.Target.StartsWith(module.Name + ".", StringComparison.Ordinal))
-                .GroupBy(s => s.Target[(module.Name.Length + 1)..], StringComparer.Ordinal))
-            {
-                var named = module.Declarations.OfType<FunctionDecl>()
-                    .Where(f => string.Equals(f.Name, group.Key, StringComparison.Ordinal))
-                    .ToList();
-                if (named.Count != 1) continue;
-                // One insertion per function: its rows in outcome order, each
-                // written once.
-                var rows = group
+            // By the module's index in the run, not its name (review N14).
+            // One insertion per function: its rows in outcome order, each
+            // written once.
+            var byFunction = run.SuggestedRows
+                .Where(s => s.ModuleIndex == i)
+                .GroupBy(s => s.Target[(s.Target.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
+                .Select(g => (Function: g.Key, Rows: (IReadOnlyList<string>)[.. g
                     .OrderBy(s => s.Key.Line).ThenBy(s => s.Key.Column).ThenBy(s => s.Key.OutcomeId)
                     .Select(s => s.Row)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList();
-                if (Plan(output, named[0], rows) is { } insertion)
-                    insertions.Add(insertion);
+                    .Distinct(StringComparer.Ordinal)]))
+                .ToList();
+            if (byFunction.Count == 0) continue;
+            var output = sources[i];
+            var insertions = Plans(output, parsed[i].Module!, byFunction, options);
+            // A block the plan cannot insert into (its closing brace shares
+            // a line, `verify "x" { (3) == 1 }`) is planned on the formatted
+            // text, which `compile fix` writes anyway (review N1), so one run
+            // adds every row.
+            if (insertions.Count < byFunction.Count
+                && Compiler.Formatting.Formatter.Format(output, options).Output is { } formatted
+                && TrulicParser.TryParse(formatted).Module is { } reformatted)
+            {
+                var again = Plans(formatted, reformatted, byFunction, options);
+                if (again.Count > insertions.Count)
+                    (output, insertions) = (formatted, again);
             }
             if (insertions.Count == 0) continue;
             // Bottom up, so an insertion leaves the lines of the ones above it.
@@ -272,5 +283,24 @@ public static class RowSuggestion
             results[i] = new RewriteResult(output, insertions.Count);
         }
         return results;
+    }
+
+    /// <summary>The insertion for each function of <paramref name="module"/>
+    /// the plan can insert into.</summary>
+    private static List<Insertion> Plans(
+        string source, ModuleDecl module,
+        IReadOnlyList<(string Function, IReadOnlyList<string> Rows)> byFunction,
+        Compiler.Formatting.FormattingOptions options)
+    {
+        var insertions = new List<Insertion>();
+        foreach (var (function, rows) in byFunction)
+        {
+            var named = module.Declarations.OfType<FunctionDecl>()
+                .Where(f => string.Equals(f.Name, function, StringComparison.Ordinal))
+                .ToList();
+            if (named.Count == 1 && Plan(source, named[0], rows, options) is { } insertion)
+                insertions.Add(insertion);
+        }
+        return insertions;
     }
 }

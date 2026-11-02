@@ -151,6 +151,55 @@ public class SuggestedRowQuickFixTests
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
     }
 
+    /// <summary>
+    /// The block the quick fix writes takes the project's indent
+    /// (trulic.json `formatting.indentStyle`, review N10): in a Spaces2
+    /// project a function with no verify block gets a two-space block, as
+    /// the formatter would write it. The step was four spaces whatever the
+    /// project asked.
+    /// </summary>
+    [Fact]
+    public async Task QuickFix_WritesANewBlock_InTheProjectsIndent()
+    {
+        const string twoSpace = """
+            module M
+
+            pure Sign(n: Integer): Integer
+            {
+              if (n < 0) {
+                return -1;
+              }
+              return 1;
+            }
+
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, twoSpace);
+        workspace.ProjectConfig = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Formatting = new Trulic.Compiler.Formatting.FormattingOptions(IndentStyle: Trulic.Compiler.Formatting.IndentStyle.Spaces2),
+        };
+
+        var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
+
+        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+              verify "Sign" {
+                (-1000) == ___
+              }
+            {
+              if (n < 0) {
+                return -1;
+              }
+              return 1;
+            }
+
+            """, Apply(twoSpace, edit));
+    }
+
     [Fact]
     public async Task QuickFix_IsNotOffered_WhenTheMessageSuggestsNoRow()
     {

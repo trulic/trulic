@@ -255,6 +255,38 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
 
+    /// <summary>
+    /// A one-line verify block gets its row in the same run (review N1):
+    /// the plan cannot insert before a closing brace that shares its line,
+    /// so it plans on the formatted text `fix` writes anyway. A second run
+    /// changes nothing. The first run only formatted the block, and the row
+    /// came on the second.
+    /// </summary>
+    [Fact]
+    public void Default_AddsTheRow_ToAOneLineBlock_InOneRun()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "sign" { (3) == 1 }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """);
+        Write("trulic.json", "{}");
+
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal(UntakenThen.Replace("        (3) == 1\n", "        (3) == 1\n        (-1000) == ___\n", StringComparison.Ordinal)
+                .ReplaceLineEndings("\n"),
+            File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
     /// <summary>A project that lowers TRULIC3005 gets no row: `compile`
     /// passes, so `fix --check` does too.</summary>
     [Fact]

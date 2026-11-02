@@ -1967,7 +1967,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 .Take(2)
                 .ToList();
             if (named.Count != 1) continue;
-            if (Trulic.Verification.RowSuggestion.Plan(source, named[0], [row]) is not { } insertion) continue;
+            if (Trulic.Verification.RowSuggestion.Plan(source, named[0], [row], _workspace.ProjectConfig?.Formatting) is not { } insertion) continue;
             var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
             yield return new CommandOrCodeAction(new CodeAction
             {
