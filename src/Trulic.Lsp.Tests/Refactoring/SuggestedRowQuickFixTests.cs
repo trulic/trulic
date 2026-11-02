@@ -44,7 +44,15 @@ public class SuggestedRowQuickFixTests
         "Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
         + "The verifier could not name inputs a row can write that reach it, so no row is suggested";
 
-    private static async Task<List<CodeAction>> ActionsAsync(TrulicWorkspace workspace, string message)
+    // The data the server puts on a TRULIC3005 that suggests a row.
+    private static Newtonsoft.Json.Linq.JObject RowData(string function, string row) =>
+        new() { ["function"] = function, ["row"] = row };
+
+    private static Task<List<CodeAction>> ActionsAsync(TrulicWorkspace workspace, string message) =>
+        ActionsAsync(workspace, message, message == Suggesting ? RowData("Sign", "(-1000) == ___") : null);
+
+    private static async Task<List<CodeAction>> ActionsAsync(
+        TrulicWorkspace workspace, string message, Newtonsoft.Json.Linq.JToken? data)
     {
         var at = new Position(7, 15);
         var diagnostic = new LspDiagnostic
@@ -52,6 +60,7 @@ public class SuggestedRowQuickFixTests
             Code = DiagnosticCodes.UntakenOutcome,
             Message = message,
             Range = new LspRange(at, new Position(at.Line, at.Character + 1)),
+            Data = data,
         };
         using var coordinator = new LiveVerificationCoordinator(new NullPublisher());
         var handler = new TrulicCodeActionHandler(workspace, () => coordinator);
@@ -101,6 +110,45 @@ public class SuggestedRowQuickFixTests
             }
 
             """, Apply(Source, edit));
+    }
+
+    /// <summary>
+    /// The quick fix reads the row from the diagnostic's data, which the
+    /// server sets from the finding (review N7), never from its message: a
+    /// message worded otherwise still gets the row, and a message that
+    /// names a row with no data gets none.
+    /// </summary>
+    [Fact]
+    public async Task QuickFix_ReadsTheRowFromTheDiagnosticsData_NotItsMessage()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, Source);
+
+        var action = Assert.Single(await ActionsAsync(workspace, "Sign: untaken", RowData("Sign", "(-1000) == ___")));
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        Assert.Empty(await ActionsAsync(workspace, Suggesting, null));
+    }
+
+    /// <summary>The server's diagnostic carries the finding's row as its
+    /// data, and the quick fix offered on it inserts that row.</summary>
+    [Fact]
+    public async Task ThePublishedDiagnostic_CarriesTheRowAsData_AndItsQuickFixInsertsIt()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, Source);
+        var finding = new Trulic.Compiler.Diagnostics.Diagnostic(
+            DiagnosticCodes.UntakenOutcome, Suggesting, Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+            new Trulic.Compiler.Ast.SourceLocation(8, 16))
+        {
+            SuggestedRow = new Trulic.Compiler.Diagnostics.SuggestedVerifyRow("Sign", "(-1000) == ___"),
+        };
+
+        var published = Assert.Single(Trulic.Lsp.Handlers.DiagnosticsPublisher.ConvertDiagnostics([finding]));
+
+        Assert.Equal("""{"function":"Sign","row":"(-1000) == ___"}""",
+            published.Data!.ToString(Newtonsoft.Json.Formatting.None));
+        var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
     }
 
     [Fact]

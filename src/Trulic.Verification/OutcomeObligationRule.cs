@@ -122,7 +122,11 @@ public static class OutcomeObligationRule
             return f with
             {
                 Row = row,
-                Diagnostic = f.Diagnostic with { Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" },
+                Diagnostic = f.Diagnostic with
+                {
+                    Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}",
+                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(f.Target[(f.Target.LastIndexOf('.') + 1)..], row.Row),
+                },
             };
         })];
     }

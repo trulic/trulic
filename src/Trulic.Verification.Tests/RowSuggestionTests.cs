@@ -153,15 +153,33 @@ public sealed class RowSuggestionTests : IDisposable
         Assert.Equal(["(false) == ___"], run.SuggestedRows.Select(r => r.Row));
     }
 
+    /// <summary>The diagnostic carries the function and the row it
+    /// suggests beside its message (review N7), and one that suggests no row
+    /// carries none: what the editor's quick fix reads.</summary>
     [Fact]
-    public void TheMessage_GivesBackTheFunctionAndTheRow_AndOneWithNoRowGivesNothing()
+    public void TheDiagnostic_CarriesTheFunctionAndTheRow_AndOneWithNoRowCarriesNothing()
     {
         var run = Run(Sign);
+        var tabled = Run("""
+            module Probe.Suggest
 
-        Assert.Equal(("Sign", "(-1000) == ___"), RowSuggestion.FromMessage(run.Diagnostics.Single(d => d.Code == DiagnosticCodes.UntakenOutcome).Message));
-        Assert.Null(RowSuggestion.FromMessage(
-            "Pick: then branch of `if (flag)` (line 8) is reached by no verify row. "
-            + "The verifier could not name inputs a row can write that reach it, so no row is suggested"));
+            pure Zone(zone: Integer): Integer
+                verify "zone" {
+                    (1) == 10
+                }
+            {
+                return table (zone) {
+                    (1) => 10
+                    (_) => 20
+                };
+            }
+
+            """);
+
+        Assert.Equal(
+            new SuggestedVerifyRow("Sign", "(-1000) == ___"),
+            run.Diagnostics.Single(d => d.Code == DiagnosticCodes.UntakenOutcome).SuggestedRow);
+        Assert.Null(tabled.Diagnostics.Single(d => d.Code == DiagnosticCodes.UntakenOutcome).SuggestedRow);
     }
 
     private static FunctionDecl Function(string source, string name) =>

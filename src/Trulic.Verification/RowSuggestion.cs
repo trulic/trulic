@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -120,22 +119,6 @@ public static class RowSuggestion
         ? "The verifier could not name inputs a row can write that reach it, so no row is suggested"
         : $"The inputs ({suggested.Inputs}) reach it: `trulic compile fix` adds the row `{suggested.Row}`, "
             + "and the expected value is yours to state";
-
-    private static readonly Regex SuggestedRow = new(
-        @"^(?<function>[^:\s]+): .* reach it: `trulic compile fix` adds the row `(?<row>.+)`, and the expected value is yours to state$",
-        RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// The function and the row a TRULIC3005 message suggests, or null when
-    /// it suggests none: what the editor's quick fix inserts, read off the
-    /// diagnostic the live run published.
-    /// </summary>
-    public static (string Function, string Row)? FromMessage(string message)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        var match = SuggestedRow.Match(message);
-        return match.Success ? (match.Groups["function"].Value, match.Groups["row"].Value) : null;
-    }
 
     /// <summary>
     /// Whether a row is inserted under <paramref name="config"/>: only while

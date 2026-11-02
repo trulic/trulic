@@ -1943,7 +1943,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     /// <summary>
     /// "Add verify row": the quick fix on an untaken outcome, TRULIC3005,
-    /// whose message suggests a row (#1276 Q2). It inserts what
+    /// whose data carries a suggested row (#1276 Q2, review N7). It inserts what
     /// <c>trulic compile fix</c> inserts, by the same
     /// <see cref="Trulic.Verification.RowSuggestion.Plan"/>: Z3's inputs and
     /// <c>___</c>, the expected value the author states. A project that
@@ -1959,7 +1959,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
-            if (Trulic.Verification.RowSuggestion.FromMessage(diagnostic.Message) is not var (name, row)) continue;
+            if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row)) continue;
             // By name, as the rule names its function: a name declared twice
             // is neither one.
             var named = module.Declarations.OfType<FunctionDecl>()

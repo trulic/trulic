@@ -32,10 +32,34 @@ public static class DiagnosticsPublisher
                 Code = d.Code,
                 Source = "trulic",
                 Message = d.Message,
+                // The row a TRULIC3005 suggests, for the quick fix to read
+                // (review N7): the client sends a diagnostic's data back
+                // with the code-action request.
+                Data = d.SuggestedRow is { } row
+                    ? new Newtonsoft.Json.Linq.JObject { [RowDataFunction] = row.Function, [RowDataRow] = row.Row }
+                    : null,
             });
         }
 
         return result;
+    }
+
+    /// <summary>The key of the suggested row's function in a diagnostic's data.</summary>
+    public const string RowDataFunction = "function";
+
+    /// <summary>The key of the suggested row in a diagnostic's data.</summary>
+    public const string RowDataRow = "row";
+
+    /// <summary>The function and the row a TRULIC3005's data carries, or
+    /// null when it carries none.</summary>
+    public static (string Function, string Row)? SuggestedRowOf(LspDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        return diagnostic.Data is Newtonsoft.Json.Linq.JObject data
+            && data[RowDataFunction]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+            && data[RowDataRow]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+            ? ((string)data[RowDataFunction]!, (string)data[RowDataRow]!)
+            : null;
     }
 
     /// <summary>

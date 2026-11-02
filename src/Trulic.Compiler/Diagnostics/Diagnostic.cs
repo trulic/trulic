@@ -9,6 +9,10 @@ public enum DiagnosticSeverity
     Info
 }
 
+/// <summary>A suggested verify row: the function's simple name and the row
+/// as written, <c>(-1000) == ___</c>.</summary>
+public sealed record SuggestedVerifyRow(string Function, string Row);
+
 public record Diagnostic(
     string Code,
     string Message,
@@ -48,6 +52,14 @@ public record Diagnostic(
     /// Structured counterpart of <see cref="Expected"/>.
     /// </summary>
     public string? Found { get; init; }
+
+    /// <summary>
+    /// The verify row an untaken outcome's diagnostic (TRULIC3005) suggests,
+    /// and the function it goes on, when one was found (#1276 Q2): what
+    /// <c>trulic compile fix</c> and the editor's quick fix insert, carried
+    /// beside <see cref="Message"/> so neither reads it back out of the text.
+    /// </summary>
+    public SuggestedVerifyRow? SuggestedRow { get; init; }
 
     public override string ToString() =>
         $"{Severity} {Code} ({Location.Line},{Location.Column}): {Message}";
