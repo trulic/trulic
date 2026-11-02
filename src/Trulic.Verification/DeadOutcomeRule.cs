@@ -57,6 +57,9 @@ public static class DeadOutcomeRule
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        // A solver reads its cancellation from this scope, so without it a
+        // cancelled run waited out the query in flight (Copilot r4439292429).
+        using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate)>();
