@@ -285,6 +285,134 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
+    public void AScopeOf_TakesTheModuleOfAnExternThatGivesItsErrorUnexpected()
+    {
+        // Ext returns Result<Integer, Oops>, so analysis gives App's own Oops its
+        // Unexpected case although App does not import Ext. Other declares no Oops.
+        List<ModuleDecl> modules =
+        [
+            Parse("""
+                module Probe.CoupledApp
+
+                error Oops {
+                  Bad
+                }
+                """),
+            Parse("""
+                extern module Probe.CoupledExt
+
+                public extern Get(n: Integer): Result<Integer, Oops>
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.CoupledOther
+
+                pure Same(n: Integer): Integer {
+                  return n;
+                }
+                """),
+        ];
+
+        Assert.Equal([0, 1], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([1], MutationScope.IndicesOf(modules, 1));
+        Assert.Equal([2], MutationScope.IndicesOf(modules, 2));
+    }
+
+    [Fact]
+    public void AScopeWithHostCode_RunsOverTheWholeSystem()
+    {
+        // Host C# can name any emitted module, so the run set cannot follow imports alone.
+        List<ModuleDecl> modules =
+        [
+            Parse("""
+                extern module Probe.HostWide impl "HostWide.impl.cs"
+
+                public extern Offset(n: Integer): Integer
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.HostWideUser
+
+                import Probe.HostWide
+
+                pure Shift(n: Integer): Integer {
+                  return n;
+                }
+                """),
+            Parse("""
+                module Probe.HostWideOther
+
+                pure Same(n: Integer): Integer {
+                  return n;
+                }
+                """),
+        ];
+
+        Assert.Equal([0, 1], MutationScope.IndicesOf(modules, 1));
+        Assert.Equal([0, 1, 2], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 1)));
+        Assert.Equal([2], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 2)));
+    }
+
+    [Fact]
+    public void ARowOutsideTheScope_DoesNotJudgeTheVariant_ThoughItsSubjectCallsAFunctionOfTheSameName()
+    {
+        // Twin does not import Lib; its Cap calls its own Limit.
+        const string twin = """
+            module Probe.ScopeTwin
+
+            pure Limit(n: Integer): Integer
+              verify "same" {
+                (3) == 3
+              }
+            {
+              return n;
+            }
+
+            pure Cap(n: Integer): Integer
+              verify "cap" {
+                (5) == 5
+                (20) == 20
+              }
+            {
+              return Limit(n);
+            }
+            """;
+        var baseline = Baseline(Lib, twin);
+        using var runner = new MutationRunner(new CountingStage());
+
+        var lib = runner.Run(baseline, Options()).Variants
+            .Where(v => v.Variant.TargetFqn == "Probe.ScopeLib.Limit")
+            .ToList();
+
+        Assert.NotEmpty(lib);
+        // Lib's own two rows are the only judges; Twin's rows ran against Lib's variants before (#1014).
+        Assert.All(lib, v => Assert.Equal(2, v.OracleRowCount + v.DisqualifiedRowCount));
+    }
+
+    [Fact]
+    public void AScope_HoldsADeclaration_ByTheLongestModuleNameThatPrefixesIt()
+    {
+        var scope = new MutationScope(
+            [0], [Parse("module A.B")], ["b.trulic"], ["/b.trulic"], null, [0], ["b.trulic"],
+            new HashSet<string>(StringComparer.Ordinal) { "A.B" },
+            new HashSet<string>(StringComparer.Ordinal) { "A", "A.B.C" });
+
+        Assert.True(scope.Holds("A.B.F"));
+        Assert.True(scope.Holds("A.B.Transitions.Ship"));
+        Assert.False(scope.Holds("A.G"));
+        Assert.False(scope.Holds("A.B.C.F"));
+        Assert.True(scope.Holds("Unknown.F"));
+        Assert.True(scope.Holds(""));
+    }
+
+    private static ModuleDecl Parse(string source)
+    {
+        var (module, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(source);
+        Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
+        return module!;
+    }
+
+    [Fact]
     public void AScopeWithHostCode_RunsEachVariantOnItsOwn_AndIsNotCached_AndAnotherScopeIs()
     {
         var directory = Path.Combine(_tempDir, "host");
@@ -335,7 +463,8 @@ public sealed class MutationBatchTests : IDisposable
         using (var runner = new MutationRunner(again))
             runner.Run(result.Value, Options(cacheRoot));
 
-        var hostRuns = stage.ModuleSets.Count(set => set == "run Probe.Ext,Probe.UsesExt");
+        // A scope with host code runs over the whole system.
+        var hostRuns = stage.ModuleSets.Count(set => set == "run Probe.Ext,Probe.UsesExt,Probe.BatchGrade");
         Assert.True(hostRuns > 0);
         Assert.Equal(stage.PerVariantRuns, hostRuns);
         Assert.True(stage.BatchRuns > 0);

@@ -91,6 +91,10 @@ public class VariantOwnershipRatchetTests
                 (1, "raw is right: whether the union that owns a transitions block lists a type as a case "
                     + "decides how a row's expected state is written (#744 with #1241, D8), a HOST question; "
                     + "no variant is resolved"),
+            ["src/Trulic.Verification/Mutation/MutationScope.cs"] =
+                (1, "raw is right: a mutation scope reads the NAMES of the errors the author declared, to "
+                    + "find each extern whose Result injects Unexpected into one (ExternContracts decides "
+                    + "the injection); it builds no domain and reads no variant (#1014)"),
         };
 
     /// <summary>

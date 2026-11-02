@@ -241,7 +241,7 @@ internal sealed class MutationRunner : IMutationRunner
                     loaded[g] = batchStage.Prepare(
                         ((Pending)prepared[groups[g].First()]).Scope, variantConfig, references,
                         groups[g].Select(i => new VariantBatchRequest(
-                            i + 1, ((Pending)prepared[i]).AnalyzedModules, ((Pending)prepared[i]).Selected)).ToList(),
+                            i + 1, ((Pending)prepared[i]).RunModules, ((Pending)prepared[i]).Selected)).ToList(),
                         parallelOptions, cancellationToken);
                 });
             }
@@ -258,7 +258,7 @@ internal sealed class MutationRunner : IMutationRunner
             fragments[i] = batches.For(i + 1) is { } batch
                 ? Bounded(() => batch.Run(i + 1, cancellationToken), options, cancellationToken)
                 : Bounded(() => _stage.Run(
-                    p.AnalyzedModules, p.Scope.ModulePaths, variantConfig, references,
+                    p.RunModules, p.Scope.RunModulePaths, variantConfig, references,
                     e => p.Selected.Contains((e.TargetFunction, e.Name)),
                     cancellationToken), options, cancellationToken);
             if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
@@ -316,12 +316,12 @@ internal sealed class MutationRunner : IMutationRunner
         cancellationToken.ThrowIfCancellationRequested();
         var target = variant.TargetFqn;
 
-        // Oracle closure (ADR-0019): rows whose subject can reach the mutated
-        // declaration are the candidate judges; among them, a row whose
+        // Oracle closure (ADR-0019): rows of the scope whose subject can reach
+        // the mutated declaration are the candidate judges; among them, a row whose
         // input/expected expression closure contains the declaration — and
         // whose subject is not the declaration itself — is disqualified.
         var relevant = baseline.OracleRows
-            .Where(r => oracle.SubjectReaches(r, variant))
+            .Where(r => scope.Holds(r.TargetFunction) && oracle.SubjectReaches(r, variant))
             .ToList();
         var qualified = new List<VerificationResult>(relevant.Count);
         var disqualifiedCount = 0;
@@ -394,7 +394,7 @@ internal sealed class MutationRunner : IMutationRunner
         // leaked thread is the documented cost of the pathological path) and
         // the variant classifies as infrastructure loss below — the run, and
         // the CI gate on it, always complete.
-        return new Pending(moduleIndex, variant, scope, substituted, analysis.Modules.ToList(), selected,
+        return new Pending(moduleIndex, variant, scope, substituted, scope.ForRun(analysis.Modules, baseline.Modules), selected,
             qualified.Count, disqualifiedCount);
     }
 
@@ -429,7 +429,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant Variant,
         MutationScope Scope,
         List<ModuleDecl> Substituted,
-        List<ModuleDecl> AnalyzedModules,
+        List<ModuleDecl> RunModules,
         HashSet<(string, string)> Selected,
         int QualifiedCount,
         int DisqualifiedCount);

@@ -6,17 +6,27 @@ amended: 2026-11-02
 
 > **Amendment 2026-11-02 (#1014).** A variant runs over its *scope*: the
 > mutated module, every module that imports it directly or through another,
-> and every module those import (`MutationScope`). No row outside the scope can
-> reach the variant, so the variant's analysis, landing proofs, emit, compile
-> and rows read the scope alone, and the batch below is one load per scope.
-> Host code and the cache are judged per scope as well. Before this, one
-> extern module anywhere sent every variant of the system to the per-variant
-> path, and since #922 the root system holds the stdlib's extern modules, so
-> no variant of `trulic compile` spliced. Each variant also analyzed, emitted
-> and compiled all 33 modules. On 4 cores, the mutation step of a cold full
-> sweep of the root system (547 variants) took 1419 s before and takes about
-> 95 s after (74 s with the server collector, also #1014), with a
-> byte-identical `mutation-baseline.json`. See the #1014 PR for the method.
+> and every module those import (`MutationScope`). Analysis reads one more
+> kind of module: an extern that returns `Result<T, E>` gives every error named
+> `E` its `Unexpected` case, in every module analyzed, so the scope also holds
+> the module of each such extern and what it imports. The variant's analysis
+> and landing proofs read the scope alone. Its emit, compile and rows read the
+> scope too, except where the scope holds host C#: host C# can name any
+> emitted module, so that variant compiles and runs over the whole system,
+> and each module outside the scope keeps its baseline analysis, which the
+> variant cannot change. Only the rows of that run set judge the variant. The
+> batch below is one load per scope. Host code and
+> the cache are judged per scope as well. Before this, one extern module
+> anywhere sent every variant of the system to the per-variant path, and
+> since #922 the root system holds the stdlib's extern modules, so no variant
+> of `trulic compile` spliced. Each variant also analyzed, emitted and
+> compiled all 33 modules. On 4 cores, a cold full sweep of the root system
+> (547 variants, no baseline file) took 1439 s before and takes 109 s after,
+> with the server collector (also #1014), and a byte-identical
+> `mutation-baseline.json`. A row of a module outside the scope whose subject
+> calls a function of the mutated declaration's name no longer counts among
+> the variant's oracle rows; it could not reach the variant, so no verdict
+> changes. See the #1014 PR for the method.
 
 > **Amendment 2026-10-21 (#922).** Mutation is a step of `trulic compile`;
 > `compile mutate` and its `--no-cache` flag are removed, so the outcome cache
