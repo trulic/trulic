@@ -136,6 +136,9 @@ public class VariantOwnershipRatchetTests
                 (5, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
+            ["src/Trulic.Compiler/CodeGen/DocTaggedFields.cs"] =
+                (2, "raw is right: documentation redacts tags on author-declared union and error payload fields; "
+                    + "injected variants declare no tagged source fields"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
