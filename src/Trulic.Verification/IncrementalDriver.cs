@@ -718,17 +718,34 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// </summary>
     public static ulong? DeadOutcomeEntryHash(IReadOnlyList<ModuleDecl> modules, string targetFunction)
     {
-        ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(targetFunction);
-        var functions = modules
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
-                .Where(f => f.Body is not null
-                    && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
-            .Take(2)
-            .ToList();
-        if (functions.Count != 1) return null;
-        return DeadOutcomeHash(
-            LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(modules), targetFunction, functions[0]);
+        return DeadOutcomeEntryHashes(modules)(targetFunction);
+    }
+
+    /// <summary>
+    /// <see cref="DeadOutcomeEntryHash"/> for any number of targets over one
+    /// <paramref name="modules"/>: the transitive Logic Hash map, which is
+    /// O(declarations²), is computed once, on the first target asked, so the
+    /// quick fix pays it once per request and not once per finding
+    /// (pass-9 review N26).
+    /// </summary>
+    public static Func<string, ulong?> DeadOutcomeEntryHashes(IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var hashes = new Lazy<(IReadOnlyDictionary<string, ulong> Targets, IReadOnlyDictionary<string, ulong> Rows)>(
+            () => (LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(modules)));
+        return targetFunction =>
+        {
+            ArgumentNullException.ThrowIfNull(targetFunction);
+            var functions = modules
+                .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+                    .Where(f => f.Body is not null
+                        && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
+                .Take(2)
+                .ToList();
+            if (functions.Count != 1) return null;
+            return DeadOutcomeHash(hashes.Value.Targets, hashes.Value.Rows, targetFunction, functions[0]);
+        };
     }
 
     /// <summary>

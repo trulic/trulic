@@ -400,6 +400,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool decorationsPruned;
         bool repositioned;
         bool runningPending;
+        bool deadOutcomesPruned;
         lock (_gate)
         {
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
@@ -411,10 +412,37 @@ public sealed class LiveVerificationCoordinator : IDisposable
             repositioned = RepositionDecorationsLocked(filePath, currentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
+            deadOutcomesPruned = PruneDeadOutcomesLocked(filePath, currentEntries);
         }
 
-        if (resultsPruned || decorationsPruned || repositioned || runningPending)
+        // A dead-outcome report whose entry is gone or was re-hashed is
+        // dropped here, and the file is republished: a function whose only
+        // entry was its DeadOutcomes one prunes no result and no decoration,
+        // and the publish on the edit ran before the driver dropped the
+        // entry, so it kept the TRULIC3022 (Copilot r4441173439).
+        if (resultsPruned || decorationsPruned || repositioned || runningPending || deadOutcomesPruned)
             PublishFile(filePath);
+    }
+
+    /// <summary>Drops the reports of <paramref name="filePath"/> that
+    /// <see cref="CurrentDeadOutcomes"/> no longer shows: their entry is gone
+    /// or carries another hash. True when one was dropped.</summary>
+    private bool PruneDeadOutcomesLocked(string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
+    {
+        if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return false;
+        var current = currentEntries
+            .Where(e => e.Kind == EntryKind.DeadOutcomes && string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(e => (e.Name, e.TargetFunction, e.LogicHash))
+            .ToHashSet();
+        var stale = byTarget
+            .Where(kv => !current.Contains((kv.Value.EntryName, kv.Value.TargetFunction, kv.Value.LogicHash)))
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var target in stale)
+            byTarget.Remove(target);
+        if (byTarget.Count == 0)
+            _deadOutcomesByFile.Remove(filePath);
+        return stale.Count > 0;
     }
 
     private bool RepositionDecorationsLocked(

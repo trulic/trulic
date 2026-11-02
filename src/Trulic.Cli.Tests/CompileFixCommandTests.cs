@@ -152,7 +152,10 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     // A second module whose function is verified only by a claim: TRULIC3001.
-    // Canonically formatted.
+    // Canonically formatted, its final newline inside the literal as
+    // DeadElse's is, so every line ends the way the checkout ends them: an
+    // appended "\n" after a CRLF checkout mixes the endings, and the
+    // formatter rewrites the file (Windows CI).
     private const string ClaimOnly = """
         module N
 
@@ -163,6 +166,7 @@ public sealed class CompileFixCommandTests : IDisposable
         {
             return n;
         }
+
         """;
 
     [Fact]
@@ -175,7 +179,7 @@ public sealed class CompileFixCommandTests : IDisposable
         // configured severities, as the build counts them.
         Write("trulic.json", """{ "diagnostics": { "TRULIC3001": "warning" } }""");
         var path = Write("a.trulic", DeadElse);
-        Write("b.trulic", ClaimOnly + "\n");
+        Write("b.trulic", ClaimOnly);
 
         var (exit, output) = RunFix("--check");
 
@@ -190,7 +194,7 @@ public sealed class CompileFixCommandTests : IDisposable
         // The twin: TRULIC3001 at its default severity is an analysis error,
         // and a system with one is not rewritten, as before.
         var path = Write("a.trulic", DeadElse);
-        Write("b.trulic", ClaimOnly + "\n");
+        Write("b.trulic", ClaimOnly);
 
         var (exit, output) = RunFix("--check");
 

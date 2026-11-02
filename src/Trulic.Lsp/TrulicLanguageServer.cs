@@ -1837,18 +1837,25 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     /// <summary>
-    /// The DeadOutcomes entry hash of <paramref name="targetFunction"/> over
-    /// the import-closure component of <paramref name="uri"/> as the workspace
-    /// holds it now (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash"/>),
-    /// the component a live shard verifies it in.
+    /// The DeadOutcomes entry hashes over the import-closure component of
+    /// <paramref name="uri"/> as the workspace holds it now
+    /// (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes"/>),
+    /// the component a live shard verifies it in, by target. The partition
+    /// and the hash map are computed once, on the first target asked, so one
+    /// code-action request pays them once whatever its findings (pass-9
+    /// review N26).
     /// </summary>
-    private ulong? CurrentDeadOutcomeHash(string uri, string targetFunction)
+    private Func<string, ulong?> CurrentDeadOutcomeHashes(string uri)
     {
-        var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
-            .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
-        return component is null
-            ? null
-            : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash([.. component.Members.Select(m => m.Module)], targetFunction);
+        var hashes = new Lazy<Func<string, ulong?>>(() =>
+        {
+            var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
+                .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
+            return component is null
+                ? static _ => null
+                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module)]);
+        });
+        return target => hashes.Value(target);
     }
 
     /// <summary>
@@ -1870,6 +1877,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        var currentHash = CurrentDeadOutcomeHashes(uri);
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
@@ -1891,7 +1899,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             // the workspace since Z3 answered (Copilot r4439292398). The entry
             // hash over the closure as the workspace holds it now must be the
             // one the finding was asked with.
-            if (CurrentDeadOutcomeHash(uri, report.TargetFunction) != report.LogicHash)
+            if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
@@ -1993,12 +2001,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        // Hashed once per request, as the dead-outcome fix does (N26).
+        var currentHash = CurrentDeadOutcomeHashes(uri);
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
             if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row, hash)
                 || hash is null
-                || CurrentDeadOutcomeHash(uri, $"{module.Name}.{name}") != hash)
+                || currentHash($"{module.Name}.{name}") != hash)
                 continue;
             // By name, as the rule names its function: a name declared twice
             // is neither one.

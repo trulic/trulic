@@ -152,7 +152,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
 
         // Errors before any claim ran mean the system did not compile, and
-        // there is nothing to render.
+        // there is nothing to render. A run that stopped before it ran a row
+        // or claim it carries always lands here: what stops a run is an error
+        // the project leaves one, and a code that means nothing could run
+        // cannot be lowered (VerifyRun.StoppedBeforeRunning; #1276 pass 9).
         if (run.Results.Count == 0 && attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error))
         {
             var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
@@ -164,16 +167,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 first.Diagnostic.Location.Line,
                 first.Diagnostic.Location.Column);
             AnsiConsole.MarkupLine("[red]Build aborted due to compilation errors.[/]");
-            return 1;
-        }
-
-        // Fail closed (#1276 pass 8, B12): a program that carries verify rows
-        // or claims, none of which ran, proves nothing, whatever the
-        // diagnostics left after trulic.json say.
-        if (run.StoppedBeforeRunning)
-        {
-            AnsiConsole.MarkupLine(
-                "[red]Build failed[/] (the program carries verify rows or claims, but it stopped before any of them ran).");
             return 1;
         }
 

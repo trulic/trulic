@@ -729,9 +729,11 @@ public static class VerifyRunner
     /// <summary>
     /// Whether a run stopped before it ran anything it carries: execution
     /// was asked for, the program carries a verify row or claim, and the
-    /// execution stage did not run it. Such a run proves nothing, so the
-    /// build fails on it (#1276 pass 8, B12) even when no diagnostic left
-    /// is an error, as when trulic.json lowered the one that stopped it.
+    /// execution stage did not run it. Such a run proves nothing (#1276
+    /// pass 8, B12). What stops a run is an error the project leaves one,
+    /// and a code that means nothing could run is locked
+    /// (<see cref="Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride"/>),
+    /// so the build rejects every such run on its diagnostics.
     /// </summary>
     public static bool StoppedBeforeRunning(bool executionAsked, bool carriesVerifications, bool executed) =>
         executionAsked && carriesVerifications && !executed;

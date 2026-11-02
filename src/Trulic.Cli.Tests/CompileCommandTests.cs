@@ -597,7 +597,7 @@ public sealed class CompileCommandTests
                 + "Total|2\n"
                 + "Time|*\n"
                 + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
-                + "Docs: 2 file(s) written to DIR/docs/generated.\n"
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",
                 WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
         });
@@ -669,7 +669,7 @@ public sealed class CompileCommandTests
         + "Time|*\n"
         + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
         + docsLines
-        + "Docs: 3 file(s) written to DIR/docs/generated.\n"
+        + $"Docs: 3 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
         + verdict;
 
     [Fact]
@@ -734,7 +734,7 @@ public sealed class CompileCommandTests
                 + "Total|1\n"
                 + "Time|*\n"
                 + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
-                + "Docs: 2 file(s) written to DIR/docs/generated.\n"
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",
                 WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
         });

@@ -128,6 +128,63 @@ public class ReachabilityDomainParityTests
           }
           return 0;
         }
+
+        shape Account {
+          Balance: Integer
+          Limit: Integer
+
+          check Balance >= 0 - Limit rejects Overdrawn
+          check Limit >= 0 rejects NegativeLimit
+        }
+
+        type Wallet: Account
+
+        union Op {
+          Move(From: Account)
+          Stop
+        }
+
+        pure Held(a: Account): Integer
+          verify "zero" {
+            (Account { Balance: 0, Limit: 0 }) == 0
+          }
+          verify "within the limit" forall (a: Account) {
+            (a) >= 0
+          }
+        {
+          if (a.Balance >= 0 - a.Limit) {
+            return 1;
+          }
+          return -1;
+        }
+
+        pure Through(w: Wallet): Integer
+          verify "zero" {
+            (Account { Balance: 0, Limit: 0 }) == 0
+          }
+          verify "within the limit" forall (w: Wallet) {
+            (w) >= 0
+          }
+        {
+          if (w.Balance >= 0 - w.Limit) {
+            return 1;
+          }
+          return -1;
+        }
+
+        pure Payload(o: Op): Integer
+          verify "stop" {
+            (Op.Stop) == 1
+          }
+          verify "never below" forall (o: Op) {
+            (o) >= 0
+          }
+        {
+          return match o {
+            Op.Move(from) => if (from.Limit >= 0) { 1 } else { -1 }
+            Op.Stop => 1
+          };
+        }
         """;
 
     /// <summary>
@@ -324,6 +381,16 @@ public class ReachabilityDomainParityTests
                 "Keep \"an input Id passes is kept\": (= n n) ; (>= n 0)",
                 "Large \"large over a product\": (> (* n 2) 10) ; "
                     + "(and (>= (* n 2) (- 9223372036854775808)) (<= (* n 2) 9223372036854775807))",
+                // A record's two scoped checks, directly and through an alias
+                // over the record (pass-9 review N25: the record axioms the
+                // merge of #1286 moved into the domain's named assumptions),
+                // and a union payload of that record.
+                $"Held \"within the limit\": {Range("(Field_Balance a)")} ; {Range("(Field_Limit a)")} ; "
+                    + $"(>= (Field_Balance a) (- 0 (Field_Limit a))) ; {Range("(- 0 (Field_Limit a))")} ; (>= (Field_Limit a) 0)",
+                $"Through \"within the limit\": {Range("(Field_Balance w)")} ; {Range("(Field_Limit w)")} ; "
+                    + $"(>= (Field_Balance w) (- 0 (Field_Limit w))) ; {Range("(- 0 (Field_Limit w))")} ; (>= (Field_Limit w) 0)",
+                "Payload \"never below\": (or (is_Op_Move o) (is_Op_Stop o)) ; (not (and (is_Op_Move o) (is_Op_Stop o))) ; "
+                    + Range("(Field_Limit (Op_Move_From o))"),
             ],
             fixtureClaims);
         Assert.True(compared >= 14, $"only {compared} claims were compared");

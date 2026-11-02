@@ -454,6 +454,34 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
+    public void ClaimOverDecimals_IsNotCreditedWithAnOutcomeOnlyANonDecimalReaches()
+    {
+        // Pass-9 review N24: the body is reached over `Decimal`s, so the
+        // body check passes, and the search over the outcomes meets a model
+        // whose `d` lies under the smallest `Decimal` step for the then side.
+        // That model is no input: the then side is not credited, the else
+        // (fall-through) side is.
+        var (module, fn, analysis) = Parse("""
+            module Test.Reach
+
+            pure Tiny(d: Decimal): Integer
+              verify "a positive value" forall (d: Decimal) where d > 0.0 {
+                (d) >= 1
+              }
+            {
+              if (d < 0.0000000000000000000000000001) {
+                return 1;
+              }
+              return 2;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(8, 3, BranchSiteKind.If, 0)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
     public void AnOutcomeOnlyANonDecimalReaches_IsNotDead_AndTheRestAreStillAsked()
     {
         // The first then side is dead over `Decimal`s, but Z3 reaches it with

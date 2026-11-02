@@ -874,11 +874,16 @@ public static class TrulicProjectConfigLoader
     /// (possibly adjusted) severity. Public because every override consumer —
     /// the CLI, the source generator — must apply the same
     /// <c>ConfigSeverityPolicy</c> decision rather than keep its own copy (#234).
+    /// A locked code (<c>ConfigSeverityPolicy.IsOverridable</c> false) keeps
+    /// its severity whatever <paramref name="config"/> says: the loader
+    /// refuses such an override with TRULIC4006, and a config built in code
+    /// that holds one is refused here too (#1276 pass 9, N23).
     /// </summary>
     public static bool TryApplyOverride(
         Diagnostic diagnostic, TrulicProjectConfig config, out Diagnostic result)
     {
-        if (config.Diagnostics.TryGetValue(diagnostic.Code, out var overrideSeverity))
+        if (config.Diagnostics.TryGetValue(diagnostic.Code, out var overrideSeverity)
+            && IsOverridable(diagnostic.Code))
         {
             var effect = ConfigSeverityPolicy.ConfigSeverityPolicyFunctions
                 .ApplyOverride(ToPolicy(overrideSeverity));
