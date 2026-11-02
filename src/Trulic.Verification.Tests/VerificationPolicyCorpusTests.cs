@@ -61,8 +61,8 @@ public class VerificationPolicyCorpusTests
             .SelectMany(f => f.Lines.Where(l => l.Hits == 0 && l.Evidence != Trulic.Verification.Coverage.CoverageEvidence.Dead).Select(l => $"{f.Target} line {l.Line}"))
             .ToList();
         var untakenOutcomes = coverage
-            .SelectMany(f => f.Lines.Where(l => l.CoveredOutcomes < l.TotalOutcomes)
-                .Select(l => $"{f.Target} line {l.Line} ({l.CoveredOutcomes}/{l.TotalOutcomes})"))
+            .SelectMany(f => f.Lines.Where(l => l.ExampleOutcomes < l.TotalOutcomes)
+                .Select(l => $"{f.Target} line {l.Line} ({l.ExampleOutcomes}/{l.TotalOutcomes})"))
             .ToList();
 
         Assert.True(unhitLines.Count == 0,

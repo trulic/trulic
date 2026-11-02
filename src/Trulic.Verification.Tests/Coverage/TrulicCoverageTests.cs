@@ -67,7 +67,7 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.True(byLine[8].IsBranchLine);
         Assert.Equal(1, byLine[8].Hits);
-        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(1, byLine[8].ExampleOutcomes);
         Assert.Equal(3, byLine[8].TotalOutcomes);
 
         Assert.Equal(1, byLine[9].Hits);
@@ -104,7 +104,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(8, line.Line);
         Assert.True(line.IsBranchLine);
         Assert.Equal(1, line.Hits);
-        Assert.Equal(1, line.CoveredOutcomes);
+        Assert.Equal(1, line.ExampleOutcomes);
         Assert.Equal(2, line.TotalOutcomes);
     }
 
@@ -122,7 +122,7 @@ public class TrulicCoverageTests : IDisposable
         var line = Assert.Single(fn.Lines);
         Assert.True(line.IsBranchLine);
         Assert.Equal(2, line.Hits);
-        Assert.Equal(2, line.CoveredOutcomes);
+        Assert.Equal(2, line.ExampleOutcomes);
         Assert.Equal(2, line.TotalOutcomes);
     }
 
@@ -157,7 +157,7 @@ public class TrulicCoverageTests : IDisposable
         // Line 8 is the decision (1 of 2 outcomes), line 9 the taken then
         // value, line 11 the untaken else value.
         Assert.True(byLine[8].IsBranchLine);
-        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(1, byLine[8].ExampleOutcomes);
         Assert.Equal(2, byLine[8].TotalOutcomes);
         Assert.Equal(1, byLine[9].Hits);
         Assert.Equal(0, byLine[11].Hits);
@@ -206,7 +206,7 @@ public class TrulicCoverageTests : IDisposable
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
         var line = Assert.Single(fn.Lines);
-        Assert.Equal(2, line.CoveredOutcomes);
+        Assert.Equal(2, line.ExampleOutcomes);
         Assert.Equal(2, line.TotalOutcomes);
     }
 
@@ -272,7 +272,7 @@ public class TrulicCoverageTests : IDisposable
 
         // Line 9 is the match decision (both arms taken), lines 10-11 the
         // arms — one row each.
-        Assert.Equal(2, byLine[9].CoveredOutcomes);
+        Assert.Equal(2, byLine[9].ExampleOutcomes);
         Assert.Equal(2, byLine[9].TotalOutcomes);
         Assert.Equal(1, byLine[10].Hits);
         Assert.Equal(1, byLine[11].Hits);
@@ -307,7 +307,7 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(
             new[] { (9, 2, 2, 2) },
-            fn.Lines.Select(l => (l.Line, l.Hits, l.CoveredOutcomes, l.TotalOutcomes)));
+            fn.Lines.Select(l => (l.Line, l.Hits, l.ExampleOutcomes, l.TotalOutcomes)));
     }
 
     [Fact]
@@ -372,7 +372,7 @@ public class TrulicCoverageTests : IDisposable
     private static object[] Pin(FunctionCoverage fn) =>
     [
         .. fn.Lines.Select(l => (object)(
-            l.Line, l.Hits, l.ProofHits, l.SampledHits, l.CoveredOutcomes, l.TotalOutcomes, l.Evidence,
+            l.Line, l.Hits, l.ProofHits, l.SampledHits, l.ExampleOutcomes, l.TotalOutcomes, l.Evidence,
             string.Join(" ", l.Outcomes.Select(o => $"{o.Key.Line}:{o.Key.Column}:{o.Key.Kind}:{o.Key.OutcomeId}={o.Evidence}")))),
     ];
 
@@ -1093,7 +1093,7 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        Assert.Equal(1, byLine[8].CoveredOutcomes);  // if: then taken only
+        Assert.Equal(1, byLine[8].ExampleOutcomes);  // if: then taken only
         Assert.Equal(2, byLine[8].TotalOutcomes);
         Assert.Equal(1, byLine[14].Hits);            // fall-through arm body
         Assert.Equal(1, byLine[18].Hits);            // return 42 after the guard
@@ -1144,7 +1144,7 @@ public class TrulicCoverageTests : IDisposable
         var outer = coverage.Single(f => f.Target == "Test.CoverageNested.Outer");
         var outerByLine = outer.Lines.ToDictionary(l => l.Line);
         // Exactly one of Outer's three outcomes is covered — arm `20 => 120`.
-        Assert.Equal(1, outerByLine[22].CoveredOutcomes);
+        Assert.Equal(1, outerByLine[22].ExampleOutcomes);
         Assert.Equal(3, outerByLine[22].TotalOutcomes);
         Assert.Equal(0, outerByLine[23].Hits); // 10 => 110: never taken by Outer's row
         Assert.Equal(1, outerByLine[24].Hits);
@@ -1155,7 +1155,7 @@ public class TrulicCoverageTests : IDisposable
         // Inner's own two rows cover its first two arms; the wildcard stays
         // untaken. (Outer's transitive execution of Inner is deliberately not
         // credited — coverage counts a function's own verify rows.)
-        Assert.Equal(2, innerByLine[9].CoveredOutcomes);
+        Assert.Equal(2, innerByLine[9].ExampleOutcomes);
         Assert.Equal(3, innerByLine[9].TotalOutcomes);
         Assert.Equal(0, innerByLine[12].Hits);
     }
@@ -1201,7 +1201,7 @@ public class TrulicCoverageTests : IDisposable
         var capByLine = cap.Lines.ToDictionary(l => l.Line);
         // Line 8: if decision — then taken, implicit else never taken (the
         // lone verify input 15 satisfies n > 10), so 1 of 2 outcomes.
-        Assert.Equal(1, capByLine[8].CoveredOutcomes);
+        Assert.Equal(1, capByLine[8].ExampleOutcomes);
         Assert.Equal(2, capByLine[8].TotalOutcomes);
         Assert.Equal(1, capByLine[9].Hits);   // return 10; inside then
         Assert.Equal(0, capByLine[11].Hits);  // return n; only reachable via else
@@ -1209,7 +1209,7 @@ public class TrulicCoverageTests : IDisposable
         var fee = coverage.Single(f => f.Target == "Test.CoverageMixed.Fee");
         var feeByLine = fee.Lines.ToDictionary(l => l.Line);
         // Line 20: table decision — rows 1 and 2 taken, wildcard row not.
-        Assert.Equal(2, feeByLine[20].CoveredOutcomes);
+        Assert.Equal(2, feeByLine[20].ExampleOutcomes);
         Assert.Equal(3, feeByLine[20].TotalOutcomes);
         Assert.Equal(1, feeByLine[21].Hits);
         Assert.Equal(1, feeByLine[22].Hits);
@@ -1252,12 +1252,12 @@ public class TrulicCoverageTests : IDisposable
         // outcome (untaken) plus the guard's 4 leaf outcomes, of which only
         // "leaf `a` was false" was recorded.
         Assert.True(byLine[9].IsBranchLine);
-        Assert.Equal(1, byLine[9].CoveredOutcomes);
+        Assert.Equal(1, byLine[9].ExampleOutcomes);
         Assert.Equal(4, byLine[9].TotalOutcomes);
 
         // Line 8 is the match decision: 1 of 2 arms taken.
         Assert.True(byLine[8].IsBranchLine);
-        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(1, byLine[8].ExampleOutcomes);
         Assert.Equal(2, byLine[8].TotalOutcomes);
         Assert.Equal(1, byLine[10].Hits);
     }
@@ -1296,7 +1296,7 @@ public class TrulicCoverageTests : IDisposable
         // Line 9 is the outer match: 2 arms, both taken.
         Assert.True(byLine[9].IsBranchLine);
         Assert.Equal(2, byLine[9].TotalOutcomes);
-        Assert.Equal(2, byLine[9].CoveredOutcomes);
+        Assert.Equal(2, byLine[9].ExampleOutcomes);
 
         // Line 10 hosts two sites at the same column: the guard (a true/false
         // pair for its single leaf, both taken) and the nested 3-arm match it
@@ -1305,7 +1305,7 @@ public class TrulicCoverageTests : IDisposable
         // counted twice — 6 outcomes, with the guard's pair invisible.
         Assert.True(byLine[10].IsBranchLine);
         Assert.Equal(5, byLine[10].TotalOutcomes);
-        Assert.Equal(4, byLine[10].CoveredOutcomes);
+        Assert.Equal(4, byLine[10].ExampleOutcomes);
     }
 
     // ---- #1281: the body-entry record and the three edge rules ----------
@@ -1314,7 +1314,7 @@ public class TrulicCoverageTests : IDisposable
     private static object[] RowPin(FunctionCoverage fn) =>
     [
         .. fn.Lines.Select(l => (object)(
-            l.Line, l.Hits, l.UnverifiedHits, l.CoveredOutcomes, l.TotalOutcomes, l.Evidence,
+            l.Line, l.Hits, l.UnverifiedHits, l.ExampleOutcomes, l.TotalOutcomes, l.Evidence,
             string.Join(" ", l.Outcomes.Select(o => $"{o.Key.Line}:{o.Key.Column}:{o.Key.Kind}:{o.Key.OutcomeId}={o.Evidence}")))),
     ];
 
@@ -1715,6 +1715,25 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             ["9:If:1 UnverifiedOnly"],
             fn.UnmetObligations().Select(o => $"{o.Key.Line}:{o.Key.Kind}:{o.Key.OutcomeId} {o.Evidence}"));
+    }
+
+    [Fact]
+    public void ExampleOutcomes_CountsTheRowsOnly_NotTheReportNorTheObligation()
+    {
+        // Review N9: the third outcome count is the examples' alone. A proof
+        // meets the obligation without being an example (Abs line 11), and a
+        // crash counts in the report without being either (Square line 9).
+        var proven = Assert.Single(TrulicCoverage.Compute(RunSource("Abs.trulic", AbsSource)));
+        var crashed = Assert.Single(TrulicCoverage.Compute(RunSource("Unverified.trulic", UnverifiedSource)));
+
+        Assert.Equal(
+            ["Abs 11 example=1 obliged=2 reported=2 total=2",
+             "Square 9 example=1 obliged=1 reported=2 total=2"],
+            new[] { ("Abs", proven, 11), ("Square", crashed, 9) }.Select(c =>
+            {
+                var line = Assert.Single(c.Item2.Lines, l => l.Line == c.Item3);
+                return $"{c.Item1} {line.Line} example={line.ExampleOutcomes} obliged={line.ObligedOutcomes} reported={line.ReportedOutcomes} total={line.TotalOutcomes}";
+            }));
     }
 
     [Fact]

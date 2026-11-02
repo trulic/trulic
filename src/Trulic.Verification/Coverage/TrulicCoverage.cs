@@ -65,9 +65,13 @@ public sealed record OutcomeCoverage(OutcomeKey Key, CoverageEvidence Evidence)
 /// <summary>One reported source line of a function: execution count plus, for decision lines, outcome counts.</summary>
 /// <param name="Line">1-based .trulic source line.</param>
 /// <param name="Hits">How many executed (<c>Verified</c> or <c>Failed</c>) verify rows reached this line.</param>
-/// <param name="CoveredOutcomes">Decision lines only: outcomes taken by at least one such row.</param>
+/// <param name="ExampleOutcomes">Decision lines only: outcomes taken by at
+/// least one such row, the examples' count alone (review N9). Neither the
+/// report's figure, which also counts a proof, a sample and an
+/// <c>Unverified</c> row (<see cref="ReportedOutcomes"/>), nor the obligation's,
+/// which also counts a proof and a sample (<see cref="ObligedOutcomes"/>).</param>
 /// <param name="TotalOutcomes">Decision lines only: possible outcomes (arms / rows / then+else / a false+true pair per guard leaf), dead ones left out; 0 for plain lines.</param>
-public sealed record LineCoverage(int Line, int Hits, int CoveredOutcomes, int TotalOutcomes)
+public sealed record LineCoverage(int Line, int Hits, int ExampleOutcomes, int TotalOutcomes)
 {
     public bool IsBranchLine => TotalOutcomes > 0;
 

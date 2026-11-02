@@ -101,6 +101,9 @@ travel together.
   function's `UnmetObligations()` lists the outcomes that owe one and do not
   meet it, a crashed row's among them
   (`TrulicCoverageTests.ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly`).
+  `ExampleOutcomes` counts the outcomes rows took and nothing else: a proved
+  outcome meets the obligation and is not one of them
+  (`TrulicCoverageTests.ExampleOutcomes_CountsTheRowsOnly_NotTheReportNorTheObligation`).
 
 ## What a proof covers
 
