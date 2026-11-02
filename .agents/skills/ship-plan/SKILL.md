@@ -214,7 +214,8 @@ dogfooding, and mutation coverage. Determine those obligations from the planned
 behavior before building. A push to a branch without a PR starts no CI: the
 workflows trigger only on pull request events and on `main`. Push such a branch
 whenever a worker needs it, but open the PR only after the local review loop approves and the
-[local CI gate](references/validation.md#local-ci-gate) passes on the same head.
+same head meets the
+[local CI gate's advancement conditions](references/validation.md#local-ci-gate).
 When PR creation is not authorized, prepare its contents. Keep an adopted PR on
 its existing branch, and do not push to it until the loop approves. Use the
 repository's PR format.
@@ -422,10 +423,12 @@ to every layer. So each published layer costs a full CI run on every push.
 
 - Create layers with `gh stack init` and `gh stack add`. Register only the
   contiguous lower portion ready for submission; keep unfinished upper work
-  local and outside that registered stack until it passes its review and gate.
+  local and outside that registered stack until its review approves and it
+  meets the [local CI gate's advancement conditions](references/validation.md#local-ci-gate).
   Run the local review loop on each layer's own diff. Run the local CI gate
   on each layer's head.
-- When every layer in that lower portion has passed both, run
+- When every layer in that lower portion has review approval and meets those
+  gate conditions, run
   `gh stack submit --auto`, which submits all registered layers as draft PRs.
   Request Copilot once per submitted layer. Do not wait for unfinished upper
   work; use the partial-merge rule below when it needs the lower portion merged.
@@ -443,7 +446,8 @@ to every layer. So each published layer costs a full CI run on every push.
 - Merge a lower part first only when the upper work needs it in `main`, or the
   upper layers cannot be ready in this run. Use `gh stack merge <PR>` for that
   part. Keep any submitted upper layers as drafts and unfinished upper work
-  local until its review and gate pass. In drive to ready, the stack
+  local until its review approves and it meets those gate conditions.
+  In drive to ready, the stack
   cannot pass that point without a merge; hand off the lower part as ready and
   name the upper layers as waiting on it. GitHub rebases them after the merge, and
   their later publication is their one full CI run.

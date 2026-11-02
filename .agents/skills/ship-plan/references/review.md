@@ -77,7 +77,9 @@ available. Record CI and branch requirements separately from review sources.
 Include the mandatory Copilot review required and authorized by
 [AGENTS.md](../../../../AGENTS.md#pull-requests). Copilot review runs on GitHub
 Actions minutes, so request it exactly once: on the draft head that the local
-loop approved and that passed the local CI gate. Collect its review before the
+loop approved and that meets the
+[local CI gate's advancement conditions](validation.md#local-ci-gate).
+Collect its review before the
 correction batch. Record the request and reviewed SHA in `state.md`. The local
 reviewer verifies the fixes for its findings; do not request Copilot again
 unless a mandatory rule requires it.
@@ -160,7 +162,8 @@ The coordinator verifies the evidence without repeating the code review:
   cover the final head. No `blocker` or `should` is open, and every confirmed
   bug is fixed in this plan.
 - The head is rebased on the current `origin/main`, and the
-  [local CI gate](validation.md#local-ci-gate) passed on that exact head.
+  exact head meets the
+  [local CI gate's advancement conditions](validation.md#local-ci-gate).
 - Copilot reviewed the approved head, and each of its findings is fixed or
   declined with a written reason.
 - Every required draft-phase source completed its obligation for the head,

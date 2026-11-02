@@ -68,9 +68,15 @@ and run the steps of each job that the change can affect:
   (`windows-collation`, `timezone`) when the change touches their inputs.
 
 Record the gate as one validation record per command, with the head SHA. A job
-that cannot run on this machine stays listed as not run, with the reason. Do
-not open the PR on a failed or partial gate; fix the failure first, or record
-a decision under the checkpoint mode to publish with the named gap. Decide
-yourself publishes with a gap only for a job that cannot run on this machine,
-and names it in the PR body. When a later edit invalidates part of the gate,
-rerun the affected part before the push.
+that cannot run on this machine stays listed as not run, with the reason.
+
+The gate permits draft creation, Copilot review, and publication on that exact
+head when every applicable job passes, or when the only gaps are jobs that
+cannot run on this machine and a decision under the checkpoint mode explicitly
+authorizes those gaps. Record that authorization in `state.md` and name each
+gap in the PR body. An authorized gap remains unrun locally; it is not a pass.
+A failed runnable job blocks advancement. Required CI must pass on the current
+head before merge, including jobs that could not run locally.
+
+When a later edit invalidates part of the gate, rerun the affected part before
+the push and refresh any authorization for remaining machine gaps.
