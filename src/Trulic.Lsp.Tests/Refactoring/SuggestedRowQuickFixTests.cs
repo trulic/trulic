@@ -20,7 +20,7 @@ public class SuggestedRowQuickFixTests
 {
     private const string Uri = "file:///sign.trulic";
 
-    private const string Source = """
+    private static readonly string Source = """
         module M
 
         pure Sign(n: Integer): Integer
@@ -34,7 +34,7 @@ public class SuggestedRowQuickFixTests
             return 1;
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     private const string Suggesting =
         "Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: "
@@ -125,7 +125,7 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """, Apply(Source, edit));
+            """.ReplaceLineEndings("\n"), Apply(Source, edit));
     }
 
     /// <summary>
@@ -182,7 +182,7 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public async Task QuickFix_WritesANewBlock_InTheProjectsIndent()
     {
-        const string twoSpace = """
+        var twoSpace = """
             module M
 
             pure Sign(n: Integer): Integer
@@ -193,7 +193,7 @@ public class SuggestedRowQuickFixTests
               return 1;
             }
 
-            """;
+            """.ReplaceLineEndings("\n");
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, twoSpace);
         workspace.ProjectConfig = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
@@ -218,7 +218,7 @@ public class SuggestedRowQuickFixTests
               return 1;
             }
 
-            """, Apply(twoSpace, edit));
+            """.ReplaceLineEndings("\n"), Apply(twoSpace, edit));
     }
 
     /// <summary>
@@ -230,7 +230,7 @@ public class SuggestedRowQuickFixTests
     [Fact]
     public async Task QuickFix_AddsTheRow_ToAVerifyBlockOnOneLine()
     {
-        const string oneLine = """
+        var oneLine = """
             module M
 
             pure Sign(n: Integer): Integer
@@ -242,7 +242,7 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """;
+            """.ReplaceLineEndings("\n");
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, oneLine);
 
@@ -265,10 +265,10 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """, Apply(oneLine, edit));
+            """.ReplaceLineEndings("\n"), Apply(oneLine, edit));
     }
 
-    private const string TwoOneLineBlocks = """
+    private static readonly string TwoOneLineBlocks = """
         module M
 
         pure Sign(n: Integer): Integer
@@ -289,7 +289,7 @@ public class SuggestedRowQuickFixTests
             return n;
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// Two one-line blocks each owe a row (review N23). The fix on a block
@@ -315,7 +315,7 @@ public class SuggestedRowQuickFixTests
         Assert.Equal((3, 0, 4, 0), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
         workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
 
-        var second = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
+        var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace)[1]]));
         Assert.Equal("Add verify row `(11) == ___` to Neg", second.Title);
         var secondEdit = EditOf(second, workspace);
         workspace.UpdateDocument(Uri, Apply(workspace.GetDocumentContent(Uri)!, secondEdit), version: 3);

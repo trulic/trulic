@@ -2023,7 +2023,18 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TextEdit textEdit;
             if (formatted)
             {
-                textEdit = ChangedLines(source, Trulic.Verification.RowSuggestion.Apply(planned, insertion));
+                var originalBlock = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
+                var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
+                var updatedBlock = parsed.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var lines = updated.Split('\n');
+                textEdit = new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        originalBlock.Location.Line - 1, 0, originalBlock.End!.Line, 0),
+                    NewText = string.Join("\n", lines.Skip(updatedBlock.Location.Line - 1)
+                        .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1)) + "\n",
+                };
             }
             else
             {
@@ -2056,47 +2067,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             // One per response (review N23): each is planned on this text.
             yield break;
         }
-    }
-
-    /// <summary>
-    /// The edit that turns <paramref name="source"/> into
-    /// <paramref name="target"/> by replacing whole lines: from the first
-    /// line that differs to the last, keeping the lines both share at the
-    /// start and the end (review N23).
-    /// </summary>
-    internal static TextEdit ChangedLines(string source, string target)
-    {
-        var old = source.Split('\n');
-        var updated = target.Split('\n');
-        var prefix = 0;
-        while (prefix < old.Length && prefix < updated.Length
-            && string.Equals(old[prefix], updated[prefix], StringComparison.Ordinal))
-            prefix++;
-        // A line both texts keep stays a line the edit starts on.
-        if (prefix == old.Length || prefix == updated.Length) prefix = Math.Max(0, prefix - 1);
-        var suffix = 0;
-        while (suffix < old.Length - prefix && suffix < updated.Length - prefix
-            && string.Equals(old[old.Length - 1 - suffix], updated[updated.Length - 1 - suffix], StringComparison.Ordinal))
-            suffix++;
-        // The replaced text runs from the start of line `prefix` to the start
-        // of the first shared line at the end, or to the end of the text when
-        // none is shared.
-        static int Start(string[] lines, int line)
-        {
-            var offset = 0;
-            for (var i = 0; i < line; i++) offset += lines[i].Length + 1;
-            return offset;
-        }
-        var newStart = Start(updated, prefix);
-        var newEnd = suffix > 0 ? Start(updated, updated.Length - suffix) : target.Length;
-        var end = suffix > 0
-            ? new Position(old.Length - suffix, 0)
-            : new Position(old.Length - 1, old[^1].Length);
-        return new TextEdit
-        {
-            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(new Position(prefix, 0), end),
-            NewText = target[newStart..newEnd],
-        };
     }
 
     /// <summary>
