@@ -23,7 +23,7 @@ public class MermaidEmitterTests
         return (entity, union);
     }
 
-    private static string Diagram(MermaidResult result) => result.Diagram.ReplaceLineEndings("\n");
+    private static string Diagram(MermaidResult result) => result.Diagram;
 
     // =========================================================================
     // Basic Mermaid output: a flowchart (#790), pinned whole

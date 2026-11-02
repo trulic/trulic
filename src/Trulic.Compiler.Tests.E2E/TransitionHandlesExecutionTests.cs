@@ -552,15 +552,18 @@ public class TransitionHandlesExecutionTests
         Assert.Equal(1L, Property(folded, "Payments"));
     }
 
-    [Fact]
-    public void AFieldMachineWithAStateSeed_HasNoReplay()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void AFieldMachineWithAStateSeed_HasNoReplay(string lineEnding)
     {
         // Without a record there is nothing to fold a row of facts from, so
         // the block keeps its commands only.
-        var handles = Order.IndexOf("    OrderEvent {", StringComparison.Ordinal);
-        var rows = Order.IndexOf("    verify \"pay\"", StringComparison.Ordinal);
-        var facts = Order.IndexOf("    verify \"facts\"", StringComparison.Ordinal);
-        var source = (Order[..handles] + Order[rows..facts] + Order[Order.IndexOf("  }\n}", facts, StringComparison.Ordinal)..])
+        var order = Order.ReplaceLineEndings(lineEnding);
+        var handles = order.IndexOf("    OrderEvent {", StringComparison.Ordinal);
+        var rows = order.IndexOf("    verify \"pay\"", StringComparison.Ordinal);
+        var facts = order.IndexOf("    verify \"facts\"", StringComparison.Ordinal);
+        var source = (order[..handles] + order[rows..facts] + order[order.LastIndexOf("  }", StringComparison.Ordinal)..])
             .Replace("init { Status: Draft, Payments: 0 }", "init Draft", StringComparison.Ordinal);
         var host = new Host(Compile(source), "Probe.Order", "Order");
 

@@ -1547,7 +1547,7 @@ public class DocumentationMarkdownEmitterTests
             - [`Invoices`](Shop.Billing.Invoices.md) — _no rationale_
             - [`Refunds`](Shop.Billing.Refunds.md) — _no rationale_
 
-            """,
+            """.ReplaceLineEndings("\n"),
             md);
     }
 

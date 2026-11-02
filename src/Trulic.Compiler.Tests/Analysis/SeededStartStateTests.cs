@@ -88,7 +88,7 @@ public class SeededStartStateTests
         Assert.Equal([start], TransitionGraph.Of(meter.Transitions!, spot).StartStates);
 
         var diagram = MermaidEmitter.Emit(meter, spot).Diagram;
-        Assert.Contains($"{MermaidEmitter.StartNode} --> {start}\n", diagram.Replace("\r\n", "\n"), StringComparison.Ordinal);
+        Assert.Contains($"{MermaidEmitter.StartNode} --> {start}\n", diagram, StringComparison.Ordinal);
 
         var page = DocumentationMarkdownEmitter.Emit(module);
         Assert.Contains($"**Starts as:** `{start}`", page, StringComparison.Ordinal);
