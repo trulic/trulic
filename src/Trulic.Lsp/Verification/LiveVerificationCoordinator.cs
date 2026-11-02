@@ -53,14 +53,27 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // The dead-outcome reports (TRULIC3022, #1276) by file, then by target:
     // the latest answer of each function's DeadOutcomes entry. Shown only
     // while the entry still has the hash it was asked with, so a finding
-    // never points at text an edit has moved or changed.
+    // never points at text an edit has moved or changed. A closed file keeps
+    // its reports (review r4438957998): its rows still credit the functions
+    // they call while the workspace holds the text they ran.
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
     // The outcomes each proven claim reached when it last ran, by
     // VerifyRun.ClaimKey: the outcome obligation (#302) credits them.
     private readonly Dictionary<string, IReadOnlyList<OutcomeKey>> _claimOutcomes =
         new(StringComparer.Ordinal);
+    // The row Z3 named for each untaken outcome (or none), by target, for the
+    // text its dead-outcome report's hash names (review N4): every
+    // diagnostics publish judges the obligation again, and over the same
+    // text the rows are the same.
+    private readonly Dictionary<string, (ulong Hash, Dictionary<OutcomeKey, RowSuggestion.Suggested?> Rows)> _suggestions =
+        new(StringComparer.Ordinal);
+    private int _suggestionSolves;
     private int _disposed;
+
+    /// <summary>How many times the obligation asked Z3 for rows: once per
+    /// text whose untaken outcomes it had not asked about.</summary>
+    internal int SuggestionSolves => Volatile.Read(ref _suggestionSolves);
 
     /// <summary>
     /// Construct a coordinator. <paramref name="maxParallelSmt"/> is the
@@ -293,7 +306,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (!_modules.Remove(filePath)) return;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
-            _deadOutcomesByFile.Remove(filePath);
+            // The dead-outcome reports stay: a callee's obligation reads the
+            // rows they ran, each only while its hash matches the workspace's
+            // text, and the file's own TRULIC3022s show only for an entry the
+            // driver still has.
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
             // The store keeps prior results for the closed file so a
@@ -602,7 +618,54 @@ public sealed class LiveVerificationCoordinator : IDisposable
             .ToList();
         // Each untaken outcome says which row `trulic compile fix` adds, as
         // the build's does (#1276 Q2); Z3 reads the closure for the callees.
-        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true).Select(f => f.Diagnostic)];
+        // The report's hash covers the function and what it calls, so a row
+        // named for it holds until it changes.
+        var hashes = judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal);
+        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true, rows: asked => SuggestedRows(closure, asked, hashes))
+            .Select(f => f.Diagnostic)];
+    }
+
+    /// <summary>The rows for <paramref name="asked"/>: those named before for
+    /// the same hash, and Z3's answer for the rest.</summary>
+    private Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested> SuggestedRows(
+        IReadOnlyList<ModuleDecl> closure,
+        IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
+        Dictionary<string, ulong> hashes)
+    {
+        var found = new Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>();
+        var missing = new Dictionary<string, IReadOnlyList<OutcomeKey>>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            foreach (var (target, keys) in asked)
+            {
+                var known = _suggestions.TryGetValue(target, out var memo) && memo.Hash == hashes[target] ? memo.Rows : null;
+                var unknown = new List<OutcomeKey>();
+                foreach (var key in keys)
+                {
+                    if (known is null || !known.TryGetValue(key, out var row)) unknown.Add(key);
+                    else if (row is not null) found[(target, key)] = row;
+                }
+                if (unknown.Count > 0) missing[target] = unknown;
+            }
+        }
+        if (missing.Count == 0) return found;
+        Interlocked.Increment(ref _suggestionSolves);
+        var solved = RowSuggestion.Rows(closure, missing);
+        lock (_gate)
+        {
+            foreach (var (target, keys) in missing)
+            {
+                if (!_suggestions.TryGetValue(target, out var memo) || memo.Hash != hashes[target])
+                    _suggestions[target] = memo = (hashes[target], new Dictionary<OutcomeKey, RowSuggestion.Suggested?>());
+                foreach (var key in keys)
+                {
+                    var row = solved.GetValueOrDefault((target, key));
+                    memo.Rows[key] = row;
+                    if (row is not null) found[(target, key)] = row;
+                }
+            }
+        }
+        return found;
     }
 
     private static bool SameDecisions(IReadOnlyList<EmittedBranchSite>? a, IReadOnlyList<EmittedBranchSite>? b)
@@ -619,26 +682,41 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// <summary>
     /// Record each function's latest dead-outcome report (#1276) and
     /// re-publish the files they name, so a finding appears, moves or clears
-    /// as its entry is answered.
+    /// as its entry is answered. The open files of the functions the
+    /// report's rows ran, before and after, are re-published too (review
+    /// r4438958005): a caller's row credits its callee, so a new caller
+    /// report can add or clear the callee's TRULIC3005.
     /// </summary>
     private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         lock (_gate)
         {
+            var credited = new HashSet<string>(StringComparer.Ordinal);
             foreach (var report in reports)
             {
                 // A file closed or invalidated meanwhile keeps nothing.
                 if (!_modules.ContainsKey(report.SourceFile)) continue;
                 if (!_deadOutcomesByFile.TryGetValue(report.SourceFile, out var byTarget))
                     _deadOutcomesByFile[report.SourceFile] = byTarget = new(StringComparer.Ordinal);
+                if (byTarget.TryGetValue(report.TargetFunction, out var previous))
+                    credited.UnionWith(Ran(previous));
+                credited.UnionWith(Ran(report));
                 byTarget[report.TargetFunction] = report;
                 files.Add(report.SourceFile);
             }
+            foreach (var (file, module) in _modules)
+                if (module.Declarations.OfType<FunctionDecl>().Any(f => credited.Contains($"{module.Name}.{f.Name}")))
+                    files.Add(file);
         }
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }
+
+    /// <summary>The functions a report's rows ran: those whose outcomes a
+    /// row took, and those it called.</summary>
+    private static IEnumerable<string> Ran(DeadOutcomeReport report) =>
+        report.Rows.SelectMany(row => row.Taken.Keys.Concat((row.Row.Calls ?? []).Select(call => call.Function)));
 
     /// <summary>
     /// The reports of <paramref name="filePath"/> whose entry still has the

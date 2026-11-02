@@ -48,12 +48,14 @@ public static class OutcomeObligationRule
     /// <para>With <paramref name="suggest"/>, Z3 is asked for inputs that
     /// reach each untaken outcome (<see cref="RowSuggestion"/>), and each
     /// TRULIC3005 says which row <c>trulic compile fix</c> adds, or that it
-    /// adds none.</para>
+    /// adds none. <paramref name="rows"/> answers in its place when given:
+    /// the editor keeps the rows Z3 named for a text it has not changed.</para>
     /// </summary>
     public static IReadOnlyList<Finding> Check(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<FunctionCoverage> coverage,
         bool suggest = false,
+        Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows = null,
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -105,11 +107,11 @@ public static class OutcomeObligationRule
             .Where(f => f.Key is not null)
             .GroupBy(f => f.Target, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<OutcomeKey>)[.. g.Select(f => f.Key!.Value)], StringComparer.Ordinal);
-        var rows = RowSuggestion.Rows(modules, asked, cancellationToken);
+        var suggested = rows is null ? RowSuggestion.Rows(modules, asked, cancellationToken) : rows(asked);
         return [.. findings.Select(f =>
         {
             if (f.Key is not { } key) return f;
-            var row = rows.GetValueOrDefault((f.Target, key));
+            var row = suggested.GetValueOrDefault((f.Target, key));
             return f with
             {
                 Row = row,

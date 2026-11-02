@@ -321,7 +321,7 @@ public static class VerifyRunner
         // rule have answered.
         // Each untaken outcome carries the row Z3's inputs make (#1276 Q2).
         var obligation = OutcomeObligationRule.Check(
-            parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)), suggest: true, cancellationToken);
+            parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)), suggest: true, cancellationToken: cancellationToken);
         AddAttributedDiagnostics(obligation.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
         untakenOutcomes = UntakenByTarget(obligation);

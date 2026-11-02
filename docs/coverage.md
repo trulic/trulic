@@ -313,6 +313,19 @@ own, and the message names no caller row: a build has only its own rows'
 records, not the rows that took the outcome in an earlier build
 (`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`).
 
+The editor judges a function only once the rows of every function that
+calls it ran against the text the workspace holds, since any of them can
+take its outcomes. A caller's rows run when its file is open, and their
+answer is kept when its tab closes, while the workspace text is the text
+they ran; an edit of a caller's row re-judges the callee's open file
+(`CallerRowGatingTests.AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneWaits`,
+`CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile`).
+That is the limit of the editor's view: a function with a caller whose
+file has not been opened this session, or whose text changed on disk since
+its rows ran, shows no `TRULIC3005` until that file is opened, and
+`trulic compile` is the judge in the meantime. The rows Z3 names are asked
+once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRowsOnce`).
+
 Each `TRULIC3005` names the row that would take it. Z3 is asked for inputs
 that reach the outcome, small ones (within ±1000) first, and the message
 names the row they make, with `___` as its expected value:

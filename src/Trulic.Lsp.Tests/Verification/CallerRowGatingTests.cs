@@ -1,0 +1,185 @@
+using System.Collections.Concurrent;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Lsp.Verification;
+using Xunit;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+/// <summary>
+/// The editor judges a function's outcome obligation (TRULIC3005) only when
+/// the rows of every function that calls it ran against the current text
+/// (#1278 D, review N3): a caller's row credits the callee. Each case reads
+/// the callee file's whole TRULIC3005 list, which always holds the outcome
+/// of <c>Other</c> that no row takes, so an empty answer for <c>Clamp</c>
+/// cannot pass for a list that was never computed.
+/// <list type="bullet">
+/// <item>An open caller credits: Clamp owes only `n &gt; 100`.</item>
+/// <item>A caller whose tab closed keeps its report while the workspace
+/// text is the text it ran (review r4438957998): Clamp is still judged.</item>
+/// <item>A caller whose text changed since its report ran is stale: Clamp
+/// waits, and shows nothing.</item>
+/// <item>An edit of the caller's row refreshes the callee's file
+/// (review r4438958005), whose list then moves.</item>
+/// </list>
+/// </summary>
+public class CallerRowGatingTests
+{
+    private sealed class RecordingPublisher : ILiveDecorationPublisher
+    {
+        public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();
+        public void Publish(LiveDecorationsParams payload) => Notifications.Enqueue(payload);
+    }
+
+    // Clamp's own row takes neither then; Price's row takes `n < 0`; no row
+    // takes `n > 100`. Other has no caller, and no row takes its then.
+    private const string Lib = """
+        module Gate.Lib
+
+        pure Clamp(n: Integer): Integer
+          verify "clamp" {
+            (5) == 5
+          }
+        {
+          if (n < 0) {
+            return 0;
+          }
+          if (n > 100) {
+            return 100;
+          }
+          return n;
+        }
+
+        pure Other(n: Integer): Integer
+          verify "other" {
+            (1) == 1
+          }
+        {
+          if (n > 9) {
+            return 9;
+          }
+          return n;
+        }
+        """;
+
+    private const string App = """
+        module Gate.App
+
+        import Gate.Lib { Clamp }
+
+        pure Price(n: Integer): Integer
+          verify "price" {
+            (-3) == 0
+          }
+        {
+          return Clamp(n);
+        }
+        """;
+
+    private const string OtherOwed =
+        "TRULIC3005 (22,14): Other: then branch of `if (n > 9)` (line 22) is reached by no verify row. "
+        + "The inputs (n = 10) reach it: `trulic compile fix` adds the row `(10) == ___`, and the expected value is yours to state";
+
+    private const string HighOwed =
+        "TRULIC3005 (11,16): Clamp: then branch of `if (n > 100)` (line 11) is reached by no verify row. "
+        + "The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state";
+
+    private const string LowOwed =
+        "TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
+        + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
+
+    private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<ModuleDecl>>? closure = null) =>
+    [
+        .. coordinator.ExtraDiagnosticsForFile("lib.trulic", closure)
+            .Where(d => d.Code == "TRULIC3005")
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"),
+    ];
+
+    [Fact]
+    public async Task AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneWaits()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var lib = Parse(Lib);
+        var app = Parse(App);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+
+        // Open: Price's row takes `n < 0`.
+        await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+        Assert.Equal([HighOwed, OtherOwed], Owed(coordinator));
+
+        // Closed, with the workspace still holding the text Price's row ran.
+        await coordinator.OnDocumentClosedAsync("app.trulic");
+        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [lib, app];
+        await WaitUntilAsync(() => Owed(coordinator, Workspace).Length == 2);
+        Assert.Equal([HighOwed, OtherOwed], Owed(coordinator, Workspace));
+
+        // The workspace's Price changed on disk since its report ran.
+        var edited = Parse(App.Replace("(-3) == 0", "(-4) == 0", System.StringComparison.Ordinal));
+        System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
+        Assert.Equal([OtherOwed], Owed(coordinator, Edited));
+    }
+
+    [Fact]
+    public async Task AnEditOfTheCallersRow_RefreshesTheCalleesFile()
+    {
+        var publisher = new RecordingPublisher();
+        var refreshed = new ConcurrentQueue<string>();
+        using var coordinator = new LiveVerificationCoordinator(publisher, onResultsChanged: refreshed.Enqueue);
+        var lib = Parse(Lib);
+        var app = Parse(App);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+
+        // Price's row now takes `n > 100` instead of `n < 0`.
+        refreshed.Clear();
+        await coordinator.OnDocumentChangedAsync(
+            "app.trulic", Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
+
+        await WaitUntilAsync(() => refreshed.Contains("lib.trulic"));
+        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator));
+    }
+
+    /// <summary>
+    /// The rows each TRULIC3005 names are asked of Z3 once per text (review
+    /// N4): every diagnostics publish judges the obligation again, and a
+    /// publish over the same reports reads the rows it already has.
+    /// </summary>
+    [Fact]
+    public async Task ThePublishesOverTheSameText_AskZ3ForTheRowsOnce()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var lib = Parse(Lib);
+        var app = Parse(App);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+
+        var solves = coordinator.SuggestionSolves;
+        Assert.Equal([HighOwed, OtherOwed], Owed(coordinator));
+        Assert.Equal([HighOwed, OtherOwed], Owed(coordinator));
+        Assert.Equal(solves, coordinator.SuggestionSolves);
+    }
+
+    private static async Task WaitUntilAsync(System.Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+            await Task.Delay(20);
+        Assert.True(condition(), "Timed out waiting for the condition.");
+    }
+
+    private static ModuleDecl Parse(string source)
+    {
+        var (module, _) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        return module;
+    }
+}
