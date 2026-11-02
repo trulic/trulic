@@ -48,3 +48,29 @@ Reviewers inspect this evidence before repeating tests. Run additional checks
 only for a concrete gap, invalidated assumption, or reproduction. A compact
 summary is navigation to complete evidence, not a substitute for inspecting the
 relevant failures or proving that a gate completed.
+
+## Local CI gate
+
+Run the gate on the exact head that the PR will publish, after the local loop
+approves and after the rebase onto `origin/main`. Its purpose is that full CI
+on GitHub only confirms a result already seen locally.
+
+The workflow files under `.github/workflows/` are the source of truth. Read the
+`pull_request` jobs in `dotnet-tests.yml`, `analyzer.yml`, `extension.yml`, and
+`docs-drift.yml`, and run the steps of each job that the change can affect:
+
+- Build and test in Release (`-c Release`), not Debug. IL-reading gates can
+  differ between the two.
+- Set `TRULIC_GRIDS=sampled`, as CI does on a pull request.
+- Always run the `dotnet-tests.yml` `suites` job's test projects, and the
+  `workflow-gates` filter.
+- Run the analyzer, extension, docs-drift, and platform jobs
+  (`windows-collation`, `timezone`) when the change touches their inputs.
+
+Record the gate as one validation record per command, with the head SHA. A job
+that cannot run on this machine stays listed as not run, with the reason. Do
+not open the PR on a failed or partial gate; fix the failure first, or record
+a decision under the checkpoint mode to publish with the named gap. Decide
+yourself publishes with a gap only for a job that cannot run on this machine,
+and names it in the PR body. When a later edit invalidates part of the gate,
+rerun the affected part before the push.

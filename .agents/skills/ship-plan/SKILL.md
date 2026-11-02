@@ -1,6 +1,6 @@
 ---
 name: ship-plan
-description: Deliver an issue plan or existing PRs through implementation, bounded review, CI, and merge. Use when the user wants a plan shipped with controlled spending and scope growth for confirmed bugs.
+description: Deliver an issue plan or existing PRs through implementation, local review, CI, and merge. Use when the user wants a plan shipped with few GitHub Actions minutes, controlled spending, and every confirmed bug fixed.
 ---
 
 # Ship a plan
@@ -12,24 +12,33 @@ whether work continues; it never makes an unresolved defect safe to merge.
 ## Set the contract
 
 Use the user's existing decisions and authorization. State the defaults once
-and proceed; ask only about a missing decision that blocks the work.
+and proceed. Questions follow the [run modes](#choose-the-run-modes).
 
-A request to ship and merge covers the necessary branch pushes, PR creation,
-publication, and merge. An implementation-only request ends at local completion
-unless external work is also authorized. Respect any narrower user instruction.
-Explicit invocation authorizes the brief local-review PR summaries required
+A request to ship covers the necessary branch pushes, PR creation, and
+publication. Merge depends on the drive mode. An implementation-only request
+ends at local completion unless external work is also authorized. Respect any
+narrower user instruction.
+Explicit invocation authorizes the local-review line in the PR body required
 by the [review procedure](references/review.md). Other review requests and
 comments follow the existing messaging authorization; prepare their concrete
 content before asking for any missing permission.
 
-- One active builder, one combined independent reviewer, and no automatic
-  specialist panel. Parallelize a second build only when its files and
-  dependencies are independent and the expected saving justifies another worker.
-- Per PR: one complete review and, if code changes, one focused recheck.
-  Sources reviewing unchanged code share a pass, including after publication;
-  the limit counts reviewed code revisions, not reviewer count. **Review** below
-  allows one bounded correction and mechanical follow-through, and defines
-  when to stop.
+GitHub Actions minutes are a budget. Every job except `workflow-gates` skips
+on a draft, so full CI runs on each push after publication, and each Copilot
+review runs on Actions. Finish review and validation locally, and publish a
+head that CI only confirms.
+
+- One active builder, one independent reviewer, and no automatic specialist
+  panel. Parallelize a second build only when its files and dependencies are
+  independent and the expected saving justifies another worker.
+- Per PR: a local review loop of at most three rounds before the PR exists.
+  **Review** below defines the rounds, the extension to five, one bounded
+  correction batch after the loop, mechanical follow-through, and when to stop.
+  Sources reviewing unchanged code share a round; the limit counts reviewed
+  code revisions, not reviewer count.
+- Per PR: one Copilot request and one full CI run after publication are the
+  expected case. Another post-publication push needs a reason recorded in
+  `state.md`.
 - Run this workflow directly. Loading another orchestration or review skill
   must not silently add agents, bot requests, review rounds, or intake rituals.
   Honor any review sources the user or repository explicitly requires.
@@ -37,14 +46,58 @@ content before asking for any missing permission.
 Read the named issues, their comments, and the umbrella's acceptance criteria.
 Follow references only when they settle a requirement, decision, or dependency;
 record unresolved references instead of treating unread assumptions as settled.
-Check the owning code before grouping related requirements into a PR. Respect
+Check the owning code before grouping related requirements into a PR. Prefer
+one PR per plan item; stack only under [Stacked PRs](#stacked-prs). Respect
 the plan's build order and sequence changes to shared files.
 
 Record each PR's observable requirements, exclusions, expected subsystems,
 validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
-branch when adopting one, and authorization for push, review requests, and merge.
+branch when adopting one, authorization for push and review requests, and both
+run modes.
 Preserve an umbrella's extra completion criteria beyond its child issues.
+
+### Choose the run modes
+
+At plan start, before building, ask both questions in one dialog with the
+host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in
+Codex). Skip a question when the invoking request already answers it. Put the
+plan, its PRs, and any planned stack in the dialog.
+
+**Checkpoints during build and review:**
+
+- **Ask me:** stop at a checkpoint and ask with the question tool. Put the PR
+  link, the blocker, and the options with the recommendation first in the
+  question itself. Continue other ready work while the question waits.
+- **Decide yourself:** never ask. At each checkpoint, take the recommended
+  option, including a scope extension or a public-contract change, and record
+  the decision with its reason in `state.md`, the PR body, and the final
+  report.
+
+**Drive mode, after the review loop:**
+
+- **Drive to merged:** take each PR through the draft, Copilot, publication,
+  CI, and merge. Merge when the merge checks pass.
+- **Drive to ready:** do the same work, but stop at the merge checks. Never
+  merge or enter a merge queue. Hand off once, under
+  [Publish and finish](#publish-and-finish). For a stack, hand off only when
+  the entire stack is ready to merge.
+
+Both drive modes ask nothing. After a PR's loop approves, that PR's checkpoints
+use decide yourself, whatever the checkpoint mode.
+
+Recommend drive to ready when the plan changes a public contract or a Trulic
+soundness guarantee; otherwise recommend drive to merged. Recommend decide
+yourself only when the requirements are settled. If the host has no question
+tool or returns no answer, use ask me and drive to ready, and make each
+checkpoint a handoff. Record both modes in `state.md`; they hold for every PR
+in the plan and survive resumption.
+
+Decide yourself still stops for an explicit user spending limit, an action
+outside the authorization, and a second extension of the same PR's repair
+loop. Then mark that PR blocked, record the cause and the smallest next step,
+continue other items, and report it in the final handoff. A blocked PR is not
+filed as an issue.
 
 ## Keep scope stable
 
@@ -52,45 +105,43 @@ Complete necessary integration, regression tests, documentation, and required
 toolchain changes in the same PR. Prefer a small shared fix to repeated patches.
 Required work stays required even when it crosses another file or project.
 
-Fix confirmed bugs found during the work, including pre-existing bugs outside
-the original issue, when the expected behavior is established, the cause and
-repair are understood, and regression coverage is practical. A confirmed bug
-has a reproducible violation of a requirement, documented contract, or existing
-design invariant. A preference, speculative risk, or new behavior is not a bug.
-Honor explicit exclusions and narrower user scope.
+A confirmed bug has a reproducible violation of a requirement, documented
+contract, or existing design invariant, including a pre-existing bug outside
+the original issue. A preference, speculative risk, or new behavior is not a
+bug. Honor explicit exclusions and narrower user scope.
 
 Add each admitted bug to the requirements in `state.md`, with its evidence,
-expected behavior, affected owner, and validation plan. Announce the scope change
-and proceed without a new permission question when the repair is localized and
-fits the remaining budget and review allowance. Fix at the owner and audit
-consumers of the same wrong assumption. A small diff alone does not establish
-small risk. Keep necessary fixes in the same PR; use a separate planned PR for
-an independent fix when that makes review clearer, without resetting allowances.
+expected behavior, affected owner, and validation plan. Announce the scope
+change and proceed; a bug fix needs no permission question. When the cause is
+not yet understood, investigate it. Fix at the owner and audit consumers of
+the same wrong assumption. A small diff alone does not establish small risk.
 
-New features, public-contract changes, uncertain intended behavior, subsystem
-redesign, materially larger risk or validation work, or an exhausted explicit
-user budget requires a checkpoint. An exhausted repair allowance also requires
-a checkpoint unless the remaining work qualifies as
-[mechanical follow-through](#mechanical-follow-through).
-Present the reproduction, consequence, smallest complete repair, and added work;
-recommend a bounded scope extension. Do not silently defer a confirmed bug
-because it predates the change or lies outside the original file list.
+Fix every confirmed bug that the work finds, in this plan. Large work is not
+a reason to defer: put an independent fix in its own PR in the plan, and keep
+dependent fixes in the same PR. Do not file an issue for a bug, a review
+finding, a CI failure, or a gap in tests or documentation. Fix it.
 
-Every unfixed confirmed bug stays visible in `state.md` with its disposition:
-a pending scope decision, a planned fix with an owner and acceptance criteria,
-or an owner-approved deferral with a reason and durable tracking. Keep admitted
-fixes in the active plan until completed or explicitly moved to follow-up.
-Use a GitHub issue of type `Bug`, with reproducible evidence and source SHA,
-under the repository's defect
-and issue-tracker rules. Reuse an existing issue when appropriate. Issue creation
-still requires existing authorization; otherwise prepare the issue body and
-surface filing as a pending action. `deferred.md` is an index of these decisions
-and links, not closure. Suspicions need bounded investigation or an explicit
-unconfirmed status. Preferences do not become required fixes.
+Only an actual decision leaves the plan unresolved. A decision is a choice that
+the code, the issues, and the documentation do not settle: the intended
+behavior is uncertain, or valid designs or public contracts compete. Reaching
+the round budget or a large repair is not a decision.
 
-A bug that blocks a requested requirement or invalidates this PR's validation
-blocks completion; filing it does not satisfy the requirement. Independent bugs
-may move to an explicit follow-up without blocking an otherwise valid PR.
+- A decision that the plan needs goes to a checkpoint. Present the evidence,
+  the options, and the recommendation; the checkpoint mode decides whether to
+  ask or to take the recommendation. A new feature, a public-contract change,
+  a subsystem redesign, and an exhausted explicit user budget also go to a
+  checkpoint.
+- A decision that the plan does not need keeps the current behavior. Prepare
+  one issue of type `Decision` under the plan's artifacts, with the evidence,
+  the options, the recommendation, and the source SHA. List it in the report;
+  file it only with existing issue authorization.
+
+Investigate a suspicion until it is confirmed and fixed, or refuted with
+evidence. Preferences do not become required fixes, and they are not filed.
+
+Keep `state.md` current: each admitted fix with its owner PR and acceptance
+criteria, and each open decision with its checkpoint or prepared issue.
+`deferred.md` lists only prepared decision issues.
 
 ## Choose the smallest complete fix
 
@@ -122,7 +173,7 @@ Editing agents use separate worktrees. Each worker brief includes:
 - Its role, assigned worktree and branch, pinned base and head, and state-file
   path. Preserve an adopted PR's existing branch.
 - Requirement IDs, scope, validation commands or evidence, authorized actions,
-  spent review passes, correction allowance, and any user budget.
+  spent review rounds, the ledger, correction allowance, and any user budget.
 - Links to the applicable instructions. Every worker reads **Set the contract**,
   **Keep scope stable**, **Choose the smallest complete fix**, and **Build** in
   this skill. Builders and reviewers also read **Review** and its procedure.
@@ -130,15 +181,22 @@ Editing agents use separate worktrees. Each worker brief includes:
   Before work, verify the checkout and read the named instructions and current
   state. Report a mismatch before editing or taking an external action.
 
-Use explicit Codex worker models: `gpt-5.6-sol` at medium effort for builds and
-combined reviews, `gpt-5.6-terra` at low effort for bounded extraction. Reserve
-`gpt-6-astra` for a named hard decision after cheaper investigation fails.
-Honor user model choices; use available equivalents and disclose substitutions.
-Recommend Sol for routine coordination, but do not silently change the user's
-session model or create another coordinator to imitate a model switch.
+Use explicit Codex worker models: `gpt-5.6-sol` at medium effort for builds,
+`gpt-6.1-sol` at high effort for every review round, and `gpt-5.6-terra` at low
+effort for bounded extraction. Reserve `gpt-6-astra` for a named hard decision
+after cheaper investigation fails. In T3 Code, resolve the reviewer with
+`orchestrator_capabilities` and start it with `delegate_task` (`role: "review"`,
+provider `codex`, `reasoningEffort: "high"`). Outside T3, use a native subagent
+that runs that model. If no route runs the reviewer model, report the blocker;
+do not substitute another reviewer model. Honor user model choices; for other
+roles, use available equivalents and disclose substitutions. Recommend Sol for
+routine coordination, but do not silently change the user's session model or
+create another coordinator to imitate a model switch.
 
 Spawn with `fork_turns: "none"` and a brief pointing to the relevant files.
-Reuse the builder and reviewer on follow-up work. Workers finish their assigned
+Reuse the builder on follow-up work. Reuse the reviewer when the host can resume
+it; otherwise start a fresh reviewer per round with the round-1 brief, the
+ledger, and the delta. Workers finish their assigned
 phase, report, and become idle; they do not monitor CI or spawn review panels.
 Completion messages contain only the head SHA, requirement coverage, validation
 record links, blockers, and next action. Keep detailed findings in the worker's
@@ -153,30 +211,53 @@ additional tests only to resolve a concrete concern.
 
 For Trulic changes, use AGENTS.md for required documentation, schema, extension,
 dogfooding, and mutation coverage. Determine those obligations from the planned
-behavior before building. When PR creation is authorized, open a draft after
-local validation; otherwise prepare its contents. Keep an adopted PR on its
-existing branch. Use the repository's PR format.
+behavior before building. A push to a branch without a PR starts no CI: the
+workflows trigger only on pull request events and on `main`. Push such a branch
+whenever a worker needs it, but open the PR only after the local review loop approves and the
+[local CI gate](references/validation.md#local-ci-gate) passes on the same head.
+When PR creation is not authorized, prepare its contents. Keep an adopted PR on
+its existing branch, and do not push to it until the loop approves. Use the
+repository's PR format.
 
 ## Review
 
-Read [the review procedure](references/review.md) when the first PR is ready.
-It defines the combined review, bot cadence, dispositions, and final checks.
+Read [the review procedure](references/review.md) when the first build passes
+local validation. It defines the loop brief, severities, ledger, Copilot
+cadence, dispositions, and final checks.
 
-The first review covers the complete diff against the pinned base and agreed
-requirements. Batch fixes, then use the same reviewer for one recheck of the
-delta, affected behavior, and prior findings. The procedure defines one expected
-source list per phase and the order for prerequisite repairs and review batches.
-Reviews of unchanged code in a later phase stay in the same pass; another
-changed head needing review uses another pass, except for mechanical
-follow-through below. Status messages do not count as passes.
+### Local review loop
 
-After the focused recheck, allow one bounded correction batch without another
-owner decision when the cause and fix are understood, affected behavior is
-localized, and validation is identified. It must fit the agreed scope, existing
-design, authorization, and remaining user budget. Record the reason, change,
-and validation before editing, then have the same reviewer check the delta.
-This allowance also covers an eligible CI fix; it is shared across all phases
-and is consumed once, even if its verification fails.
+Review before the PR exists. Do not push to a PR during the loop.
+
+- Round 1 covers the complete diff against the pinned base and the agreed
+  requirements. Later rounds check only changed code, affected behavior, and
+  open findings.
+- The default budget is three rounds. Extend to five only for security, data
+  loss, concurrency, or a Trulic soundness guarantee while a `blocker` or
+  `should` stays open with evidence, or when the user asks.
+- Batch each round's fixes, validate them, then start the next round. Stop
+  early when a round returns only nits. Declined nits and comment, doc, or
+  format-only fixes need no new round.
+- The loop ends approved when the reviewer approves the current behavior diff,
+  no `blocker` or `should` is open, and the builder has no concern of its own.
+- The loop ends stuck when a finding stays disputed after two replies, or the
+  budget ends. Budget end is not approval; use the checkpoint below.
+
+Fight scope growth in every round. Answer a finding with the smallest fix,
+prefer deleting or narrowing code, and decline out-of-scope work in one line.
+Do not agree with a finding only to end the loop. Status messages do not count
+as rounds.
+
+### Correction batch
+
+After the loop approves, allow one bounded correction batch without another
+owner decision. It is for the Copilot findings, a CI failure, or a defect found
+later. The cause and fix must be understood, affected behavior localized, and
+validation identified. It must fit the agreed scope, existing design,
+authorization, and remaining user budget. Record the reason, change, and
+validation before editing, then have the reviewer check only the delta. This
+allowance is shared across all phases and is consumed once, even if its
+verification fails.
 
 ### Mechanical follow-through
 
@@ -197,7 +278,7 @@ A small diff alone does not qualify a change as mechanical.
 Batch the remaining mechanical edits, record their source of truth and exact
 scope in `state.md`, and apply them without another permission question. Run the
 checks affected by the edit. Have the existing reviewer verify the exact delta
-as completion of the current finding, without consuming another review pass,
+as completion of the current finding, without consuming another review round,
 requesting another bot review, or resetting spent allowances. Preserve mandatory
 review obligations and any explicit user spending limit.
 
@@ -207,17 +288,21 @@ below. Do not turn successive substantive repairs into mechanical follow-through
 
 ### Checkpoint for further repairs
 
-After the correction allowance, first apply the mechanical follow-through rule.
+After a stuck loop or a spent correction allowance, first apply the mechanical
+follow-through rule.
 For other work, distinguish a known localized correction from a failed repair,
 an uncertain cause, or design expansion. Stop that PR's repair loop and
 present the exact remaining defect, evidence, spent allowance, and smallest
 repair plus validation and review needed. Recommend a bounded extension for a
 known fix; propose investigation for an uncertain cause. Do not stop with only
 "review budget exhausted" or defer the defect to a report. Use at most one
-specialist for an unresolved question. Get the owner's decision on additional
-work before restarting; unaffected items can proceed. Splitting, replacing an
-agent, or starting a fresh session preserves spent review passes, the correction
+specialist for an unresolved question. Get the decision on additional work under the checkpoint mode before
+restarting; unaffected items can proceed. Splitting, replacing an
+agent, or starting a fresh session preserves spent review rounds, the correction
 allowance, and any user budget. Record an explicit extension with its limit.
+In ask me mode, ask with the question tool so the thread shows that it waits.
+In decide yourself mode, and after the PR's loop approves, take the
+recommendation instead and record it.
 
 The cap is a checkpoint, not permission to waive review or merge defects.
 Do not chase successive clean verdicts from every source after every push.
@@ -229,19 +314,26 @@ trigger. Consume completed reports, compare their SHAs with the current head,
 and take the next authorized action in the same turn unless the user asks only
 for information or pauses the work:
 
-- Build complete: collect the expected review sources.
-- Review complete: send unresolved findings to the builder within the repair
-  allowance or mechanical follow-through rule, or apply publication checks
-  and publish.
+- Build complete: start the next local review round.
+- Round complete: send open findings to the builder within the round budget,
+  or, after approval, rebase, run the local CI gate, open the draft, and
+  request Copilot.
+- Copilot review complete: apply one correction batch if needed, then apply
+  publication checks and publish.
 - Published reviews and required CI complete: apply merge checks and merge.
 
 Continue through ready transitions until the plan is complete or a specific
 prerequisite remains pending. Do not end with a status-only handoff when the
 next action is authorized and its prerequisites are satisfied. Name any pending
-recheck by reviewer, assigned delta, and reviewed/target SHAs; a completed
+review round by reviewer, assigned delta, and reviewed/target SHAs; a completed
 reviewer's idle state is not work in progress.
 
-Use agent completions and host-supported event or scheduled wakeups. Fetch
+Use agent completions and host-supported event or scheduled wakeups. Watch an
+open PR with one watcher: `watch_pull_request` in T3 Code, or one long wait
+command under the Monitor tool elsewhere. Never write a polling or `sleep` loop.
+Only the coordinator that owns the PR watches it; call `unwatch_pull_request`
+before a handoff or a question. When an event needs no action, end the turn
+without a message. Fetch
 minimal PR state after a relevant event or a due reconciliation. Read logs only
 for a current-head failure. A timer belongs outside model inference; repeated
 short waits, status prompts, and unchanged tracker reads spend the budget.
@@ -254,8 +346,9 @@ Say explicitly whether monitoring is active, what can wake it, and what needs
 manual resumption. Never promise an automatic wakeup the host cannot deliver.
 
 Keep `state.md` to current requirements, item stages, SHAs, worker IDs, expected
-review sources by phase, spent passes and correction allowance, evidence links,
-blockers, and the next event. Link validation records instead of duplicating
+review sources by phase, spent rounds, the finding ledger, correction allowance,
+post-publication pushes with their reasons, evidence links, blockers, and the
+next event. Link validation records instead of duplicating
 results. Move completed detail to `history.md`. On resumption, read current state
 and changed evidence first; open history only for a named unresolved question.
 A summary must retain every unresolved requirement and finding, but need not
@@ -270,17 +363,79 @@ the worker and review limits above bound overhead without an intake budget quiz.
 
 ## Publish and finish
 
-Apply the procedure's publication checks, publish the draft, then activate its
-published-phase review sources and obtain green required CI on the current head.
-Apply the separate merge checks after those sources complete. Fix genuine CI
-failures within the same scope and review allowance. Inspect changed behavior
-before merge, including behavior changed by a CI fix. A confirmed infrastructure
-failure gets one retry; repeated failure becomes a blocker rather than an
-unattended retry loop.
+Before opening the draft, rebase locally onto the current `origin/main`, then
+run the local CI gate on the rebased head. This avoids a rebase push after
+publication. Apply the procedure's publication checks, publish the draft, then
+activate its published-phase review sources and obtain green required CI on the
+current head. Apply the separate merge checks after those sources complete.
 
-Merge when the checks pass and the user's authorization covers merge. Retain
-that authorization across the run. Otherwise prepare the concrete merge result
-and ask once. Finish the plan against its recorded acceptance criteria and
-report delivered work, deferred findings, validation, and available usage.
+After publication, every push runs full CI. Batch all fixes into one push, and
+run the affected local checks before it. Fix genuine CI failures within the
+same scope and correction allowance; reproduce a failure locally before pushing
+its fix. Inspect changed behavior before merge, including behavior changed by a
+CI fix. A confirmed infrastructure failure gets one retry; repeated failure
+becomes a blocker rather than an unattended retry loop.
+
+Do not rebase only because the PR is behind `main`. Rebase and push again only
+for a conflict, or when base commits after the last green run touch this PR's
+files or the code it depends on. Check that integration locally first.
+
+In drive to merged, merge when the checks pass. Never use `--admin` or another
+bypass. Retain the chosen mode across the run, including after a resumption.
+In drive to ready, never merge. Before the handoff, fetch and check the live PR
+head, base, checks, reviews, and mergeability, then report one state: ready to
+merge, waiting for a required approval, or blocked with the cause and what it
+needs. Leave the PR open and unmerged, and unwatch it before the handoff.
+
+Finish the plan against its recorded acceptance criteria. Report delivered
+work, fixes added during the work, prepared decision issues, validation,
+review rounds and model, post-publication
+pushes and CI runs, and available usage.
 Release, publish, or other external actions need their own existing authority;
 the skill itself grants none.
+
+## Stacked PRs
+
+Stack only when you have to. Every PR costs at least one full CI run and one
+Copilot review, and a stack costs one per layer. Put dependent work for one
+plan item in one PR. Stack only when one of these holds:
+
+- A lower layer must merge before the upper work can finish, for example
+  because another item or the owner needs it in `main` first.
+- One PR would be too large to review well, and the split follows a real
+  dependency, such as a shared type below its consumers.
+
+Record the reason in `state.md`. Independent items are separate PRs on `main`,
+not a stack.
+
+When you stack, use GitHub's native stacked pull requests through the
+`gh stack` extension (`gh extension install github/gh-stack`). Do not build a
+stack by hand with manual base branches, retargeting, or `git rebase --onto`,
+and do not link a stack by hand in the GitHub UI. Exit code 9 means stacks are
+not enabled for the repository; report that blocker.
+
+Each layer's PR shows only its own diff against the layer below. CI that runs
+for pull requests to `main` runs on every layer, and `main`'s branch rules apply
+to every layer. So each published layer costs a full CI run on every push.
+
+- Create layers with `gh stack init` and `gh stack add`. Run the local review
+  loop on each layer's own diff. Run the local CI gate on each layer's head.
+- When every layer has passed both, run `gh stack submit --auto`, which opens
+  new PRs as drafts. Request Copilot once per layer.
+- After a lower layer changes, run `gh stack rebase --upstack` locally, then one
+  `gh stack push`. A clean cascade is a base change, not a new review round,
+  and does not re-request Copilot. Review conflict resolutions and changed
+  assumptions as code changes.
+- Do not run `gh stack sync` or `gh stack rebase` only because `main` moved.
+  The main skill's rebase rule applies to the whole stack.
+- Publish the layers together when all of them are ready, then merge them with
+  one `gh stack merge <top PR> --squash`. The merge is all-or-nothing, so no
+  layer is rebased and rerun between merges. Drive to merged covers this
+  command. In drive to ready, hand off the stack once, when every layer is
+  published and passes the merge checks; do not hand off layer by layer.
+- Merge a lower part first only when the upper work needs it in `main`, or the
+  upper layers cannot be ready in this run. Use `gh stack merge <PR>` for that
+  part, and keep the upper layers as drafts. In drive to ready, the stack
+  cannot pass that point without a merge; hand off the lower part as ready and
+  name the upper layers as waiting on it. GitHub rebases them after the merge, and
+  their later publication is their one full CI run.
