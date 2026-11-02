@@ -25,13 +25,16 @@ namespace Trulic.Verification;
 /// mutation could not tell the two apart. The blank keeps the build red
 /// (TRULIC2002) until the author states the value.
 /// <para>A row is suggested only when every input has a literal form a row
-/// can write (whole numbers, <c>Decimal</c>, <c>Boolean</c>, <c>String</c>,
-/// and aliases of those) and the function takes no capability. When no
-/// such input is found, no row is suggested and TRULIC3005 says so: the
-/// body holds a form the encoder does not model (a <c>table</c>, a
-/// relational match pattern such as <c>&lt; 0</c>, a match without a closing
-/// arm), Z3 does not decide the question, or a value has no literal (a
-/// <c>String</c> the encoder knows only by equality).</para>
+/// can write and the function takes no capability: a whole number, a
+/// <c>Decimal</c> or a <c>Boolean</c> as Z3 gives it; a union input as the
+/// payload-free variant whose recogniser holds (<c>Light.Green</c>); and a
+/// <c>String</c> the question reads only by equality with other String
+/// inputs, or not at all, as letters that keep the model's equalities
+/// (<see cref="OutcomeReachability.ModelInput"/>). When no such input is
+/// found, no row is suggested and TRULIC3005 says so. Over the root system
+/// the main cause is a body the encoder stops in before the outcome: a
+/// <c>String</c> literal, which it refuses (ADR-0028), or a
+/// <c>table</c>.</para>
 /// <para><see cref="Plan"/> is the one insertion both surfaces apply:
 /// <c>trulic compile fix</c> (<see cref="Rewrite"/>) and the editor's quick
 /// fix.</para>
@@ -95,17 +98,27 @@ public static class RowSuggestion
 
     /// <summary>The inputs and the row, or null when an input has no literal.</summary>
     private static (string Inputs, string Row)? Spell(
-        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyDictionary<string, string> values)
+        FunctionDecl fn, ModuleAnalysis analysis, IReadOnlyDictionary<string, OutcomeReachability.ModelInput> values)
     {
         var literals = new List<string>();
         foreach (var parameter in fn.Params)
         {
-            if (!values.TryGetValue(parameter.Name, out var text)) return null;
+            if (!values.TryGetValue(parameter.Name, out var input)) return null;
             var baseType = analysis.BaseTypeName(parameter.Type);
-            // The encoder knows a String only by equality, so an element of
-            // its opaque sort names no characters a row could write and still
-            // reach the outcome.
-            if (text.StartsWith(SmtTypeMapping.OpaqueSortPrefix, StringComparison.Ordinal)) return null;
+            if (input.Variant is { } variant)
+            {
+                // The union as this module names it, and the variant the
+                // model's recogniser picks.
+                literals.Add($"{baseType}.{variant}");
+                continue;
+            }
+            var text = input.Text;
+            // An element of an opaque sort names no value a row could write,
+            // except a String the question reads only by equality with other
+            // String inputs: a letter per element keeps every equality.
+            if (text.StartsWith(SmtTypeMapping.OpaqueSortPrefix, StringComparison.Ordinal)
+                && !(input.ByEqualityOnly && baseType == "String"))
+                return null;
             if (EquivalenceWitness.Read(text, baseType) is not { } value
                 || EquivalenceWitness.Literal(value, baseType) is not { } literal)
                 return null;

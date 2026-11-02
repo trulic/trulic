@@ -340,6 +340,12 @@ internal sealed partial class SmtEncoder
         return Mentions(term, rounded, new HashSet<uint>());
     }
 
+    /// <summary>That <paramref name="subject"/>, a value of
+    /// <paramref name="union"/>, is its variant <paramref name="variant"/>:
+    /// the recogniser a match arm reads.</summary>
+    internal BoolExpr Recognises(Expr subject, string union, string variant) =>
+        (BoolExpr)_ctx.MkApp(_exprEncoder.RecogniserFor(subject, union, variant), subject);
+
     /// <summary>Whether <paramref name="axiom"/> states only what a rounded
     /// value is (<see cref="SmtExprEncoder.StatesRoundingOnly"/>).</summary>
     internal bool StatesRoundingOnly(BoolExpr axiom) => _exprEncoder.StatesRoundingOnly(axiom);

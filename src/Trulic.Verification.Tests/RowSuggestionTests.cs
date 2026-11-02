@@ -369,6 +369,177 @@ public sealed class RowSuggestionTests : IDisposable
             (output.Applied, output.Output));
     }
 
+    private static string[] Rows(VerifyRun run) =>
+        [.. run.SuggestedRows.Select(r => $"{r.Target} {r.Key.Line}:{r.Key.Column}:{r.Key.Kind}#{r.Key.OutcomeId} {r.Row}")];
+
+    /// <summary>
+    /// A union input is written as its variant, <c>Light.Green</c>: the
+    /// variant whose recogniser holds in Z3's model (review item 6, widened
+    /// speller).
+    /// </summary>
+    [Fact]
+    public void AUnionInput_IsWrittenAsTheVariantThatReachesTheOutcome()
+    {
+        var run = Run("""
+            module Probe.Suggest
+
+            union Light {
+                Red
+                Amber
+                Green
+            }
+
+            pure Go(l: Light): Integer
+                verify "go" {
+                    (Light.Red) == 0
+                }
+            {
+                return match l {
+                    Red => 0
+                    Amber => 1
+                    Green => 2
+                };
+            }
+
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 16:9 Go: arm `Amber => 1` (line 16) is reached by no verify row. "
+                + "The inputs (l = Light.Amber) reach it: `trulic compile fix` adds the row `(Light.Amber) == ___`, "
+                + "and the expected value is yours to state",
+                "TRULIC3005 17:9 Go: arm `Green => 2` (line 17) is reached by no verify row. "
+                + "The inputs (l = Light.Green) reach it: `trulic compile fix` adds the row `(Light.Green) == ___`, "
+                + "and the expected value is yours to state",
+            ],
+            Errors(run));
+        Assert.Equal(
+            [
+                "Probe.Suggest.Go 14:12:Match#1 (Light.Amber) == ___",
+                "Probe.Suggest.Go 14:12:Match#2 (Light.Green) == ___",
+            ],
+            Rows(run));
+
+        // The rows compile and take the arms once their values are stated.
+        var source = File.ReadAllText(Path.Combine(_dir, "Module.trulic"));
+        var output = Assert.Single(RowSuggestion.Rewrite([source]));
+        Assert.Equal(
+            (1, source.Replace(
+                "        (Light.Red) == 0\n",
+                "        (Light.Red) == 0\n        (Light.Amber) == ___\n        (Light.Green) == ___\n",
+                StringComparison.Ordinal)),
+            (output.Applied, output.Output));
+        var stated = output.Output
+            .Replace("(Light.Amber) == ___", "(Light.Amber) == 1", StringComparison.Ordinal)
+            .Replace("(Light.Green) == ___", "(Light.Green) == 2", StringComparison.Ordinal);
+        Assert.Empty(Run(stated).Diagnostics);
+    }
+
+    /// <summary>
+    /// A parameter the decision does not read takes any value of its type:
+    /// a union one a payload-free variant, a String one a letter (review
+    /// item 6, e13 <c>Go2</c> and e6 <c>L8</c>).
+    /// </summary>
+    [Fact]
+    public void AParameterTheDecisionDoesNotRead_IsWrittenAsAnyValueOfItsType()
+    {
+        var run = Run("""
+            module Probe.Suggest
+
+            union Light {
+                Red
+                Green
+            }
+
+            pure Go2(l: Light, s: String, n: Integer): Integer
+                verify "go" {
+                    (Light.Red, "x", 0) == 0
+                }
+            {
+                if (n > 3) {
+                    return 1;
+                }
+                return 0;
+            }
+
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 13:16 Go2: then branch of `if (n > 3)` (line 13) is reached by no verify row. "
+                + "The inputs (l = Light.Red, s = \"A\", n = 4) reach it: `trulic compile fix` adds the row "
+                + "`(Light.Red, \"A\", 4) == ___`, and the expected value is yours to state",
+            ],
+            Errors(run));
+        Assert.Equal(["Probe.Suggest.Go2 13:5:If#1 (Light.Red, \"A\", 4) == ___"], Rows(run));
+    }
+
+    /// <summary>
+    /// Strings the decision compares with each other are written as letters
+    /// that keep the model's equalities. A String compared with a literal
+    /// still gets no row: the encoder refuses a String literal (ADR-0028).
+    /// </summary>
+    [Fact]
+    public void StringInputsComparedWithEachOther_AreWrittenAsLettersThatKeepTheirEquality()
+    {
+        var run = Run("""
+            module Probe.Suggest
+
+            pure Same(a: String, b: String): Integer
+                verify "same" {
+                    ("x", "y") == 0
+                }
+            {
+                if (a == b) {
+                    return 1;
+                }
+                return 0;
+            }
+
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 8:17 Same: then branch of `if (a == b)` (line 8) is reached by no verify row. "
+                + "The inputs (a = \"A\", b = \"A\") reach it: `trulic compile fix` adds the row "
+                + "`(\"A\", \"A\") == ___`, and the expected value is yours to state",
+            ],
+            Errors(run));
+        Assert.Equal(["Probe.Suggest.Same 8:5:If#1 (\"A\", \"A\") == ___"], Rows(run));
+    }
+
+    /// <summary>
+    /// A String whose length the decision reads gets no row: the model's
+    /// length belongs to no string a letter spells.
+    /// </summary>
+    [Fact]
+    public void AStringInputTheDecisionReadsOtherwiseThanByEquality_GetsNoRow()
+    {
+        var run = Run("""
+            module Probe.Suggest
+
+            pure Long(s: String): Integer
+                verify "long" {
+                    ("x") == 0
+                }
+            {
+                if (s.Length > 3) {
+                    return 1;
+                }
+                return 0;
+            }
+
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 8:23 Long: then branch of `if (s.Length > 3)` (line 8) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            ],
+            Errors(run));
+        Assert.Empty(Rows(run));
+    }
+
     /// <summary>A failed row takes no outcome, so the outcomes it would take
     /// are named too: no row is added until the rows pass.</summary>
     [Fact]
