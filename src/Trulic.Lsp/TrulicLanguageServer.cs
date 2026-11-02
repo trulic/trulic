@@ -452,9 +452,14 @@ public static class TrulicLanguageServer
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
                 coordinator.RunDiagnosticsForFile(uri))));
             // Dead outcomes (TRULIC3022, #1276), as the file's DeadOutcomes
-            // entries last found them on the proof lane.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
-                coordinator.DeadOutcomeDiagnosticsForFile(uri))));
+            // entries last found them on the proof lane, greyed over the
+            // whole dead code at the configured severity. A code set to
+            // "none" is silenced here as everywhere: nothing is published.
+            var deadOutcomes = new List<(CompilerDiagnostic, Trulic.Compiler.Ast.SourceLocation?)>();
+            foreach (var finding in coordinator.DeadOutcomeFindingsForFile(uri))
+                if (Configured([finding.Diagnostic]) is [var configured])
+                    deadOutcomes.Add((configured, finding.End));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDeadOutcomes(deadOutcomes));
         }
 
         // A written type the compiler would infer is greyed, with no code:

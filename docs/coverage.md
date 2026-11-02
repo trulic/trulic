@@ -260,6 +260,12 @@ quick fix on the diagnostic makes the same removal as `trulic compile fix`
 `DeadOutcomeRemovalTests.Plan_LiftsAMultiLineLiveSide_ToTheIndentOfTheIf_AsTheEditorWritesIt`).
 It is not offered once the function has changed since Z3 answered
 (`DeadOutcomeLiveTests.QuickFix_IsNotOffered_OnceTheFunctionChangedSinceZ3Answered`).
+The editor fades the dead code: the diagnostic spans the whole outcome (the
+branch body, the match arm, the guard condition, or the code after an `if` to
+the end of its block) and is tagged `Unnecessary`, at the severity
+`trulic.json` gives the code; a code set to `"none"` shows nothing
+(`DeadOutcomeRuleTests.AFindingSpansTheWholeDeadOutcome_ForEachKindOfOutcome`,
+`DeadOutcomeLiveTests.DeadElse_IsGreyedOverTheWholeElseBody_AtTheConfiguredSeverity`).
 
 **The mix.** The engine counts each function's outcomes per evidence kind
 (`FunctionCoverage.Mix`) and sums them per module

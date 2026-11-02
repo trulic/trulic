@@ -297,6 +297,103 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
     }
 
+    /// <summary>Each finding's span, from its diagnostic's location to the
+    /// end of the dead code, with the text it covers, one per line.</summary>
+    private static string Spans(string source)
+    {
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+        string Text(Compiler.Ast.SourceLocation from, Compiler.Ast.SourceLocation? to)
+        {
+            if (to is null) return "(no end)";
+            var covered = new System.Collections.Generic.List<string>();
+            for (var line = from.Line; line <= to.Line; line++)
+            {
+                var text = lines[line - 1];
+                var start = line == from.Line ? from.Column - 1 : 0;
+                var end = line == to.Line ? to.Column - 1 : text.Length;
+                covered.Add(text[start..end].Trim());
+            }
+            return string.Join(" ", covered.Where(c => c.Length > 0));
+        }
+        return string.Join("\n", DeadOutcomeRule.Run([module]).Findings.Select(f =>
+            $"{f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column}-{f.End?.Line}:{f.End?.Column} "
+            + Text(f.Diagnostic.Location, f.End)));
+    }
+
+    [Fact]
+    public void AFindingSpansTheWholeDeadOutcome_ForEachKindOfOutcome()
+    {
+        // The editor greys this span (#1276): the else body, the then body,
+        // the code after an `if` to the end of its block, the match arm, and
+        // the guard condition.
+        Assert.Equal(
+            Lines(
+                "14:12-16:6 { return 0; }",
+                "12:16-17:6 { if (n > 5) { return 7; } return 0; }",
+                "15:3-16:1 return 0;",
+                "11:12-11:18 n < 10",
+                "12:5-12:11 _ => 0"),
+            string.Join("\n",
+                Spans(DeadElseSource),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      } else {
+                        if (n < 0) {
+                          if (n > 5) {
+                            return 7;
+                          }
+                          return 0;
+                        }
+                        return 1;
+                      }
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      }
+                      if (n >= 0) {
+                        return 1;
+                      }
+                      return 0;
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Size(n: Integer): Integer
+                      verify "sizes" {
+                        (12) == 2
+                        (3) == 1
+                      }
+                    {
+                      return match n {
+                        _ when n >= 10 => 2
+                        _ when n < 10 => 1
+                        _ => 0
+                      };
+                    }
+                    """)));
+    }
+
     [Fact]
     public async System.Threading.Tasks.Task ACancelledRun_StopsTheQueryItHasInFlight()
     {

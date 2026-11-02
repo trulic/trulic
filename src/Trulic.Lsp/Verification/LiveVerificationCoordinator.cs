@@ -545,10 +545,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// found in <paramref name="filePath"/>, as <c>trulic compile</c> reports
     /// them, for the server to merge into <c>textDocument/publishDiagnostics</c>.
     /// </summary>
-    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath)
+    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath) =>
+        [.. DeadOutcomeFindingsForFile(filePath).Select(f => f.Diagnostic)];
+
+    /// <summary>
+    /// The findings behind <see cref="DeadOutcomeDiagnosticsForFile"/>, each
+    /// with the span of its dead code (<see cref="DeadOutcomeRule.Finding.End"/>),
+    /// which the server greys.
+    /// </summary>
+    public IReadOnlyList<DeadOutcomeRule.Finding> DeadOutcomeFindingsForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings).Select(f => f.Diagnostic)];
+        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings)];
     }
 
     /// <summary>

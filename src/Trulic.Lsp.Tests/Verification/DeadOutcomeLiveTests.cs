@@ -100,6 +100,37 @@ public class DeadOutcomeLiveTests
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
     }
 
+    /// <summary>The whole published diagnostic, on one line.</summary>
+    private static string Whole(LspDiagnostic d) =>
+        $"{d.Code?.String} {d.Source} {d.Severity} "
+        + $"({d.Range.Start.Line},{d.Range.Start.Character})-({d.Range.End.Line},{d.Range.End.Character}) "
+        + $"tags=[{string.Join(",", d.Tags ?? [])}] {d.Message}";
+
+    [Fact]
+    public async Task DeadElse_IsGreyedOverTheWholeElseBody_AtTheConfiguredSeverity()
+    {
+        // The editor fades dead code (Unnecessary) over the outcome itself,
+        // the else body from `{` to `}`, and keeps the squiggle the
+        // configured severity gives it. A code set to "none" is silenced, so
+        // nothing is published for it, greyed or not.
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, DeadElse);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        string Published() => Whole(Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome));
+
+        Assert.Equal("TRULIC3022 trulic Error (13,15)-(15,9) tags=[Unnecessary] " + Message, Published());
+        workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.Warning);
+        Assert.Equal("TRULIC3022 trulic Warning (13,15)-(15,9) tags=[Unnecessary] " + Message, Published());
+        workspace.ProjectConfig = Lowered(Trulic.Compiler.Config.ConfigSeverityOverride.None);
+        Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri),
+            d => d.Code?.String == DiagnosticCodes.UnreachableOutcome
+                || d.Tags?.Contains(DiagnosticTag.Unnecessary) == true);
+    }
+
     private static Trulic.Compiler.Config.TrulicProjectConfig Lowered(Trulic.Compiler.Config.ConfigSeverityOverride severity) =>
         Trulic.Compiler.Config.TrulicProjectConfig.Empty with
         {
