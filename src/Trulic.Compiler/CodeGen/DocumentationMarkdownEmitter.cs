@@ -392,44 +392,57 @@ public static class DocumentationMarkdownEmitter
         if (tags.Count > 0)
             WriteTagsSection(sb, tags);
 
-        var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
-        if (types.Count > 0)
-            WriteTypesSection(sb, module.Name, types, config, verificationStatus, inferredOf);
-
-        var traits = module.Declarations.OfType<TraitDecl>().ToList();
-        if (traits.Count > 0)
-            WriteTraitsSection(sb, traits);
-
-        var unions = module.Declarations.OfType<UnionDecl>().ToList();
-        if (unions.Count > 0)
-            WriteUnionsSection(sb, unions, diagnostics, config, module.Name, verificationStatus, inferredOf);
-
-        var enums = module.Declarations.OfType<EnumDecl>().ToList();
-        if (enums.Count > 0)
-            WriteEnumsSection(sb, enums);
-
-        var errors = module.Declarations.OfType<ErrorDecl>().ToList();
-        if (errors.Count > 0)
-            WriteErrorsSection(sb, errors,
-                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
-
         // A field machine's states resolve through the module's imports, as
         // the generated IsTerminal resolves them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
-        var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
-        if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
-
-        var entities = module.Declarations.OfType<EntityDecl>().ToList();
-        if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
-
-        var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        if (functions.Count > 0)
+        var obligations = module.Declarations.OfType<FunctionDecl>().Any()
+            ? ContractValidator.ObligationsOf(module, visibleModules).ToDictionary(o => o.Function, StringComparer.Ordinal)
+            : [];
+        void WriteDeclarations(DeclarationHeadings headings)
         {
-            var obligations = ContractValidator.ObligationsOf(module, visibleModules)
-                .ToDictionary(o => o.Function, StringComparer.Ordinal);
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, callerCredit);
+            List<T> Shown<T>() where T : AstNode =>
+                module.Declarations.OfType<T>().Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
+
+            var types = Shown<TypeAliasDecl>();
+            if (types.Count > 0)
+                WriteTypesSection(sb, headings, module.Name, types, config, verificationStatus, inferredOf);
+
+            var traits = Shown<TraitDecl>();
+            if (traits.Count > 0)
+                WriteTraitsSection(sb, headings, traits);
+
+            var unions = Shown<UnionDecl>();
+            if (unions.Count > 0)
+                WriteUnionsSection(sb, headings, unions, diagnostics, config, module.Name, verificationStatus, inferredOf);
+
+            var enums = Shown<EnumDecl>();
+            if (enums.Count > 0)
+                WriteEnumsSection(sb, headings, enums);
+
+            var errors = Shown<ErrorDecl>();
+            if (errors.Count > 0)
+                WriteErrorsSection(sb, headings, errors,
+                    visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
+
+            var shapes = Shown<ShapeDecl>();
+            if (shapes.Count > 0)
+                WriteShapesSection(sb, headings, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
+
+            var entities = Shown<EntityDecl>();
+            if (entities.Count > 0)
+                WriteEntitiesSection(sb, headings, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
+
+            var functions = Shown<FunctionDecl>();
+            if (functions.Count > 0)
+                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, callerCredit);
+        }
+
+        WriteDeclarations(DeclarationHeadings.Public);
+        if (module.Declarations.Any(d => VisibilityRules.Of(d) == Visibility.Private))
+        {
+            sb.Append("## Private\n\n");
+            sb.Append("Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.\n\n");
+            WriteDeclarations(DeclarationHeadings.PrivateOnes);
         }
 
         WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
@@ -440,6 +453,30 @@ public static class DocumentationMarkdownEmitter
     // -------------------------------------------------------------------------
     // Sections
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// How one group of a module page's declarations is headed (#1247). The
+    /// public ones get one <c>##</c> heading per kind. The private ones follow
+    /// under the page's <c>## Private</c>, and each one's <c>###</c> heading
+    /// names <c>private</c> and its kind. Every declaration keeps a
+    /// <c>###</c> heading, which the HTML page reads as its block
+    /// (<see cref="DocumentationHtmlEmitter.DeclarationName"/>).
+    /// </summary>
+    private sealed record DeclarationHeadings(bool Private)
+    {
+        public static readonly DeclarationHeadings Public = new(false);
+        public static readonly DeclarationHeadings PrivateOnes = new(true);
+
+        public bool Shows(Visibility? visibility) => (visibility == Visibility.Private) == Private;
+
+        public void Section(StringBuilder sb, string title)
+        {
+            if (!Private) sb.Append("## ").Append(title).Append("\n\n");
+        }
+
+        /// <summary>What a type's heading puts before its name.</summary>
+        public string TypeLead(string keyword) => Private ? "private " + keyword + " " : "";
+    }
 
     private static void WriteTagsSection(StringBuilder sb, List<TagDecl> tags)
     {
@@ -461,13 +498,13 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static void WriteTypesSection(
-        StringBuilder sb, string moduleName, List<TypeAliasDecl> types,
+        StringBuilder sb, DeclarationHeadings headings, string moduleName, List<TypeAliasDecl> types,
         TrulicProjectConfig config, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
-        sb.Append("## Types\n\n");
+        headings.Section(sb, "Types");
         foreach (var t in types)
         {
-            sb.Append("### `").Append(t.Name).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("type")).Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
             sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
             if (t.Checks.Count > 0)
@@ -527,12 +564,12 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteTraitsSection(StringBuilder sb, List<TraitDecl> traits)
+    private static void WriteTraitsSection(StringBuilder sb, DeclarationHeadings headings, List<TraitDecl> traits)
     {
-        sb.Append("## Traits\n\n");
+        headings.Section(sb, "Traits");
         foreach (var t in traits)
         {
-            sb.Append("### `").Append(t.Name).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("trait")).Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
             if (t.Fields.Count > 0)
                 WriteFieldsTable(sb, t.Fields);
@@ -540,13 +577,13 @@ public static class DocumentationMarkdownEmitter
     }
 
     private static void WriteUnionsSection(
-        StringBuilder sb, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
+        StringBuilder sb, DeclarationHeadings headings, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
         string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
-        sb.Append("## Unions\n\n");
+        headings.Section(sb, "Unions");
         foreach (var u in unions)
         {
-            sb.Append("### `").Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("union")).Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             WriteDoc(sb, u.Doc);
             // A case named by a type (#1241, D8) is listed first, by the name
             // a pattern and the wire tag use, before the inline cases.
@@ -564,12 +601,12 @@ public static class DocumentationMarkdownEmitter
     /// discriminant column shows the host numbering an unwritten member takes,
     /// so the stored value a reader sees is the one the emitted enum has.
     /// </summary>
-    private static void WriteEnumsSection(StringBuilder sb, List<EnumDecl> enums)
+    private static void WriteEnumsSection(StringBuilder sb, DeclarationHeadings headings, List<EnumDecl> enums)
     {
-        sb.Append("## Enums\n\n");
+        headings.Section(sb, "Enums");
         foreach (var en in enums)
         {
-            sb.Append("### `").Append(en.Name).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("enum")).Append(en.Name).Append("`\n\n");
             WriteDoc(sb, en.Doc);
             sb.Append("| Member | Value | Wire string | Description |\n");
             sb.Append("|---|---|---|---|\n");
@@ -594,13 +631,13 @@ public static class DocumentationMarkdownEmitter
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
     private static void WriteErrorsSection(
-        StringBuilder sb, List<ErrorDecl> errors,
+        StringBuilder sb, DeclarationHeadings headings, List<ErrorDecl> errors,
         IReadOnlyList<FunctionDecl> functions)
     {
-        sb.Append("## Errors\n\n");
+        headings.Section(sb, "Errors");
         foreach (var e in errors)
         {
-            sb.Append("### `").Append(e.Name).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("error")).Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             // #380: render the effective surface — declared variants plus any
             // codegen injects (Unexpected) — marking the injected
@@ -616,12 +653,12 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+    private static void WriteShapesSection(StringBuilder sb, DeclarationHeadings headings, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
-        sb.Append("## Shapes\n\n");
+        headings.Section(sb, "Shapes");
         foreach (var s in shapes)
         {
-            sb.Append("### `").Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("shape")).Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
             WriteDoc(sb, s.Doc);
             WriteTypeLevelTags(sb, s.Tags);
             if (s.TraitImpls.Count > 0)
@@ -642,12 +679,12 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+    private static void WriteEntitiesSection(StringBuilder sb, DeclarationHeadings headings, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
-        sb.Append("## Entities\n\n");
+        headings.Section(sb, "Entities");
         foreach (var e in entities)
         {
-            sb.Append("### `").Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
+            sb.Append("### `").Append(headings.TypeLead("entity")).Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             WriteTypeLevelTags(sb, e.Tags);
             if (e.TraitImpls.Count > 0)
@@ -757,9 +794,9 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
+    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
     {
-        sb.Append("## Functions\n\n");
+        headings.Section(sb, "Functions");
         foreach (var f in functions)
         {
             // #406 / ADR-0017: verify-row literals supplied for a
@@ -770,13 +807,18 @@ public static class DocumentationMarkdownEmitter
             // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
             var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type.Format()}"));
             var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{f.ReturnType.Format()}";
-            // ADR-0005: render the `public` modifier for host-callable externs,
-            // matching the source form; bare externs are library-internal.
-            var visibilityPrefix = f.Kind == FunctionKind.Extern && f.IsPublic ? "public " : "";
+            // The modifier as the source writes it: `public` on a host-callable
+            // extern (ADR-0005), `private` on a private function (#1247).
+            var visibilityPrefix = f.Visibility switch
+            {
+                Visibility.Public when f.Kind == FunctionKind.Extern => "public ",
+                Visibility.Private => "private ",
+                _ => "",
+            };
             sb.Append("### `").Append(visibilityPrefix).Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
               .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(returnPart).Append("`\n\n");
 
-            if (f.Kind == FunctionKind.Extern && !f.IsPublic)
+            if (f.Visibility == Visibility.Internal)
                 sb.Append("_(internal — not host-callable)_\n\n");
 
             WriteDoc(sb, f.Doc);

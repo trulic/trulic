@@ -18,6 +18,7 @@ ModuleDecl @1:1-46:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      Visibility: Public
     [1] UnionDecl @8:1-46:2
       Name: "PostStatus"
       TypeParams: []
@@ -40,6 +41,7 @@ ModuleDecl @1:1-46:3
           Doc: <null>
       Doc: DocComment @7:1-7:60
         Text: "A post's lifecycle, declared on the state type (#744)."
+      Visibility: Public
       TypeCases: []
       Transitions: TransitionsBlock @14:3-45:4
         TargetField: <null>

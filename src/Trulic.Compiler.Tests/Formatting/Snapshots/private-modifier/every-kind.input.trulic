@@ -1,0 +1,44 @@
+module Test.Formatter.Private
+
+/// Cents never leave this module.
+private   type Cents: Integer
+  check value >= 0 rejects "negative"
+
+private shape Box {
+    Size: Integer
+}
+
+private entity Order {
+  OrderId: Uuid
+}
+
+private union Light { Red
+  Green }
+
+private enum Level {
+  Low
+  High
+}
+
+private error Oops {
+  Bad
+}
+
+private trait Named {
+  Name: String
+}
+
+private pure Helper(n: Integer): Integer { return n + 1; }
+
+private contextual Stamp(n: Integer): Integer
+{
+  return n;
+}
+
+pure Visible(n: Integer): Integer
+  verify "through the helper" {
+    (1) == 2
+  }
+{
+  return Helper(n);
+}

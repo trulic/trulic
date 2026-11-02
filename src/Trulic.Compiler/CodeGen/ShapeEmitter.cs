@@ -67,7 +67,7 @@ public static class ShapeEmitter
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public sealed record {name}{typeParamStr}(");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
@@ -116,8 +116,8 @@ public static class ShapeEmitter
         }
 
         sb.AppendLine("}");
-        EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
-        EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
+        EmitExampleCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        EmitRejectionCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -131,6 +131,7 @@ public static class ShapeEmitter
     internal static void EmitExampleCompanion(
         StringBuilder sb,
         string name,
+        Visibility visibility,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<ExampleBlock> examples,
         IReadOnlyList<FieldDecl> fields,
@@ -143,7 +144,7 @@ public static class ShapeEmitter
         sb.AppendLine();
         sb.AppendLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public static partial class {name}");
+        sb.AppendLine($"{visibility.CSharpAccessibility()} static partial class {name}");
         sb.AppendLine("{");
         foreach (var example in examples)
         {
@@ -169,7 +170,7 @@ public static class ShapeEmitter
     /// part carries it (<paramref name="hasExamples"/>) this part does not.
     /// </summary>
     internal static void EmitRejectionCompanion(
-        StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
+        StringBuilder sb, string name, Visibility visibility, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
         bool hasExamples)
     {
         if (typeParams.Count == 0 || checks.Count == 0)
@@ -184,7 +185,7 @@ public static class ShapeEmitter
         sb.AppendLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
         if (!hasExamples)
             sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public static partial class {name}");
+        sb.AppendLine($"{visibility.CSharpAccessibility()} static partial class {name}");
         sb.AppendLine("{");
         sb.Append(members);
         sb.AppendLine("}");

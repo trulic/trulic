@@ -182,12 +182,15 @@ public static class DocumentationHtmlEmitter
     /// <summary>The word <c>data-missing</c> holds for any unmet obligation, so <c>missing:</c> alone matches.</summary>
     private const string UnmetObligation = "obligations";
 
-    private static readonly string[] DeclarationKeywords = ["public ", "extern ", "pure ", "contextual "];
+    private static readonly string[] DeclarationKeywords =
+        ["private ", "public ", "extern ", "pure ", "contextual ", "type ", "trait ", "union ", "enum ", "error ", "shape ", "entity "];
 
     /// <summary>
     /// The declared name a level-3 heading of a module page names: the code
-    /// span's identifier after any <c>public</c>, <c>extern</c>, <c>pure</c> or
-    /// <c>contextual</c> keyword, or null for a heading that names none.
+    /// span's identifier after its modifier and keyword (<c>private</c>,
+    /// <c>public</c>, <c>extern</c>, <c>pure</c>, <c>contextual</c>, or the
+    /// kind a private type's heading names), or null for a heading that names
+    /// none.
     /// </summary>
     internal static string? DeclarationName(string rawHeading)
     {
@@ -313,7 +316,7 @@ public static class DocumentationHtmlEmitter
             line("<tbody>");
             foreach (var (module, function) in externs)
                 line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function.Name)}</td>"
-                    + $"<td>{(function.IsPublic ? "public" : "internal")}</td><td>{Reason(function.Because)}</td></tr>");
+                    + $"<td>{function.Visibility.DocName()}</td><td>{Reason(function.Because)}</td></tr>");
             line("</tbody>");
             line("</table>");
         }

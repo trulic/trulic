@@ -37,6 +37,11 @@ internal sealed partial class DocBuilder
     }
 
     private static Doc T(string s) => Doc.Text(s);
+
+    /// <summary>The <c>private </c> a private declaration's header starts with.</summary>
+    private static string PrivatePrefix(Visibility visibility) =>
+        visibility == Visibility.Private ? "private " : "";
+
     private static bool IsBlankEntry(Doc d) => ReferenceEquals(d, Doc.Nil);
 
     // -------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Trulic.Compiler.Ast;
 using Trulic.Verification.Internal;
 using Policy = Trulic.Verification.MutationPolicy;
 
@@ -154,12 +155,12 @@ internal static class MutationOutcomePolicy
     };
 
     /// <summary>Whether a variant result surfaces the per-declaration
-    /// contract diagnostic (an indistinguishable variant on a public
-    /// declaration).</summary>
+    /// contract diagnostic (an indistinguishable variant on any declaration
+    /// but a library-internal extern, <see cref="Visibility.Internal"/>).</summary>
     public static bool SurfacesContractDiagnostic(
-        MutationVariantOutcome outcome, bool isPublicDeclaration) =>
+        MutationVariantOutcome outcome, Visibility visibility) =>
         Policy.MutationPolicyFunctions.SurfacesContractDiagnostic(
-            ToPolicy(outcome), isPublicDeclaration);
+            ToPolicy(outcome), isLibraryInternalExtern: visibility == Visibility.Internal);
 
     /// <summary>The C#-vocabulary outcome translated back onto its policy
     /// value — the inverse of <see cref="FromPolicy(Policy.MutationOutcome)"/>,

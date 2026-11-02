@@ -176,7 +176,7 @@ internal static class MutationGate
         foreach (var v in survivors)
         {
             if (!MutationPolicyAdapter.SurfacesContractDiagnostic(
-                    v.Outcome, IsPublicDeclaration(baseline, v.Variant.TargetFqn)))
+                    v.Outcome, baseline.Locate(v.Variant.TargetFqn)?.Function?.Visibility ?? Visibility.Public))
             {
                 continue;
             }
@@ -489,11 +489,6 @@ internal static class MutationGate
         v.ExecutedRowCount > 0
             ? $"{v.ExecutedRowCount} oracle row(s) ran and passed"
             : $"no oracle row reaches the edited site ({v.OracleRowCount} row(s) in its oracle)";
-
-    /// <summary>Whether the mutated declaration is public. Only a bare
-    /// (non-<c>public</c>) <c>extern</c> is library-internal.</summary>
-    private static bool IsPublicDeclaration(MutationBaseline baseline, string targetFqn) =>
-        baseline.Locate(targetFqn)?.Function?.IsPublic ?? true;
 
     private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
         baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;

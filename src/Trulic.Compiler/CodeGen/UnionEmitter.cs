@@ -41,7 +41,7 @@ public static class UnionEmitter
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            rechecked: ExpressionEmitter.DeclarationVerifies(decl));
+            rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility);
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ public static class UnionEmitter
         // carries a converter.
         if (decl.TypeParams.Count == 0)
             sb.AppendLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
-        sb.AppendLine($"public readonly struct {self} : {string.Join(", ", baseTypes)}");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly struct {self} : {string.Join(", ", baseTypes)}");
         sb.AppendLine("{");
         sb.AppendLine("    private readonly object? _value;");
         sb.AppendLine("    private readonly int _case;");
@@ -252,7 +252,7 @@ public static class UnionEmitter
         var converterParams = typeParams;
         sb.AppendLine();
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public sealed class {name}WireForm{converterParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} sealed class {name}WireForm{converterParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
         sb.AppendLine("{");
         if (parsers is not null)
         {
@@ -370,7 +370,8 @@ public static class UnionEmitter
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
         return EmitAbstractUnion(
-            decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs);
+            decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
+            visibility: decl.Visibility);
     }
 
     private static string EmitAbstractUnion(
@@ -381,7 +382,8 @@ public static class UnionEmitter
         bool isDomainEvent,
         string? extraMembers,
         IReadOnlyDictionary<string, string>? docCrefs,
-        bool rechecked = false)
+        bool rechecked = false,
+        Visibility visibility = Visibility.Public)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -396,7 +398,7 @@ public static class UnionEmitter
             baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
+        sb.AppendLine($"{visibility.CSharpAccessibility()} abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();

@@ -42,8 +42,7 @@ public static class FunctionEmitter
             : paramStr;
         if (entryChecked.Count > 0)
         {
-            var access = decl.Kind == FunctionKind.Extern && !decl.IsPublic ? "internal" : "public";
-            sb.AppendLine($"    {access} static {returnType} {decl.Name}({paramStr})");
+            sb.AppendLine($"    {decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})");
             sb.AppendLine("    {");
             EmitEntryCheck(sb, decl, entryChecked, emitsType is not null, context, "        ");
             var args = decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name));
@@ -58,7 +57,7 @@ public static class FunctionEmitter
         // implementation so no exception can escape the boundary.
         if (decl.Kind == FunctionKind.Extern)
         {
-            var access = entryChecked.Count > 0 ? "internal" : decl.IsPublic ? "public" : "internal";
+            var access = entryChecked.Count > 0 ? "internal" : decl.Visibility.CSharpAccessibility();
             var implReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
             var implName = $"{decl.Name}__Impl";
             sb.AppendLine($"    private static partial {implReturnType} {implName}({paramStr});");
@@ -72,7 +71,7 @@ public static class FunctionEmitter
 
         sb.AppendLine(entryChecked.Count > 0
             ? $"    internal static {returnType} {bodyName}({bodyParamStr})"
-            : $"    public static {returnType} {decl.Name}({paramStr})");
+            : $"    {decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
         // Emit body, gathering the branchId → source-span table for coverage

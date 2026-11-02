@@ -34,7 +34,7 @@ public static class EnumEmitter
 
         var sb = new StringBuilder();
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
-        sb.AppendLine($"public enum {decl.Name}");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} enum {decl.Name}");
         sb.AppendLine("{");
         foreach (var member in decl.Members)
         {
@@ -54,7 +54,7 @@ public static class EnumEmitter
         sb.AppendLine("/// holds no members, so they live beside it.");
         sb.AppendLine("/// </summary>");
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public static class {EmittedTypeNames.ForEnumBoundary(decl.Name)}");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForEnumBoundary(decl.Name)}");
         sb.AppendLine("{");
         EmitFormat(sb, decl);
         sb.AppendLine();

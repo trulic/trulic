@@ -759,7 +759,7 @@ public sealed class ContractValidator
         return functions.Select(func =>
         {
             var (happyPathCount, verifiedRejections) = TallyRows(func);
-            var required = (int)ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(func.IsPublic);
+            var required = (int)ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(func.Visibility.IsImportable());
             // A clause that lists channels counts kinds, a landing's included (#751).
             if (ChannelObligationsOf(func, analysis, conversions) is { } judged)
             {
@@ -843,7 +843,7 @@ public sealed class ContractValidator
         // outcome of the body is taken is judged after the rows ran
         // (OutcomeObligationRule, TRULIC3005).
         if (func.Body is not null
-            && ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(func.IsPublic, happyPathCount)
+            && ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(func.Visibility.IsImportable(), happyPathCount)
                 is ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath)
         {
             _diagnostics.Add(new Diagnostic(

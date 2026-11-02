@@ -27,6 +27,8 @@ public class AstDumpGoldenTests
     [InlineData("union-transitions")]
     // NFD identifiers: every AST name must be the canonical NFC value (#579).
     [InlineData("unicode-identifiers")]
+    // `private` on every kind that takes it, with its span (#1247).
+    [InlineData("private-modifier")]
     public void Ast_MatchesGolden(string fixture)
     {
         // Normalize to LF so spans and verbatim-captured text (e.g. rationale

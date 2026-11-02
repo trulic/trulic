@@ -100,7 +100,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildTypeAlias(TypeAliasDecl t)
     {
-        var header = T("type " + t.Name + ": " + TypeRefText(t.BaseType));
+        var header = T(PrivatePrefix(t.Visibility) + "type " + t.Name + ": " + TypeRefText(t.BaseType));
         var specs = t.Checks.Select(BuildCheckClause)
             .Concat(t.VerifyBlocks.Select(v => BuildVerifyBlock(v, VerifyInputStyle.Function)))
             .ToList();
@@ -118,7 +118,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildShape(ShapeDecl s)
     {
-        var header = T("shape " + s.Name + FormatTypeParams(s.TypeParams) + FormatTraitImpls(s.TraitImpls));
+        var header = T(PrivatePrefix(s.Visibility) + "shape " + s.Name + FormatTypeParams(s.TypeParams) + FormatTraitImpls(s.TraitImpls));
         var members = ShapeMembers(s.Fields, s.Checks, s.Transitions, s.Examples, s.ImplementBlocks);
         var body = BracedMembers(header, s.Location.Line, members, s.End?.Line ?? s.Location.Line);
         return WithDocAndTags(s.Doc, s.Tags, body);
@@ -129,7 +129,7 @@ internal sealed partial class DocBuilder
         var identity = e.ExplicitIdentityFields is { Count: > 0 } ids
             ? "(" + string.Join(", ", ids) + ")"
             : string.Empty;
-        var header = T("entity " + e.Name + FormatTypeParams(e.TypeParams) + identity + FormatTraitImpls(e.TraitImpls));
+        var header = T(PrivatePrefix(e.Visibility) + "entity " + e.Name + FormatTypeParams(e.TypeParams) + identity + FormatTraitImpls(e.TraitImpls));
         var members = ShapeMembers(e.Fields, e.Checks, e.Transitions, e.Examples, e.ImplementBlocks);
         var body = BracedMembers(header, e.Location.Line, members, e.End?.Line ?? e.Location.Line);
         return WithDocAndTags(e.Doc, e.Tags, body);
@@ -199,7 +199,7 @@ internal sealed partial class DocBuilder
         var typeCases = u.TypeCases.Count == 0
             ? ""
             : "(" + string.Join(", ", u.TypeCases.Select(c => c.Format())) + ")";
-        var header = T("union " + u.Name + FormatTypeParams(u.TypeParams) + typeCases);
+        var header = T(PrivatePrefix(u.Visibility) + "union " + u.Name + FormatTypeParams(u.TypeParams) + typeCases);
         // A union of type cases alone has no brace (#1241, D8).
         if (u.TypeCases.Count > 0 && u.Variants.Count == 0)
             return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), header);
@@ -214,7 +214,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildEnum(EnumDecl en)
     {
-        var header = T("enum " + en.Name);
+        var header = T(PrivatePrefix(en.Visibility) + "enum " + en.Name);
         var members = en.Members
             .Select(m => new MemberItem(EffectiveTopLine(m), m.Location.Line, () => BuildEnumMember(m)))
             .ToList();
@@ -235,7 +235,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildError(ErrorDecl e)
     {
-        var header = T("error " + e.Name);
+        var header = T(PrivatePrefix(e.Visibility) + "error " + e.Name);
         var members = e.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
@@ -269,7 +269,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildTrait(TraitDecl tr)
     {
-        var header = T("trait " + tr.Name);
+        var header = T(PrivatePrefix(tr.Visibility) + "trait " + tr.Name);
         var members = tr.Fields
             .Select(f => new MemberItem(EffectiveTopLine(f), f.Location.Line, () => BuildField(f)))
             .ToList();

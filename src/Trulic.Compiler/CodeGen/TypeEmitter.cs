@@ -60,7 +60,7 @@ public static class TypeEmitter
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         var rechecked = ExpressionEmitter.AliasRechecks(decl);
-        sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : ""));
         sb.AppendLine("{");
         EmitValueMember(sb, decl, name, baseType, boxValue);

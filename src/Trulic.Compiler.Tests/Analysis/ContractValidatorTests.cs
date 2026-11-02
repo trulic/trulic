@@ -426,7 +426,7 @@ public class ContractValidatorTests
     [Fact]
     public void PrivateFunction_WithoutRows_OwesNoRowOfItsOwn()
     {
-        var func = MakeFunction("Helper", null, EmptyBlock()) with { IsPublic = false };
+        var func = MakeFunction("Helper", null, EmptyBlock()) with { Visibility = Visibility.Private };
 
         Assert.Empty(ValidateModule(func));
     }

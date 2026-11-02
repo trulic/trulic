@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Ast;
 using Trulic.Verification.Mutation;
 using Xunit;
 using Policy = Trulic.Verification.MutationPolicy;
@@ -82,25 +83,31 @@ public sealed class MutationGatePolicyTests
     [Fact]
     public void SurfacesContractDiagnostic_FullOutcomeByVisibilityGrid()
     {
-        // Derived axis (every C# outcome value), expectation from the subject:
-        // ONLY Indistinguishable-on-public surfaces TRULIC3017.
+        // Derived axes (every C# outcome value, every visibility), expectation
+        // from the subject: ONLY Indistinguishable surfaces TRULIC3017, on a
+        // public or a private declaration (a private function's callers' rows
+        // are its oracle, #1278), never on a library-internal extern.
         var outcomes = Enum.GetValues<MutationVariantOutcome>();
-        var surfaced = new List<(MutationVariantOutcome, bool)>();
+        var visibilities = Enum.GetValues<Visibility>();
+        var surfaced = new List<(MutationVariantOutcome, Visibility)>();
         foreach (var outcome in outcomes)
         {
-            foreach (var isPublic in new[] { true, false })
+            foreach (var visibility in visibilities)
             {
-                if (MutationOutcomePolicy.SurfacesContractDiagnostic(outcome, isPublic))
-                    surfaced.Add((outcome, isPublic));
+                if (MutationOutcomePolicy.SurfacesContractDiagnostic(outcome, visibility))
+                    surfaced.Add((outcome, visibility));
             }
         }
 
-        var only = Assert.Single(surfaced);
-        Assert.Equal((MutationVariantOutcome.Indistinguishable, true), only);
-        // Exact grid size: 8 outcomes × 2 visibilities were assessed. A new
-        // outcome value fails here until the policy mapping (and this count)
-        // is extended deliberately.
+        Assert.Equal(
+            [(MutationVariantOutcome.Indistinguishable, Visibility.Public),
+             (MutationVariantOutcome.Indistinguishable, Visibility.Private)],
+            surfaced);
+        // Exact grid size: 8 outcomes × 3 visibilities were assessed. A new
+        // value on either axis fails here until the policy mapping (and these
+        // counts) is extended deliberately.
         Assert.Equal(8, outcomes.Length);
+        Assert.Equal(3, visibilities.Length);
     }
 
     [Fact]

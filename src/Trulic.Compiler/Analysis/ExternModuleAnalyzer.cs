@@ -71,7 +71,7 @@ public static class ExternModuleAnalyzer
                         // The exported surface should publish test vectors that
                         // pin the bundled impl. A vector-less `public extern`
                         // warns (TRULIC3014); bare internal externs are exempt.
-                        if (fn.IsPublic && fn.VerifyBlocks.Count == 0)
+                        if (fn.Visibility == Visibility.Public && fn.VerifyBlocks.Count == 0)
                         {
                             diagnostics.Add(new Diagnostic(
                                 DiagnosticCodes.ExternMissingTestVectors,
@@ -81,7 +81,7 @@ public static class ExternModuleAnalyzer
                                 fn.Location));
                         }
                         // A blank reason records nothing, so it is no reason.
-                        if (fn.IsPublic && string.IsNullOrWhiteSpace(fn.Because))
+                        if (fn.Visibility == Visibility.Public && string.IsNullOrWhiteSpace(fn.Because))
                         {
                             diagnostics.Add(new Diagnostic(
                                 DiagnosticCodes.ExternMissingJustification,

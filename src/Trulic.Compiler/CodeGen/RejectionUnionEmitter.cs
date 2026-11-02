@@ -21,14 +21,15 @@ internal static class RejectionUnionEmitter
     /// It converts implicitly from each owner's type, and <c>From</c> takes any
     /// rejection a callee hands on, a union of another call included.
     /// </summary>
-    public static string Emit(string name, IReadOnlyList<Group> groups, string summary, string indent)
+    public static string Emit(
+        string name, IReadOnlyList<Group> groups, string summary, string indent, string accessibility = "public")
     {
         var sb = new StringBuilder();
         var i1 = indent + "    ";
         var i2 = i1 + "    ";
         var i3 = i2 + "    ";
         sb.AppendLine($"{indent}/// <summary>{CommonEmitter.EscapeXmlText(summary)}</summary>");
-        sb.AppendLine($"{indent}public abstract record {name} : {EmittedTypeNames.IRejectionUnion}");
+        sb.AppendLine($"{indent}{accessibility} abstract record {name} : {EmittedTypeNames.IRejectionUnion}");
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{i1}private {name}() {{ }}");
         sb.AppendLine();

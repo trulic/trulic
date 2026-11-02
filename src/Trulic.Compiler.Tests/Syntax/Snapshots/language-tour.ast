@@ -50,6 +50,7 @@ ModuleDecl @1:1-195:3
           Because: "orders can't be negative"
       Doc: DocComment @29:1-29:35
         Text: "Non-negative monetary amount."
+      Visibility: Public
       VerifyBlocks: []
     [4] TypeAliasDecl @33:1-34:74
       Name: "Quantity"
@@ -75,6 +76,7 @@ ModuleDecl @1:1-195:3
                 RawValue: "must be positive"
           Because: <null>
       Doc: <null>
+      Visibility: Public
       VerifyBlocks: []
     [5] TraitDecl @41:1-43:2
       Name: "Billable"
@@ -89,6 +91,7 @@ ModuleDecl @1:1-195:3
           Default: <null>
       Doc: DocComment @40:1-40:50
         Text: "Anything priceable carries a monetary total."
+      Visibility: Public
     [6] UnionDecl @50:1-57:2
       Name: "OrderStatus"
       TypeParams: []
@@ -121,6 +124,7 @@ ModuleDecl @1:1-195:3
           Doc: <null>
       Doc: DocComment @49:1-49:44
         Text: "Possible lifecycle states of an order."
+      Visibility: Public
       TypeCases: []
       Transitions: <null>
     [7] EnumDecl @60:1-65:2
@@ -144,6 +148,7 @@ ModuleDecl @1:1-195:3
           Doc: <null>
       Doc: DocComment @59:1-59:56
         Text: "How a customer pays, as a closed set of constants."
+      Visibility: Public
     [8] ErrorDecl @67:1-71:2
       Name: "OrderError"
       Variants: [2]
@@ -189,6 +194,7 @@ ModuleDecl @1:1-195:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      Visibility: Public
     [9] ShapeDecl @78:1-87:2
       Name: "LineItem"
       TypeParams: []
@@ -237,6 +243,7 @@ ModuleDecl @1:1-195:3
       ImplementBlocks: []
       Doc: DocComment @77:1-77:28
         Text: "A line item in a cart."
+      Visibility: Public
     [10] EntityDecl @93:1-116:2
       Name: "Order"
       TypeParams: []
@@ -408,6 +415,7 @@ ModuleDecl @1:1-195:3
       ImplementBlocks: []
       ExplicitIdentityFields: <null>
       Doc: <null>
+      Visibility: Public
     [11] FunctionDecl @123:1-135:2
       Kind: Pure
       Name: "CanCancel"
@@ -505,7 +513,7 @@ ModuleDecl @1:1-195:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [12] UnionDecl @137:1-139:2
       Name: "OrderEvent"
       TypeParams: []
@@ -523,6 +531,7 @@ ModuleDecl @1:1-195:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      Visibility: Public
       TypeCases: []
       Transitions: <null>
     [13] FunctionDecl @145:1-156:2
@@ -607,7 +616,7 @@ ModuleDecl @1:1-195:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [14] UnionDecl @163:1-166:2
       Name: "AuditEvent"
       TypeParams: []
@@ -637,6 +646,7 @@ ModuleDecl @1:1-195:3
           Doc: DocComment @164:3-164:78
             Text: "Records contact with a customer; the address legitimately carries PII."
       Doc: <null>
+      Visibility: Public
       TypeCases: []
       Transitions: <null>
     [15] FunctionDecl @169:1-175:2
@@ -702,7 +712,7 @@ ModuleDecl @1:1-195:3
         [0] TagApplication @169:42-169:49
           Name: "Public"
           Args: []
-      IsPublic: true
+      Visibility: Public
     [16] ShapeDecl @181:1-195:2
       Name: "OrderCount"
       TypeParams: []
@@ -841,6 +851,7 @@ ModuleDecl @1:1-195:3
       Tags: []
       ImplementBlocks: []
       Doc: <null>
+      Visibility: Public
   Rationale: RationaleBlock @8:1-12:2
     Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."
   IsExtern: false

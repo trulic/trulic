@@ -83,7 +83,7 @@ public static class OutcomeObligationRule
                     .Distinct()
                     .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
                     .ToList();
-                switch (Obligation.ObligationPolicyFunctions.JudgeRun(fn.IsPublic, covered.RowsThatRanBody, untaken.Count))
+                switch (Obligation.ObligationPolicyFunctions.JudgeRun(fn.Visibility.IsImportable(), covered.RowsThatRanBody, untaken.Count))
                 {
                     case Obligation.HappyPathObligation.Variants.MissingHappyPath:
                         findings.Add(new Finding(i, target, null, new CompilerDiagnostic(

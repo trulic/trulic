@@ -197,6 +197,8 @@
 | TRULIC2173 | SureLandingFailure |
 | TRULIC2174 | SourcePatternBindingsDiffer |
 | TRULIC2175 | MemberSpelling |
+| TRULIC2176 | PrivateDeclarationImported |
+| TRULIC2177 | InconsistentVisibility |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

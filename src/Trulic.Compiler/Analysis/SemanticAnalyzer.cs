@@ -779,6 +779,20 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 29: the `private` modifier (#1247). A declaration other modules
+        // reach names no private type (TRULIC2177), and no name here resolves
+        // to another module's private declaration where no rule has refused
+        // it yet (TRULIC2176).
+        foreach (var module in rewrittenModules)
+        {
+            var analysis = analyses.For(module);
+            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.InconsistentVisibility(module, analysis));
+            var refusedAt = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Diagnostic.Location));
+            AddModuleDiagnostics(module.Name, VisibilityAnalyzer.PrivateReferences(module, analysis, refusedAt));
+        }
+
         // The typing pass builds each module's table once (#1241) and every
         // phase reads it. Its errors stand at the holes, except in a root
         // where another rule has already reported the cause.

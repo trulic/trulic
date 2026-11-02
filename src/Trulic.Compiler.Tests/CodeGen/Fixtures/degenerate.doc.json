@@ -1,5 +1,5 @@
 {
-  "version": "0.29",
+  "version": "0.30",
   "modules": [
     {
       "name": "Test.Degenerate",
@@ -9,6 +9,7 @@
       "types": [
         {
           "name": "Code",
+          "visibility": "public",
           "baseType": "String",
           "checks": [
             {
@@ -25,6 +26,7 @@
       "unions": [
         {
           "name": "Mode",
+          "visibility": "public",
           "variants": [
             {
               "name": "Sole"
@@ -43,6 +45,7 @@
       "shapes": [
         {
           "name": "Tiny",
+          "visibility": "public",
           "fields": [
             {
               "name": "Id",
@@ -58,6 +61,7 @@
         {
           "name": "Identity",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Tiny",
           "obligations": {
             "summary": "Happy paths 0/1",

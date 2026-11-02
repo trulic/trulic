@@ -69,7 +69,7 @@ public static class EntityEmitter
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public sealed record {name}{typeParamStr}(");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
         sb.AppendLine("{");
 
@@ -121,8 +121,8 @@ public static class EntityEmitter
         }
 
         sb.AppendLine("}");
-        ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
-        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
+        ShapeEmitter.EmitExampleCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.Visibility, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
