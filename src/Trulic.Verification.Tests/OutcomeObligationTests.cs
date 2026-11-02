@@ -305,6 +305,40 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     /// <summary>
+    /// An untaken outcome the rule cannot word is still named (review N6):
+    /// coverage holding a key no decision of the body sits at gets the
+    /// generic sentence at the key's position, so the build fails closed.
+    /// It was dropped, and the function passed with an outcome owed.
+    /// </summary>
+    [Fact]
+    public void AnUntakenOutcomeAtNoKnownDecision_IsNamedByItsPosition()
+    {
+        var run = Run("""
+            module Test.Unknown
+
+            pure Sign(n: Integer): Integer
+              verify "rows" {
+                (3) == 1
+                (-3) == -1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              }
+              return 1;
+            }
+            """);
+        var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Unknown.Sign");
+        var unknown = new OutcomeCoverage(new OutcomeKey(40, 7, Trulic.Compiler.CodeGen.BranchSiteKind.Match, 2), CoverageEvidence.None);
+        var fabricated = sign with { Lines = [.. sign.Lines, new LineCoverage(40, 0, 0, 1) { Outcomes = [unknown] }] };
+
+        Assert.Equal(
+            ["TRULIC3005 40:7 Sign: outcome 2 of the decision at 40:7 is reached by no verify row"],
+            OutcomeObligationRule.Check(run.Modules, [fabricated])
+                .Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
+    }
+
+    /// <summary>
     /// A row credits another function only with what its subject ran there
     /// (review B2): the call of `Clamp` in `Price`'s expected side takes
     /// Clamp's then branch, which `Price(2)` never runs, so the branch is

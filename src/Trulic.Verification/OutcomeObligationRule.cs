@@ -95,8 +95,15 @@ public static class OutcomeObligationRule
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
                         var decisions = Decisions.Of(fn);
                         foreach (var key in untaken)
-                            if (decisions.Describe(key) is { } described)
-                                findings.Add(new Finding(i, target, key, Untaken(fn, described.What, described.At)));
+                        {
+                            // An outcome at no decision the body holds is still
+                            // named, by its position (review N6): the build
+                            // fails closed rather than passing it.
+                            var (what, at) = decisions.Describe(key) is { } described
+                                ? ($"{described.What} (line {described.At.Line})", described.At)
+                                : ($"outcome {key.OutcomeId} of the decision at {key.Line}:{key.Column}", new SourceLocation(key.Line, key.Column));
+                            findings.Add(new Finding(i, target, key, Untaken(fn, what, at)));
+                        }
                         break;
                 }
             }
@@ -122,7 +129,7 @@ public static class OutcomeObligationRule
 
     private static CompilerDiagnostic Untaken(FunctionDecl fn, string what, SourceLocation at) =>
         new(DiagnosticCodes.UntakenOutcome,
-            $"{fn.Name}: {what} (line {at.Line}) is reached by no verify row",
+            $"{fn.Name}: {what} is reached by no verify row",
             DiagnosticSeverity.Error,
             at)
         {
