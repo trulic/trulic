@@ -49,41 +49,13 @@ jobs:
         run: dotnet tool restore
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
+      - name: Build mutation report tooling
+        run: dotnet build src/Trulic.BuildTools -c Release
       - name: Run the Runtime mutation baseline
         run: dotnet stryker --config-file stryker-runtime-config.json
       - name: Validate the Runtime mutation report
         run: |
-          python3 <<'PY'
-          import glob, json, sys
-
-          reports = glob.glob("StrykerOutput/**/reports/mutation-report.json", recursive=True)
-          if len(reports) != 1:
-              sys.exit(f"Expected one Runtime mutation report, found {len(reports)}")
-          try:
-              with open(reports[0], encoding="utf-8") as stream:
-                  report = json.load(stream)
-              if not isinstance(report, dict) or not isinstance(report["files"], dict):
-                  raise TypeError("the report or files value is not an object")
-              statuses = []
-              for file in report["files"].values():
-                  if not isinstance(file, dict) or not isinstance(file["mutants"], list):
-                      raise TypeError("a file is not an object or its mutants value is not an array")
-                  for mutant in file["mutants"]:
-                      if not isinstance(mutant, dict) or not isinstance(mutant["status"], str):
-                          raise TypeError("a mutant is not an object or its status is not a string")
-                      statuses.append(mutant["status"])
-          except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
-              sys.exit(f"The Runtime mutation report is malformed: {error}")
-          complete = {"Killed", "Survived", "Timeout", "NoCoverage", "CompileError", "Ignored"}
-          incomplete = sorted(set(statuses) - complete)
-          if not statuses:
-              sys.exit("The Runtime mutation report contains no mutants")
-          if incomplete:
-              sys.exit(f"The Runtime mutation report contains incomplete statuses: {incomplete}")
-          scored = {"Killed", "Survived", "Timeout", "NoCoverage"}
-          if not any(status in scored for status in statuses):
-              sys.exit("The Runtime mutation report contains no scored mutants")
-          PY
+          dotnet src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll mutation-runtime
       - name: Upload the Runtime mutation report
         if: always()
         uses: actions/upload-artifact@v4
@@ -216,6 +188,14 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build mutation report tooling
+        run: dotnet build src/Trulic.BuildTools -c Release
+
       - name: Download shard reports
         uses: actions/download-artifact@v4
         # Tolerate zero artifacts here (download-artifact errors when nothing
@@ -240,226 +220,7 @@ jobs:
           # after uploading looks exactly like one that finished.
           BASELINE_RESULT: ${{ needs.mutation-baseline.result }}
         run: |
-          python3 <<'PY'
-          import glob, json, os, re, sys
-
-          EXPECTED_SHARDS = 20
-          with open("stryker-config.json", encoding="utf-8") as config_file:
-              SCORE_FLOOR = json.load(config_file)["stryker-config"]["thresholds"]["break"]
-
-          # Stryker JSON: { "files": { path: { "mutants": [ {"status": ...} ] } } }
-          # Score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
-          detected_states = {"Killed", "Timeout"}
-          scored_states = {"Killed", "Timeout", "Survived", "NoCoverage"}
-          totals = {}
-          shard_totals = {}  # shard name -> {status: count}, for the per-shard table
-          files = 0
-          reports = glob.glob("shards/**/mutation-report.json", recursive=True)
-          art_prefix = "mutation-report-"
-          for path in reports:
-              # path is shards/<artifact-name>/StrykerOutput/.../mutation-report.json;
-              # the artifact name encodes the shard (mutation-report-<shard>).
-              parts = path.split(os.sep)
-              artifact = parts[1] if len(parts) > 1 else ""
-              shard = artifact[len(art_prefix):] if artifact.startswith(art_prefix) else artifact
-              try:
-                  with open(path, encoding="utf-8") as fh:
-                      data = json.load(fh)
-              except (OSError, ValueError):
-                  continue
-              st = shard_totals.setdefault(shard, {})
-              for finfo in (data.get("files") or {}).values():
-                  files += 1
-                  for m in finfo.get("mutants") or []:
-                      s = m.get("status", "Unknown")
-                      totals[s] = totals.get(s, 0) + 1
-                      st[s] = st.get(s, 0) + 1
-
-          # Shards that produced a SCORED report. A loadable report is not a
-          # measured subtree: a shard whose mutants all came back CompileError,
-          # or that wrote an empty files map, contributes nothing to either side
-          # of the ratio while still occupying a slot in the expected count.
-          shard_count = sum(
-              1 for t in shard_totals.values() if any(k in scored_states for k in t))
-
-          def score_of(t):
-              det = sum(v for k, v in t.items() if k in detected_states)
-              sc = sum(v for k, v in t.items() if k in scored_states)
-              return (det / sc * 100) if sc else None
-
-          detected = sum(v for k, v in totals.items() if k in detected_states)
-          scored = sum(v for k, v in totals.items() if k in scored_states)
-          score = (detected / scored * 100) if scored else None
-
-          # What this run did NOT measure. The badge claims a number for the
-          # whole mutated project, so anything short of a complete run makes it
-          # a false claim rather than a smaller one. Every reason is collected
-          # before failing: one run can lose the matrix AND its reports, and
-          # reporting the first would hide the second.
-          #
-          # Each mode's key and the condition guarding it are read out of this
-          # file by MutationBlindSpotMapTests and compared against the map's
-          # derived:stryker-fail-modes block; what that comparison does and does
-          # not reach is stated on StrykerFailModes.
-          faults = {}
-
-          # The surface this run publishes to, read before the decision rather
-          # than inside it. A badge with nowhere to go is a run that publishes
-          # nothing and says nothing, which is the state this job exists to end.
-          # Asked of the DELIMITERS first, then of the span they produce.
-          # Counting MATCHES cannot see how many delimiters made them: the
-          # pattern is non-greedy, so `start start end end` yields exactly one
-          # match, the rewrite replaces it, and the payload between the inner and
-          # outer end survives as a second badge no later run touches — and the
-          # output reads as one match again, forever. So each marker carries one
-          # start and one end, or it is no surface. Then the span, asked as the
-          # rewrite below asks it, over the text the rewrite reads: a pair whose
-          # halves are reversed is present and matches nothing, and the writes run
-          # in SEQUENCE, so the second sees what the first returned and two spans
-          # that overlap cannot both survive — rewriting one would swallow the
-          # other's markers and publish half a badge.
-          MARKERS = ("mutation-score", "mutation-shards")
-
-          def marker_pair(marker):
-              return rf"(<!-- {marker}:start -->).*?(<!-- {marker}:end -->)"
-
-          def halves(marker, text):
-              return (text.count(f"<!-- {marker}:start -->"),
-                      text.count(f"<!-- {marker}:end -->"))
-
-          def overlaps(a, b):
-              return a[0] < b[1] and b[0] < a[1]
-
-          with open("README.md", encoding="utf-8") as fh:
-              readme = fh.read()
-          spans = {}
-          for m in MARKERS:
-              found = re.search(marker_pair(m), readme, flags=re.S)
-              if found and halves(m, readme) == (1, 1):
-                  spans[m] = found.span()
-          absent_markers = [
-              m for m in MARKERS
-              if m not in spans
-              or any(o != m and overlaps(spans[m], spans[o]) for o in spans)]
-
-          baseline = os.environ.get("BASELINE_RESULT", "")
-          if baseline != "success":
-              faults["matrix-result"] = (
-                  f"the shard matrix finished as '{baseline or 'unknown'}', not success")
-          if shard_count < EXPECTED_SHARDS:
-              faults["shard-reports"] = (
-                  f"only {shard_count}/{EXPECTED_SHARDS} shards produced a scored report")
-          if score is None:
-              faults["scored-mutants"] = (
-                  "no shard produced a scored mutant at all "
-                  "(e.g. an Actions billing/runner outage)")
-          if absent_markers:
-              faults["readme-markers"] = (
-                  "this run cannot write through the " + ", ".join(absent_markers)
-                  + " markers — each opens no block of its own, carries a half more "
-                  "than once, or its block runs through another's, so there is "
-                  "nowhere to publish to")
-          if not faults and score < SCORE_FLOOR:
-              faults["score-floor"] = (
-                  f"the complete score {score:.2f}% is below the {SCORE_FLOOR}% compiler floor")
-
-          lines = ["# Mutation baseline (aggregated, unit suite)", ""]
-          if score is not None:
-              lines.append(
-                  f"**Score: {score:.2f}%**  ({detected} detected / {scored} scored mutants, "
-                  f"{files} files, {shard_count}/{EXPECTED_SHARDS} shards)")
-          else:
-              lines.append("**No scored mutants found** across shards — every shard "
-                           "failed or produced no report (e.g. an Actions billing/runner outage).")
-          score_fault = faults.get("score-floor")
-          if score_fault is not None:
-              lines += ["", "**Threshold failure — not published:** "
-                        + score_fault + "."]
-          elif faults:
-              lines += ["", "**Incomplete run — not published:** " + "; ".join(faults.values()) + "."]
-          lines += ["", "| Status | Count |", "|---|---|"]
-          lines += [f"| {k} | {totals[k]} |" for k in sorted(totals)]
-          summary = "\n".join(lines) + "\n"
-
-          # Annotations/exit code go to stdout (the job log); the table goes to the
-          # step summary. Keeping them separate is why this no longer pipes the
-          # heredoc straight into $GITHUB_STEP_SUMMARY.
-          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if step_summary:
-              with open(step_summary, "a", encoding="utf-8") as fh:
-                  fh.write(summary)
-          print(summary)
-
-          # Refresh the README mutation badge and per-shard table, but only for a
-          # complete run: the commit step below pushes whatever this leaves in the
-          # working tree, so writing it first and failing afterwards would publish
-          # the partial number anyway. A Shields *static* badge bakes the % into
-          # the URL, so it renders without Shields reading this private repo (an
-          # `endpoint` badge on a private raw URL would not).
-          if not faults:
-              pct = f"{round(score, 1):g}"
-              color = ("red" if score < 50 else "orange" if score < 60
-                       else "yellow" if score < 70 else "yellowgreen" if score < 80
-                       else "brightgreen")
-              repo = os.environ.get("GITHUB_REPOSITORY", "trulic/trulic")
-              badge = (f"[![Mutation score]"
-                       f"(https://img.shields.io/badge/mutation-{pct}%25-{color})]"
-                       f"(https://github.com/{repo}/actions/workflows/mutation.yml)")
-
-              # Per-shard table + labeled semantic-core figure. Per-shard targets
-              # are aspirational. SCORE_FLOOR applies only to
-              # the combined compiler score.
-              ANALYSIS_SHARDS = ("analysis-binding", "analysis-a-b", "analysis-c-d",
-                                 "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m",
-                                 "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z")
-              CODEGEN_CORE_SHARDS = ("codegen-core-expression", "codegen-core-common",
-                                     "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z")
-              CORE_SHARDS = ANALYSIS_SHARDS + ("syntax",) + CODEGEN_CORE_SHARDS
-              SHARD_TARGETS = (
-                  [(sh, 90) for sh in ANALYSIS_SHARDS] + [("syntax", 90)]
-                  + [(sh, 85) for sh in CODEGEN_CORE_SHARDS]
-                  + [("codegen-docs", 70), ("formatting", 70), ("misc", 80)]
-              )
-              core = {}
-              for sh in CORE_SHARDS:
-                  for k, v in shard_totals.get(sh, {}).items():
-                      core[k] = core.get(k, 0) + v
-              fmt = lambda v: "—" if v is None else f"{v:.0f}%"
-              header = (f"**All shards: {fmt(score)} (floor {SCORE_FLOOR}%)** · **Semantic core "
-                        f"(analysis + syntax + codegen-core): {fmt(score_of(core))}**")
-              rows = ["| Shard | Score | Target | |", "|---|---|---:|:--:|"]
-              for sh, target in SHARD_TARGETS:
-                  sc = score_of(shard_totals.get(sh, {}))
-                  status = "" if sc is None else ("🟢" if sc >= target else "🔴")
-                  rows.append(f"| `{sh}` | {fmt(sc)} | {target}% | {status} |")
-              table = header + "\n\n" + "\n".join(rows)
-
-              # Both blocks live in the README; rewrite each in one pass. A function
-              # replacement keeps the payload literal (no backreference escaping).
-              # Each substitution here matches the block the check above measured:
-              # it ran this pattern over this text and refused the run unless both
-              # spans matched and lay clear of each other, so neither pass moves
-              # the text the other is about to read.
-              for marker, payload in (("mutation-score", badge), ("mutation-shards", table)):
-                  readme = re.sub(
-                      marker_pair(marker),
-                      lambda m, p=payload: f"{m.group(1)}\n{p}\n{m.group(2)}",
-                      readme, count=1, flags=re.S)
-              with open("README.md", "w", encoding="utf-8") as fh:
-                  fh.write(readme)
-
-          for mode, detail in faults.items():
-              if mode == "score-floor":
-                  print(f"::error::The mutation baseline failed its score floor [{mode}]: {detail}. "
-                        "The README badge still shows the last accepted score. Triage surviving "
-                        "mutants and the tests that judge them.")
-              else:
-                  print(f"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README "
-                        "badge still shows the last accepted score. Check runner/billing status "
-                        "and the shard logs.")
-          if faults:
-              sys.exit(1)
-          PY
+          dotnet src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll mutation-aggregate
 
       - name: Commit refreshed badge and table to main
         if: ${{ github.ref == 'refs/heads/main' }}

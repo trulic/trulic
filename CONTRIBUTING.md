@@ -6,7 +6,6 @@
 
 - .NET 10 SDK (`dotnet --version` should show 10.x)
 - Node.js 18+ (for the VS Code extension)
-- Python 3 (for the workflow tests; `python` on Windows, `python3` elsewhere)
 - Bash (for the workflow tests; Git for Windows supplies the Windows executable)
 
 ## Repository Structure

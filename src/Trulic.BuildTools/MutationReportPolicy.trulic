@@ -1,0 +1,177 @@
+module Trulic.BuildTools.MutationReportPolicy
+
+/// Whether a status contributes to the detected count.
+pure Detected(status: String): Boolean
+  verify "Detection vocabulary" {
+    ("Killed") == true
+    ("Timeout") == true
+    ("Survived") == false
+    ("NoCoverage") == false
+    ("CompileError") == false
+    ("Ignored") == false
+    ("Pending") == false
+  }
+{
+  return status == "Killed" || status == "Timeout";
+}
+
+/// Whether a status contributes to the score denominator.
+pure Scored(status: String): Boolean
+  verify "Score vocabulary" {
+    ("Killed") == true
+    ("Timeout") == true
+    ("Survived") == true
+    ("NoCoverage") == true
+    ("CompileError") == false
+    ("Ignored") == false
+    ("Pending") == false
+  }
+{
+  return Detected(status) || status == "Survived" || status == "NoCoverage";
+}
+
+/// The matrix result must positively establish success.
+pure MatrixComplete(result: String): Boolean
+  verify "Matrix vocabulary" {
+    ("success") == true
+    ("failure") == false
+    ("cancelled") == false
+    ("skipped") == false
+    ("") == false
+  }
+{
+  return result == "success";
+}
+
+/// The floor applies only after all completeness faults have been collected.
+pure FloorFault(faults: Integer, score: Decimal, floor: Decimal): Boolean
+  verify "Floor precedence" {
+    (0, 64.0, 65.0) == true
+    (0, 65.0, 65.0) == false
+    (0, 66.0, 65.0) == false
+    (1, 64.0, 65.0) == false
+  }
+{
+  return faults == 0 && score < floor;
+}
+
+/// Only an aggregate without faults may rewrite the publication surface.
+pure MayWrite(faults: Integer): Boolean
+  verify "Publication permission" {
+    (0) == true
+    (1) == false
+    (4) == false
+  }
+{
+  return faults == 0;
+}
+
+pure Complete(status: String): Boolean
+  verify "Completed vocabulary" {
+    ("Killed") == true
+    ("Timeout") == true
+    ("Survived") == true
+    ("NoCoverage") == true
+    ("CompileError") == true
+    ("Ignored") == true
+    ("Pending") == false
+    ("Future") == false
+  }
+{
+  return Scored(status) || status == "CompileError" || status == "Ignored";
+}
+
+pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String
+  verify "Report precedence" {
+    (true, 0, 0) == "empty"
+    (false, 1, 0) == "incomplete"
+    (false, 2, 1) == "incomplete"
+    (true, 1, 0) == "unscored"
+    (true, 1, 1) == ""
+  }
+{
+  return if (mutants == 0) { "empty" } else { if (!known) { "incomplete" } else { if (!ReportComplete(known, scored)) { "unscored" } else { "" } } };
+}
+
+pure ReportComplete(known: Boolean, scored: Integer): Boolean
+  verify "Shared completeness" {
+    (true, 1) == true
+    (false, 1) == false
+    (true, 0) == false
+  }
+{
+  return known && HasScore(scored);
+}
+
+pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean
+  verify "Marker halves" {
+    (true, 1, 1) == true
+    (false, 1, 1) == false
+    (true, 2, 1) == false
+    (true, 1, 2) == false
+  }
+{
+  return matched && starts == 1 && ends == 1;
+}
+
+pure ShardsComplete(actual: Integer, expected: Integer): Boolean
+  verify "Shard population" {
+    (20, 20) == true
+    (19, 20) == false
+    (21, 20) == false
+  }
+{
+  return actual == expected;
+}
+
+pure HasScore(scored: Integer): Boolean
+  verify "Score population" {
+    (0) == false
+    (1) == true
+  }
+{
+  return scored > 0;
+}
+
+pure MarkersComplete(absent: Integer): Boolean
+  verify "Marker population" {
+    (0) == true
+    (1) == false
+  }
+{
+  return absent == 0;
+}
+
+pure Badge(score: Decimal): String
+  verify "Badge boundaries" {
+    (49.0) == "red"
+    (50.0) == "orange"
+    (60.0) == "yellow"
+    (70.0) == "yellowgreen"
+    (80.0) == "brightgreen"
+  }
+{
+  return if (score < 50.0) { "red" } else { if (score < 60.0) { "orange" } else { if (score < 70.0) { "yellow" } else { if (score < 80.0) { "yellowgreen" } else { "brightgreen" } } } };
+}
+
+pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean
+  verify "Marker overlap" {
+    (0, 1, 0, 0) == false
+    (0, 4, 3, 7) == true
+    (0, 4, 4, 7) == false
+    (4, 7, 0, 3) == false
+    (0, 7, 2, 4) == true
+  }
+{
+  return start < otherEnd && otherStart < end;
+}
+
+pure TargetMet(score: Decimal, target: Decimal): Boolean
+  verify "Shard target" {
+    (89.0, 90.0) == false
+    (90.0, 90.0) == true
+    (91.0, 90.0) == true
+  }
+{
+  return score >= target;
+}

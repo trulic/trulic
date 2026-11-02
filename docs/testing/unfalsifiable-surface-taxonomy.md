@@ -28,6 +28,11 @@ Line-ending normalization can hide platform-dependent output in a whole-string
 comparison. `MermaidEmitterTests` compares diagrams directly, and
 `LifecycleAcceptanceTests` rejects carriage returns in the composed page.
 
+`WorkflowMutationHonestyTests.AggregateCommand_MatchesAdapterWithSummaryAppendAndRefusal`
+compares unmodified process output and file bytes. Contract fixtures change
+only expected platform line endings; actual output remains untouched.
+
+
 The decision is an **accepted limit**, and the audit is the acceptance. What a
 new output surface must do instead of a substring assertion is the whole-output
 rule in AGENTS.md § Testing guidelines; the inventory is the classification of

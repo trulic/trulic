@@ -21,8 +21,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// axes are what "something" ranges over.</para>
 ///
 /// <para><b>It runs the decision rather than reading it.</b> The aggregate's
-/// pass/fail logic is a Python heredoc inside the workflow, so the grid below
-/// extracts that script and executes it over synthetic shard reports. A claim
+/// pass/fail logic uses the same adapter as the workflow command. The grid
+/// executes it over synthetic shard reports. A claim
 /// about what a script would do is not a claim the script has to keep.</para>
 ///
 /// <para><b>What it does not hold.</b> Three facts belong to GitHub and no
@@ -50,9 +50,8 @@ public class WorkflowMutationHonestyTests
 
     private const string ShardResultExpression = "needs." + ShardJob + ".result";
 
-    /// <summary>The heredoc the aggregate step feeds to Python.</summary>
-    private const string HeredocOpen = "python3 <<'PY'";
-    private const string HeredocClose = "PY";
+    private const string RuntimeCommand = "dotnet src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll mutation-runtime";
+    private const string AggregateCommand = "dotnet src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll mutation-aggregate";
 
     /// <summary>
     /// A script that hangs would wedge the one job that runs with no draft
@@ -178,6 +177,129 @@ public class WorkflowMutationHonestyTests
         <!-- mutation-shards:end -->
         """;
 
+    [Fact]
+    public void AggregateOutput_EntireContractTuples()
+    {
+        using var data = JsonDocument.Parse(File.ReadAllText(TestingDocuments.PathOf("src/Trulic.Compiler.Tests.E2E/MutationReportGoldens/aggregate.json")));
+        Assert.Equal(3, data.RootElement.GetArrayLength());
+        foreach (var row in data.RootElement.EnumerateArray()) AssertTuple(row);
+    }
+
+    private static void AssertTuple(JsonElement row)
+    {
+        static string Platform(string text) => text.Replace("\r\n", Environment.NewLine, StringComparison.Ordinal);
+        var expected = row.GetProperty("oracle");
+        var actual = RunAggregate(row.GetProperty("matrixResult").GetString()!, (ShardReports)row.GetProperty("reports").GetInt32(), ShardNames(), Platform(row.GetProperty("fixture").GetString()!), (MutationScore)row.GetProperty("score").GetInt32());
+        Assert.Equal(new AggregateRun(expected.GetProperty("ExitCode").GetInt32(), Platform(expected.GetProperty("Output").GetString()!), Platform(expected.GetProperty("Readme").GetString()!), Platform(expected.GetProperty("Summary").GetString()!)), actual);
+    }
+
+    [Fact]
+    public void ReportStatusVocabulary_MapsEveryStateAndExactCounts()
+    {
+        var rows = new[] { ("Killed", true, true, true), ("Timeout", true, true, true), ("Survived", true, false, true), ("NoCoverage", true, false, true), ("CompileError", true, false, false), ("Ignored", true, false, false), ("Pending", false, false, false), ("Future", false, false, false), ("", false, false, false) };
+        var complete = 0; var detected = 0; var scored = 0;
+        foreach (var (status, expectedComplete, expectedDetected, expectedScored) in rows)
+        {
+            var actualComplete = Trulic.BuildTools.MutationReportPolicy.MutationReportPolicyFunctions.Complete(status);
+            var actualDetected = Trulic.BuildTools.MutationReportPolicy.MutationReportPolicyFunctions.Detected(status);
+            var actualScored = Trulic.BuildTools.MutationReportPolicy.MutationReportPolicyFunctions.Scored(status);
+            Assert.Equal((expectedComplete, expectedDetected, expectedScored), (actualComplete, actualDetected, actualScored));
+            if (actualComplete) complete++;
+            if (actualDetected) detected++;
+            if (actualScored) scored++;
+        }
+        Assert.Equal((9, 6, 2, 4), (rows.Length, complete, detected, scored));
+    }
+
+    [Theory]
+    [InlineData(65.45, "65.5")]
+    [InlineData(65.55, "65.5")]
+    [InlineData(66.45, "66.5")]
+    [InlineData(66.95, "67")]
+    [InlineData(100.0, "100")]
+    public void BadgePercentage_RoundsTheBinaryValue(double score, string expected) =>
+        Assert.Equal(expected, Trulic.BuildTools.MutationReportAdapter.BadgePercentage(score));
+
+    private static async Task<(int Exit, string Output, string Error)> RunCommand(string root, params string[] args)
+    {
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var dll = TestingDocuments.PathOf("src/Trulic.BuildTools/bin/" + configuration + "/net10.0/Trulic.BuildTools.dll");
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(dll);
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        start.Environment["BASELINE_RESULT"] = "success";
+        start.Environment["GITHUB_REPOSITORY"] = "trulic/trulic";
+        start.Environment["GITHUB_STEP_SUMMARY"] = Path.Combine(root, "summary.md");
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(ScriptTimeout);
+        return (process.ExitCode, await output, await error);
+    }
+
+    [Fact]
+    public async Task ReportCommand_RejectsMissingOrUnknownCommand()
+    {
+        Assert.Equal((2, "", ""), await RunCommand(Path.GetTempPath()));
+        Assert.Equal((2, "", ""), await RunCommand(Path.GetTempPath(), "unknown"));
+    }
+
+    [Theory]
+    [InlineData("mutation-aggregate")]
+    [InlineData("mutation-runtime")]
+    [InlineData("unknown")]
+    public async Task ReportCommand_RejectsExtraArguments(string command)
+    {
+        Assert.Equal((2, "", ""), await RunCommand(Path.GetTempPath(), command, "unexpected"));
+    }
+
+    [Theory]
+    [InlineData(true, "\n", false)]
+    [InlineData(false, "\n", false)]
+    [InlineData(true, "\r\n", false)]
+    [InlineData(false, "\r\n", false)]
+    [InlineData(true, "\r", false)]
+    [InlineData(false, "\r", false)]
+    [InlineData(true, "\r\n", true)]
+    public async Task AggregateCommand_MatchesAdapterWithSummaryAppendAndRefusal(bool complete, string newline, bool bom)
+    {
+        Assert.Equal(AggregateCommand, Scalar(AggregateStep(), "run")!.Trim());
+        var work = Directory.CreateTempSubdirectory("mutation-command");
+        try
+        {
+            var root = work.FullName;
+            var fixture = (bom ? "\uFEFF" : "") + ReadmeFixture.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", newline, StringComparison.Ordinal);
+            File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(root, "stryker-config.json"));
+            File.WriteAllText(Path.Combine(root, "README.md"), fixture);
+            File.WriteAllText(Path.Combine(root, "summary.md"), "prior" + Environment.NewLine);
+            if (complete)
+                foreach (var shard in ShardNames()) WriteShardReport(root, shard, true, MutationScore.Above);
+            using var output = new StringWriter();
+            var code = Trulic.BuildTools.MutationReportAdapter.Run(root, "success", "trulic/trulic", Path.Combine(root, "summary.md"), output);
+            var readme = File.ReadAllBytes(Path.Combine(root, "README.md"));
+            var summary = File.ReadAllBytes(Path.Combine(root, "summary.md"));
+            File.WriteAllText(Path.Combine(root, "README.md"), fixture);
+            File.WriteAllText(Path.Combine(root, "summary.md"), "prior" + Environment.NewLine);
+            var actual = await RunCommand(root, "mutation-aggregate");
+            Assert.Equal(complete ? 0 : 1, actual.Exit);
+            Assert.Equal(output.ToString(), actual.Output);
+            Assert.Equal("", actual.Error);
+            Assert.Equal(code, actual.Exit);
+            Assert.Equal(readme, File.ReadAllBytes(Path.Combine(root, "README.md")));
+            Assert.Equal(summary, File.ReadAllBytes(Path.Combine(root, "summary.md")));
+            if (!complete) Assert.Equal(System.Text.Encoding.UTF8.GetBytes(fixture), File.ReadAllBytes(Path.Combine(root, "README.md")));
+        }
+        finally { work.Delete(true); }
+    }
+
     // ---- The workflow hands the script the truth -----------------------------
 
     /// <summary>
@@ -264,7 +386,7 @@ public class WorkflowMutationHonestyTests
         if (jobNeeds is not null) lines.Insert(0, "needs: " + jobNeeds);
         if (validatorGuard.Length > 0) lines.Add(validatorGuard.TrimEnd());
         lines.AddRange([
-            "    run: validate",
+            "    run: " + RuntimeCommand,
             "  - name: Upload the Runtime mutation report",
         ]);
         if (uploadGuard is not null) lines.Add("    if: " + uploadGuard);
@@ -305,6 +427,7 @@ public class WorkflowMutationHonestyTests
             steps,
             step => Scalar(step, "name") == "Validate the Runtime mutation report");
         Assert.Null(Child(validator, "if"));
+        Assert.Equal(RuntimeCommand, Scalar(validator, "run")!.Trim());
 
         var upload = Assert.Single(
             steps,
@@ -370,6 +493,9 @@ public class WorkflowMutationHonestyTests
     [InlineData("empty", false)]
     [InlineData("unscored", false)]
     [InlineData("incomplete", false)]
+    [InlineData("unfamiliar", false)]
+    [InlineData("mixed-pending", false)]
+    [InlineData("mixed-unfamiliar", false)]
     [InlineData("valid-completed", true)]
     public async Task RuntimeReportValidator_RejectsEveryUnmeasuredRun(string reportKind, bool succeeds)
     {
@@ -377,20 +503,17 @@ public class WorkflowMutationHonestyTests
         try
         {
             WriteRuntimeReport(work.FullName, reportKind);
-            var start = PythonStart(work.FullName);
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEndAsync();
-            process.StandardInput.Write(RuntimeValidatorScript());
-            process.StandardInput.Close();
-            await process.WaitForExitAsync().WaitAsync(ScriptTimeout);
-            var errorText = await errors;
-            await output;
-            Assert.Equal(succeeds ? 0 : 1, process.ExitCode);
+            using var errors = new StringWriter();
+            var code = Trulic.BuildTools.MutationReportAdapter.Runtime(work.FullName, errors);
+            await Task.CompletedTask;
+            var errorText = errors.ToString();
+            Assert.Equal(succeeds ? 0 : 1, code);
+            var processRun = await RunCommand(work.FullName, "mutation-runtime");
+            Assert.Equal((code, "", errorText), processRun);
             if (!succeeds)
             {
                 Assert.DoesNotContain("Traceback", errorText, StringComparison.Ordinal);
-                Assert.StartsWith(ExpectedRuntimeError(reportKind), errorText, StringComparison.Ordinal);
+                Assert.Equal(ExpectedRuntimeError(reportKind) + Environment.NewLine, errorText);
             }
         }
         finally
@@ -554,6 +677,9 @@ public class WorkflowMutationHonestyTests
 
         /// <summary>No shard uploaded anything — a total outage.</summary>
         NoShardReported,
+        OneShardPending,
+        OneShardUnfamiliar,
+        OneShardMalformed,
     }
 
     [AxisWithNoOwner(
@@ -716,7 +842,7 @@ public class WorkflowMutationHonestyTests
     [Fact]
     public void TheCross_CoversEveryCombinationOfItsAxes()
     {
-        const int Cells = 660;
+        const int Cells = 1155;
 
         Assert.True(
             EveryRun().Count == Cells,
@@ -876,11 +1002,7 @@ public class WorkflowMutationHonestyTests
 
     private sealed record AggregateRun(int ExitCode, string Output, string Readme, string Summary);
 
-    /// <summary>
-    /// Runs the aggregate script the workflow commits, in a tree holding the
-    /// README it rewrites and the shard reports it sums. The script arrives on
-    /// standard input, which is how the workflow's heredoc delivers it.
-    /// </summary>
+    /// <summary>Run the production adapter against fresh report and publication files.</summary>
     private static AggregateRun RunAggregate(
         string matrixResult, ShardReports reports, List<string> shards, string fixture, MutationScore score)
     {
@@ -894,37 +1016,18 @@ public class WorkflowMutationHonestyTests
             {
                 WriteShardReport(work.FullName, shard, scored, score);
             }
+            if (reports is ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed)
+            {
+                var path = Directory.GetFiles(Path.Combine(work.FullName, "shards", "mutation-report-" + shards[0]), "mutation-report.json", SearchOption.AllDirectories).Single();
+                var content = File.ReadAllText(path);
+                content = reports == ShardReports.OneShardMalformed ? "[]" : content.Replace("[{", "[{\"status\":\"" + (reports == ShardReports.OneShardPending ? "Pending" : "Future") + "\"},{", StringComparison.Ordinal);
+                File.WriteAllText(path, content);
+            }
             File.Copy(TestingDocuments.PathOf("stryker-config.json"), Path.Combine(work.FullName, "stryker-config.json"));
 
-            var start = PythonStart(work.FullName);
-            start.Environment[ResultVariable] = matrixResult;
-            start.Environment["GITHUB_REPOSITORY"] = "trulic/trulic";
-            start.Environment["GITHUB_STEP_SUMMARY"] = summary;
-
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("could not start " + PythonExecutable());
-
-            var output = process.StandardOutput.ReadToEndAsync();
-            var errors = process.StandardError.ReadToEndAsync();
-            process.StandardInput.Write(AggregateScript());
-            process.StandardInput.Close();
-
-            if (!process.WaitForExit((int)ScriptTimeout.TotalMilliseconds))
-            {
-                process.Kill(entireProcessTree: true);
-                Assert.Fail(
-                    "The aggregate script did not finish within " + ScriptTimeout.TotalSeconds
-                    + "s. This class runs in the job that carries no draft guard, so a "
-                    + "hang there wedges every pull request instead of failing one.");
-            }
-
-            Task.WaitAll(output, errors);
-
-            return new AggregateRun(
-                process.ExitCode,
-                output.Result + errors.Result,
-                File.ReadAllText(readme),
-                File.ReadAllText(summary));
+            using var writer = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+            var code = Trulic.BuildTools.MutationReportAdapter.Run(work.FullName, matrixResult, "trulic/trulic", summary, writer);
+            return new AggregateRun(code, writer.ToString(), File.ReadAllText(readme), File.ReadAllText(summary));
         }
         finally
         {
@@ -984,7 +1087,7 @@ public class WorkflowMutationHonestyTests
     private static List<(string Shard, bool Scored)> Uploads(ShardReports reports, List<string> shards) =>
         reports switch
         {
-            ShardReports.EveryShardScored => [.. shards.Select(shard => (shard, true))],
+            ShardReports.EveryShardScored or ShardReports.OneShardPending or ShardReports.OneShardUnfamiliar or ShardReports.OneShardMalformed => [.. shards.Select(shard => (shard, true))],
             ShardReports.OneShardScoredNothing => [.. shards.Select((shard, index) => (shard, index > 0))],
             ShardReports.ThreeShardsMissing => [.. shards.Skip(3).Select(shard => (shard, true))],
             ShardReports.NoShardReported => [],
@@ -1021,56 +1124,7 @@ public class WorkflowMutationHonestyTests
             """{"files": {"Some/File.cs": {"mutants": [""" + mutants + "]}}}");
     }
 
-    /// <summary>
-    /// The Python the aggregate step runs, taken from the step's own script.
-    /// Reading a copy would let the workflow and this gate disagree.
-    /// </summary>
-    private static string AggregateScript()
-    {
-        var script = Scalar(AggregateStep(), "run") ?? "";
-        var lines = script.Split('\n');
-        var open = Array.FindIndex(lines, line => line.Trim() == HeredocOpen);
-        Assert.True(
-            open >= 0,
-            "The aggregate step of " + WorkflowPath + " no longer opens a `" + HeredocOpen
-                + "` heredoc, so this gate cannot run the decision it is meant to hold. "
-                + "Point it at wherever the script moved to.");
-
-        var close = Array.FindIndex(lines, open + 1, line => line.Trim() == HeredocClose);
-        Assert.True(close > open, "The aggregate step's heredoc is never closed.");
-
-        return string.Join("\n", lines[(open + 1)..close]) + "\n";
-    }
-
-    private static int ExpectedShardsInScript()
-    {
-        var assignment = AggregateScript()
-            .Split('\n')
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith("EXPECTED_SHARDS", StringComparison.Ordinal));
-
-        Assert.True(
-            assignment is not null,
-            "The aggregate script declares no EXPECTED_SHARDS, so nothing in it knows how many "
-                + "shards a whole run has.");
-
-        return int.Parse(
-            assignment!.Split('=')[1].Trim(),
-            System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    private static string RuntimeValidatorScript()
-    {
-        var step = Assert.Single(
-            Steps(Job(RuntimeJob)),
-            step => Scalar(step, "name") == "Validate the Runtime mutation report");
-        var script = Scalar(step, "run") ?? "";
-        var lines = script.Split('\n');
-        var open = Array.FindIndex(lines, line => line.Trim() == HeredocOpen);
-        var close = Array.FindIndex(lines, open + 1, line => line.Trim() == HeredocClose);
-        Assert.True(open >= 0 && close > open, "The Runtime validator must contain one complete Python heredoc.");
-        return string.Join("\n", lines[(open + 1)..close]) + "\n";
-    }
+    private static int ExpectedShardsInScript() => Trulic.BuildTools.MutationReportAdapter.ExpectedShards;
 
     private static void WriteRuntimeReport(string root, string reportKind)
     {
@@ -1094,6 +1148,9 @@ public class WorkflowMutationHonestyTests
             "status-boolean" => """{"files":{"Runtime.cs":{"mutants":[{"status":true}]}}}""",
             "empty" => """{"files":{"Runtime.cs":{"mutants":[]}}}""",
             "unscored" => """{"files":{"Runtime.cs":{"mutants":[{"status":"CompileError"},{"status":"Ignored"}]}}}""",
+            "unfamiliar" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Future"}]}}}""",
+            "mixed-pending" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Killed"},{"status":"Pending"}]}}}""",
+            "mixed-unfamiliar" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Killed"},{"status":"Future"}]}}}""",
             "incomplete" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Pending"}]}}}""",
             "valid-low" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Survived"}]}}}""",
             "valid-completed" => """{"files":{"Runtime.cs":{"mutants":[{"status":"Killed"},{"status":"Survived"},{"status":"Timeout"},{"status":"NoCoverage"},{"status":"CompileError"},{"status":"Ignored"}]}}}""",
@@ -1104,11 +1161,13 @@ public class WorkflowMutationHonestyTests
 
     private static string ExpectedRuntimeError(string reportKind) => reportKind switch
     {
-        "missing" => "Expected one Runtime mutation report",
+        "missing" => "Expected one Runtime mutation report, found 0",
         "empty" => "The Runtime mutation report contains no mutants",
         "unscored" => "The Runtime mutation report contains no scored mutants",
-        "incomplete" => "The Runtime mutation report contains incomplete statuses",
-        _ => "The Runtime mutation report is malformed",
+        "unfamiliar" or "mixed-unfamiliar" => "The Runtime mutation report contains incomplete statuses: ['Future']",
+        "incomplete" or "mixed-pending" => "The Runtime mutation report contains incomplete statuses: ['Pending']",
+        "malformed" => "The Runtime mutation report is malformed: invalid JSON or unreadable file",
+        _ => "The Runtime mutation report is malformed: invalid report shape",
     };
 
     private static bool ExcludesSource(string pattern, string path)
@@ -1124,41 +1183,18 @@ public class WorkflowMutationHonestyTests
         };
     }
 
-    /// <summary>
-    /// Python 3 uses the unversioned executable name on Windows.
-    /// </summary>
-    private static string PythonExecutable() =>
-        OperatingSystem.IsWindows() ? "python" : HeredocOpen.Split(' ')[0];
-
-    private static ProcessStartInfo PythonStart(string directory)
-    {
-        var start = new ProcessStartInfo(PythonExecutable(), "-")
-        {
-            WorkingDirectory = directory,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-        };
-        start.Environment["PYTHONUTF8"] = "1";
-        return start;
-    }
-
     // ---- The workflow --------------------------------------------------------
 
     private static YamlMappingNode AggregateStep()
     {
         var steps = Steps(Job(AggregateJob))
-            .Where(step => (Scalar(step, "run") ?? "").Contains(HeredocOpen, StringComparison.Ordinal))
+            .Where(step => (Scalar(step, "run") ?? "").Contains(" mutation-aggregate", StringComparison.Ordinal))
             .ToList();
 
         Assert.True(
             steps.Count == 1,
-            AggregateJob + " has " + steps.Count + " steps running a `" + HeredocOpen
-                + "` heredoc; this gate reads the one that decides the run.");
+            AggregateJob + " has " + steps.Count + " steps running a `" + AggregateCommand
+                + "` command; this gate reads the one that decides the run.");
 
         return steps[0];
     }
