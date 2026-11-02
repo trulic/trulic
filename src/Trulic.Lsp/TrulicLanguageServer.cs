@@ -1836,15 +1836,6 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     /// <summary>
-    /// "Remove …": the quick fix on a dead outcome, TRULIC3022 (#1276). It
-    /// removes what <c>trulic compile fix</c> removes, by the same
-    /// <see cref="Trulic.Verification.DeadOutcomeRemoval.Plan"/>, from the
-    /// finding the live run stored for the diagnostic. It is offered only while
-    /// that finding is current and the document's function is the one Z3
-    /// answered for, and only where the result analyses as cleanly as the
-    /// document does, so a removal never breaks the system.
-    /// </summary>
-    /// <summary>
     /// The DeadOutcomes entry hash of <paramref name="targetFunction"/> over
     /// the import-closure component of <paramref name="uri"/> as the workspace
     /// holds it now (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash"/>),
@@ -1859,6 +1850,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash([.. component.Members.Select(m => m.Module)], targetFunction);
     }
 
+    /// <summary>
+    /// "Remove …": the quick fix on a dead outcome, TRULIC3022 (#1276). It
+    /// removes what <c>trulic compile fix</c> removes, by the same
+    /// <see cref="Trulic.Verification.DeadOutcomeRemoval.Plan"/>, from the
+    /// finding the live run stored for the diagnostic. It is offered only while
+    /// that finding is current and the document's function is the one Z3
+    /// answered for, and only where the result analyses as cleanly as the
+    /// document does, so a removal never breaks the system.
+    /// </summary>
     private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {

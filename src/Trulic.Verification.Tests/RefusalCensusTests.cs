@@ -851,11 +851,14 @@ public class RefusalCensusTests
         // `Box` go with it. +1 verified with the entry re-check (#751, Q1 =
         // B): the record-entry-check snapshot's `Guarded` raises
         // `Account.Overdrawn` through a function `check`, one verified
-        // `vc.reject` VC.
+        // `vc.reject` VC. 201 -> 204 in #1276 pass 8 (B12):
+        // `ConfigSeverityPolicy.IsOverridable` gained the three rows that
+        // lock TRULIC0001, TRULIC3004 and TRULIC3012, each one verified
+        // table-reach VC.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 201),
+                ("Verified", 204),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
