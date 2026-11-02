@@ -31,7 +31,9 @@ travel together.
   of the function, with its arguments, how many `check` clauses it evaluated,
   the last body statement it began and how it left (the value, the rejection
   or the exception)
-  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`).
+  (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
+  and, for a contextual function, the capabilities it ran with
+  (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
 - **`check` lines**: a `check` line counts the rows that reached it. A row
   the first clause rejects counts on the first clause's line and not on the
   next (`TrulicCoverageTests.CheckLine_IsCreditedOnlyByTheRowsThatReachedIt`).
@@ -51,6 +53,23 @@ travel together.
   The same cut holds for a row that returns early: it does not count on the
   lines after the statement it returned from
   (`TrulicCoverageTests.RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch`).
+- **A match arm whose body is not a block** is a statement of its own: a
+  row that returns, rejects or throws in it counts on the arm through its
+  last line
+  (`TrulicCoverageTests.RowThatReturnsFromAStatementArm_CreditsTheWholeArmStatement`,
+  `TrulicCoverageTests.RowThatLeavesFromAMultiLineExpressionArm_CreditsTheWholeArmStatement`).
+  Every statement whose line a call records has its last line on the map
+  (`TrulicCoverageTests.EveryStatementLineTheEmitterStores_HasAStatementEnd`).
+- **A row that calls the function more than once** counts on a line only when
+  one of its calls ran the line on that call's own outcomes, read from the
+  call's span of the row's branch path: two calls on two paths run no line
+  that neither ran
+  (`TrulicCoverageTests.RowThatCallsItsTargetTwice_CreditsOnlyTheLinesOneCallRan`).
+- **A decision inside the statement a call left from**, after that
+  statement's first line, counts the call only when the call recorded one of
+  the decision's outcomes: a row that throws in an operand before a `match`
+  later in the same statement does not count on the `match`
+  (`TrulicCoverageTests.RowThatThrowsBeforeADecisionLaterInItsStatement_CreditsNeitherTheDecisionNorItsOutcomes`).
 - **Decision outcomes**: each side of an `if` statement or if-expression, each
   match arm and each table row is an outcome of its decision. The decision's
   own line carries `branch="true"` and `condition-coverage` (outcomes taken /
@@ -65,6 +84,12 @@ travel together.
   across the whole compiled project, so a helper called inside a verify row
   never credits its outcomes to the caller
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
+  A function verified only by `verify … forall` claims is instrumented as
+  much as one with rows, so it keeps its decisions: a claim credits the
+  outcomes it reaches, not every line of the body, and both outcomes stay in
+  `branches-valid`
+  (`BranchInstrumentationTests.Function_Whose_Only_Verify_Block_Is_A_Claim_Is_Instrumented_And_Tabled`,
+  `TrulicCoverageTests.ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches`).
 - **A row counts wherever it runs** (#1278): every function with a body
   records its outcomes, whether it declares verify rows or not, and a row
   credits each outcome its path takes in every function it runs. A row of
@@ -101,6 +126,14 @@ travel together.
   kinds the report counts and which meet an obligation are `CountsInReport`
   and `MeetsObligation` in `src/Trulic.Verification/CoveragePolicy.trulic`
   (`CoverageEvidencePolicyTests.ReportAndObligation_SplitEveryKind_AnUnverifiedRowCountsInTheReportOnly`).
+  Each count names its side: a line's `ReportedOutcomes` is the report's
+  figure, `ObligedOutcomes` the outcomes that meet an obligation, and a
+  function's `UnmetObligations()` lists the outcomes that owe one and do not
+  meet it, a crashed row's among them
+  (`TrulicCoverageTests.ReportAndObligationCounts_AreSeparateMembers_ACrashCountsInTheReportOnly`).
+  `ExampleOutcomes` counts the outcomes rows took and nothing else: a proved
+  outcome meets the obligation and is not one of them
+  (`TrulicCoverageTests.ExampleOutcomes_CountsTheRowsOnly_NotTheReportNorTheObligation`).
 
 ## What a proof covers
 
@@ -160,9 +193,31 @@ generated from it
   `OutcomeReachabilityTests.InputOfAUnionARecordElsewhereIsNamedLike_IsCredited`,
   `OutcomeReachabilityTests.FieldOfAUnionARecordElsewhereIsNamedLike_IsCredited_AndTheRecordsDeadBranchReported`,
   `OutcomeReachabilityTests.InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks`).
-  Some inputs credit nothing and report nothing dead, because their checks
-  cannot be stated:
+  The claim's proof reads its inputs' and their fields' alias checks along
+  the same bound chains, so the two sides assume the same checks
+  (`AliasResolutionProofTests`), and a union payload's alias checks too
+  (`AliasResolutionProofTests.ClaimOverALibraryUnionWhosePayloadsAliasALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails`).
+  The encoder still reads a record's fields, equality and variants by its
+  name in the claim's module. So a field, a union payload or a type case
+  whose record type is another module's, and whose name the claim's module
+  gives a declaration that does not read alike, is refused: alike means the
+  same kind, the same fields in the same order with the same bound types,
+  and, for an entity, the same identity
+  (`AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead`,
+  `AliasResolutionProofTests.ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses`).
+  Some inputs' checks cannot be stated. A claim with such an input credits
+  nothing at all, and a function with such a parameter reports no dead
+  outcome, including in decisions that never read that input
+  (`OutcomeReachabilityTests.AParameterWhoseChecksCannotBeStated_CreditsTheClaimNothing_AndReportsNothingDeadInTheFunction`;
+  with a check that can be stated, the same function is credited and its
+  dead outcome reported:
+  `OutcomeReachabilityTests.AParameterWhoseChecksReadOnlyItsFields_LeavesTheFunctionsOtherDecisionsCredited`).
+  Such an input is one of:
   - a type that does not bind;
+  - a type whose alias chain ends at another module's record or union,
+    whose name the claim's module gives a declaration that does not read
+    alike
+    (`AliasResolutionProofTests.ClaimOverAnAliasOverALibraryRecordALocalRecordIsNamedLike_ReportsNoLiveCodeDead`);
   - a name two declarations visible in the claim's module both claim;
   - a record or alias of another module whose checks read any name besides
     its own fields or `value` (a call, a constant, a variant), since such a

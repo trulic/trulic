@@ -19996,7 +19996,7 @@
         },
         {
           "name": "MeetsObligation",
-          "docs": "Whether evidence of this kind meets a coverage obligation. An Unverified\nrow is no evidence of the outcome's result: the build fails on it anyway.",
+          "docs": "Whether evidence of this kind meets a coverage obligation. An Unverified\nrow meets none: a crash is no evidence of the outcome's result.",
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {

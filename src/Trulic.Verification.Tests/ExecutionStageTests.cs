@@ -294,6 +294,101 @@ public sealed class ExecutionStageTests : IDisposable
             "faulting observer that captured the ALC leaks it forever.");
     }
 
+    // Each row's call record names a value of a type the run's collectible
+    // assembly declares: a shape argument, a shape result, an error variant
+    // rejected, and an exception thrown in the body (review B3).
+    private const string HeldValuesSource = """
+        module Test.StageHeld
+
+        shape Box {
+          Value: Integer
+        }
+
+        error E { Negative }
+
+        pure Wrap(n: Integer): Box
+          verify "wrap" {
+            (1) is { Value: 1 }
+          }
+        {
+          return Box { Value: n };
+        }
+
+        pure Unwrap(b: Box): Integer
+          verify "unwrap" {
+            (Box { Value: 2 }) == 2
+          }
+        {
+          return b.Value;
+        }
+
+        pure Check(n: Integer): Integer
+          rejects E
+          check n >= 0 rejects E.Negative
+          verify "check" {
+            (1) == 1
+            (-1) rejects E.Negative
+          }
+        {
+          return n;
+        }
+
+        pure Square(n: Integer): Integer
+          verify "square" {
+            (5000000000) == 0
+          }
+        {
+          return n * n;
+        }
+        """;
+
+    [Fact]
+    public void Run_HeldResults_DoNotPinTheCollectibleAlc()
+    {
+        // Review B3: a caller that keeps the results past the run (the LSP's
+        // state store keeps each entry's latest) must not keep the run's
+        // collectible ALC alive. The call records are the results' part that
+        // names the run's values; they hold the values rendered, not the
+        // values.
+        var (alcRef, results) = RunStageAndHoldResults();
+
+        for (int i = 0; i < 10 && alcRef.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        Assert.False(alcRef.IsAlive,
+            "A kept VerificationResult must not keep its run's collectible " +
+            "AssemblyLoadContext alive: each kept result would pin its " +
+            "generation's assembly.");
+        GC.KeepAlive(results);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference, IReadOnlyList<VerificationResult>) RunStageAndHoldResults()
+    {
+        var (modules, paths) = Analyze(("held.trulic", HeldValuesSource));
+
+        WeakReference? weak = null;
+        var fragment = ExecutionStage.Run(
+            modules, paths, config: null, VerificationPipeline.BuildReferences(),
+            entryFilter: null, CancellationToken.None,
+            loadContextObserver: alc => weak = new WeakReference(alc));
+
+        Assert.True(fragment.Executed);
+        Assert.Equal(
+            ["Test.StageHeld.Wrap(1) Returned Box { Value = 1 }",
+             "Test.StageHeld.Unwrap(Box { Value = 2 }) Returned 2",
+             "Test.StageHeld.Check(1) Returned 1",
+             "Test.StageHeld.Check(-1) Rejected Negative { }",
+             "Test.StageHeld.Square(5000000000) Threw Arithmetic operation resulted in an overflow."],
+            fragment.Results.OrderBy(r => r.Line).Select(r => string.Join("; ", (r.Calls ?? []).Select(c =>
+                $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"))));
+        return (weak!, fragment.Results);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference RunStageAndGetLoadContextWeakRef()
     {

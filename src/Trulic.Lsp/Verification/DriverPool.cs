@@ -77,7 +77,8 @@ internal sealed class DriverPool : IDisposable
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
-        Action<DriverRun>? publishCoverage = null)
+        Action<DriverRun>? publishCoverage = null,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         _publishCoverage = publishCoverage ?? (static _ => { });
@@ -92,8 +93,11 @@ internal sealed class DriverPool : IDisposable
         _publishRunDiagnostics = publishRunDiagnostics;
         // Default: real warm-state drivers sharing the CLI proof cache. Tests
         // inject a fake to drive the concurrency / disposal paths deterministically.
+        // Each driver reads the project's severity overrides at every run, so
+        // a lowered error does not stop live verification (#1276).
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
-            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence));
+            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence,
+            configuredSeverities: configuredSeverities));
     }
 
     /// <summary>
@@ -134,6 +138,25 @@ internal sealed class DriverPool : IDisposable
         // path) so a slow-cancelling discharge can't freeze edit routing.
         DisposeOffLock(superseded);
         return scheduler.ApplyEditAsync(editedFile, editedModule, cancellationToken);
+    }
+
+    /// <summary>
+    /// Retire every shard, so the next edit routed to each component builds
+    /// it afresh and runs all its entries. A <c>trulic.json</c> reload changes
+    /// which errors stop a run (#1276) without changing any Logic Hash, so no
+    /// entry would re-dispatch on its own. The retired schedulers are
+    /// disposed off the lock, as superseded ones are.
+    /// </summary>
+    public void RetireAllShards()
+    {
+        List<VerificationScheduler> retired;
+        lock (_poolLock)
+        {
+            retired = _shards.Values.Select(s => s.Scheduler).ToList();
+            _shards.Clear();
+            _fileToShard.Clear();
+        }
+        DisposeOffLock(retired);
     }
 
     /// <summary>

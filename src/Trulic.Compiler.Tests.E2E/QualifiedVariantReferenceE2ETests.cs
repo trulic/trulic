@@ -357,9 +357,11 @@ public class QualifiedVariantReferenceE2ETests
         var appFunctions = Assert.Single(emitted, file =>
             file.HintName == "AppFunctions.g.cs"
             && file.SourceText.Contains("namespace Acme.Probe.App;", StringComparison.Ordinal));
-        Assert.Contains("return entry.Value;", appCode, StringComparison.Ordinal);
+        // Each return's operand; the functions record their calls (#1281), so
+        // they return through VerificationContext.Exited.
+        Assert.Contains("__line, entry.Value);", appCode, StringComparison.Ordinal);
         Assert.Contains(" entry) => entry.Value", appCode, StringComparison.Ordinal);
-        Assert.Contains("return global::Acme.Probe.Lib.Entry.Sample.Value;", appCode, StringComparison.Ordinal);
+        Assert.Contains("__line, global::Acme.Probe.Lib.Entry.Sample.Value);", appCode, StringComparison.Ordinal);
         Assert.DoesNotContain("global::Acme.Probe.Lib.Entry.Value", appCode, StringComparison.Ordinal);
         Assert.Equal(3, appFunctions.SourceText.Split(
             ["entry.Value"], StringSplitOptions.None).Length - 1);

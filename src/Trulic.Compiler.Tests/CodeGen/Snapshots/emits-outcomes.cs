@@ -433,47 +433,27 @@ public static class EmitOutcomesFunctions
 {
     public static long Double(long x)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Double", 0, new object?[] { x });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Double", 0, new object?[] { x }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
+            __line = 32;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(x * 2));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        long __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
-            __line = 32;
-            return checked(x * 2);
         }
     }
 
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Submit", 0, new object?[] { orderId, total }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            global::Trulic.Runtime.DomainOutcome<string> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        global::Trulic.Runtime.DomainOutcome<string> __Body()
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
@@ -487,28 +467,20 @@ public static class EmitOutcomesFunctions
             }
 
             string __result = __Inner();
-            return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
-        }
-    }
-
-    public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
-    {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total });
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.DomainOutcome<Receipt> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
         }
+    }
 
-        global::Trulic.Runtime.DomainOutcome<Receipt> __Body()
+    public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.BuildReceipt", 0, new object?[] { orderId, total }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "total", total);
@@ -522,40 +494,27 @@ public static class EmitOutcomesFunctions
             }
 
             Receipt __result = __Inner();
-            return new global::Trulic.Runtime.DomainOutcome<Receipt>(__result, __intents);
-        }
-    }
-
-    public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
-    {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft });
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> __return = __Body();
-            if (__call >= 0)
-            {
-                if (__return.IsError)
-                    global::Trulic.Runtime.Verification.VerificationContext.Rejected(__call, __stage, __line, __return.Error);
-                else
-                    global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return.Value);
-            }
-            return __return;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<Receipt>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<Receipt>(__result, __intents));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
         }
+    }
 
-        global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> __Body()
+    public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Confirm", 1, new object?[] { orderId, isDraft }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
             if (!(isDraft))
             {
-                return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.NotDraft);
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.NotDraft));
             }
             __stage = 1;
             global::Trulic.Runtime.Result<string, OrderError> __Inner()
@@ -567,30 +526,22 @@ public static class EmitOutcomesFunctions
             }
 
             global::Trulic.Runtime.Result<string, OrderError> __result = __Inner();
-            return __result.IsOk
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, __result.IsOk
                 ? global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))
-                : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
-        }
-    }
-
-    public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
-    {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty });
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            global::Trulic.Runtime.DomainOutcome<string> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+                : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
         }
+    }
 
-        global::Trulic.Runtime.DomainOutcome<string> __Body()
+    public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Reserve", 0, new object?[] { orderId, qty }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Quantity>(1, "qty", qty);
@@ -604,7 +555,11 @@ public static class EmitOutcomesFunctions
             }
 
             string __result = __Inner();
-            return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

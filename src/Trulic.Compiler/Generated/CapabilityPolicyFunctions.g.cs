@@ -27,29 +27,21 @@ public static class CapabilityPolicyFunctions
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities", 0, global::System.Array.Empty<object?>());
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities", 0, global::System.Array.Empty<object?>()) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            global::Trulic.Runtime.TrulicList<string> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        global::Trulic.Runtime.TrulicList<string> __Body()
         {
             #line default
             #line default
             __line = 22;
             #line 22 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-            return global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<string>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation"));
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -59,22 +51,10 @@ public static class CapabilityPolicyFunctions
     public static string DeclaredCapability(string spelling)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability", 0, new object?[] { spelling });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability", 0, new object?[] { spelling }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        string __Body()
         {
             #line default
             #line default
@@ -82,14 +62,18 @@ public static class CapabilityPolicyFunctions
             #line default
             __line = 39;
             #line 39 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-            return global::Trulic.Runtime.TrulicCase.ToLower((string)(spelling), global::Trulic.Runtime.Locale.Invariant) switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, global::Trulic.Runtime.TrulicCase.ToLower((string)(spelling), global::Trulic.Runtime.Locale.Invariant) switch
         {
             "moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "Moment" : default!),
             "causeid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "CauseId" : default!),
             "collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "Collation" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "" : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -101,22 +85,10 @@ public static class CapabilityPolicyFunctions
     public static string SlotType(string spelling)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType", 0, new object?[] { spelling });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType", 0, new object?[] { spelling }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        string __Body()
         {
             #line default
             #line default
@@ -124,14 +96,18 @@ public static class CapabilityPolicyFunctions
             #line default
             __line = 59;
             #line 59 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-            return DeclaredCapability(spelling) switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, DeclaredCapability(spelling) switch
         {
             "Moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "Instant" : default!),
             "CauseId" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "Uuid" : default!),
             "Collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 2) ? "Collation" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 3) ? "" : default!),
-        };
+        });
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
@@ -141,22 +117,10 @@ public static class CapabilityPolicyFunctions
     public static bool IsCapabilityOnlyType(string typeName)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType", 0, new object?[] { typeName });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType", 0, new object?[] { typeName }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            bool __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        bool __Body()
         {
             #line default
             #line default
@@ -164,8 +128,12 @@ public static class CapabilityPolicyFunctions
             #line default
             __line = 76;
             #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-            return (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(typeName, "Collation"));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(typeName, "Collation")));
             #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

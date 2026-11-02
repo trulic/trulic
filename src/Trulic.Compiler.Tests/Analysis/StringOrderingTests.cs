@@ -234,8 +234,9 @@ public class StringOrderingTests
     /// <summary>
     /// The <c>return</c> the module's ordering function emits, trimmed.
     /// <paramref name="naming"/> picks it out where the module carries a
-    /// second function, so the assertion still reads one whole line. The
-    /// body-entry frame's own <c>return</c> (#1281) is not the body's.
+    /// second function, so the assertion still reads one whole line. A
+    /// function that records its calls (#1281) returns through the record
+    /// call; the line is read without it, as the body's own value.
     /// </summary>
     private static string OrderingLine(string source, string naming = "")
     {
@@ -244,9 +245,11 @@ public class StringOrderingTests
             .Single(file => file.HintName.EndsWith("Functions.g.cs", StringComparison.Ordinal))
             .SourceText;
         return emitted.Split('\n')
-            .Select(line => line.Trim())
+            .Select(line => System.Text.RegularExpressions.Regex.Replace(
+                line.Trim(),
+                @"^return global::Trulic\.Runtime\.Verification\.VerificationContext\.Exited<[^(]*>\(__call, __stage, __line, (.*)\);$",
+                "return $1;"))
             .Single(line => line.StartsWith("return ", StringComparison.Ordinal)
-                && line != "return __return;"
                 && line.Contains(naming, StringComparison.Ordinal));
     }
 }

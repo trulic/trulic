@@ -19,22 +19,10 @@ public static class BranchInstrumentationFunctions
     /// </summary>
     public static string Classify(long n)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Classify", 0, new object?[] { n });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Classify", 0, new object?[] { n }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        string __Body()
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 14;
@@ -42,48 +30,44 @@ public static class BranchInstrumentationFunctions
             {
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                 __line = 15;
-                return "negative";
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "negative");
             }
             else
             {
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
             }
             __line = 18;
-            return n switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, n switch
         {
             >= 10 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "small" : default!),
-        };
-        }
-    }
-
-    public static long Bucket(long n)
-    {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Bucket", 0, new object?[] { n });
-        long __stage = 0;
-        long __line = 0;
-        try
-        {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+        });
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
         }
+    }
 
-        long __Body()
+    public static long Bucket(long n)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.BranchInstrumentation.Bucket", 0, new object?[] { n }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 31;
-            return n switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
         {
             0 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!),
             1 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(-(1)) : default!),
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

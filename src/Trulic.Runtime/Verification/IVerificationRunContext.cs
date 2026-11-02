@@ -119,10 +119,14 @@ public interface IVerificationRunContext
     /// <summary>
     /// Records that a call of an instrumented function began (#1281): the
     /// function (<c>Module.Function</c>), how many <c>check</c> clauses it
-    /// has, and its arguments in parameter order. Returns the handle
+    /// has, its arguments in parameter order, and, for a contextual function,
+    /// the capabilities it runs with in declaration order:
+    /// <paramref name="capabilityNames"/>[i] (<c>Moment</c>, <c>CauseId</c>,
+    /// <c>Collation</c>) names <paramref name="capabilities"/>[i]. Both are
+    /// empty for any other function. Returns the handle
     /// <see cref="ExitCall"/> names the call by.
     /// </summary>
-    int EnterCall(string function, int checks, object?[] arguments);
+    int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities);
 
     /// <summary>
     /// Records how call <paramref name="call"/> left (#1281).

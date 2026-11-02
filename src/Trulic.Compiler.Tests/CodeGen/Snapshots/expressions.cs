@@ -13,131 +13,91 @@ public static class ExprSnapshotFunctions
 {
     public static long Calc(long a, long b, long c)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Calc", 0, new object?[] { a, b, c });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Calc", 0, new object?[] { a, b, c }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        long __Body()
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "c", c);
             __line = 15;
-            return checked(a + checked(b * c));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(a + checked(b * c)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
     public static bool Between(long x, long lo, long hi)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Between", 0, new object?[] { x, lo, hi });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Between", 0, new object?[] { x, lo, hi }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            bool __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        bool __Body()
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "lo", lo);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "hi", hi);
             __line = 23;
-            return ((x >= lo) && (x <= hi));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((x >= lo) && (x <= hi)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 
     public static long Negate(long a)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Negate", 0, new object?[] { a });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Negate", 0, new object?[] { a }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+            __line = 31;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(-(a)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        long __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
-            __line = 31;
-            return checked(-(a));
         }
     }
 
     public static long Max(long a, long b)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Max", 0, new object?[] { a, b });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Max", 0, new object?[] { a, b }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
-            long __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
+            __line = 39;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((a > b) ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        long __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
-            __line = 39;
-            return ((a > b) ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!));
         }
     }
 
     public static global::Trulic.Runtime.TrulicList<long> Incr(this global::Trulic.Runtime.TrulicList<long> items)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Incr", 0, new object?[] { items });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.ExprSnapshot.Incr", 0, new object?[] { items }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
-            global::Trulic.Runtime.TrulicList<long> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(0, "items", items);
+            __line = 47;
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<long>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => checked(x + 1))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
             throw;
-        }
-
-        global::Trulic.Runtime.TrulicList<long> __Body()
-        {
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(0, "items", items);
-            __line = 47;
-            return global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => checked(x + 1)));
         }
     }
 

@@ -82,6 +82,9 @@ public static class CallerRows
             var via = $"via {Label(modules, row)}" + (RowText(modules, row, redacting) is { } text ? $": {text}" : "");
             foreach (var call in calls)
             {
+                // A call no exit names ran no line and took nothing, and
+                // nothing is known of how it left: there is no call to quote.
+                if (call.Exit is null) continue;
                 var arguments = call.Arguments.Select((argument, i) =>
                     secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
                 var gave = secretResult && call.Exit == CallExit.Returned
@@ -153,13 +156,18 @@ public static class CallerRows
     }
 
     /// <summary>What the call gave: the value it returned, the qualified
-    /// kind it rejected with, or the exception that left it.</summary>
-    private static string Gave(CallRecord call, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules) => call.Exit switch
+    /// kind it rejected with, or the exception that left it. A call with an
+    /// exit always has a result.</summary>
+    private static string Gave(CallRecord call, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules)
     {
-        CallExit.Returned => call.Result,
-        CallExit.Rejected => "rejects " + QualifiedRejection(call.Result, decl, modules),
-        _ => "throws " + call.Result,
-    };
+        var result = call.Result ?? Trulic.Runtime.TrulicRender.Absent;
+        return call.Exit switch
+        {
+            CallExit.Returned => result,
+            CallExit.Rejected => "rejects " + QualifiedRejection(result, decl, modules),
+            _ => "throws " + result,
+        };
+    }
 
     /// <summary><c>TooBig { }</c> as <c>GateError.TooBig</c>: the kind
     /// qualified by the error type of the function's <c>rejects</c> clause

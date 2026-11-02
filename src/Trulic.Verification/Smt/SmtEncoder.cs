@@ -212,6 +212,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -275,7 +276,7 @@ internal sealed partial class SmtEncoder : IDisposable
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?>? memberType = null,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks = null,
+        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks = null,
         bool withMemberChecks = true,
         ModuleDecl? roundingIn = null)
     {
@@ -293,7 +294,7 @@ internal sealed partial class SmtEncoder : IDisposable
         Context ctx,
         ModuleAnalysis analysis,
         Func<string, string, string?> memberType,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
+        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks,
         ModuleDecl? roundingIn)
     {
         _function = null;
@@ -317,6 +318,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -507,7 +509,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // The width is the slot's obligation; the NAME is what the timeline
             // rules read (ADR-0029). `BindIntoSlot` owns the first and is the
             // only seeder of it, so the second is seeded beside the call.
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(resolvedType));
+            SeedInputBaseType(z3Const, resolvedType);
             AddInputWidthBound(z3Const, bindWidth);
             AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
@@ -523,7 +525,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(param.Type));
+            SeedInputBaseType(z3Const, param.Type);
             AddInputWidthBound(z3Const, paramWidth);
             AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
@@ -1346,29 +1348,42 @@ internal sealed partial class SmtEncoder : IDisposable
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
+    // The chain is the BOUND one (ModuleAnalysis.BoundAliasChecks, #1276): an
+    // imported alias's base is the alias its own module names, never one this
+    // module declares under the same name, so the proof assumes exactly what
+    // the reachability domain assumes.
     private void AssumeBindingAliasChecks(
         ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
-        void AssumeFor(string name, string? typeName)
+        void AssumeFor(string name, BoundType? type, string written)
         {
-            if (typeName is null) return;
             if (!env.TryGet(name, out var z3Const)) return;
+            var checks = (type is null ? null : _analysis.BoundAliasChecks(type))
+                ?? throw new EncoderUnknownException(
+                    $"the alias checks of `{written}` do not read in this module");
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
+            AssumeChecks(checks, aliasEnv, assumptions, tracked: tracked);
         }
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, ResolveBindingType(binding)?.Name);
+            var param = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
+            if (param is not null)
+                AssumeFor(binding.Name, _analysis.BindType(param.Type), param.Type.Name);
+            else if (binding.Type is { } written)
+                AssumeFor(binding.Name, _analysis.BindType(written), written.Name);
+            // A binding its uses type (#1241, D12) reads the typing pass.
+            else if (_analysis.Typed.TypeOf(binding) is { } typed)
+                AssumeFor(binding.Name, typed, typed.Type.Name);
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
         foreach (var param in Function.Params)
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
-            AssumeFor(param.Name, param.Type.Name);
+            AssumeFor(param.Name, _analysis.BindType(param.Type), param.Type.Name);
         }
     }
 
@@ -2415,6 +2430,20 @@ internal sealed partial class SmtEncoder : IDisposable
     //
     // A binding that names no parameter keeps its written type. That is the
     // only case where the binding is the sole source.
+    /// <summary>
+    /// Tags an input with the name of its type's base, which every read off
+    /// the input looks up in this module. A base of another module that this
+    /// module's name gives to a declaration that does not read alike would
+    /// read that declaration's fields, equality or variants, so the input
+    /// refuses (<see cref="ModuleAnalysis.InputReadRefusal"/>, #1276, B9).
+    /// </summary>
+    private void SeedInputBaseType(Expr z3Const, TypeRef type)
+    {
+        if (_analysis.BindType(type) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
+            throw new EncoderUnknownException(reason);
+        _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
+    }
+
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
         var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);

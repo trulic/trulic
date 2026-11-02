@@ -130,32 +130,185 @@ public class ReachabilityDomainParityTests
         }
         """;
 
+    /// <summary>
+    /// A library and a module that declares an alias under the name of the
+    /// library's (#1276): <c>Stock</c>'s base and <c>Bag.Quantity</c> are the
+    /// library's <c>Qty</c>, zero or more, and this module's <c>Qty</c> is a
+    /// hundred or more. Each side states the library's check of each input,
+    /// so a side that reads either name in this module states the other.
+    /// </summary>
+    private const string CollisionLibrary = """
+        module Test.Lib
+
+        error E {
+          Bad
+        }
+
+        type Qty: Integer
+          check value >= 0 rejects E.Bad
+          verify "q" {
+            (-1) rejects E.Bad
+            (0) == 0
+          }
+
+        type Stock: Qty
+
+        shape Bag {
+          Quantity: Qty
+        }
+
+        entity Tag(Id) {
+          Id: Integer
+          Level: Qty
+        }
+
+        type Crate: Bag
+
+        union Ev {
+          Add(N: Qty)
+          Clear
+        }
+        """;
+
+    private const string CollisionApp = """
+        module Test.App
+
+        import Test.Lib { Stock, Bag, Tag, Crate, Ev }
+
+        error F {
+          Small
+        }
+
+        type Qty: Integer
+          check value >= 100 rejects F.Small
+          verify "q" {
+            (1) rejects F.Small
+            (100) == 100
+          }
+
+        pure Level(s: Stock): Integer
+          verify "hundred" {
+            (100) == 1
+          }
+          verify "never negative" forall (s: Stock) {
+            (s) >= 0
+          }
+        {
+          if (s >= 100) {
+            return 1;
+          }
+          return s;
+        }
+
+        pure Held(b: Bag): Integer
+          verify "hundred" {
+            (Bag { Quantity: 100 }) == 1
+          }
+          verify "never negative" forall (b: Bag) {
+            (b) >= 0
+          }
+        {
+          if (b.Quantity >= 100) {
+            return 1;
+          }
+          return b.Quantity;
+        }
+
+        pure Marked(t: Tag): Integer
+          verify "hundred" {
+            (Tag { Id: 1, Level: 100 }) == 1
+          }
+          verify "never negative" forall (t: Tag) {
+            (t) >= 0
+          }
+        {
+          if (t.Level >= 100) {
+            return 1;
+          }
+          return t.Level;
+        }
+
+        pure Packed(c: Crate): Integer
+          verify "hundred" {
+            (Bag { Quantity: 100 }) == 1
+          }
+          verify "never negative" forall (c: Crate) {
+            (c) >= 0
+          }
+        {
+          if (c.Quantity >= 100) {
+            return 1;
+          }
+          return c.Quantity;
+        }
+
+        pure Counted(e: Ev): Integer
+          verify "clear" {
+            (Ev.Clear) == 1
+          }
+          verify "never negative" forall (e: Ev) {
+            (e) >= 0
+          }
+        {
+          return match e {
+            Ev.Add(n) => if (n >= 100) { 1 } else { n }
+            Ev.Clear => 1
+          };
+        }
+        """;
+
     [Fact]
     public void EveryInputAssumptionOfAProof_BoundsTheReachabilityDomain()
     {
         var fixtures = new List<ModuleDecl> { TrulicParser.Parse(Fixtures) };
         Assert.Empty(Errors(fixtures));
+        var collisions = new List<ModuleDecl> { TrulicParser.Parse(CollisionLibrary), TrulicParser.Parse(CollisionApp) };
+        Assert.Empty(Errors(collisions));
 
         var missing = new List<string>();
         var compared = 0;
         var assumptions = 0;
         var fixtureClaims = new List<string>();
-        foreach (var system in Corpus(fixtures))
-        foreach (var module in system)
+        var collisionClaims = new List<string>();
+        foreach (var system in Corpus(fixtures, collisions))
+        foreach (var index in Enumerable.Range(0, system.Count))
         {
+            // Each module as the dispatcher reads it: lowered and rewritten
+            // against the system, so a match arm's variant reads as there.
+            var module = ProofClaimKeys.Normalize(system, index, UfcsRewriter.BuildCalleeEmits(system));
             var analysis = ModuleAnalysis.Build(module, system);
             foreach (var fn in module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null))
             foreach (var claim in fn.ForallBlocks)
             {
-                if (Compare(module, fn, claim, analysis, missing) is not { } stated) continue;
+                if (Compare(module, fn, claim, analysis, missing) is not var (stated, domain)) continue;
                 compared++;
                 assumptions += stated.Count;
                 if (ReferenceEquals(system, fixtures))
                     fixtureClaims.Add($"{fn.Name} \"{claim.Name}\": {string.Join(" ; ", stated)}");
+                if (ReferenceEquals(system, collisions))
+                    collisionClaims.Add($"{fn.Name}: proof {string.Join(" ; ", stated)} | domain {string.Join(" ; ", domain)}");
             }
         }
 
         Assert.Empty(missing);
+        // Both sides, whole: the check of the library's `Qty`, never this
+        // module's, over an alias input, a shape's field, an entity's field,
+        // a field read through an alias over a shape, and a union payload.
+        // The comparison above runs one way, so it is this pin that turns red
+        // when the domain reads a name in this module.
+        static string Range(string term) =>
+            $"(and (>= {term} (- 9223372036854775808)) (<= {term} 9223372036854775807))";
+        static string Both(string stated) => $"proof {stated} | domain {stated}";
+        Assert.Equal(
+            [
+                "Level: proof (>= s 0) | domain (>= s (- 9223372036854775808)) ; (<= s 9223372036854775807) ; (>= s 0)",
+                "Held: " + Both($"{Range("(Field_Quantity b)")} ; (>= (Field_Quantity b) 0)"),
+                "Marked: " + Both($"{Range("(Field_Level t)")} ; (>= (Field_Level t) 0)"),
+                "Packed: " + Both($"{Range("(Field_Quantity c)")} ; (>= (Field_Quantity c) 0)"),
+                "Counted: " + Both("(or (is_Ev_Add e) (is_Ev_Clear e)) ; (not (and (is_Ev_Add e) (is_Ev_Clear e))) ; "
+                    + $"{Range("(Ev_Add_N e)")} ; (>= (Ev_Add_N e) 0)"),
+            ],
+            collisionClaims);
         // Every fixture claim is compared, over each assumption its proof
         // states of its inputs: the variants of `Color`, the check of `Qty`,
         // the `where` and the check of the `Id` it calls, and the `where` and
@@ -184,9 +337,11 @@ public class ReachabilityDomainParityTests
 
     /// <summary>The fixtures, the shipped examples, and each end-to-end probe
     /// that parses and analyzes clean, each as one system.</summary>
-    private static IEnumerable<IReadOnlyList<ModuleDecl>> Corpus(IReadOnlyList<ModuleDecl> fixtures)
+    private static IEnumerable<IReadOnlyList<ModuleDecl>> Corpus(
+        IReadOnlyList<ModuleDecl> fixtures, IReadOnlyList<ModuleDecl> collisions)
     {
         yield return fixtures;
+        yield return collisions;
         var examples = Directory.GetFiles(
             Path.Combine(AppContext.BaseDirectory, "examples"), "*.trulic", SearchOption.AllDirectories);
         Array.Sort(examples, StringComparer.Ordinal);
@@ -210,12 +365,12 @@ public class ReachabilityDomainParityTests
     /// <summary>
     /// Discharges <paramref name="claim"/>, encodes its reachability domain on
     /// a second encoder, and adds to <paramref name="missing"/> each input
-    /// assumption of the proof that domain does not imply. Returns how many
-    /// input assumptions it compared, or null when the claim has no answer to
-    /// compare: its proof is refused, or one side does not encode (no credit
-    /// then follows from it).
+    /// assumption of the proof that domain does not imply. Returns the input
+    /// assumptions it compared and the domain's terms over the inputs, or
+    /// null when the claim has no answer to compare: its proof is refused, or
+    /// one side does not encode (no credit then follows from it).
     /// </summary>
-    private static List<string>? Compare(
+    private static (List<string> Stated, List<string> Domain)? Compare(
         ModuleDecl module, FunctionDecl fn, ForallBlock claim, ModuleAnalysis analysis, List<string> missing)
     {
         if (ProofRefusalPredicate.Check(claim.Where, claim.Assertions, fn, module, analysis) is not null)
@@ -232,9 +387,13 @@ public class ReachabilityDomainParityTests
             .ToHashSet(StringComparer.Ordinal);
         var ctx = reach.Context;
         var stated = new List<string>();
+        static string Flat(Expr term) =>
+            string.Join(" ", term.ToString().Split((char[])['\n', ' '], StringSplitOptions.RemoveEmptyEntries));
+        var domain = encoding.Domain.Concat(encoding.Aliases.Select(alias => alias.Term))
+            .Where(term => ReadsOnly(term, inputs)).DistinctBy(term => term.Id).Select(Flat).ToList();
         foreach (var assumption in assumed.Where(a => ReadsOnly(a, inputs)).DistinctBy(a => a.Id))
         {
-            stated.Add(string.Join(" ", assumption.ToString().Split((char[])['\n', ' '], StringSplitOptions.RemoveEmptyEntries)));
+            stated.Add(Flat(assumption));
             var translated = (BoolExpr)assumption.Translate(ctx);
             using var solver = SolverBounds.NewSolver(ctx);
             foreach (var term in encoding.Domain) solver.Assert(term);
@@ -243,7 +402,7 @@ public class ReachabilityDomainParityTests
             if (solver.Check() != Status.UNSATISFIABLE)
                 missing.Add($"{module.Name}.{fn.Name} \"{claim.Name}\": {assumption}");
         }
-        return stated;
+        return (stated, domain);
     }
 
     /// <summary>Whether every constant <paramref name="term"/> reads is one of

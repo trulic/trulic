@@ -151,6 +151,53 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(DeadElse, File.ReadAllText(path));
     }
 
+    // A second module whose function is verified only by a claim: TRULIC3001.
+    // Canonically formatted.
+    private const string ClaimOnly = """
+        module N
+
+        pure Same(n: Integer): Integer
+            verify "is itself" forall (n: Integer) {
+                (n) == n
+            }
+        {
+            return n;
+        }
+        """;
+
+    [Fact]
+    public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
+    {
+        // #1276 sweep: the rewrite left a system with an analysis error as
+        // written, and counted the errors raw, so a lowered TRULIC3001 in
+        // another module kept the dead outcome: `compile` failed on it while
+        // `compile fix --check` passed. The errors are counted at the
+        // configured severities, as the build counts them.
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3001": "warning" } }""");
+        var path = Write("a.trulic", DeadElse);
+        Write("b.trulic", ClaimOnly + "\n");
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Check_OnADeadOutcome_BesideAnErrorNotLowered_LeavesTheSystemAsWritten()
+    {
+        // The twin: TRULIC3001 at its default severity is an analysis error,
+        // and a system with one is not rewritten, as before.
+        var path = Write("a.trulic", DeadElse);
+        Write("b.trulic", ClaimOnly + "\n");
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal((0, "Nothing to fix across 2 file(s).\n"), (exit, output));
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
     [Fact]
     public void Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse()
     {

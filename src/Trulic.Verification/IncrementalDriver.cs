@@ -43,6 +43,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private readonly Microsoft.CodeAnalysis.MetadataReference[] _references;
     private readonly string? _cacheRoot;
     private readonly bool _collectProofEvidence;
+    // The project's trulic.json as of each run, read for its `diagnostics`
+    // overrides only: an error the project lowers does not stop a run (#1276).
+    private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?> _configuredSeverities;
 
     private ExecutionStage? _stage;
     private bool _stale = true;
@@ -62,11 +65,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
         string? cacheRoot,
-        bool collectProofEvidence)
+        bool collectProofEvidence,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities)
     {
         _modules = modules;
         _cacheRoot = cacheRoot;
         _collectProofEvidence = collectProofEvidence;
+        _configuredSeverities = configuredSeverities ?? (static () => null);
         _references = VerificationPipeline.BuildReferences();
         _targetHashes = LogicHasher.ComputeTargetHashes(_modules.Select(m => m.Module).ToList());
         _entries = BuildEntries(_modules, _targetHashes, _collectProofEvidence);
@@ -91,16 +96,23 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// <param name="collectProofEvidence">
     /// Runs the separate proof-evidence solve after a verified discharge.
     /// </param>
+    /// <param name="configuredSeverities">
+    /// The project's <c>trulic.json</c>, read at each run for its
+    /// <c>diagnostics</c> overrides: the run stops on an error only when the
+    /// project leaves it an error, as <c>trulic compile</c> does (#1276).
+    /// Null, or returning null, judges by the raw severities.
+    /// </param>
     public static IncrementalDriver Create(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
         string? cacheRoot = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var snapshots = modules
             .Select(p => new ModuleSnapshot(p.FilePath, p.Module))
             .ToList();
-        return new IncrementalDriver(snapshots, cacheRoot, collectProofEvidence);
+        return new IncrementalDriver(snapshots, cacheRoot, collectProofEvidence, configuredSeverities);
     }
 
     /// <summary>
@@ -268,9 +280,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // semantic errors; the LSP driver collects them as diagnostics
         // (the scheduler renders them) but still proceeds with whatever
         // entries the well-formed subset produces.
+        // The gates judge each error at the severity the project's trulic.json
+        // gives it, as the cold runner's do (#1276); the run's diagnostics stay
+        // raw, and the editor applies the overrides when it publishes them.
+        var severities = _configuredSeverities();
         var analysis = SemanticAnalyzer.Analyze(moduleList);
         diagnostics.AddRange(analysis.Diagnostics);
-        if (VerificationPipeline.HasErrors(diagnostics))
+        if (VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
             return new DriverRun(diagnostics, results);
 
         // A bound impl `.cs` edited since the last compile invalidates the warm
@@ -288,7 +304,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             var load = ExecutionStage.Load(
                 moduleList, pathList, config: null, _references, cancellationToken);
             diagnostics.AddRange(load.Diagnostics);
-            if (load.Stage is null || VerificationPipeline.HasErrors(diagnostics))
+            if (load.Stage is null || VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
                 return new DriverRun(diagnostics, results);
             _stage = load.Stage;
             _branchTables = load.BranchTables;

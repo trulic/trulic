@@ -108,11 +108,11 @@ public static class CoberturaExporter
             new XAttribute("branch", line.IsBranchLine ? "true" : "false"));
         if (line.IsBranchLine)
         {
-            var credited = line.CreditedOutcomes;
-            var percent = (int)(100L * credited / line.TotalOutcomes);
+            var reported = line.ReportedOutcomes;
+            var percent = (int)(100L * reported / line.TotalOutcomes);
             element.Add(new XAttribute(
                 "condition-coverage",
-                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({credited.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
+                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({reported.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
         }
         if (line.Evidence == CoverageEvidence.ByProofOnly)
             element.Add(new XAttribute("proven", "true"));
@@ -132,7 +132,7 @@ public static class CoberturaExporter
             linesValid++;
             if (Hits(line) > 0) linesCovered++;
             branchesValid += line.TotalOutcomes;
-            branchesCovered += line.CreditedOutcomes;
+            branchesCovered += line.ReportedOutcomes;
         }
         // An empty report (or one with no decisions) rates 1.0: nothing was
         // required, so nothing is uncovered — mirrors dotnet-coverage.

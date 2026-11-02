@@ -806,6 +806,84 @@ public class OutcomeReachabilityTests
         Assert.Empty(DeadInSystem(module, fn, analysis));
     }
 
+    /// <summary>Review R9 and R9c (pass 5, N13): a function over a library
+    /// <c>Bag</c> whose check is <paramref name="check"/>, and an integer
+    /// its decisions alone read.</summary>
+    private static (ModuleDecl, FunctionDecl, ModuleAnalysis) BagAndCount(string check) => ParseSystem($$"""
+        module Test.Lib
+
+        error E {
+          Bad
+        }
+
+        pure Least(n: Integer): Integer
+          verify "l" {
+            (0) == 0
+          }
+        {
+          return n;
+        }
+
+        shape Bag {
+          Quantity: Integer
+
+          check {{check}} rejects E.Bad
+        }
+
+        pure Make(n: Integer): Bag
+          verify "m" {
+            (1) == Bag { Quantity: 1 }
+          }
+        {
+          return Bag { Quantity: 1 };
+        }
+        """, """
+        module Test.App
+
+        import Test.Lib { Bag, Make }
+
+        pure F(b: Bag, n: Integer): Integer
+          verify "row" {
+            (Make(1), 1) == 0
+          }
+          verify "never negative" forall (b: Bag, n: Integer) where n >= 0 {
+            (b, n) >= 0
+          }
+        {
+          if (n > 5) {
+            if (n < 3) {
+              return 2;
+            }
+            return 1;
+          }
+          return 0;
+        }
+        """);
+
+    [Fact]
+    public void AParameterWhoseChecksCannotBeStated_CreditsTheClaimNothing_AndReportsNothingDeadInTheFunction()
+    {
+        // R9: the decisions read only `n`, and still the claim credits none
+        // and the dead `n < 3` is not reported: one input whose checks the
+        // domain cannot state leaves the whole domain unstated.
+        var (module, fn, analysis) = BagAndCount("Quantity >= Least(0)");
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Empty(DeadInSystem(module, fn, analysis));
+    }
+
+    [Fact]
+    public void AParameterWhoseChecksReadOnlyItsFields_LeavesTheFunctionsOtherDecisionsCredited()
+    {
+        // R9c: the same function, with a check the domain states.
+        var (module, fn, analysis) = BagAndCount("Quantity >= 0");
+
+        Assert.Equal(
+            [new OutcomeKey(13, 3, BranchSiteKind.If, 0), new OutcomeKey(13, 3, BranchSiteKind.If, 1), new OutcomeKey(14, 5, BranchSiteKind.If, 0)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+        Assert.Equal([(new OutcomeKey(14, 5, BranchSiteKind.If, 1), "13 14", "")], DeadInSystem(module, fn, analysis));
+    }
+
     [Fact]
     public void InputOfAnAliasOverAnAliasALocalAliasIsNamedLike_HoldsTheDeclaredChainsChecks()
     {

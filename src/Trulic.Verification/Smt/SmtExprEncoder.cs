@@ -784,10 +784,17 @@ internal sealed class SmtExprEncoder
     /// spelling.</summary>
     public Func<AstNode, bool>? CallsFunction { get; init; }
 
+    /// <summary>Why a member read keyed by its receiver's name would read
+    /// another declaration than the one the field binds
+    /// (<see cref="ModuleAnalysis.MemberReadRefusal"/>, #1276), or null. A
+    /// reason refuses the read. Null reads every member by name.</summary>
+    public Func<string, string, string?>? MemberReadRefusal { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
-    // Null → the projection ranges over its whole base sort (#946).
-    private readonly Func<string, string, IReadOnlyList<CheckClause>>? _memberChecks;
+    // Null → the projection ranges over its whole base sort (#946); a null
+    // answer → the checks do not read in this module, and the read refuses.
+    private readonly Func<string, string, IReadOnlyList<CheckClause>?>? _memberChecks;
 
     // The §3.7.5 declared-equality algebra (#367): which fields an `==` over a
     // shape / entity expands to. Null → no module context, in which case an
@@ -861,7 +868,7 @@ internal sealed class SmtExprEncoder
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType,
         DeclaredEqualityModel? equality,
-        Func<string, string, IReadOnlyList<CheckClause>>? memberChecks,
+        Func<string, string, IReadOnlyList<CheckClause>?>? memberChecks,
         MatchVariantModel? variants)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -1836,6 +1843,11 @@ internal sealed class SmtExprEncoder
     /// </summary>
     private string? ProjectionRefusal(string receiverBase, string memberName)
     {
+        // Asked before anything reads the member by name: the answers below
+        // are about the declaration the name gives, and this asks whether it
+        // is the one the field binds.
+        if (MemberReadRefusal?.Invoke(receiverBase, memberName) is { } misread) return misread;
+
         // A DECLARED member wins, and it wins over BOTH tables below: a module
         // may declare `shape Date` with its own `Year`, and that field is an
         // ordinary integer with an ordinary range. Asked first so the refusal
@@ -1974,7 +1986,13 @@ internal sealed class SmtExprEncoder
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
             app, memberName, baseTypeName, width, nonNegative,
-            _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+            _memberChecks is null
+                ? Array.Empty<CheckClause>()
+                // Null: the field's alias checks read another module's names,
+                // and assuming them here would read this module's (#1276).
+                : _memberChecks(receiverBase, memberName)
+                    ?? throw new EncoderUnknownException(
+                        $"the alias checks of `{receiverBase}.{memberName}` do not read in this module"));
     }
 
     /// <summary>
@@ -2887,6 +2905,8 @@ internal sealed class SmtExprEncoder
     /// </remarks>
     private Expr BindPayloadField(Expr subject, string union, string variant, string field)
     {
+        if (_variants?.PayloadReadRefusal(union, variant, field) is { } misread)
+            throw new EncoderUnknownException($"match arm binds `{union}.{variant}.{field}`: {misread}");
         if (_variants?.PayloadBaseType(union, variant, field) is not { } baseType)
         {
             throw new EncoderUnknownException(
@@ -2912,7 +2932,9 @@ internal sealed class SmtExprEncoder
             // A payload field is a declared field, never a built-in size
             // projection, so it carries no non-negativity of its own.
             nonNegative: false,
-            _variants.PayloadAliasChecks(union, variant, field));
+            _variants.PayloadAliasChecks(union, variant, field)
+                ?? throw new EncoderUnknownException(
+                    $"the alias checks of `{union}.{variant}.{field}` do not read in this module"));
     }
 
     /// <summary>
@@ -2935,6 +2957,8 @@ internal sealed class SmtExprEncoder
     /// </remarks>
     private Expr CaseValue(Expr subject, string union, string caseName, string caseBase)
     {
+        if (_variants?.TypeCaseReadRefusal(union, caseName) is { } misread)
+            throw new EncoderUnknownException($"the case `{union}.{caseName}`: {misread}");
         var app = _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
         if (!IsInput(subject))
         {
@@ -2950,7 +2974,11 @@ internal sealed class SmtExprEncoder
             WidthForBaseType(caseBase),
             // A held value is a declared type's value, never a size.
             nonNegative: false,
-            _variants?.TypeCaseAliasChecks(union, caseName) ?? Array.Empty<CheckClause>());
+            _variants is null
+                ? Array.Empty<CheckClause>()
+                : _variants.TypeCaseAliasChecks(union, caseName)
+                    ?? throw new EncoderUnknownException(
+                        $"the alias checks of the case `{union}.{caseName}` do not read in this module"));
     }
 
     private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)

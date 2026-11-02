@@ -238,8 +238,13 @@ public static class VerifyRunner
                 moduleFiles[parsedModules[i].Name] = modulePaths[i];
         }
         // A test seam stops here: the CLI's tests render docs without running
-        // the claims, which no public option offers.
-        if (HasErrors(diagnostics) || !execute) return MakeRun(Array.Empty<VerificationResult>());
+        // the claims, which no public option offers. The gate reads each
+        // error at the severity trulic.json gives it (#1276): a lowered or
+        // silenced code does not stop the run, so a project that lowers
+        // TRULIC3001 still runs its other rows and fails on a wrong one. The
+        // run's Diagnostics stay as analysis reported them; every consumer
+        // applies the overrides to what it prints.
+        if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Phases 3–6 are the promoted ExecutionStage (ADR-0019 §Layout):
         // emit C# (domain + manifests + extern impl ingest, ADR-0005),
@@ -257,7 +262,7 @@ public static class VerifyRunner
             loadContextObserver: alc => __LoadContextCreatedForTests?.Invoke(alc));
         branchTables = fragment.BranchTables;
         AddDiagnostics(null, fragment.Diagnostics);
-        if (!fragment.Executed || HasErrors(diagnostics))
+        if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
@@ -595,8 +600,9 @@ public static class VerifyRunner
         return failed;
     }
 
-    private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
-        VerificationPipeline.HasErrors(diagnostics);
+    private static bool HasErrors(
+        IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        VerificationPipeline.HasEffectiveErrors(diagnostics, config);
 }
 
 /// <summary>A source file the caller has read and parsed, with its parse diagnostics.</summary>

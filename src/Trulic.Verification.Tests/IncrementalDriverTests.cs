@@ -1460,4 +1460,72 @@ public class IncrementalDriverTests : IDisposable
         var second = driver.ExecuteEntries(driver.ListEntries());
         Assert.Contains(second.Diagnostics, d => d.Code == "TRULIC3012");
     }
+
+    // A function verified only by a claim (TRULIC3001) beside a wrong row.
+    private const string LoweredErrorSource = """
+        module Test.Lowered
+
+        pure Same(n: Integer): Integer
+          verify "is itself" forall (n: Integer) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig Lowering(string code) => new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+        {
+            [code] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+        });
+
+    private static List<string> Rows(DriverRun run) =>
+        [.. run.Results
+            .Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
+            .Select(r => $"{r.EntryName} {r.State}")
+            .Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void ExecuteEntries_UnderAnErrorTheProjectLowered_RunsTheRows_AndTheWrongOneFails()
+    {
+        // #1276 sweep: the editor's driver gated on the raw severities, so a
+        // project that lowers TRULIC3001 ran nothing live, as the cold runner
+        // did. It reads the project's overrides, as the editor's published
+        // diagnostics do.
+        using var driver = IncrementalDriver.Create(
+            [("lowered.trulic", Parse(LoweredErrorSource))],
+            configuredSeverities: () => Lowering("TRULIC3001"));
+
+        var run = driver.ExecuteEntries(driver.ListEntries());
+
+        Assert.Equal(["Twice_doubles Failed"], Rows(run));
+        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3001");
+    }
+
+    [Fact]
+    public void ExecuteEntries_UnderAnErrorNotLowered_RunsNothing()
+    {
+        // The twin: at its default severity TRULIC3001 still stops the run.
+        using var driver = IncrementalDriver.Create(
+            [("lowered.trulic", Parse(LoweredErrorSource))],
+            configuredSeverities: () => Lowering("TRULIC9999"));
+
+        var run = driver.ExecuteEntries(driver.ListEntries());
+
+        Assert.Empty(run.Results);
+        Assert.Equal(
+            ["Error TRULIC3001"],
+            run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Severity} {d.Code}"));
+    }
 }

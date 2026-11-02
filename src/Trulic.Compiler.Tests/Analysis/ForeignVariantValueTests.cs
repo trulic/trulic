@@ -1542,6 +1542,53 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
+    public void ClaimRowInput_ForeignVariant_InARootlessModule_IsDiagnosed()
+    {
+        // Codex 4430721018 sweep: the declaration-surface gate keyed on
+        // example rows, so a module with no code root whose only verify block
+        // is an extern's `forall` claim was never walked, and the foreign
+        // variant in the claim row's input went unreported. The claim is
+        // itself TRULIC2043 (an extern cannot carry one), so this is the one
+        // rootless shape a claim takes; the gate now reads it as RowsOf does,
+        // and both faults are reported rather than one.
+        var diag = Assert.Single(Foreign("""
+            extern module Test.ForeignValue impl "weight.impl.cs"
+            union Other {
+              Nix
+            }
+            union Status {
+              Draft
+            }
+
+            public extern Weight(s: Status, n: Integer): Integer
+              verify "smoke" forall (n: Integer) {
+                (Other.Nix, n) == 1
+              }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Weight'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(11, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ClaimRowInput_OwnVariant_InARootlessModule_IsNotDiagnosed()
+    {
+        Assert.Empty(Foreign("""
+            extern module Test.ForeignValue impl "weight.impl.cs"
+            union Status {
+              Draft
+            }
+
+            public extern Weight(s: Status, n: Integer): Integer
+              verify "smoke" forall (n: Integer) {
+                (Status.Draft, n) == 1
+              }
+            """));
+    }
+
+    [Fact]
     public void VerifyRowInput_NestedConstructionField_ForeignVariant_IsDiagnosed()
     {
         // The foreign variant sits INSIDE a construction in the input, not at

@@ -96,7 +96,7 @@ evidence as covered: what ran, ran.
 ### `pure MeetsObligation(evidence: OutcomeEvidence): Boolean`
 
 Whether evidence of this kind meets a coverage obligation. An Unverified
-row is no evidence of the outcome's result: the build fails on it anyway.
+row meets none: a crash is no evidence of the outcome's result.
 
 **Obligations:** Happy paths 1/1
 

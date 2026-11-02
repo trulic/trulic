@@ -316,7 +316,7 @@
     },
     "callRecord": {
       "type": "object",
-      "required": ["Function", "Arguments", "ChecksReached", "BodyEntered", "LastLine", "Exit", "Result"],
+      "required": ["Function", "Arguments", "Capabilities", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
       "additionalProperties": false,
       "properties": {
         "Function": {
@@ -328,27 +328,64 @@
           "items": { "type": "string" },
           "description": "Each argument, rendered, in parameter order."
         },
+        "Capabilities": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/callCapability" },
+          "description": "A contextual function's capabilities, in declaration order, each with the value the call ran with; empty for any other function."
+        },
         "ChecksReached": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise."
+          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise; 0 for a call with no exit."
         },
         "BodyEntered": {
           "type": "boolean",
-          "description": "True when every `check` clause held and the body began."
+          "description": "True when every `check` clause held and the body began; false for a call with no exit."
         },
         "LastLine": {
           "type": "integer",
           "minimum": 0,
-          "description": "The source line of the last body statement the call began, the one it left from; 0 when the body did not begin."
+          "description": "The source line of the last body statement the call began, the one it left from; 0 when the body did not begin, or the call has no exit."
         },
-        "Exit": { "$ref": "#/$defs/callExit" },
+        "Exit": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/callExit" }
+          ],
+          "description": "How the call left, or null when no exit names it: the run ended with the call still open."
+        },
         "Result": {
-          "type": "string",
-          "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value)."
+          "type": ["string", "null"],
+          "description": "The value returned, the rejection, or the exception's message, rendered (`none` for an absent value); null when `Exit` is."
+        },
+        "PathFrom": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index in the row's `BranchPath` of the first branch step this call recorded, callees' steps included: the path's length when the call began."
+        },
+        "PathTo": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index just past the last step this call recorded: the path's length when the call left, or the whole path's length for a call no exit names. The call's own outcomes are the steps in [`PathFrom`, `PathTo`)."
         }
       },
       "description": "One call's body-entry record (#1281)."
+    },
+    "callCapability": {
+      "type": "object",
+      "required": ["Name", "Value"],
+      "additionalProperties": false,
+      "properties": {
+        "Name": {
+          "type": "string",
+          "description": "The capability, as the function's `using` list spells it: `Moment`, `CauseId` or `Collation`."
+        },
+        "Value": {
+          "type": "string",
+          "description": "The value the call ran with, rendered."
+        }
+      },
+      "description": "One capability a contextual call ran with (#1281)."
     }
   }
 }

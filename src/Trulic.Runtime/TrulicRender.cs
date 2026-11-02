@@ -15,6 +15,10 @@ namespace Trulic.Runtime;
 /// </summary>
 public static class TrulicRender
 {
+    /// <summary>The word a diagnostic shows for an absent value: a Trulic
+    /// <c>None</c>, or a null the host passed.</summary>
+    public const string Absent = "none";
+
     /// <summary>
     /// <paramref name="value"/> as diagnostic text, or <see langword="null"/>
     /// when it is null — callers supply their own word for absence.

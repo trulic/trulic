@@ -145,8 +145,19 @@ public static class DeadOutcomeRemoval
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
         if (analysis.Modules.Count != sources.Count)
             return null;
-        return new Analyzed(analysis, analysis.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error));
+        return new Analyzed(analysis, EffectiveErrors(analysis.Diagnostics, config));
     }
+
+    /// <summary>
+    /// The errors of <paramref name="diagnostics"/> at the severities
+    /// <paramref name="config"/> gives them, as the build counts them: an
+    /// error the system lowers does not leave the system "with an analysis
+    /// error" (#1276). Read raw, a lowered TRULIC3001 kept every dead outcome,
+    /// so <c>compile fix --check</c> passed where <c>compile</c> failed.
+    /// </summary>
+    private static int EffectiveErrors(
+        IReadOnlyList<Diagnostic> diagnostics, Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostics.Count(d => Internal.VerificationPipeline.IsEffectiveError(d, config));
 
     /// <summary>
     /// Whether <paramref name="after"/>, in place of <paramref name="before"/>
@@ -169,7 +180,7 @@ public static class DeadOutcomeRemoval
                 return null;
             var modules = new List<ModuleDecl> { module };
             modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
-            return SemanticAnalyzer.Analyze(modules, config).Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error);
+            return EffectiveErrors(SemanticAnalyzer.Analyze(modules, config).Diagnostics, config);
         }
         return Errors(before) == 0 && Errors(after) == 0;
     }

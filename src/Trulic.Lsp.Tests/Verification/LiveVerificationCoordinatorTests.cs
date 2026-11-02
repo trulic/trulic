@@ -929,6 +929,96 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal((7, 19), (alarm.Location.Line, alarm.Location.Column));
     }
 
+    // A claim-only `Same` raises TRULIC3001, an error trulic.json may lower;
+    // `Twice` has a wrong row (#1276).
+    private const string LoweredErrorSource = """
+        module Coord.Lowered
+
+        pure Same(n: Integer): Integer
+          verify "is itself" forall (n: Integer) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig LoweringTRULIC3001() =>
+        Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC3001"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        };
+
+    private static string[] StatesOf(LiveVerificationCoordinator coordinator, string file) =>
+        [.. coordinator.States.SnapshotForFile(file)
+            .Select(r => $"{r.EntryName} {r.State} {r.Message}")
+            .Order(StringComparer.Ordinal)];
+
+    // A claim's result lands on its own tier after the edit returns, so wait
+    // (bounded) for the file's states to reach the expected set.
+    private static async Task<string[]> StatesOnceSettledAsync(
+        LiveVerificationCoordinator coordinator, string file, string[] expected)
+    {
+        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        var states = StatesOf(coordinator, file);
+        while (!states.SequenceEqual(expected, StringComparer.Ordinal) && System.DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+            states = StatesOf(coordinator, file);
+        }
+        return states;
+    }
+
+    private const string StoppedByTRULIC3001 =
+        "Unverified verification could not run: Function 'Same' has no happy-path verification";
+
+    [Fact]
+    public async Task AReloadThatLowersAnError_RerunsEveryEntry_SoTheWrongRowFailsAndTheClaimVerifies()
+    {
+        // The server hands the coordinator the workspace's current trulic.json
+        // (TrulicLanguageServer, configuredSeverities) and calls
+        // ReverifyAllAsync after a reload (TrulicWatchedFilesHandler), as the
+        // cold runner reads the file on every compile. No source changes here,
+        // so no Logic Hash would re-dispatch an entry by itself.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: () => config);
+
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+    }
+
+    [Fact]
+    public async Task AReloadThatLeavesTheErrorAnError_StillStopsEveryEntry()
+    {
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: () => Trulic.Compiler.Config.TrulicProjectConfig.Empty);
+
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        await coordinator.ReverifyAllAsync();
+
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

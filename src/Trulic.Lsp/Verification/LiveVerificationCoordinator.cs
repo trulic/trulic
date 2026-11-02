@@ -34,6 +34,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly int? _maxParallelSmt;
     private readonly string? _cacheRoot;
     private readonly bool _collectProofEvidence;
+    private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?>? _configuredSeverities;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
@@ -97,18 +98,26 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// <param name="collectProofEvidence">
     /// Runs the separate proof-evidence solve after a verified discharge.
     /// </param>
+    /// <param name="configuredSeverities">
+    /// The project's current <c>trulic.json</c>, read at each run for its
+    /// <c>diagnostics</c> overrides, so an error the project lowers does not
+    /// stop live verification, as it does not stop <c>trulic compile</c>
+    /// (#1276). Null judges by the raw severities.
+    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
         _onResultsChanged = onResultsChanged;
         _cacheRoot = cacheRoot;
         _collectProofEvidence = collectProofEvidence;
+        _configuredSeverities = configuredSeverities;
     }
 
     /// <summary>
@@ -330,6 +339,28 @@ public sealed class LiveVerificationCoordinator : IDisposable
             PublishFile(filePath);
     }
 
+    /// <summary>
+    /// Called after a <c>trulic.json</c> reload: re-run every entry of every
+    /// module. The configured severities decide which errors stop a run
+    /// (#1276), and a reload changes no Logic Hash, so without this an entry
+    /// that a lowered error used to stop kept its "could not run" state until
+    /// its function was edited.
+    /// </summary>
+    public async Task ReverifyAllAsync(CancellationToken cancellationToken = default)
+    {
+        DriverPool? pool;
+        IReadOnlyList<(string, ModuleDecl)> snapshot;
+        lock (_gate)
+        {
+            pool = _pool;
+            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+        }
+        if (pool is null) return;
+        pool.RetireAllShards();
+        foreach (var (filePath, module) in snapshot)
+            await RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task RunAndPublishAsync(
         DriverPool pool,
         IReadOnlyList<(string, ModuleDecl)> snapshot,
@@ -465,7 +496,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishRunDiagnostics: OnRunDiagnostics,
             collectProofEvidence: _collectProofEvidence,
             publishDeadOutcomes: OnDeadOutcomes,
-            publishCoverage: OnCoverage);
+            publishCoverage: OnCoverage,
+            configuredSeverities: _configuredSeverities);
         return _pool;
     }
 

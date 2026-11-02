@@ -136,22 +136,10 @@ public static class EventsFunctions
 {
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Events.AddItem", 0, new object?[] { sku, quantity }) : -1;
         long __stage = 0;
         long __line = 0;
         try
-        {
-            global::Trulic.Runtime.DomainOutcome<string> __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        global::Trulic.Runtime.DomainOutcome<string> __Body()
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "sku", sku);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "quantity", quantity);
@@ -165,7 +153,11 @@ public static class EventsFunctions
             }
 
             string __result = __Inner();
-            return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

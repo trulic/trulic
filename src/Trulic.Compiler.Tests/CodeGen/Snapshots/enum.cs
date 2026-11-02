@@ -171,32 +171,24 @@ public static class EnumsFunctions
 {
     public static string Label(this Order order)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.Current is null ? -1 : global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Enums.Label", 0, new object?[] { order });
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Enums.Label", 0, new object?[] { order }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
-            string __return = __Body();
-            if (__call >= 0)
-                global::Trulic.Runtime.Verification.VerificationContext.Returned(__call, __stage, __line, __return);
-            return __return;
-        }
-        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
-        {
-            throw;
-        }
-
-        string __Body()
-        {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Order>(0, "order", order);
             __line = 24;
-            return order.Channel switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, order.Channel switch
         {
             Channel.Web => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "online" : default!),
             Channel.Store => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "in store" : default!),
             Channel.Phone => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? global::Trulic.Runtime.TrulicText.OfEnum<Channel>(order.Channel) : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        };
+        });
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
         }
     }
 

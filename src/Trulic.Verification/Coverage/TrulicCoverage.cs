@@ -79,9 +79,13 @@ public sealed record OutcomeCoverage(OutcomeKey Key, CoverageEvidence Evidence)
 /// <summary>One reported source line of a function: execution count plus, for decision lines, outcome counts.</summary>
 /// <param name="Line">1-based .trulic source line.</param>
 /// <param name="Hits">How many executed (<c>Verified</c> or <c>Failed</c>) verify rows reached this line.</param>
-/// <param name="CoveredOutcomes">Decision lines only: outcomes taken by at least one such row.</param>
+/// <param name="ExampleOutcomes">Decision lines only: outcomes taken by at
+/// least one such row, the examples' count alone (review N9). Neither the
+/// report's figure, which also counts a proof, a sample and an
+/// <c>Unverified</c> row (<see cref="ReportedOutcomes"/>), nor the obligation's,
+/// which also counts a proof and a sample (<see cref="ObligedOutcomes"/>).</param>
 /// <param name="TotalOutcomes">Decision lines only: possible outcomes (arms / rows / then+else / a false+true pair per guard leaf), dead ones left out; 0 for plain lines.</param>
-public sealed record LineCoverage(int Line, int Hits, int CoveredOutcomes, int TotalOutcomes)
+public sealed record LineCoverage(int Line, int Hits, int ExampleOutcomes, int TotalOutcomes)
 {
     public bool IsBranchLine => TotalOutcomes > 0;
 
@@ -104,8 +108,26 @@ public sealed record LineCoverage(int Line, int Hits, int CoveredOutcomes, int T
     public IReadOnlyList<OutcomeCoverage> Outcomes { get; init; } = Array.Empty<OutcomeCoverage>();
 
     /// <summary>Decision lines only: the outcomes the report counts as
-    /// covered (<see cref="OutcomeCoverage.CountsInReport"/>).</summary>
-    public int CreditedOutcomes => Outcomes.Count(o => o.CountsInReport);
+    /// covered (<see cref="OutcomeCoverage.CountsInReport"/>), an
+    /// <c>Unverified</c> row's included. A report's figure, never an
+    /// obligation's: that is <see cref="ObligedOutcomes"/>.</summary>
+    public int ReportedOutcomes => Outcomes.Count(o => o.CountsInReport);
+
+    /// <summary>Decision lines only: the outcomes whose evidence meets a
+    /// coverage obligation (<see cref="OutcomeCoverage.MeetsObligation"/>); an
+    /// outcome only an <c>Unverified</c> row ran is not one of them.</summary>
+    public int ObligedOutcomes => Outcomes.Count(o => o.MeetsObligation);
+
+    /// <summary>Whether the report counts the line as run
+    /// (<see cref="CoverageEvidencePolicy.CountsInReport"/> of
+    /// <see cref="Evidence"/>).</summary>
+    public bool CountsInReport => CoverageEvidencePolicy.CountsInReport(Evidence);
+
+    /// <summary>Whether the line's evidence meets a coverage obligation
+    /// (<see cref="CoverageEvidencePolicy.MeetsObligation"/> of
+    /// <see cref="Evidence"/>): false for a line only an <c>Unverified</c> row
+    /// ran. A dead line owes none; its <see cref="Evidence"/> says so.</summary>
+    public bool MeetsObligation => CoverageEvidencePolicy.MeetsObligation(Evidence);
 }
 
 /// <summary>
@@ -180,6 +202,14 @@ public sealed record FunctionCoverage(
     /// function it made, own rows first: what a doc page quotes for the
     /// outcomes callers took.</summary>
     public IReadOnlyList<(VerificationResult Row, IReadOnlyList<CallRecord> Calls)> Runs { get; init; } = [];
+
+    /// <summary>The body's outcomes that owe a coverage obligation and do
+    /// not meet it (<see cref="OutcomeCoverage.MeetsObligation"/>): every
+    /// outcome but a dead one whose evidence is not a row that finished, a
+    /// proof or a sample. An outcome only an <c>Unverified</c> row ran is
+    /// one of them.</summary>
+    public IEnumerable<OutcomeCoverage> UnmetObligations() =>
+        Outcomes.Where(o => o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation);
 }
 
 /// <summary>
@@ -205,6 +235,13 @@ public sealed record ClaimCredit(string Target, IReadOnlySet<OutcomeKey>? Reache
 /// <param name="Taken">The outcomes it took, by function.</param>
 public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Taken)
 {
+    /// <summary>The outcomes each recorded call took in its own function,
+    /// read from the call's span of the row's path
+    /// (<see cref="CallRecord.PathFrom"/> to <see cref="CallRecord.PathTo"/>),
+    /// aligned with the row's <see cref="VerificationResult.Calls"/>. Empty
+    /// for a row built without them, which then credits no call.</summary>
+    public IReadOnlyList<IReadOnlySet<OutcomeKey>> CallTaken { get; init; } = [];
+
     /// <summary>Whether <paramref name="row"/> is a verify row that ran:
     /// <c>Verified</c>, <c>Failed</c> or <c>Unverified</c>.</summary>
     public static bool Ran(VerificationResult row)
@@ -239,8 +276,27 @@ public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<str
                     taken[at.Target] = set = new HashSet<OutcomeKey>();
                 set.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
             }
+            var path = row.BranchPath ?? [];
+            var callTaken = new List<IReadOnlySet<OutcomeKey>>();
+            foreach (var call in row.Calls ?? [])
+            {
+                var from = Math.Clamp(call.PathFrom, 0, path.Count);
+                var to = Math.Clamp(call.PathTo, from, path.Count);
+                var own = new HashSet<OutcomeKey>();
+                for (var i = from; i < to; i++)
+                {
+                    // A callee's steps inside the span belong to the callee.
+                    if (siteById.TryGetValue(path[i].BranchId, out var at)
+                        && string.Equals(at.Target, call.Function, StringComparison.Ordinal))
+                        own.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, path[i].OutcomeId));
+                }
+                callTaken.Add(own);
+            }
             rows.Add(new RowOutcomes(row, taken.ToDictionary(
-                kv => kv.Key, kv => (IReadOnlySet<OutcomeKey>)kv.Value, StringComparer.Ordinal)));
+                kv => kv.Key, kv => (IReadOnlySet<OutcomeKey>)kv.Value, StringComparer.Ordinal))
+            {
+                CallTaken = callTaken,
+            });
         }
         return rows;
     }
@@ -422,72 +478,149 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// What one verify row ran of its target, read from its body-entry
-    /// records: how many of the target's <c>check</c> clauses it reached (the
-    /// most any call of the target reached), the last line of the statement
-    /// it left the body from (<see cref="RanThrough"/>),
-    /// and the outcomes the run took in the target's body. A row whose
-    /// run made no call of the target, as when its input fails an alias
-    /// first, reached nothing.
+    /// What one call of the target ran, read from its body-entry record: the
+    /// last line of the statement it left the body from
+    /// (<see cref="RanThrough"/>), the line that statement begins on
+    /// (<see cref="LeftAt"/>), and the target's outcomes the call took, read
+    /// from its own span of the row's path (<see cref="RowOutcomes.CallTaken"/>).
     /// </summary>
-    /// <param name="RanThrough">A body line on the row's path ran when it is
+    /// <param name="RanThrough">A body line on the call's path ran when it is
     /// at or before this line: statements on one path run in source order,
     /// and the call left from inside the statement that ends here. It is 0
-    /// when no call began the body, so such a row runs no body line.</param>
+    /// when the call did not begin the body, so it ran no body line.</param>
+    /// <param name="LeftAt">The line the statement the call left from begins
+    /// on. A decision after it and up to <see cref="RanThrough"/> lies inside
+    /// that statement, where the call may have left before reaching it: the
+    /// call ran such a decision only when it recorded one of its
+    /// outcomes.</param>
+    private sealed record CallRun(int RanThrough, int LeftAt, IReadOnlySet<OutcomeKey> Outcomes)
+    {
+        /// <summary>The call ran <paramref name="line"/> and took every
+        /// outcome on <paramref name="chain"/>; when <paramref name="site"/>
+        /// names the decision on that line, the call also reached it.</summary>
+        public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
+        {
+            if (line > RanThrough) return false;
+            foreach (var step in chain)
+            {
+                if (!Outcomes.Contains(step.Key)) return false;
+            }
+            return site is not { } at || line <= LeftAt
+                || Outcomes.Any(k => k.Line == at.Line && k.Column == at.Column && k.Kind == at.Kind);
+        }
+    }
+
+    /// <summary>
+    /// What one verify row ran of its target, read from its body-entry
+    /// records: how many of the target's <c>check</c> clauses it reached (the
+    /// most any call of the target reached), and what each call of the target
+    /// ran (<see cref="CallRuns"/>). A row runs a line when one call ran it on
+    /// that call's own outcomes: a row that calls the target twice, on two
+    /// paths, runs no line neither call ran. A row whose run made no call of
+    /// the target, as when its input fails an alias first, reached nothing.
+    /// </summary>
     /// <param name="Own">Whether the row is one of the target's own rows,
     /// rather than a row of a function that calls it.</param>
+    /// <param name="Calls">The row's calls of the target, as recorded.</param>
     private sealed record RowRun(
-        int ChecksReached, int RanThrough, bool Unverified, bool Failed, IReadOnlySet<OutcomeKey> Outcomes,
-        VerificationResult Row, bool Own, IReadOnlyList<CallRecord> Calls)
+        int ChecksReached, bool Unverified, bool Failed,
+        VerificationResult Row, bool Own, IReadOnlyList<CallRecord> Calls, IReadOnlyList<CallRun> CallRuns)
     {
         private static readonly IReadOnlySet<OutcomeKey> NoOutcomes = new HashSet<OutcomeKey>();
+
+        /// <summary>The last body line any call ran through: 0 when no call
+        /// began the body.</summary>
+        public int RanThrough => CallRuns.Count == 0 ? 0 : CallRuns.Max(c => c.RanThrough);
 
         public static RowRun Of(RowOutcomes outcomes, string target, IReadOnlyDictionary<int, int> statementEnds)
         {
             var row = outcomes.Row;
             var checks = 0;
-            var ranThrough = 0;
             var calls = new List<CallRecord>();
-            foreach (var call in row.Calls ?? [])
+            var runs = new List<CallRun>();
+            var recorded = row.Calls ?? [];
+            for (var i = 0; i < recorded.Count; i++)
             {
+                var call = recorded[i];
                 if (!string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
                 calls.Add(call);
                 checks = Math.Max(checks, call.ChecksReached);
                 // A call that did not begin the body records LastLine 0.
-                ranThrough = Math.Max(ranThrough, statementEnds.GetValueOrDefault(call.LastLine, call.LastLine));
+                runs.Add(new CallRun(
+                    statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
+                    call.LastLine,
+                    i < outcomes.CallTaken.Count ? outcomes.CallTaken[i] : NoOutcomes));
             }
             return new RowRun(
-                checks, ranThrough, row.State == VerificationState.Unverified, row.State == VerificationState.Failed,
-                outcomes.Taken.GetValueOrDefault(target) ?? NoOutcomes,
-                row, string.Equals(row.TargetFunction, target, StringComparison.Ordinal), calls);
+                checks, row.State == VerificationState.Unverified, row.State == VerificationState.Failed,
+                row, string.Equals(row.TargetFunction, target, StringComparison.Ordinal), calls, runs);
+        }
+
+        /// <summary>One call of the target ran <paramref name="line"/> on
+        /// <paramref name="chain"/> (<see cref="CallRun.Ran"/>).</summary>
+        public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
+        {
+            foreach (var call in CallRuns)
+            {
+                if (call.Ran(line, chain, site)) return true;
+            }
+            return false;
         }
     }
 
     /// <summary>
-    /// The last line of each body statement (a block's statements and its
-    /// trailing expression, nested blocks included), keyed by the line it
-    /// starts on: the largest line any node inside it starts on. Two
-    /// statements that start on one line keep the larger end.
+    /// The last line of each body statement, keyed by the line it starts on:
+    /// the largest line any node inside it starts on. Two statements that
+    /// start on one line keep the larger end. A statement is each node the
+    /// emitter stores <c>__line</c> for (<c>ExpressionEmitter.EmitStatement</c>
+    /// and a block's trailing expression): a block's statements and its
+    /// trailing expression, nested blocks included, and each arm body that is
+    /// not a block of a <c>match</c> the emitter lowers to a switch statement
+    /// (<c>EmitMatchStatement</c> → <c>EmitArmBody</c>). Such a match is a
+    /// block statement, a statement-shaped trailing match, or the arm body of
+    /// another such match (review B2).
     /// </summary>
-    private static Dictionary<int, int> StatementEnds(Block body)
+    internal static Dictionary<int, int> StatementEnds(Block body)
     {
         var ends = new Dictionary<int, int>();
+        var statementMatches = new HashSet<MatchExpr>(ReferenceEqualityComparer.Instance);
         Visit(body);
         return ends;
 
-        // The largest line a node inside `node` starts on; a block's
-        // children are its statements and its trailing expression.
+        // The largest line a node inside `node` starts on.
         int Visit(AstNode node)
         {
             var last = node.Location.Line;
+            var match = node as MatchExpr;
+            var armsAreStatements = match is not null && statementMatches.Contains(match);
             foreach (var child in AstWalk.Children(node))
             {
+                var statement = node is Block
+                    || (armsAreStatements && child is not Block && match!.Arms.Any(a => ReferenceEquals(a.Body, child)));
+                if (statement)
+                    MarkStatementMatch(child, trailing: node is Block block && ReferenceEquals(child, block.TrailingExpr));
                 var end = Visit(child);
-                if (node is Block)
+                if (statement)
                     ends[child.Location.Line] = Math.Max(ends.GetValueOrDefault(child.Location.Line), end);
                 last = Math.Max(last, end);
             }
             return last;
+        }
+
+        // A statement the emitter lowers through EmitMatchStatement: a match
+        // in statement position, and in trailing position only when it is
+        // statement-shaped (else it is the value a `return` carries).
+        void MarkStatementMatch(AstNode statement, bool trailing)
+        {
+            switch (statement)
+            {
+                case MatchExpr m when !trailing || BlockReturnSemantics.IsStatementShaped(m):
+                    statementMatches.Add(m);
+                    break;
+                case ExprStatement { Expression: MatchExpr m } when !trailing:
+                    statementMatches.Add(m);
+                    break;
+            }
         }
     }
 
@@ -606,14 +739,16 @@ public static class TrulicCoverage
         return state.Lines.ToLines();
     }
 
-    /// <summary>Rows that ran on into the body as far as
+    /// <summary>Rows with a call that ran on into the body as far as
     /// <paramref name="line"/> and took every outcome on the enclosing
-    /// decision chain: those that finished, and the <c>Unverified</c>
-    /// ones.</summary>
-    private static (int Rows, int Failed, int Unverified) HitCount(WalkState state, List<Step> chain, int line)
+    /// decision chain, and, when <paramref name="site"/> names the decision
+    /// on the line, reached it (<see cref="CallRun.Ran"/>): those that
+    /// finished, and the <c>Unverified</c> ones.</summary>
+    private static (int Rows, int Failed, int Unverified) HitCount(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site)
     {
         int rows = 0, failed = 0, unverified = 0;
-        foreach (var row in Reaching(state, chain, line))
+        foreach (var row in Reaching(state, chain, line, site))
         {
             if (row.Unverified) unverified++;
             else rows++;
@@ -623,21 +758,12 @@ public static class TrulicCoverage
     }
 
     /// <summary>The rows <see cref="HitCount"/> counts.</summary>
-    private static IEnumerable<RowRun> Reaching(WalkState state, List<Step> chain, int line)
+    private static IEnumerable<RowRun> Reaching(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
     {
         foreach (var row in state.Rows)
         {
-            if (line > row.RanThrough) continue;
-            var allTaken = true;
-            foreach (var step in chain)
-            {
-                if (!row.Outcomes.Contains(step.Key))
-                {
-                    allTaken = false;
-                    break;
-                }
-            }
-            if (allTaken) yield return row;
+            if (row.Ran(line, chain, site)) yield return row;
         }
     }
 
@@ -661,10 +787,12 @@ public static class TrulicCoverage
             && chain.All(step => reached.Contains(step.Key)));
 
     /// <summary>What reaches <paramref name="line"/> on
-    /// <paramref name="chain"/>.</summary>
-    private static Reach ReachOf(WalkState state, List<Step> chain, int line)
+    /// <paramref name="chain"/>, and the decision <paramref name="site"/>
+    /// names there, if any.</summary>
+    private static Reach ReachOf(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
     {
-        var (rows, failed, unverified) = HitCount(state, chain, line);
+        var (rows, failed, unverified) = HitCount(state, chain, line, site);
         return new(
             rows,
             failed,
@@ -824,7 +952,11 @@ public static class TrulicCoverage
         Action<EmittedBranchSite?, List<Step>> walkOutcomes)
     {
         state.SiteByLocation.TryGetValue((location.Line, location.Column, kind), out var site);
-        var reach = ReachOf(state, chain, location.Line);
+        // A row reaches the decision only by a call that recorded one of its
+        // outcomes, when the call left from the statement the decision is
+        // inside of, after that statement's first line (CallRun.LeftAt).
+        var reach = ReachOf(
+            state, chain, location.Line, site is null ? null : (site.Location.Line, site.Location.Column, site.Kind));
         if (site is not null)
         {
             // Each outcome takes the strongest evidence of the chain extended
