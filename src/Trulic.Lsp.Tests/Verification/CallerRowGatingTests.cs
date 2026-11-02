@@ -146,8 +146,9 @@ public class CallerRowGatingTests
         await WaitUntilAsync(() => Owed(coordinator).Length == 2);
         await coordinator.OnDocumentClosedAsync("app.trulic");
 
-        var editedText = Lib.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
-        Assert.NotEqual(Lib, editedText);
+        var originalText = Lib.ReplaceLineEndings("\n");
+        var editedText = originalText.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
+        Assert.NotEqual(originalText, editedText);
         var edited = Parse(editedText);
         await coordinator.OnDocumentChangedAsync("lib.trulic", edited);
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [edited, app];

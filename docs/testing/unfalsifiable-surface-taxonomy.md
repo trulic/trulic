@@ -80,6 +80,10 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+Fast real-driver runs do not deterministically exercise reversed completion order.
+`ClosedRerunTests` gates injected drivers to hold the older closed-target refresh until the newer refresh finishes.
+`CallerRowGatingTests.AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain` normalizes fixture newlines before its asserted source edit.
+
 A case-insensitive filesystem cannot create sibling folders whose names differ
 only by case. `ModuleNamesFolderModeTests.FolderMode_SiblingFolderCollisions_FollowTheFilesystem`
 checks whether the fixture creates distinct folders and also covers hyphen versus
