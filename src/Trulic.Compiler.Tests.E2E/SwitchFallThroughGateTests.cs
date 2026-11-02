@@ -47,10 +47,11 @@ public class SwitchFallThroughGateTests
     /// The STATEMENT-shaped counterpart. Pinned separately because it is emitted
     /// by a different method (<c>EmitMatchStatement</c>) with a different form —
     /// a <c>default:</c> label, not an arm — so the expression pin above cannot
-    /// catch a drift here.
+    /// catch a drift here. Its indent is the one a body takes inside the call
+    /// record frame every function with a body is emitted in (#1278 D).
     /// </summary>
     private const string SynthesisedStatementFallback =
-        "default:\n                throw new global::System.InvalidOperationException(\"Non-exhaustive match\");\n";
+        "default:\n                    throw new global::System.InvalidOperationException(\"Non-exhaustive match\");\n";
 
     private static IEnumerable<string> CorpusFiles()
     {
