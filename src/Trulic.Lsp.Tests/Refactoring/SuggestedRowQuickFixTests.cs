@@ -200,6 +200,53 @@ public class SuggestedRowQuickFixTests
             """, Apply(twoSpace, edit));
     }
 
+    /// <summary>
+    /// A verify block on one line, whose closing brace shares the line, gets
+    /// the row as <c>trulic compile fix</c> gives it (review N16): planned on
+    /// the formatted text, so the edit writes the document <c>compile fix</c>
+    /// writes. The plan ran on the raw text alone and offered nothing.
+    /// </summary>
+    [Fact]
+    public async Task QuickFix_AddsTheRow_ToAVerifyBlockOnOneLine()
+    {
+        const string oneLine = """
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "s" { (3) == 1 }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, oneLine);
+
+        var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
+
+        Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
+        var edit = Assert.Single(action.Edit!.Changes![DocumentUri.From(Uri)]);
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "s" {
+                    (3) == 1
+                    (-1000) == ___
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """, Apply(oneLine, edit));
+    }
+
     [Fact]
     public async Task QuickFix_IsNotOffered_WhenTheMessageSuggestsNoRow()
     {

@@ -188,6 +188,40 @@ public static class RowSuggestion
                 + $"{outer}{unit}}}\n");
     }
 
+    /// <summary>
+    /// The plan for one function the editor's quick fix applies (review N16):
+    /// <see cref="Plan"/> on <paramref name="source"/>, or, when it cannot
+    /// insert there (the block's closing brace shares a line), on the text
+    /// formatted as <c>trulic compile fix</c> writes it, as
+    /// <see cref="Rewrite"/> does. Null when neither plans, or the module does
+    /// not declare <paramref name="function"/> exactly once.
+    /// <c>Formatted</c> says the insertion applies to the formatted text,
+    /// <c>Source</c>.
+    /// </summary>
+    public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
+        string source, ModuleDecl module, string function, IReadOnlyList<string> rows,
+        Compiler.Formatting.FormattingOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(module);
+        static FunctionDecl? Only(ModuleDecl m, string name)
+        {
+            var named = m.Declarations.OfType<FunctionDecl>()
+                .Where(f => string.Equals(f.Name, name, StringComparison.Ordinal))
+                .Take(2)
+                .ToList();
+            return named.Count == 1 ? named[0] : null;
+        }
+        if (Only(module, function) is not { } fn) return null;
+        if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
+        if (Compiler.Formatting.Formatter.Format(source, options ?? Compiler.Formatting.FormattingOptions.Default).Output is { } formatted
+            && TrulicParser.TryParse(formatted).Module is { } reformatted
+            && Only(reformatted, function) is { } again
+            && Plan(formatted, again, rows, options) is { } planned)
+            return (formatted, planned, true);
+        return null;
+    }
+
     private static bool StartsItsLine(string[] lines, int line, int column) =>
         line >= 1 && line <= lines.Length && column >= 1
         && lines[line - 1].Length >= column
