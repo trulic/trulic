@@ -17,7 +17,7 @@ namespace Trulic.Verification.Mutation;
 
 /// <summary>
 /// The production <see cref="IVariantBatchStage"/> (ADR-0037): emit the
-/// baseline once, splice every variant that <see cref="MutationSchema.Find"/>
+/// scope's baseline once, splice every variant that <see cref="MutationSchema.Find"/>
 /// accepts, and load one assembly for all of them. With <c>dispatch</c>
 /// false the batch never sets the switch, so every variant runs the baseline:
 /// the negative control of <c>MutationBatchTests</c>.

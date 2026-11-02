@@ -20,9 +20,10 @@ namespace Trulic.Verification.Mutation;
 /// module, filter each variant's oracle (closure entanglement, then the
 /// coverage pre-filter), execute only the covering rows through the shared
 /// <see cref="ExecutionStage"/> seam, and classify with the dogfooded
-/// <c>MutationPolicy.trulic</c> fold. Each variant is analyzed on its own;
-/// the variants that reach execution share one compiled batch where the stage
-/// offers one (<see cref="IVariantBatchStage"/>, ADR-0037), and the rest run
+/// <c>MutationPolicy.trulic</c> fold. Each variant is analyzed on its own,
+/// over its <see cref="MutationScope"/>; the variants of one scope that reach
+/// execution share one compiled batch where the stage offers one
+/// (<see cref="IVariantBatchStage"/>, ADR-0037), and the rest run
 /// emit → compile → load → execute one by one. The equivalence check runs
 /// for indistinguishable variants by default. The forall tier and proof cache
 /// do not — the stage seam has no cache parameter, so <c>cacheRoot: null</c>

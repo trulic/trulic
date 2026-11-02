@@ -61,6 +61,13 @@
     <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.ThreadTimeoutMs" Value="-1" />
   </ItemGroup>
 
+  <!-- The server collector: analysis, emit and Roslyn allocate on every core
+       at once, and the workstation collector stalls them (#1014).
+       ServerGcTests asserts the setting. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
   <!-- Code coverage for test projects (built-in .NET Code Coverage) -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
     <EnableCodeCoverage>true</EnableCodeCoverage>

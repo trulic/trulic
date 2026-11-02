@@ -1,8 +1,22 @@
 ---
 status: accepted
 date: 2026-10-16
-amended: 2026-10-21
+amended: 2026-11-02
 ---
+
+> **Amendment 2026-11-02 (#1014).** A variant runs over its *scope*: the
+> mutated module, every module that imports it directly or through another,
+> and every module those import (`MutationScope`). No row outside the scope can
+> reach the variant, so the variant's analysis, landing proofs, emit, compile
+> and rows read the scope alone, and the batch below is one load per scope.
+> Host code and the cache are judged per scope as well. Before this, one
+> extern module anywhere sent every variant of the system to the per-variant
+> path, and since #922 the root system holds the stdlib's extern modules, so
+> no variant of `trulic compile` spliced. Each variant also analyzed, emitted
+> and compiled all 33 modules. On 4 cores, the mutation step of a cold full
+> sweep of the root system (547 variants) took 1419 s before and takes about
+> 95 s after (74 s with the server collector, also #1014), with a
+> byte-identical `mutation-baseline.json`. See the #1014 PR for the method.
 
 > **Amendment 2026-10-21 (#922).** Mutation is a step of `trulic compile`;
 > `compile mutate` and its `--no-cache` flag are removed, so the outcome cache
@@ -36,9 +50,9 @@ A variant does not splice, and runs on the per-variant path as before, when:
 
 - the variant emits a different file set or a different method set;
 - the difference is outside method bodies (a field initializer, a type);
-- the project has extern host C#. Host code can keep mutable state across
-  rows and call any emitted method, and no syntax walk proves that it does
-  not, so every variant of such a project loads on its own;
+- the variant's scope has extern host C#. Host code can keep mutable state
+  across rows and call any emitted method, and no syntax walk proves that it
+  does not, so every variant of such a scope loads on its own;
 - a baseline name already contains the copy marker `__mv`, so a copy could
   become an overload of an existing method;
 - a changed method is not static, is async, has `ref`, `out` or `in`
@@ -84,9 +98,9 @@ the same way as to a per-variant run.
   row names must miss;
 - the selected rows.
 
-A project with extern host C# is not cached. Host code can call any
-declaration and keep state across rows, so an outcome can depend on what no
-key holds, such as the order in which the rows run.
+A variant whose scope has extern host C# is not cached. Host code can call
+any declaration and keep state across rows, so an outcome can depend on what
+no key holds, such as the order in which the rows run.
 
 A wall-clock expiry and a run with an error diagnostic are not stored,
 because their cause can be transient. A run is stored only when its rows are
