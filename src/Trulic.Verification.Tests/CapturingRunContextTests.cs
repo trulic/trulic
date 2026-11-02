@@ -368,6 +368,46 @@ public class CapturingRunContextTests
         Assert.Equal((0, 0), (argument.Renders, value.Renders));
     }
 
+    [Fact]
+    public void A_Value_That_Cannot_Be_Rendered_Leaves_The_Row_And_The_Next_Row_As_They_Ran()
+    {
+        // Copilot r4439655037: the record is rendered after the run, outside
+        // the run's own failure handling, so a host value whose rendering
+        // throws must not abort the executor: the row keeps its outcome, the
+        // next row still runs, and the record names the failure's type.
+        var unrenderable = VerificationExecutor.Run(
+        [
+            CreateEntry("Passes", ctx =>
+            {
+                var returned = ctx.EnterCall("M.F", 0, [new ThrowingRender()], ["Moment"], [new ThrowingRender()]);
+                ctx.ExitCall(returned, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, new ThrowingRender());
+                var threw = ctx.EnterCall("M.G", 0, [], [], []);
+                ctx.ExitCall(threw, 0, 4, Trulic.Runtime.Verification.CallExit.Threw, new ThrowingMessage());
+                ctx.Pass();
+            }),
+            CreateEntry("Next", ctx => ctx.Pass()),
+        ]);
+
+        var failure = Internal.CapturingRunContext.Unrenderable(typeof(InvalidOperationException));
+        Assert.Contains(nameof(InvalidOperationException), failure, StringComparison.Ordinal);
+        Assert.Equal(
+            [$"Passes Verified M.F({failure}) Moment={failure} Returned {failure}; M.G() Threw {failure}", "Next Verified "],
+            unrenderable.Select(r => $"{r.EntryName} {r.State} " + string.Join("; ", (r.Calls ?? []).Select(c =>
+                $"{c.Function}({string.Join(", ", c.Arguments)}){string.Concat(c.Capabilities.Select(k => $" {k.Name}={k.Value}"))} {c.Exit} {c.Result}"))));
+    }
+
+    /// <summary>A value whose rendering throws.</summary>
+    private sealed class ThrowingRender
+    {
+        public override string ToString() => throw new InvalidOperationException("no text");
+    }
+
+    /// <summary>An exception whose message throws.</summary>
+    private sealed class ThrowingMessage : Exception
+    {
+        public override string Message => throw new InvalidOperationException("no message");
+    }
+
     /// <summary>A value that counts how often it is rendered.</summary>
     private sealed class CountedRender(string text)
     {
