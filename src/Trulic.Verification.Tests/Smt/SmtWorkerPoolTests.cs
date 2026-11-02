@@ -18,7 +18,11 @@ public class SmtWorkerPoolTests
         using var first = pool.Rent(CancellationToken.None);
         waiting.Reset();
 
-        var queued = Task.Run(() => pool.Rent(CancellationToken.None));
+        var queued = Task.Factory.StartNew(
+            () => pool.Rent(CancellationToken.None),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
         Assert.True(waiting.Wait(TimeSpan.FromSeconds(2)));
         Assert.False(queued.IsCompleted);
 
@@ -46,7 +50,11 @@ public class SmtWorkerPoolTests
         waiting.Reset();
         using var cancellation = new CancellationTokenSource();
 
-        var queued = Task.Run(() => pool.Rent(cancellation.Token));
+        var queued = Task.Factory.StartNew(
+            () => pool.Rent(cancellation.Token),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
         Assert.True(waiting.Wait(TimeSpan.FromSeconds(2)));
         cancellation.Cancel();
 
