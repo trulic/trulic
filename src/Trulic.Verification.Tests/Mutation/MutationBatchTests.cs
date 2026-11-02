@@ -239,13 +239,13 @@ public sealed class MutationBatchTests : IDisposable
         }
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
             ParallelOptions parallelOptions,
             CancellationToken cancellationToken) =>
-            new KeepingBatch(_inner.Prepare(baseline, config, references, requests, parallelOptions, cancellationToken), this);
+            new KeepingBatch(_inner.Prepare(scope, config, references, requests, parallelOptions, cancellationToken), this);
 
         private sealed class KeepingBatch(IVariantBatch inner, BatchRowKeepingStage owner) : IVariantBatch
         {
