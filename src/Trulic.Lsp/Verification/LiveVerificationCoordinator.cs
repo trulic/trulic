@@ -122,11 +122,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
-        bool collectProofEvidence = false,
-        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
+        bool collectProofEvidence = false)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;

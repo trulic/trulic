@@ -14,7 +14,7 @@ public sealed class DeadOutcomeRemovalTests
 {
     private static (string Output, int Applied) Fix(string source)
     {
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
         var formatted = Formatter.Format(result.Output, FormattingOptions.Default).Output;
         Assert.NotNull(formatted);
         return (formatted!, result.Applied);
@@ -348,7 +348,7 @@ public sealed class DeadOutcomeRemovalTests
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings,
             f => f.Diagnostic.Message.StartsWith("Rank: match arm 2 (line 20) is unreachable", System.StringComparison.Ordinal));
 
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(source, result.Output);
@@ -397,7 +397,7 @@ public sealed class DeadOutcomeRemovalTests
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(DeadThenBehindARejectingCall)]).Findings
                 .Select(f => f.Diagnostic.Message));
 
-        var result = DeadOutcomeRemoval.Rewrite([DeadThenBehindARejectingCall]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([DeadThenBehindARejectingCall], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(DeadThenBehindARejectingCall, result.Output);
@@ -427,7 +427,7 @@ public sealed class DeadOutcomeRemovalTests
             ["G: else branch (line 10) is unreachable: the condition on line 8 leaves no input for it. Remove it."],
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings.Select(f => f.Diagnostic.Message));
 
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(source, result.Output);
@@ -472,7 +472,7 @@ public sealed class DeadOutcomeRemovalTests
             DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings,
             f => f.Diagnostic.Message.StartsWith("Size: ", System.StringComparison.Ordinal));
 
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(source, result.Output);
@@ -597,7 +597,7 @@ public sealed class DeadOutcomeRemovalTests
     public void ASystemWithAWarningTheProjectLeavesAWarning_IsRewritten()
     {
         // The twin: the warning at its default severity fails no build.
-        var result = DeadOutcomeRemoval.Rewrite([DeadElseAndAnOpenMatch]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([DeadElseAndAnOpenMatch], config: null).Single();
 
         Assert.Equal(1, result.Applied);
     }
@@ -659,7 +659,7 @@ public sealed class DeadOutcomeRemovalTests
             ["F: then branch (line 33) is unreachable: the condition on line 33 and the check of `Dup` on line 9 leave no input for it. Remove it."],
             DeadOutcomeRule.Run(analysis.Modules).Findings.Select(f => f.Diagnostic.Message));
 
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(source, result.Output);
@@ -670,7 +670,7 @@ public sealed class DeadOutcomeRemovalTests
     {
         var source = DeadOutcomeRuleTests.DeadElseSource.Replace("if (n >= 0)", "if (n > 0)", System.StringComparison.Ordinal);
 
-        var result = DeadOutcomeRemoval.Rewrite([source]).Single();
+        var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();
 
         Assert.Equal(0, result.Applied);
         Assert.Same(source, result.Output);

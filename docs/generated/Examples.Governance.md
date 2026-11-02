@@ -19,7 +19,6 @@
 ### `SecurityError`
 
 - **`InvalidOperation`(Message: String)**
-- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
 
 ## Shapes
 

@@ -112,7 +112,7 @@ public static class TrulicLanguageServer
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
-                        maxParallelSmt,
+                        maxParallelSmt: maxParallelSmt,
                         // When verification results for a file change, re-publish
                         // the file's diagnostics merging the parse diagnostics with
                         // the verification failures so they reach the Problems panel.

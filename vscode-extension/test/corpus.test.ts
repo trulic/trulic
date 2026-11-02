@@ -4,18 +4,17 @@
 // catches what a property nobody thought to state does to real source, so a
 // grammar edit cannot change how a whole file looks without a reviewable diff.
 // Regenerate with `npx vitest run -u` — read the diff before you accept it.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
 import { REPO_ROOT, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
+import { corpusFiles } from "./corpusFiles";
 
 const EXAMPLES_DIR = join(REPO_ROOT, "examples");
 const SNAPSHOT_DIR = join(process.cwd(), "test", "__snapshots__", "corpus");
 
-const exampleFiles = readdirSync(EXAMPLES_DIR)
-  .filter((name) => name.endsWith(".trulic"))
-  .sort();
+const exampleFiles = corpusFiles(EXAMPLES_DIR, ".trulic");
 
 let grammar: textmate.IGrammar;
 
@@ -51,9 +50,7 @@ describe("example corpus highlighting", () => {
     // snapshot set from disk. A gate that read one directory for both could
     // not see an example leave the corpus — the case count would drop, the
     // orphaned snapshot would stay, and the suite would stay green.
-    const snapshots = readdirSync(SNAPSHOT_DIR)
-      .filter((name) => name.endsWith(".txt"))
-      .sort();
+    const snapshots = corpusFiles(SNAPSHOT_DIR, ".txt");
     expect(exampleFiles.length).toBeGreaterThan(0);
     expect(snapshots).toEqual(exampleFiles.map((name) => `${name}.txt`));
   });

@@ -36,7 +36,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void Create_OnEmptyWorkspace_HasNoEntries()
     {
-        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
 
         Assert.Empty(driver.ListEntries());
         Assert.Empty(driver.CurrentTargetHashes());
@@ -58,7 +58,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("test.trulic", module) });
+            new[] { ("test.trulic", module) }, configuredSeverities: null);
         var entries = driver.ListEntries();
 
         // The row, and the function's dead-outcome entry (#1276), which the
@@ -92,7 +92,7 @@ public class IncrementalDriverTests : IDisposable
             { return value; }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("shared.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("shared.trulic", module) }, configuredSeverities: null);
         var entries = driver.ListEntries().Where(e => e.Kind == EntryKind.Verify).ToList();
 
         Assert.Equal(2, entries.Count);
@@ -123,7 +123,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("multi.trulic", module) });
+            new[] { ("multi.trulic", module) }, configuredSeverities: null);
         var byKind = driver.ListEntries().GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(1, byKind[EntryKind.Verify]);
@@ -153,7 +153,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("multi.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("multi.trulic", module) }, configuredSeverities: null);
         var verifyNames = driver.ListEntries()
             .Where(e => e.Kind == EntryKind.Verify)
             .Select(e => e.Name)
@@ -185,7 +185,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("gate.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("gate.trulic", module) }, configuredSeverities: null);
         var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
         var conjectureEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall);
 
@@ -228,7 +228,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("wit.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("wit.trulic", module) }, configuredSeverities: null);
         // The rejection VC descriptor for E.Bad is enumerated Fast (it has a
         // construction site); requesting it drives the async-lane witness path.
         var rejectionEntry = driver.ListEntries().Single(e =>
@@ -286,7 +286,7 @@ public class IncrementalDriverTests : IDisposable
 
         using var driver = IncrementalDriver.Create(
             new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) },
-            cacheRoot);
+            configuredSeverities: null, cacheRoot: cacheRoot);
         var proofEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall);
 
         var incremental = driver.ExecuteEntries(new[] { proofEntry });
@@ -355,7 +355,7 @@ public class IncrementalDriverTests : IDisposable
         File.WriteAllText(appPath, appSource);
 
         using var driver = IncrementalDriver.Create(
-            new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) });
+            new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) }, configuredSeverities: null);
         var appProof = driver.ListEntries().Single(e =>
             e.Kind == EntryKind.Forall && e.TargetFunction == "App.Twice");
 
@@ -399,7 +399,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) }, configuredSeverities: null);
         var run = driver.ExecuteEntries(driver.ListEntries());
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
@@ -441,7 +441,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("hash.trulic", module) });
+            new[] { ("hash.trulic", module) }, configuredSeverities: null);
         var entry = driver.ListEntries()[0];
         var functionHash = driver.CurrentTargetHashes()["Test.Hash.Increment"];
 
@@ -482,7 +482,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("spec.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("spec.trulic", before) }, configuredSeverities: null);
         var targetHashBefore = driver.CurrentTargetHashes()["Test.SpecEdit.F"];
         var entriesBefore = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
 
@@ -539,7 +539,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("proof.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("proof.trulic", before) }, configuredSeverities: null);
         var targetHashBefore = driver.CurrentTargetHashes()["Test.ProofEdit.Double"];
         ulong VerifyHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).LogicHash;
         ulong ProofHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Forall).LogicHash;
@@ -593,7 +593,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("claim-helper.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("claim-helper.trulic", before) }, configuredSeverities: null);
         var targetHashBefore = driver.CurrentTargetHashes()["Test.ClaimHelper.Double"];
         var proofBefore = ClaimHash("forall_Double_matches_spec");
         var sampledBefore = ClaimHash("forall_Double_matches_spec_sampled");
@@ -643,7 +643,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("verify-helper.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("verify-helper.trulic", before) }, configuredSeverities: null);
         var targetHashBefore = driver.CurrentTargetHashes()["Test.VerifyHelper.Double"];
         var verifyBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify && e.TargetFunction == "Test.VerifyHelper.Double").LogicHash;
 
@@ -689,7 +689,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("comment.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("comment.trulic", before) }, configuredSeverities: null);
         var entriesBefore = driver.ListEntries().ToDictionary(e => e.Name, e => e.LogicHash);
 
         driver.ApplyEdit("comment.trulic", after);
@@ -719,7 +719,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("edit.trulic", before) });
+            new[] { ("edit.trulic", before) }, configuredSeverities: null);
         var hashBefore = driver.CurrentTargetHashes()["Test.Edit.F"];
 
         var after = Parse("""
@@ -758,7 +758,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("c.trulic", before) });
+            new[] { ("c.trulic", before) }, configuredSeverities: null);
         var hashBefore = driver.CurrentTargetHashes()["Test.Comment.G"];
 
         var after = Parse("""
@@ -783,7 +783,7 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ApplyEdit_OnPreviouslyUnknownPath_AddsModule()
     {
-        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+        using var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
 
         var module = Parse("""
             module Test.New
@@ -820,7 +820,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("drop.trulic", module) });
+            new[] { ("drop.trulic", module) }, configuredSeverities: null);
         Assert.Equal(2, driver.ListEntries().Count);
 
         driver.RemoveModule("drop.trulic");
@@ -845,7 +845,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("exec.trulic", module) });
+            new[] { ("exec.trulic", module) }, configuredSeverities: null);
         var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
         var run = driver.ExecuteEntries(new[] { verifyEntry });
 
@@ -866,7 +866,7 @@ public class IncrementalDriverTests : IDisposable
             .ToList();
         Assert.NotEmpty(cold);
 
-        using var driver = IncrementalDriver.Create(new[] { (path, Parse(DeadOutcomeRuleTests.DeadElseSource)) });
+        using var driver = IncrementalDriver.Create(new[] { (path, Parse(DeadOutcomeRuleTests.DeadElseSource)) }, configuredSeverities: null);
         var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes);
         var run = driver.ExecuteEntries(new[] { entry });
 
@@ -992,7 +992,7 @@ public class IncrementalDriverTests : IDisposable
     public void ExecuteEntries_OnADeadOutcomeEntryWithNothingDead_ReportsNoFinding()
     {
         var source = DeadOutcomeRuleTests.DeadElseSource.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal);
-        using var driver = IncrementalDriver.Create(new[] { ("live.trulic", Parse(source)) });
+        using var driver = IncrementalDriver.Create(new[] { ("live.trulic", Parse(source)) }, configuredSeverities: null);
         var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes);
 
         var report = Assert.Single(driver.ExecuteEntries(new[] { entry }).DeadOutcomes);
@@ -1016,7 +1016,7 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(
-            new[] { ("o.trulic", passing) });
+            new[] { ("o.trulic", passing) }, configuredSeverities: null);
         var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
 
         var firstRun = driver.ExecuteEntries(new[] { entry });
@@ -1066,7 +1066,7 @@ public class IncrementalDriverTests : IDisposable
         // System under test: IncrementalDriver against the pre-parsed module.
         var module = Parse(source);
         using var driver = IncrementalDriver.Create(
-            new[] { (sourceFile, module) });
+            new[] { (sourceFile, module) }, configuredSeverities: null);
         var driverRun = driver.ExecuteEntries(driver.ListEntries());
 
         // The verify row's state must match across the two paths. Other
@@ -1112,7 +1112,7 @@ public class IncrementalDriverTests : IDisposable
               return n + 1;
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("scope.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("scope.trulic", module) }, configuredSeverities: null);
 
         // Request only Covered's claims — its conjecture is Fast-tier, so the
         // async phases (D forall, E module VCs) run for the module
@@ -1182,7 +1182,7 @@ public class IncrementalDriverTests : IDisposable
               return n;
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("mvc.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("mvc.trulic", module) }, configuredSeverities: null);
 
         var vcEntries = driver.ListEntries().Where(e => e.Kind == EntryKind.ModuleVc).ToList();
         Assert.Contains(vcEntries, e =>
@@ -1233,7 +1233,7 @@ public class IncrementalDriverTests : IDisposable
             type A: Integer check value > 0 rejects InvA("bad")
             type B: Integer check value > 0 rejects InvB("bad")
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("f.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("f.trulic", module) }, configuredSeverities: null);
         var vcA = driver.ListEntries().Single(e =>
             e.Kind == EntryKind.ModuleVc && e.TargetFunction == "Test.Filter.A");
 
@@ -1266,7 +1266,7 @@ public class IncrementalDriverTests : IDisposable
               check Balance >= 0 rejects Bad("neg")
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("inv.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("inv.trulic", module) }, configuredSeverities: null);
         var invVc = driver.ListEntries().Single(e =>
             e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation);
         Assert.Equal(VcTier.Instant, invVc.Tier);
@@ -1322,7 +1322,7 @@ public class IncrementalDriverTests : IDisposable
               check Balance >= 0 rejects Bad("neg")
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("ie.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("ie.trulic", before) }, configuredSeverities: null);
         ulong InvHash() => driver.ListEntries()
             .Single(e => e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation)
             .LogicHash;
@@ -1377,7 +1377,7 @@ public class IncrementalDriverTests : IDisposable
         var path = Path.Combine(_tempDir, "reqmod.trulic");
         File.WriteAllText(path, source);
         var cacheRoot = Path.Combine(_tempDir, "cache");
-        using var driver = IncrementalDriver.Create(new[] { (path, Parse(source)) }, cacheRoot);
+        using var driver = IncrementalDriver.Create(new[] { (path, Parse(source)) }, configuredSeverities: null, cacheRoot: cacheRoot);
 
         var invVc = driver.ListEntries().Single(e =>
             e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation);
@@ -1428,7 +1428,7 @@ public class IncrementalDriverTests : IDisposable
               return n;
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("we.trulic", before) });
+        using var driver = IncrementalDriver.Create(new[] { ("we.trulic", before) }, configuredSeverities: null);
         ulong RejectHash() => driver.ListEntries()
             .Single(e => e.Kind == EntryKind.ModuleVc
                 && e.Claim == ModuleVcClaim.RejectionCompleteness
@@ -1471,7 +1471,7 @@ public class IncrementalDriverTests : IDisposable
               check Balance >= 0 rejects Bad("neg")
             }
             """);
-        using var driver = IncrementalDriver.Create(new[] { ("ma.trulic", module) });
+        using var driver = IncrementalDriver.Create(new[] { ("ma.trulic", module) }, configuredSeverities: null);
         var invVcs = driver.ListEntries()
             .Where(e => e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation)
             .ToList();
@@ -1499,7 +1499,7 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
         var driver = IncrementalDriver.Create(
-            new[] { ("d.trulic", module) });
+            new[] { ("d.trulic", module) }, configuredSeverities: null);
 
         // Trigger one execution so the ALC is actually populated.
         driver.ExecuteEntries(driver.ListEntries());
@@ -1534,7 +1534,7 @@ public class IncrementalDriverTests : IDisposable
 
         File.WriteAllText(implPath, pureImpl);
         var module = Parse(File.ReadAllText(trulicPath));
-        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) });
+        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) }, configuredSeverities: null);
 
         var first = driver.ExecuteEntries(driver.ListEntries());
         Assert.DoesNotContain(first.Diagnostics, d => d.Code == "TRULIC3011");
@@ -1561,7 +1561,7 @@ public class IncrementalDriverTests : IDisposable
         File.WriteAllText(implPath,
             "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }");
         var module = Parse(File.ReadAllText(trulicPath));
-        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) });
+        using var driver = IncrementalDriver.Create(new[] { (trulicPath, module) }, configuredSeverities: null);
 
         var first = driver.ExecuteEntries(driver.ListEntries());
         Assert.DoesNotContain(first.Diagnostics, d => d.Code == "TRULIC3012");

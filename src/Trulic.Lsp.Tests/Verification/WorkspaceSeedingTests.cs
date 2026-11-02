@@ -77,7 +77,7 @@ public class WorkspaceSeedingTests
         workspace.LoadDiskDocument("file:///lib.trulic", LibSource);
         workspace.OpenDocument("file:///app.trulic", AppSource);
 
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         var app = workspace.GetDocumentModule("file:///app.trulic");
@@ -100,7 +100,7 @@ public class WorkspaceSeedingTests
         workspace.OpenDocument("file:///app.trulic", AppSource);
         workspace.LoadDiskDocument("file:///lib.trulic", LibSource);
 
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         // Seed with only what existed at init would have missed a later-created
         // lib; drive the sync path explicitly.
         coordinator.Initialize(new[]
@@ -127,7 +127,7 @@ public class WorkspaceSeedingTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///app.trulic", AppSource);
 
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize(TrulicLanguageServer.CollectWorkspaceModules(workspace));
 
         // Should be a no-op (open document) — no throw, no state change.

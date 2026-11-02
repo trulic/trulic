@@ -60,7 +60,7 @@ public static class DeadOutcomeRemoval
     /// </summary>
     public static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
-        Compiler.Config.TrulicProjectConfig? config = null,
+        Compiler.Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
         CancellationToken cancellationToken = default) =>
@@ -212,7 +212,7 @@ public static class DeadOutcomeRemoval
         string before,
         string after,
         IReadOnlyList<ModuleDecl> others,
-        Compiler.Config.TrulicProjectConfig? config = null)
+        Compiler.Config.TrulicProjectConfig? config)
     {
         ArgumentNullException.ThrowIfNull(others);
         int? Errors(string source)

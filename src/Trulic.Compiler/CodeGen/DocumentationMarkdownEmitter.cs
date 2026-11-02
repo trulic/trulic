@@ -413,8 +413,7 @@ public static class DocumentationMarkdownEmitter
 
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
-            WriteErrorsSection(sb, errors,
-                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
+            WriteErrorsSection(sb, errors, module.Name, ExternContracts.InjectedErrors(visibleModules));
 
         // A field machine's states resolve through the module's imports, as
         // the generated IsTerminal resolves them.
@@ -597,8 +596,8 @@ public static class DocumentationMarkdownEmitter
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
     private static void WriteErrorsSection(
-        StringBuilder sb, List<ErrorDecl> errors,
-        IReadOnlyList<FunctionDecl> functions)
+        StringBuilder sb, List<ErrorDecl> errors, string declaringModule,
+        HashSet<(string Module, string Name)> injected)
     {
         sb.Append("## Errors\n\n");
         foreach (var e in errors)
@@ -611,7 +610,7 @@ public static class DocumentationMarkdownEmitter
             var declaredNames = new HashSet<string>(
                 e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
             var effective = ExternContracts.GetEffectiveErrorVariants(
-                e.Name, e.Variants, functions);
+                declaringModule, e.Name, e.Variants, injected);
             var injectedNames = new HashSet<string>(
                 effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
                 System.StringComparer.Ordinal);

@@ -122,6 +122,32 @@ public sealed class SymbolTable
     public string ModuleName { get; }
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
+    private HashSet<(string Module, string Name)>? _injectedErrors;
+    private bool _injectedErrorsShared;
+
+    /// <summary>
+    /// The error declarations an extern injects <c>Unexpected</c> into
+    /// (<see cref="ExternContracts.InjectedErrors"/>): the build-wide set that
+    /// <see cref="ShareInjectedErrors"/> gave this table, so every table of
+    /// one build and the emitter agree whatever the order of the modules.
+    /// Without it, the externs of the modules this table has registered.
+    /// </summary>
+    internal HashSet<(string Module, string Name)> InjectedErrors =>
+        _injectedErrors ??= ExternContracts.InjectedErrors(_registeredModules.Values);
+
+    /// <summary>Give this table the injection facts of the whole build,
+    /// computed once from every module (<see cref="ExternContracts.InjectedErrors"/>).</summary>
+    internal void ShareInjectedErrors(HashSet<(string Module, string Name)> injected)
+    {
+        _injectedErrors = injected ?? throw new ArgumentNullException(nameof(injected));
+        _injectedErrorsShared = true;
+    }
+
+    private void ForgetInjectedErrors()
+    {
+        if (!_injectedErrorsShared) _injectedErrors = null;
+    }
+
     /// <summary>
     /// Every TYPE name whose binding here is UNDETERMINED — a name a second
     /// declaration tried to bind and could not, plus the <c>{alias}.{name}</c>
@@ -167,6 +193,7 @@ public sealed class SymbolTable
     public void Register(ModuleDecl module)
     {
         _registeredModules[module.Name] = module;
+        ForgetInjectedErrors();
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -212,6 +239,7 @@ public sealed class SymbolTable
     {
         foreach (var pair in sourceModule._registeredModules)
             _registeredModules[pair.Key] = pair.Value;
+        ForgetInjectedErrors();
         // Every spelling that names this import, from the one owner — an `as`
         // alias ADDS a spelling rather than replacing the module path's last
         // segment. Registering the alias alone would leave `Lib.Risky(n)` under

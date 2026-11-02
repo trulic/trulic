@@ -74,11 +74,11 @@ internal sealed class DriverPool : IDisposable
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
         Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
-        Action<DriverRun>? publishCoverage = null,
-        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
+        Action<DriverRun>? publishCoverage = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         _publishCoverage = publishCoverage ?? (static _ => { });
