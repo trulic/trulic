@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Runtime.TrulicList<string> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapabilities());
+                    global::Trulic.Runtime.TrulicList<string> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Runtime.TrulicList<string>>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapabilities());
                     global::Trulic.Runtime.TrulicList<string> __actual = __result;
                     global::Trulic.Runtime.TrulicList<string> __expected = global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Moment"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Moment"));
                     string __actual = __result;
                     string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("moment"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("moment"));
                     string __actual = __result;
                     string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("MOMENT"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("MOMENT"));
                     string __actual = __result;
                     string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("CauseId"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("CauseId"));
                     string __actual = __result;
                     string __expected = "CauseId";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("causeid"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("causeid"));
                     string __actual = __result;
                     string __expected = "CauseId";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Collation"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Collation"));
                     string __actual = __result;
                     string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("collation"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("collation"));
                     string __actual = __result;
                     string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Seed"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Seed"));
                     string __actual = __result;
                     string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("NotACapability"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("NotACapability"));
                     string __actual = __result;
                     string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Moment"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Moment"));
                     string __actual = __result;
                     string __expected = "Instant";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("moment"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("moment"));
                     string __actual = __result;
                     string __expected = "Instant";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("CauseId"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("CauseId"));
                     string __actual = __result;
                     string __expected = "Uuid";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Collation"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Collation"));
                     string __actual = __result;
                     string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("NotACapability"));
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("NotACapability"));
                     string __actual = __result;
                     string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation"));
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant"));
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid"));
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("String"));
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"), global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("String"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))

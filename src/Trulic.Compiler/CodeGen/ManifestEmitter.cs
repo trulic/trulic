@@ -699,11 +699,12 @@ public static class ManifestEmitter
                 ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
                 : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
             : $"{transitionsType}.Replay({eventArray})";
-        replay = SubjectCall(replay, function: null);
+        var call = SubjectCall(new RowCall(replay, group.Rejects is null
+            ? stateCs
+            : $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(group.Rejects)}>"), function: null);
 
         if (group.Rejects is not null)
         {
-            var call = new RowCall(replay, $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(group.Rejects)}>");
             if (assertion.Expected.RejectsValue is not null)
             {
                 EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, group.Rejects.Format(), module, importedModules);
@@ -719,7 +720,7 @@ public static class ManifestEmitter
         }
         else
         {
-            sb.AppendLine($"                    {stateCs} __state = {replay};");
+            sb.AppendLine($"                    {stateCs} __state = {call.Expression};");
         }
 
         var expected = assertion.Expected;
@@ -899,9 +900,10 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         bool emits)
     {
-        var call = new RowCall(
-            SubjectCall(BuildFunctionCall(sb, assertion, func, functionsClass), $"{module.Name}.{func.Name}"),
-            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name));
+        var call = SubjectCall(new RowCall(
+            BuildFunctionCall(sb, assertion, func, functionsClass),
+            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name)),
+            $"{module.Name}.{func.Name}");
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
@@ -952,7 +954,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// The row's call, marked in the run as the row's subject (review B6):
-    /// <c>EndSubject(BeginSubject(f), call)</c>. C# evaluates the arguments
+    /// <c>EndSubject&lt;T&gt;(BeginSubject(f), call)</c>. C# evaluates the arguments
     /// in order, so the mark is set before the call's inputs are built and
     /// ended when the call returns, before the expected side runs. The run
     /// records which calls the subject made, and coverage credits only those:
@@ -960,11 +962,11 @@ public static class ManifestEmitter
     /// <paramref name="function"/> is the function a function row calls, or
     /// null for a transition row, whose transition marks where it begins.
     /// </summary>
-    private static string SubjectCall(string call, string? function)
+    private static RowCall SubjectCall(RowCall call, string? function)
     {
         const string vc = EmittedTypeNames.VerificationContext;
         var named = function is null ? "null" : $"\"{Escape(function)}\"";
-        return $"{vc}.EndSubject({vc}.BeginSubject({named}), {call})";
+        return call with { Expression = $"{vc}.EndSubject<{call.Type}>({vc}.BeginSubject({named}), {call.Expression})" };
     }
 
     /// <summary>
@@ -1383,9 +1385,9 @@ public static class ManifestEmitter
         var typeArguments = ExpressionEmitter.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
             ? $"<{string.Join(", ", pinned)}>"
             : "";
-        var callExpr = new RowCall(
-            SubjectCall($"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})", function: null),
-            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>");
+        var callExpr = SubjectCall(new RowCall(
+            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
+            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>"), function: null);
 
         var expected = assertion.Expected;
         if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
