@@ -168,15 +168,15 @@ public class VerifyRunTests
     public void StoppedBeforeRunning_OnlyWhenARunItCarriesWasAskedForAndNeverRan(
         bool executionAsked, bool carriesVerifications, bool executed, bool expected)
     {
-        // The CLI fails a build that carries verify rows or claims and ran
-        // none of them (#1276 pass 8, B12). A run asked not to execute, or a
-        // program with nothing to run, is not one.
+        // A run that carries verify rows or claims and ran none of them
+        // proves nothing (#1276 pass 8, B12). A run asked not to execute, or
+        // a program with nothing to run, is not one.
         Assert.Equal(expected, VerifyRunner.StoppedBeforeRunning(executionAsked, carriesVerifications, executed));
     }
 
     [Theory]
-    [InlineData(false, "True 0 True TRULIC3012 Error")]
-    [InlineData(true, "False 1 False Twice_doubles Failed")]
+    [InlineData(false, "True True 0 True TRULIC3012 Error")]
+    [InlineData(true, "False True 1 False Twice_doubles Failed")]
     public void AConfigBuiltInCode_CannotLowerAMissingExternImpl_AndTheRunSaysItRanNothing(bool implPresent, string expected)
     {
         // Pass-9 review N23: the loader refuses to lower TRULIC3012, but a
@@ -235,7 +235,7 @@ public class VerifyRunTests
                     d => $"{d.Code} {d.Severity}"));
             Assert.Equal(
                 expected,
-                $"{run.StoppedBeforeRunning} {run.Results.Count} "
+                $"{run.StoppedBeforeRunning} {run.HasFailures} {run.Results.Count} "
                 + $"{Internal.VerificationPipeline.StopTheRun(run.Diagnostics, config)} {what}");
         }
         finally
