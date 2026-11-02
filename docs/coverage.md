@@ -418,6 +418,12 @@ Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inpu
 function's first verify block
 (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
 `SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
+`compile fix` adds none while the build rejects the program for another
+reason, at the severities `trulic.json` gives: an error the project lowers
+does not stop the row
+(`RowSuggestionTests.Rewrite_AddsTheRow_WhenTheOtherErrorIsOneTrulicJsonLowers`),
+and a warning it raises to an error does
+(`RowSuggestionTests.Rewrite_AddsNoRow_WhenTrulicJsonRaisesAWarningToAnError`).
 `compile fix --check` runs no row, so it neither adds nor asks for one:
 `trulic compile` reports the untaken outcome as TRULIC3005 and names the
 row, so CI, which runs `compile fix --check` and then `compile`, runs the

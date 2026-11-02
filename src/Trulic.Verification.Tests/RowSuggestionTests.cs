@@ -310,6 +310,60 @@ public sealed class RowSuggestionTests : IDisposable
     }
 
     /// <summary>
+    /// A warning the project raises to an error stops the row, as it fails
+    /// the build (#1276, PR 2's TheBuildRejects): `Open` is never entered
+    /// (TRULIC2021, a warning), raised to an error here, so the build has an
+    /// error besides the untaken outcome and nothing is written. The gate
+    /// asked what stops a run, which leaves a raised warning out.
+    /// </summary>
+    [Fact]
+    public void Rewrite_AddsNoRow_WhenTrulicJsonRaisesAWarningToAnError()
+    {
+        const string source = """
+            module Probe.Suggest
+
+            pure Sign(n: Integer): Integer
+                verify "sign" {
+                    (3) == 1
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            union Door {
+                Open
+                Closed
+                Locked
+
+                transitions {
+                    Lock(turns: Integer) {
+                        Closed => Locked
+                    }
+
+                    verify "locking" {
+                        Lock(Closed, 1) == Door.Locked
+                    }
+                }
+            }
+
+            """;
+        var raised = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC2021"] = Trulic.Compiler.Config.ConfigSeverityOverride.Error,
+            },
+        };
+
+        var output = Assert.Single(RowSuggestion.Rewrite([source], raised));
+
+        Assert.Equal((0, source), (output.Applied, output.Output));
+    }
+
+    /// <summary>
     /// An error the project lowered does not stop the row (review B1): the
     /// dead inner then (TRULIC3022) is a warning under this trulic.json, so
     /// the build's only errors are the untaken outcomes and the row is added.

@@ -249,14 +249,12 @@ public static class RowSuggestion
             parsed.Add(new ParsedSource(paths?[i] ?? $"source{i}.trulic", module, diagnostics));
         }
         var run = VerifyRunner.RunParsed(parsed, cacheRoot, config, configDirectory, null, cancellationToken);
-        // The severities trulic.json gives (review B1): an error the project
-        // lowered, such as a dead outcome it keeps, does not stop the row.
-        // TODO(#1276): this asks whether the build accepts the program, which
-        // also counts a warning the project raises to an error. Use PR 2's
-        // VerificationPipeline.TheBuildRejects; StopsTheRun answers "what
-        // stops a run", which leaves a raised warning out.
+        // Whether the build accepts the program, at the severities trulic.json
+        // gives (review B1, #1276): an error the project lowered, such as a
+        // dead outcome it keeps, does not stop the row, and a warning it
+        // raises to an error does.
         if (run.Diagnostics.Any(d => d.Code != DiagnosticCodes.UntakenOutcome
-                && Internal.VerificationPipeline.StopsTheRun(d, config))
+                && Internal.VerificationPipeline.TheBuildRejects(d, config))
             || run.Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified)
             || run.SuggestedRows.Count == 0)
             return unchanged;
