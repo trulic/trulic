@@ -552,14 +552,16 @@ public static class TrulicCoverage
             }
         }
         return credited;
-
-        // `outer` began first; whether `inner` ran inside it. Strict reads a
-        // step-less call at the end of the span as outside.
-        static bool Holds(CallRecord outer, CallRecord inner, bool strict) =>
-            outer.PathFrom <= inner.PathFrom
-            && inner.PathTo <= outer.PathTo
-            && (inner.PathFrom < outer.PathTo || (!strict && inner.PathFrom == inner.PathTo));
     }
+
+    /// <summary>Whether <paramref name="inner"/>, recorded after
+    /// <paramref name="outer"/>, ran inside it: it began before
+    /// <paramref name="outer"/>'s span of the path ended and ended within it.
+    /// Strict reads a step-less call at the end of the span as outside.</summary>
+    internal static bool Holds(CallRecord outer, CallRecord inner, bool strict) =>
+        outer.PathFrom <= inner.PathFrom
+        && inner.PathTo <= outer.PathTo
+        && (inner.PathFrom < outer.PathTo || (!strict && inner.PathFrom == inner.PathTo));
 
     /// <summary>
     /// What one verify row ran of its target, read from its body-entry

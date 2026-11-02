@@ -104,7 +104,12 @@ travel together.
   (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A quote
   redacts as each page redacts its own rows (ADR-0017): an argument at the
   callee's `@Secret` parameter and an input at the caller's read `[redacted]`
-  (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`).
+  (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`),
+  and so does any argument whose expression at its call site reads a secret:
+  a parameter that holds one, a local bound from one, a tagged field or a
+  tagged return, through any untagged function between
+  (`CallerRowsTests.TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite`).
+  Where the call site cannot be read, every argument is redacted.
   A row credits another function only with what its subject ran: a call
   credits when it runs inside the subject call's span of the row's path. A
   call on the row's input or expected side (`(2) == Clamp(-1) + 42`) credits

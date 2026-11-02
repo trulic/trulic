@@ -57,11 +57,12 @@ public static class CallerRows
     /// row states it. Rows in the order they ran the body, calls in the order
     /// they began.
     /// <para>A quote redacts as a doc page redacts its own rows (ADR-0017,
-    /// review r4438976623): an argument bound to a parameter of
-    /// <paramref name="fn"/> that carries <c>@Secret</c> or another
-    /// <c>blocks</c> tag, the value a call gave when the return type carries
-    /// one, and an input of the caller's row bound to such a parameter of
-    /// the caller, each read <see cref="DocRedaction.Placeholder"/>.</para>
+    /// review r4438976623): an argument that holds a value carrying
+    /// <c>@Secret</c> or another <c>blocks</c> tag, read at the call's site
+    /// (<see cref="CallSiteSecrets"/>, review B5), the value a call gave when
+    /// the return type carries one, and an input of
+    /// the caller's row bound to such a parameter of the caller, each read
+    /// <see cref="DocRedaction.Placeholder"/>.</para>
     /// </summary>
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
     {
@@ -81,21 +82,25 @@ public static class CallerRows
         var owner = modules.FirstOrDefault(m => m.Name == fn.ModuleName);
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
         var redacting = DocRedaction.CollectRedactingTagNames(modules);
-        var secretArguments = SecretParameters(decl, redacting);
+        var secrets = new CallSiteSecrets(modules, redacting);
         var secretResult = decl is not null && DocRedaction.ShouldRedact(decl.ReturnTags, redacting);
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
             if (!credited.TryGetValue(row, out var keys)) continue;
-            var via = $"via {Label(modules, row)}" + (RowText(modules, row, redacting) is { } text ? $": {text}" : "");
+            var via = $"via {Label(modules, row)}" + (RowText(modules, row, secrets) is { } text ? $": {text}" : "");
+            var recorded = row.Calls ?? [];
+            var held = secrets.Of(row);
             foreach (var (call, took) in calls)
             {
                 // A call no exit names ran no line and took nothing, and
                 // nothing is known of how it left: there is no call to quote.
                 // Nor is one that took only what fn's own rows take.
                 if (call.Exit is null || !took.Overlaps(keys)) continue;
+                var at = IndexOf(recorded, call);
+                var secretArguments = at < 0 ? null : held[at];
                 var arguments = call.Arguments.Select((argument, i) =>
-                    secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
+                    secretArguments is null || secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
                 var gave = secretResult && call.Exit == CallExit.Returned
                     ? DocRedaction.Placeholder
                     : Gave(call, decl, owner, modules);
@@ -137,11 +142,10 @@ public static class CallerRows
     /// <summary>The caller's row as written, with each input bound to a
     /// redacting parameter of the caller read as the placeholder, as the
     /// caller's own page shows it.</summary>
-    private static string? RowText(
-        IReadOnlyList<ModuleDecl> modules, VerificationResult row, IReadOnlyCollection<string> redacting)
+    private static string? RowText(IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
-        var secret = at.Function ? SecretParameters(FunctionOf(modules, row.TargetFunction), redacting) : [];
+        var secret = at.Function ? secrets.Declared(FunctionOf(modules, row.TargetFunction)) : [];
         var assertion = secret.Count == 0
             ? at.Row
             : at.Row with
@@ -152,16 +156,13 @@ public static class CallerRows
         return Formatter.FormatVerifyRow(assertion, at.Function);
     }
 
-    /// <summary>The positions of <paramref name="decl"/>'s parameters that
-    /// carry a redacting tag.</summary>
-    private static HashSet<int> SecretParameters(FunctionDecl? decl, IReadOnlyCollection<string> redacting)
+    /// <summary>The position of <paramref name="call"/> in the row's
+    /// records, by reference.</summary>
+    private static int IndexOf(IReadOnlyList<CallRecord> calls, CallRecord call)
     {
-        var positions = new HashSet<int>();
-        if (decl is null) return positions;
-        for (var i = 0; i < decl.Params.Count; i++)
-            if (DocRedaction.ShouldRedact(decl.Params[i].Tags, redacting))
-                positions.Add(i);
-        return positions;
+        for (var i = 0; i < calls.Count; i++)
+            if (ReferenceEquals(calls[i], call)) return i;
+        return -1;
     }
 
     /// <summary>What the call gave: the value it returned, the qualified

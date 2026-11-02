@@ -188,6 +188,62 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(mask, run.Modules));
     }
 
+    // `Login`'s secret reaches `Hash` through `Relay`, whose parameters
+    // carry no tag, and through a let: by the argument at each call site, not
+    // by the callee's declared tags (review B5).
+    private const string LeakSource = """
+        module Test.Leak
+
+        tag Secret propagates blocks [Logging]
+
+        pure Hash(s: Integer, n: Integer): Integer
+          verify "hash" {
+            (1, 5) == 5
+          }
+        {
+          if (n > 10) {
+            return 10;
+          }
+          return n;
+        }
+
+        pure Relay(v: Integer, n: Integer): Integer
+          verify "relay" {
+            (1, 5) == 5
+          }
+        {
+          return Hash(v, n);
+        }
+
+        pure Login(code: @Secret Integer, n: Integer): Integer
+          verify "login" {
+            (987654, 20) == 10
+          }
+        {
+          let k = code + 1;
+          return Relay(k, n);
+        }
+        """;
+
+    /// <summary>
+    /// A secret row input never reaches a quote (review B5): the argument
+    /// `Relay` passes to `Hash` holds `Login`'s secret, so it reads
+    /// `[redacted]`; the public `n` stays, and what the call gave reads as on
+    /// Hash's own page, whose return carries no tag. It was quoted as
+    /// `Hash(987655, 20) → 10`.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite()
+    {
+        var run = Run(LeakSource);
+        var hash = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Leak.Hash");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            ["Hash([redacted], 20) → 10 (via Login \"login\": ([redacted], 20) == 10)"],
+            CallerRows.Quotes(hash, run.Modules));
+    }
+
     // A rejection a caller's row produced inside the callee's body, from the
     // callee's own callee: the quote reads by the qualified kind.
     private const string RejectSource = """
