@@ -75,7 +75,8 @@ internal sealed class DriverPool : IDisposable
         Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
         bool collectProofEvidence = false,
-        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null)
+        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
     {
         _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         var count = maxParallelSmt ?? VerificationScheduler.DefaultWorkerCount;
@@ -89,8 +90,11 @@ internal sealed class DriverPool : IDisposable
         _publishRunDiagnostics = publishRunDiagnostics;
         // Default: real warm-state drivers sharing the CLI proof cache. Tests
         // inject a fake to drive the concurrency / disposal paths deterministically.
+        // Each driver reads the project's severity overrides at every run, so
+        // a lowered error does not stop live verification (#1276).
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
-            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence));
+            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence,
+            configuredSeverities: configuredSeverities));
     }
 
     /// <summary>

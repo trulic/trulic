@@ -122,7 +122,10 @@ public static class TrulicLanguageServer
                         // <root>/.trulic/proof-cache of the system root, where the
                         // CLI keeps it, so live discharges hit it.
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
-                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false);
+                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
+                        // The workspace's current trulic.json, so a reload's
+                        // overrides reach the next run (#1276).
+                        configuredSeverities: () => workspace.ProjectConfig);
                     coordinator = created;
 
                     // Seed the coordinator with every parsed module the workspace

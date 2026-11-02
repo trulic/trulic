@@ -31,6 +31,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly int? _maxParallelSmt;
     private readonly string? _cacheRoot;
     private readonly bool _collectProofEvidence;
+    private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?>? _configuredSeverities;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
@@ -77,18 +78,26 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// <param name="collectProofEvidence">
     /// Runs the separate proof-evidence solve after a verified discharge.
     /// </param>
+    /// <param name="configuredSeverities">
+    /// The project's current <c>trulic.json</c>, read at each run for its
+    /// <c>diagnostics</c> overrides, so an error the project lowers does not
+    /// stop live verification, as it does not stop <c>trulic compile</c>
+    /// (#1276). Null judges by the raw severities.
+    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
         _onResultsChanged = onResultsChanged;
         _cacheRoot = cacheRoot;
         _collectProofEvidence = collectProofEvidence;
+        _configuredSeverities = configuredSeverities;
     }
 
     /// <summary>
@@ -443,7 +452,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishResult: OnResult,
             publishRunDiagnostics: OnRunDiagnostics,
             collectProofEvidence: _collectProofEvidence,
-            publishDeadOutcomes: OnDeadOutcomes);
+            publishDeadOutcomes: OnDeadOutcomes,
+            configuredSeverities: _configuredSeverities);
         return _pool;
     }
 

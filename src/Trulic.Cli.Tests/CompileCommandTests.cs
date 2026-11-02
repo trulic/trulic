@@ -542,6 +542,132 @@ public sealed class CompileCommandTests
         });
     }
 
+    // A function verified only by a claim (TRULIC3001: no happy-path row)
+    // beside one whose row is wrong. Line numbers are load-bearing.
+    private const string ClaimOnlyAndWrongRowModule = """
+        module Test.Verify.Lowered
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void LoweredError_DoesNotStopEvaluation_SoAWrongRowElsewhereFailsTheBuild()
+    {
+        // A trulic.json that lowers an error lowered it only in the printout:
+        // the runner's error gate read the raw severity, so nothing was
+        // evaluated and the build passed over the wrong row ("0 rows
+        // evaluated"). The gate reads the configured severity now.
+        InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            var text = Unwrapped(output);
+            Assert.Contains("WRN TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification", text, StringComparison.Ordinal);
+            Assert.Equal(1, Occurrences(output, "FAIL"));
+            Assert.Contains(
+                "  FAIL Module.trulic(17,5) Twice_doubles\n"
+                + "       expected 5\n"
+                + "       actual   4\n",
+                output.ReplaceLineEndings("\n"),
+                StringComparison.Ordinal);
+            Assert.EndsWith("Build failed.\n", output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+            Assert.DoesNotContain("rows evaluated", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ErrorNotLowered_StillStopsEvaluation()
+    {
+        // The twin: the same tree with TRULIC3001 at its default severity
+        // stops before anything runs, as it always has. The whole output.
+        InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                "  ERR TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                + "Build aborted due to compilation errors.\n",
+                output.ReplaceLineEndings("\n"));
+        });
+    }
+
+    // Codex 4430721018, end to end: only Abs, verified only by its claim.
+    private const string ClaimOnlyModule = """
+        module Test.Verify.ClaimOnly
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+        """;
+
+    [Fact]
+    public void ClaimOnlyFunction_WithTRULIC3001Lowered_ItsProvenClaimCreditsOnlyTheElseSide()
+    {
+        // The claim's domain (n >= 0) takes the else side, so the report
+        // credits that side and its line by proof; the then side and its line
+        // are uncovered, and both outcomes count in branches-valid.
+        InTempWorkspace(ClaimOnlyModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.ClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.ClaimOnly.Abs" filename="Module.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
+                            <line number="9" hits="0" branch="false" />
+                            <line number="11" hits="1" branch="false" proven="true" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
     // The 200-column test console wraps long lines; joined, they are whole.
     private static string Unwrapped(string output) =>
         output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
