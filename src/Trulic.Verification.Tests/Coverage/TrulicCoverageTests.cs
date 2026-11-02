@@ -463,14 +463,14 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                // CoveredOutcomes counts the outcomes rows took, so 0 of 2:
+                // ExampleOutcomes counts the outcomes rows took, so 0 of 2:
                 // the else side reads ByProofOnly in the outcome list.
                 (8, 0, 1, 0, 0, 2, CoverageEvidence.ByProofOnly, "8:3:If:1=None 8:3:If:0=ByProofOnly"),
                 (9, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
                 (11, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(abs));
-        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 1, SampledOnly: 0, Dead: 0, None: 1), abs.Mix);
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 1), abs.Mix);
 
         // A function with neither rows nor claims stays untracked: its
         // decision is a plain line and it reports no outcome.
@@ -483,7 +483,7 @@ public class TrulicCoverageTests : IDisposable
                 (19, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },
             Pin(sign));
-        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, Dead: 0, None: 0), sign.Mix);
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 0), sign.Mix);
 
         // The decision is a branch line in the report, so both outcomes are
         // in its denominator and only the else side is credited.
@@ -529,7 +529,7 @@ public class TrulicCoverageTests : IDisposable
                 (11, 0, 0, 0, 0, 0, CoverageEvidence.None, ""),
             },
             Pin(abs));
-        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, Dead: 0, None: 2), abs.Mix);
+        Assert.Equal(new EvidenceMix(ByExample: 0, ByProofOnly: 0, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 2), abs.Mix);
     }
 
     [Fact]
