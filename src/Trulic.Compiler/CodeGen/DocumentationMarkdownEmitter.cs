@@ -794,9 +794,9 @@ public static class DocumentationMarkdownEmitter
             if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
-            // #204: the obligation map, one line per function with a body.
-            if (obligations.TryGetValue(f.Name, out var obligation))
-                sb.Append("**Obligations:** ").Append(obligation.Summary).Append("\n\n");
+            // #204: omit an empty documentation summary.
+            if (obligations.TryGetValue(f.Name, out var obligation) && obligation.DocumentationSummary.Length > 0)
+                sb.Append("**Obligations:** ").Append(obligation.DocumentationSummary).Append("\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)

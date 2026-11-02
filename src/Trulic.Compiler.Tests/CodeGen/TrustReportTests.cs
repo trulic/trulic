@@ -261,7 +261,7 @@ public class TrustReportTests
         Assert.Equal(
             """
             {
-                        "summary": "Happy paths 1/1",
+                        "summary": "",
                         "happyPaths": 1,
                         "requiredHappyPaths": 1,
                         "rejections": [],

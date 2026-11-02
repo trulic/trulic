@@ -52,8 +52,6 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_
@@ -69,8 +67,6 @@ How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Severity rendering** _[verified]_
@@ -82,8 +78,6 @@ maps to the weakest severity to keep the function total.
 ### `pure ApplyOverride(o: ConfigSeverity): OverrideEffect`
 
 What applying a configured override does to a diagnostic.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -120,8 +114,6 @@ nothing (#1276): TRULIC0001 (the generated C# does not compile),
 TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 (a rejection outside the declared set, which emits C# that does not
 compile).
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

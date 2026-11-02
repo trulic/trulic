@@ -61,7 +61,7 @@ Currency: "USD"
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -78,7 +78,7 @@ Currency: "USD"
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -95,8 +95,6 @@ Currency: "USD"
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **scaling by a negative factor flips the sign** _[verified]_
@@ -104,7 +102,7 @@ Currency: "USD"
 
 ### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -122,7 +120,7 @@ Currency: "USD"
 
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -152,7 +150,7 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `AllocationError`
 
@@ -178,7 +176,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 Even N-way split: allocation with equal weights.
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `AllocationError`
 
@@ -199,7 +197,7 @@ Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `AllocationError`
 

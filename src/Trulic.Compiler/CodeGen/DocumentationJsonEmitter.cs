@@ -1411,7 +1411,7 @@ public static class DocumentationJsonEmitter
         if (obligations is not null)
         {
             w.WriteStartObject("obligations");
-            w.WriteString("summary", obligations.Summary);
+            w.WriteString("summary", obligations.DocumentationSummary);
             w.WriteNumber("happyPaths", obligations.HappyPathsMet);
             w.WriteNumber("requiredHappyPaths", obligations.RequiredHappyPaths);
             w.WriteStartArray("rejections");

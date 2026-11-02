@@ -16,8 +16,6 @@ Whether a moment is past a deadline. The first block leaves `Moment` to
 the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.
 
-**Obligations:** Happy paths 1/1
-
 **Uses capabilities:** `Moment`
 
 **Verified behaviors:**

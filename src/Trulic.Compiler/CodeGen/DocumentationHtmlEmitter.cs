@@ -325,13 +325,14 @@ public static class DocumentationHtmlEmitter
     {
         line("<section id=\"obligation-map\" class=\"page\">");
         line("<h1>Obligation map</h1>");
-        line("<p>Every function with a body: its happy-path rows against the paths it owes, and the rejection kinds it can produce against those a row demonstrates.</p>");
+        line("<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>");
         var rows = modules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()
             .Where(f => obligations[m.Name].ContainsKey(f.Name))
-            .Select(f => (Module: m.Name, Obligations: obligations[m.Name][f.Name]))).ToList();
+            .Select(f => (Module: m.Name, Obligations: obligations[m.Name][f.Name])))
+            .Where(row => row.Obligations.DocumentationSummary.Length > 0).ToList();
         if (rows.Count == 0)
         {
-            line("<p>No functions with a body.</p>");
+            line("<p>No missing happy paths or rejection obligations.</p>");
         }
         else
         {
@@ -342,7 +343,7 @@ public static class DocumentationHtmlEmitter
             line("<tbody>");
             foreach (var (module, o) in rows)
                 line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, o.Function)}</td>"
-                    + $"<td>{MarkdownHtml.Text(o.Summary)}</td></tr>");
+                    + $"<td>{MarkdownHtml.Text(o.DocumentationSummary)}</td></tr>");
             line("</tbody>");
             line("</table>");
         }

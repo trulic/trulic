@@ -27,19 +27,24 @@ public sealed record FunctionObligations(
     /// <summary>Whether every obligation has a row.</summary>
     public bool IsMet => HappyPathsMet == RequiredHappyPaths && Missing.Count == 0;
 
+    /// <summary>The complete one-line count shown by the CodeLens.</summary>
+    public string Summary => FormatSummary(HappyPathSummary);
+
     /// <summary>
-    /// The one-line summary the docs and the CodeLens show:
-    /// <c>Happy paths 1/1 · Rejections 2/3 (missing: TooManyItems)</c>. The
-    /// rejection part is left out for a function that can produce none.
+    /// The documentation summary: satisfied happy-path counts are omitted.
+    /// An empty summary has no presentation line; numeric data remains available.
     /// </summary>
-    public string Summary
+    public string DocumentationSummary => FormatSummary(
+        HappyPathsMet < RequiredHappyPaths ? HappyPathSummary : "");
+
+    private string HappyPathSummary => $"Happy paths {HappyPathsMet}/{RequiredHappyPaths}";
+
+    private string FormatSummary(string happyPaths)
     {
-        get
-        {
-            var line = $"Happy paths {HappyPathsMet}/{RequiredHappyPaths}";
-            if (Rejections.Count == 0) return line;
-            line += $" · Rejections {RejectionsDemonstrated}/{Rejections.Count}";
-            return Missing.Count == 0 ? line : line + $" (missing: {string.Join(", ", Missing)})";
-        }
+        if (Rejections.Count == 0) return happyPaths;
+        var rejections = $"Rejections {RejectionsDemonstrated}/{Rejections.Count}";
+        if (Missing.Count > 0)
+            rejections += $" (missing: {string.Join(", ", Missing)})";
+        return happyPaths.Length == 0 ? rejections : happyPaths + " · " + rejections;
     }
 }

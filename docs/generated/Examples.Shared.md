@@ -85,7 +85,7 @@
 
 ### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `ClampError`
 

@@ -6,8 +6,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The obligation map (#204): <see cref="ContractValidator.ObligationsOf"/>
 /// counts each function's rows the way the obligation diagnostics judge them,
-/// and <see cref="FunctionObligations.Summary"/> is the line the docs and the
-/// CodeLens show.
+/// and <see cref="FunctionObligations.Summary"/> is the complete line the
+/// CodeLens shows.
 /// </summary>
 public class FunctionObligationsTests
 {

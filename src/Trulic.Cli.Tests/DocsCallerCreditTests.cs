@@ -108,7 +108,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Clamp(n: Integer): Integer`
 
-            **Obligations:** Happy paths 1/1 · Rejections 1/1
+            **Obligations:** Rejections 1/1
 
             **Rejects:** `GateError`
 
@@ -151,8 +151,6 @@ public sealed class DocsCallerCreditTests : IDisposable
         Assert.Equal(
             """
             ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
-
-            **Obligations:** Happy paths 1/1
 
             **Verified behaviors:**
 

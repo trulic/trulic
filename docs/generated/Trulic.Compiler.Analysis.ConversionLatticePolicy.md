@@ -61,8 +61,6 @@ Which case of a union a value fills (#1241, D8b).
 The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
 for a name that is not a number.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_
@@ -74,8 +72,6 @@ for a name that is not a number.
 
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to a Decimal; every other pair of distinct names is refused.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -93,8 +89,6 @@ widens to a Decimal; every other pair of distinct names is refused.
 
 The step a value takes to fill a slot, by how the two relate.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **steps** _[verified]_
@@ -110,8 +104,6 @@ The step a value takes to fill a slot, by how the two relate.
 ### `pure Fills(step: Step): Boolean`
 
 Whether a step lets the value fill the slot.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -129,8 +121,6 @@ Whether a step lets the value fill the slot.
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **numeric joins** _[verified]_
@@ -146,8 +136,6 @@ it is on (#1120). An empty name is no join.
 What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
 that names each candidate.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -165,8 +153,6 @@ the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
 `String` case; otherwise the one case it converts to; two converting cases
 are refused at the use. A declaration lists no type twice, so at most one
 case is the value's own type.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

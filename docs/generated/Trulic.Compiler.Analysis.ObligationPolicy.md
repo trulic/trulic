@@ -31,8 +31,6 @@ What a function's verify rows leave owed.
 The verify rows a function owes of its own: one for a public function,
 none for a private one.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Own rows per visibility** _[verified]_
@@ -43,8 +41,6 @@ none for a private one.
 
 The judgement before any row runs: a function with fewer happy-path
 rows of its own than it owes has nothing guarding it.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -62,8 +58,6 @@ its own and its callers', and the outcomes whose evidence does not meet
 the obligation. A private function no row ran owes one report, not one
 per outcome. A public function's missing row of its own is judged
 before the run.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

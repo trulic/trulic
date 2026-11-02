@@ -134,7 +134,7 @@ A *rule* (not a syntactic construct) requiring every public function to carry: (
 _Avoid_: coverage requirement, test obligation.
 
 **Obligation map**:
-The per-function line that states how far its verification obligation is met (#204): `Happy paths 1/1 · Rejections 2/3 (missing: TooLarge)`. The docs pages, `docs.json` and a CodeLens above each function show the same count, which is the one the obligation diagnostics judge.
+The per-function counts of the verification obligation (#204), judged by the obligation diagnostics. The CodeLens shows the complete counts; documentation presents the summary described in [§2.2.5](docs/language-reference.md#225-what-the-rendered-pages-add).
 _Avoid_: coverage report, coverage percentage.
 
 **Outcome obligation**:
