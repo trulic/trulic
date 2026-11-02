@@ -20,7 +20,95 @@ public sealed class DeadOutcomeRemovalTests
         return (formatted!, result.Applied);
     }
 
+    /// <summary><see cref="Fix"/>, also counting the runs of the rule.</summary>
+    private static (string Output, int Applied, int Runs) FixCounted(string source)
+    {
+        var result = DeadOutcomeRemoval.Rewrite([source], null, null, null, default, out var runs).Single();
+        return (Formatter.Format(result.Output, FormattingOptions.Default).Output!, result.Applied, runs);
+    }
+
     private static string Formatted(string source) => Formatter.Format(source, FormattingOptions.Default).Output!;
+
+    /// <summary>A module of <paramref name="count"/> functions, each with
+    /// DeadElseSource's dead inner else, or with it already removed.</summary>
+    private static string SignsModule(int count, bool removed) =>
+        "module Test.Dead\n\n" + string.Join("\n", Enumerable.Range(1, count).Select(i => $$"""
+            pure Sign{{i}}(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+            {{(removed
+                ? "    return 1;"
+                : "    if (n >= 0) {\n      return 1;\n    } else {\n      return 0;\n    }")}}
+              }
+            }
+
+            """));
+
+    /// <summary>SignsModule's one function with its dead inner else nested
+    /// <paramref name="depth"/> deep: each level is an <c>if (n &gt;= 0)</c>
+    /// whose else is dead and whose then holds the next level, so each
+    /// outcome lies inside the span of every one outside it. Its five rows
+    /// are what the nesting's size asks of the function (TRULIC3005);
+    /// depth 0 is the function with every dead else removed.</summary>
+    private static string NestedSignModule(int depth)
+    {
+        static string Level(int k, string indent) => k == 0
+            ? indent + "return 1;"
+            : indent + "if (n >= 0) {\n" + Level(k - 1, indent + "  ") + "\n"
+                + indent + "} else {\n" + indent + "  return 0;\n" + indent + "}";
+        return "module Test.Dead\n\n" + $$"""
+            pure Sign1(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (-1) == -1
+                (0) == 1
+                (4) == 1
+                (9) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+            {{Level(depth, "    ")}}
+              }
+            }
+
+            """;
+    }
+
+    [Fact]
+    public void SeventeenDeadOutcomesInOneFile_AreAllRemoved()
+    {
+        // Copilot r4441173374: the rewrite stopped after 16 passes, so an
+        // outcome past them was left and the next `compile fix --check`
+        // failed after a `compile fix` that reported success. These 17 are
+        // nested, each holding the ones inside it. One pass plans each over
+        // what the removals before it left, so it removes all 17, and the
+        // next finds none: the rewrite runs until no removal applies, and
+        // asks the rule twice where it asked 18 times.
+        var (output, applied, runs) = FixCounted(NestedSignModule(17));
+
+        Assert.Equal((17, Formatted(NestedSignModule(0)), 2), (applied, output, runs));
+    }
+
+    [Fact]
+    public void DeadOutcomesOfSeveralFunctions_AreRemovedInOnePass_LastToFirst()
+    {
+        // One pass removes the outcomes of a file from its last decision site
+        // back, so each one's lines still hold where the pass's analysis
+        // found it (first to first, a removal moved the lines of the rest
+        // and they waited for later passes); asking the rule again after each
+        // removal made this file 6 runs of it over the whole system.
+        var (output, applied, runs) = FixCounted(SignsModule(5, removed: false));
+
+        Assert.Equal((5, Formatted(SignsModule(5, removed: true)), 2), (applied, output, runs));
+    }
 
     [Fact]
     public void DeadElseOfTheLastElseIf_TurnsItIntoElse()

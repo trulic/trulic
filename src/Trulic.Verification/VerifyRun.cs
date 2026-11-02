@@ -89,8 +89,9 @@ public sealed record VerifyRun(
     /// <summary>
     /// True when the run was asked to execute, the program carries a verify
     /// row or claim, and nothing of it ran
-    /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). <c>trulic compile</c>
-    /// fails such a build.
+    /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). Such a run always
+    /// holds an error the build rejects, so its
+    /// <see cref="HasFailures"/> is true and <c>trulic compile</c> aborts it.
     /// </summary>
     public bool StoppedBeforeRunning { get; init; }
 

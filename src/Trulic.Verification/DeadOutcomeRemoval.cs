@@ -48,10 +48,6 @@ namespace Trulic.Verification;
 /// </summary>
 public static class DeadOutcomeRemoval
 {
-    /// <summary>The most passes one rewrite runs. A pass removes at most one
-    /// outcome per source, because a removal moves the lines of the rest.</summary>
-    private const int MaxPasses = 16;
-
     /// <summary>The outcome of one source: the rewritten text, or the input
     /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
@@ -67,16 +63,45 @@ public static class DeadOutcomeRemoval
         Compiler.Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Rewrite(sources, config, paths, configDirectory, cancellationToken, out _);
+
+    /// <summary>
+    /// <see cref="Rewrite(IReadOnlyList{string}, Compiler.Config.TrulicProjectConfig?, IReadOnlyList{string}?, string?, CancellationToken)"/>,
+    /// also saying how many times it ran <see cref="DeadOutcomeRule"/>, the
+    /// rewrite's cost: one run for each pass, the last finding nothing left
+    /// to remove.
+    /// </summary>
+    internal static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Compiler.Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? paths,
+        string? configDirectory,
+        CancellationToken cancellationToken,
+        out int runs)
     {
         ArgumentNullException.ThrowIfNull(sources);
+        runs = 0;
         if (!Removes(config))
             return [.. sources.Select(source => new RewriteResult(source, 0))];
         var current = sources.ToList();
         var applied = new int[sources.Count];
         // A removal that did not compile is not tried again on a later pass.
         var refused = new HashSet<(int Source, string Text)>();
-        for (var pass = 0; pass < MaxPasses; pass++)
+        // One run of the rule answers for every outcome of the system, and a
+        // removal never makes a dead outcome live, so a pass removes all it
+        // can before it asks again: asking after each removal made a file of
+        // n dead outcomes n runs of the rule. A pass takes a source's
+        // outcomes from the last decision site to the first, and plans each
+        // over the source as the removals before it left it: a removal
+        // starts at or after its own site, so every site still to come keeps
+        // its line and column, and an outcome that holds an earlier removal
+        // (a dead else around a lifted inner one) is planned over what that
+        // removal left. The rewrite runs passes until none applies. Every
+        // applied removal makes its source shorter, so the passes end: a cap
+        // left the outcomes past it in a file `compile fix` reported fixed,
+        // and the next `fix --check` failed (Copilot r4441173374).
+        while (true)
         {
             // A system that does not analyze is not rewritten: the rule's
             // answer can rest on a declaration the author has not settled (a
@@ -85,25 +110,40 @@ public static class DeadOutcomeRemoval
                 || baseline.Errors > 0)
                 break;
             var findings = DeadOutcomeRule.Run(baseline.Analysis.Modules, cancellationToken: cancellationToken).Findings;
+            runs++;
             var changed = false;
             foreach (var group in findings.GroupBy(f => f.ModuleIndex))
             {
                 var index = group.Key;
                 if (index >= current.Count) continue;
-                foreach (var finding in group)
+                // The module as the last removal applied left it; null while
+                // the pass's own analysis still holds.
+                ModuleDecl? module = null;
+                foreach (var finding in group
+                    .OrderByDescending(f => f.Key.Line)
+                    .ThenByDescending(f => f.Key.Column)
+                    .ThenByDescending(f => f.Key.OutcomeId))
                 {
-                    if (Plan(current[index], finding) is not { } edit) continue;
+                    // The rule names a function only when its module declares
+                    // it once, and a removal edits inside a body, so the name
+                    // still finds it.
+                    var function = module is null
+                        ? finding.Function
+                        : module.Declarations.OfType<FunctionDecl>()
+                            .First(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal));
+                    if (Plan(current[index], finding with { Function = function }) is not { } edit)
+                        continue;
                     var output = Apply(current[index], edit);
-                    if (!refused.Add((index, output))) continue;
+                    if (output.Length >= current[index].Length || !refused.Add((index, output))) continue;
                     var trial = current.ToList();
                     trial[index] = output;
                     if (Analyze(trial, config, paths, configDirectory) is not { } after
                         || after.Errors > 0)
                         continue;
                     current[index] = output;
+                    module = after.Analysis.Modules[index];
                     applied[index]++;
                     changed = true;
-                    break;
                 }
             }
             if (!changed) break;
