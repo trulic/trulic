@@ -233,7 +233,8 @@ internal sealed partial class SmtEncoder
                 EncodeFunctionBody(Function, callEnv);
             }
             catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
-            {                // The body stopped encoding here; the outcomes entered so far
+            {
+                // The body stopped encoding here; the outcomes entered so far
                 // stand, and the rest are not listed.
             }
             finally
