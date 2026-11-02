@@ -53,6 +53,13 @@ travel together.
   The same cut holds for a row that returns early: it does not count on the
   lines after the statement it returned from
   (`TrulicCoverageTests.RowThatReturnsFromAnArm_DoesNotCreditTheLinesAfterTheMatch`).
+- **A match arm whose body is not a block** is a statement of its own: a
+  row that returns, rejects or throws in it counts on the arm through its
+  last line
+  (`TrulicCoverageTests.RowThatReturnsFromAStatementArm_CreditsTheWholeArmStatement`,
+  `TrulicCoverageTests.RowThatLeavesFromAMultiLineExpressionArm_CreditsTheWholeArmStatement`).
+  Every statement whose line a call records has its last line on the map
+  (`TrulicCoverageTests.EveryStatementLineTheEmitterStores_HasAStatementEnd`).
 - **A row that calls the function more than once** counts on a line only when
   one of its calls ran the line on that call's own outcomes, read from the
   call's span of the row's branch path: two calls on two paths run no line

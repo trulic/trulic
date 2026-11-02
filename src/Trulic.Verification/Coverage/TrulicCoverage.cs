@@ -411,30 +411,58 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// The last line of each body statement (a block's statements and its
-    /// trailing expression, nested blocks included), keyed by the line it
-    /// starts on: the largest line any node inside it starts on. Two
-    /// statements that start on one line keep the larger end.
+    /// The last line of each body statement, keyed by the line it starts on:
+    /// the largest line any node inside it starts on. Two statements that
+    /// start on one line keep the larger end. A statement is each node the
+    /// emitter stores <c>__line</c> for (<c>ExpressionEmitter.EmitStatement</c>
+    /// and a block's trailing expression): a block's statements and its
+    /// trailing expression, nested blocks included, and each arm body that is
+    /// not a block of a <c>match</c> the emitter lowers to a switch statement
+    /// (<c>EmitMatchStatement</c> → <c>EmitArmBody</c>). Such a match is a
+    /// block statement, a statement-shaped trailing match, or the arm body of
+    /// another such match (review B2).
     /// </summary>
-    private static Dictionary<int, int> StatementEnds(Block body)
+    internal static Dictionary<int, int> StatementEnds(Block body)
     {
         var ends = new Dictionary<int, int>();
+        var statementMatches = new HashSet<MatchExpr>(ReferenceEqualityComparer.Instance);
         Visit(body);
         return ends;
 
-        // The largest line a node inside `node` starts on; a block's
-        // children are its statements and its trailing expression.
+        // The largest line a node inside `node` starts on.
         int Visit(AstNode node)
         {
             var last = node.Location.Line;
+            var match = node as MatchExpr;
+            var armsAreStatements = match is not null && statementMatches.Contains(match);
             foreach (var child in AstWalk.Children(node))
             {
+                var statement = node is Block
+                    || (armsAreStatements && child is not Block && match!.Arms.Any(a => ReferenceEquals(a.Body, child)));
+                if (statement)
+                    MarkStatementMatch(child, trailing: node is Block block && ReferenceEquals(child, block.TrailingExpr));
                 var end = Visit(child);
-                if (node is Block)
+                if (statement)
                     ends[child.Location.Line] = Math.Max(ends.GetValueOrDefault(child.Location.Line), end);
                 last = Math.Max(last, end);
             }
             return last;
+        }
+
+        // A statement the emitter lowers through EmitMatchStatement: a match
+        // in statement position, and in trailing position only when it is
+        // statement-shaped (else it is the value a `return` carries).
+        void MarkStatementMatch(AstNode statement, bool trailing)
+        {
+            switch (statement)
+            {
+                case MatchExpr m when !trailing || BlockReturnSemantics.IsStatementShaped(m):
+                    statementMatches.Add(m);
+                    break;
+                case ExprStatement { Expression: MatchExpr m } when !trailing:
+                    statementMatches.Add(m);
+                    break;
+            }
         }
     }
 

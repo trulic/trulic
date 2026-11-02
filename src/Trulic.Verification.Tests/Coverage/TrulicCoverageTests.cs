@@ -1895,4 +1895,190 @@ public class TrulicCoverageTests : IDisposable
             },
             RowPin(fn));
     }
+
+    [Fact]
+    public void RowThatReturnsFromAStatementArm_CreditsTheWholeArmStatement()
+    {
+        // Review B2: the arm on line 11 is a `return` statement, not a block.
+        // The (1, 1) and (1, 2) rows run it through line 16, both outcomes of
+        // the inner `match m` on line 12 among it. The arm body is the
+        // statement the call left from, so its end is the statement's last
+        // line, not its first.
+        var run = RunSource("ArmStatement.trulic", """
+            module Test.CoverageArmStatement
+
+            pure Pick(n: Integer, m: Integer): Integer
+              verify "pick" {
+                (1, 1) == 10
+                (1, 2) == 20
+                (2, 1) == 0
+              }
+            {
+              match n {
+                1 => return 0 + match n {
+                  _ => match m {
+                    1 => 10
+                    _ => 20
+                  }
+                }
+                _ => return 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+
+        Assert.Equal(
+            new object[]
+            {
+                (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:3:Match:0=ByExample 10:3:Match:1=ByExample"),
+                (11, 2, 0, 1, 1, CoverageEvidence.ByExample, "11:21:Match:0=ByExample"),
+                (12, 2, 0, 2, 2, CoverageEvidence.ByExample, "12:12:Match:0=ByExample 12:12:Match:1=ByExample"),
+                (13, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (14, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            },
+            RowPin(fn));
+    }
+
+    [Fact]
+    public void RowThatLeavesFromAMultiLineExpressionArm_CreditsTheWholeArmStatement()
+    {
+        // Review B2: the `_` arm of the statement match on line 24 is an
+        // expression statement over lines 26 to 29, a rejecting call the
+        // statement rule propagates. Only the (2, -5) row takes the `_` arm
+        // of the `match m` on line 26, on line 28; it then rejects in the
+        // call, so the call leaves from the statement that begins on line 26
+        // and runs it through line 29.
+        var run = RunSource("ArmExpression.trulic", """
+            module Test.CoverageArmExpression
+
+            error E { Negative }
+
+            pure Check(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "check" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return n;
+            }
+
+            pure Route(n: Integer, m: Integer): Integer
+              rejects E
+              verify "route" {
+                (1, 1) == 1
+                (2, 1) == 2
+                (2, -5) rejects E.Negative
+              }
+            {
+              match n {
+                1 => return 1
+                _ => Check(m + match m {
+                  1 => 0
+                  _ => 1
+                })
+              };
+              return n;
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.All(run.Results.Where(r => r.Claim == ModuleVcClaim.None), r => Assert.Equal(VerificationState.Verified, r.State));
+
+        var fn = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageArmExpression.Route");
+
+        Assert.Equal(
+            new object[]
+            {
+                (24, 3, 0, 2, 2, CoverageEvidence.ByExample, "24:3:Match:0=ByExample 24:3:Match:1=ByExample"),
+                (25, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (26, 2, 0, 2, 2, CoverageEvidence.ByExample, "26:20:Match:0=ByExample 26:20:Match:1=ByExample"),
+                (27, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (28, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (31, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
+            },
+            RowPin(fn));
+    }
+
+    [Fact]
+    public void EveryStatementLineTheEmitterStores_HasAStatementEnd()
+    {
+        // Review B2 sweep: a call's LastLine is a line the emitter stored in
+        // `__line`, and the cut reads that statement's end from the map. Each
+        // statement position the emitter stores (a block's statements and
+        // trailing expression, and each arm body of a match it lowers to a
+        // switch statement, nested in an arm or not, of each kind) must be a
+        // key, or the cut falls back to the statement's first line.
+        var module = Compiler.Syntax.TrulicParser.Parse("""
+            module Test.CoverageStatementSweep
+
+            error E { Negative }
+
+            pure Walk(n: Integer, m: Integer): Integer
+              rejects E
+              verify "walk" {
+                (1, 1) == 1
+              }
+            {
+              let a = n + match m {
+                _ => 1
+              };
+              if (n > 0) {
+                let b = n;
+              }
+              match m {
+                1 => let c = m + match n {
+                  _ => 1
+                }
+                2 => reject E.Negative
+                3 => if (n > 1) {
+                  return 3;
+                }
+                4 => match n {
+                  1 => return 4 + match m {
+                    _ => 1
+                  }
+                  _ => n + match m {
+                    4 => 1
+                    _ => 2
+                  }
+                }
+                _ => {
+                  let d = m;
+                }
+              };
+              match n {
+                1 => return 1 + match m {
+                  _ => 1
+                }
+                2 => {
+                  return 2;
+                }
+                _ => return match m {
+                  1 => 0
+                  _ => 1
+                }
+              };
+            }
+            """);
+        var emitted = string.Join("\n", Compiler.CodeGen.CSharpEmitter.Emit(module, sourceFile: "Sweep.trulic").Select(e => e.SourceText));
+        var stored = System.Text.RegularExpressions.Regex.Matches(emitted, @"^\s*__line = (\d+);", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+            .ToHashSet();
+        // The arm bodies that are not blocks, on lines 18, 21, 22, 25, 26,
+        // 29, 39 and 45, are statements the emitter stores.
+        Assert.Superset(new HashSet<int> { 18, 21, 22, 25, 26, 29, 39, 45 }, stored);
+
+        var body = module.Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!;
+        var ends = TrulicCoverage.StatementEnds(body);
+
+        Assert.Empty(stored.Where(line => !ends.ContainsKey(line)).Order());
+        Assert.Equal(
+            new[] { (11, 12), (17, 35), (18, 19), (25, 31), (26, 27), (29, 31), (38, 47), (39, 40), (45, 47) },
+            new[] { 11, 17, 18, 25, 26, 29, 38, 39, 45 }.Select(line => (line, ends[line])));
+    }
 }
