@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Coverage;
 
@@ -360,7 +361,11 @@ public static class TrulicCoverage
         // counted per row rather than smeared across the function. A row runs
         // its own target, every function whose body-entry record it holds and
         // every function whose branches it took, and credits each (#1278 D):
-        // a row counts wherever it runs.
+        // a row counts wherever its subject runs. The records cover the
+        // row's input and expected side too, so a function those reach is
+        // credited nothing by the row: the rule that keeps the row from
+        // judging that function's mutation variants (review B2).
+        var entanglement = MutationOracleIndex.ForRows(modules, rows.Select(r => r.Row));
         var rowsByTarget = new Dictionary<string, List<RowOutcomes>>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
@@ -368,6 +373,9 @@ public static class TrulicCoverage
             var ran = new HashSet<string>(StringComparer.Ordinal) { row.Row.TargetFunction };
             foreach (var call in row.Row.Calls ?? []) ran.Add(call.Function);
             ran.UnionWith(row.Taken.Keys);
+            ran.RemoveWhere(target =>
+                !string.Equals(target, row.Row.TargetFunction, StringComparison.Ordinal)
+                && entanglement.RowEntangled(row.Row, target));
             foreach (var target in ran)
             {
                 if (!rowsByTarget.TryGetValue(target, out var list))

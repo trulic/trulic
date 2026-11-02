@@ -77,6 +77,11 @@ travel together.
   the function's doc page quotes the calls that took them, under "Verified
   through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
   (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`).
+  A row credits another function only with what its subject ran: a row
+  whose inputs or expected side reach a function (`(2) == Clamp(-1) + 42`)
+  credits that function nothing, the rule that keeps the row from judging
+  the function's mutation variants
+  (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`).
 - A call to an `extern` ends the recorded path: the host's body is C#, so it
   records no outcome and the report has no function for it, while the
   caller's outcomes after the call are still taken

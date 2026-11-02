@@ -305,6 +305,55 @@ public sealed class OutcomeObligationTests : IDisposable
     }
 
     /// <summary>
+    /// A row credits another function only with what its subject ran there
+    /// (review B2): the call of `Clamp` in `Price`'s expected side takes
+    /// Clamp's then branch, which `Price(2)` never runs, so the branch is
+    /// still owed. A row whose input or expected side reaches a function
+    /// credits it nothing, by the rule that keeps such a row from judging
+    /// that function's mutation variants (MutationOracleIndex.RowEntangled).
+    /// </summary>
+    [Fact]
+    public void ACallInARowsExpectedSide_CreditsTheCalleeNothing()
+    {
+        var run = Run("""
+            module Test.Entangled
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(n: Integer): Integer
+              verify "price" {
+                (2) == Clamp(-1) + 42
+              }
+            {
+              return Clamp(n) + 40;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+            ],
+            Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 None",
+            ],
+            Outcomes(run, "Test.Entangled.Clamp"));
+    }
+
+    /// <summary>
     /// A guard of any number of leaves is read whole (review r4438976649):
     /// the false side of each of the last arm's thirteen `&amp;&amp;` leaves leaves
     /// the match, so each is dead, and the two rows that take the arms owe

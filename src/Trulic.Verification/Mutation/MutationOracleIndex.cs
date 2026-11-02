@@ -40,18 +40,42 @@ internal sealed class MutationOracleIndex
     private readonly record struct RowKey(string Target, int Line, int Column);
 
     public MutationOracleIndex(MutationBaseline baseline)
+        : this(
+            (baseline ?? throw new ArgumentNullException(nameof(baseline))).Modules,
+            baseline.OracleRows, baseline.BranchTables, withSubjectClosures: true)
     {
-        ArgumentNullException.ThrowIfNull(baseline);
-        _branchTables = baseline.BranchTables;
-        (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
+    }
+
+    /// <summary>
+    /// The row side alone, for <see cref="RowEntangled(VerificationResult, string)"/>:
+    /// coverage credits a function other than a row's own only where the
+    /// row's input construction and expected side do not reach it, the rule
+    /// that disqualifies such a row from judging that function's variants
+    /// (review B2). Every row's input and expected side run beside its call
+    /// of the subject, and what they run is not what the subject ran.
+    /// </summary>
+    internal static MutationOracleIndex ForRows(IReadOnlyList<ModuleDecl> modules, IEnumerable<VerificationResult> rows) =>
+        new(modules, rows, new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal), withSubjectClosures: false);
+
+    private MutationOracleIndex(
+        IReadOnlyList<ModuleDecl> modules,
+        IEnumerable<VerificationResult> rows,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        bool withSubjectClosures)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(rows);
+        _branchTables = branchTables;
+        (_, _refs) = LogicHasher.BuildReferenceGraph(modules);
 
         // Precompute every declaration's closure now: the variant loop is
         // parallel, so all queries must be reads over immutable state.
-        foreach (var qualified in _refs.Keys)
-            _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
+        if (withSubjectClosures)
+            foreach (var qualified in _refs.Keys)
+                _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
 
-        var assertions = IndexAssertions(baseline.Modules);
-        foreach (var row in baseline.OracleRows)
+        var assertions = IndexAssertions(modules);
+        foreach (var row in rows)
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
             if (_rowClosure.ContainsKey(key)) continue;
@@ -93,17 +117,25 @@ internal sealed class MutationOracleIndex
     /// itself — or the row's expressions could not be located at all (a
     /// decline must return nothing, so an unlocatable row never judges).
     /// </summary>
-    public bool RowEntangled(VerificationResult row, MutationVariant variant)
+    public bool RowEntangled(VerificationResult row, MutationVariant variant) =>
+        RowEntangled(row, variant.TargetFqn, variant.SubjectKind);
+
+    /// <summary>Whether <paramref name="row"/> is entangled with the function
+    /// <paramref name="function"/>, by the rule above.</summary>
+    public bool RowEntangled(VerificationResult row, string function) =>
+        RowEntangled(row, function, MutationSubjectKind.Function);
+
+    private bool RowEntangled(VerificationResult row, string target, MutationSubjectKind subjectKind)
     {
         var key = new RowKey(row.TargetFunction, row.Line, row.Column);
-        if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal)
+        if (string.Equals(row.TargetFunction, target, StringComparison.Ordinal)
             && _rowKinds.TryGetValue(key, out var kind)
-            && kind == variant.SubjectKind)
+            && kind == subjectKind)
             return false;
         var closure = _rowClosure.TryGetValue(key, out var c)
             ? c
             : null;
-        return closure is null || closure.Contains(variant.TargetFqn);
+        return closure is null || closure.Contains(target);
     }
 
     /// <summary>
