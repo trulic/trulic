@@ -70,6 +70,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly Dictionary<string, (ulong Hash, Dictionary<OutcomeKey, RowSuggestion.Suggested?> Rows)> _suggestions =
         new(StringComparer.Ordinal);
     private int _suggestionSolves;
+    // The (target, hash) pairs of closed files' stale reports already run
+    // again over the workspace text (review N15), so each runs once per text.
+    private readonly HashSet<(string Target, ulong Hash)> _closedRuns = [];
+    // Cancels those runs when the coordinator is disposed.
+    private readonly CancellationTokenSource _shutdown = new();
     private int _disposed;
 
     /// <summary>How many times the obligation asked Z3 for rows: once per
@@ -618,6 +623,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         foreach (var report in reports)
             if (deadHashes.TryGetValue(report.TargetFunction, out var hash) && hash == report.LogicHash)
                 current[report.TargetFunction] = report;
+        RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
         var module = closure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
@@ -697,6 +703,73 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 : f.Diagnostic)];
     }
 
+    /// <summary>
+    /// Run again, over the workspace text in <paramref name="closure"/>, the
+    /// dead-outcome entries of the closed files' reports in
+    /// <paramref name="stale"/> (review N15). A closed file's entries leave
+    /// the driver, so once its text or what it calls changes, its report is
+    /// never answered again there, and every function its rows can run
+    /// waited for it for the rest of the session. Each (target, hash) runs
+    /// once, on a driver of its own off the publish path; the reports it
+    /// answers are recorded as a closed file's, and the files whose
+    /// functions they credit publish again. An open file's stale report is
+    /// the driver's to answer, and a target the closure no longer has is gone.
+    /// </summary>
+    private void RunClosedAgain(
+        List<ModuleDecl> closure, List<DeadOutcomeReport> stale, IReadOnlyDictionary<string, ulong> hashes)
+    {
+        if (stale.Count == 0) return;
+        var wanted = new HashSet<(string Target, ulong Hash, string File)>();
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+        CancellationToken token;
+        lock (_gate)
+        {
+            if (_disposed != 0) return;
+            token = _shutdown.Token;
+            foreach (var report in stale)
+            {
+                if (_modules.ContainsKey(report.SourceFile)
+                    || !hashes.TryGetValue(report.TargetFunction, out var hash)
+                    || !_closedRuns.Add((report.TargetFunction, hash)))
+                    continue;
+                wanted.Add((report.TargetFunction, hash, report.SourceFile));
+                var dot = report.TargetFunction.LastIndexOf('.');
+                if (dot > 0) paths.TryAdd(report.TargetFunction[..dot], report.SourceFile);
+            }
+            foreach (var (file, module) in _modules)
+                paths.TryAdd(module.Name, file);
+        }
+        if (wanted.Count == 0) return;
+        // Every module at its own path, so each entry names the file its
+        // report belongs to; one no report or tab names gets a path of its own.
+        var modules = closure
+            .Select((module, i) => (paths.GetValueOrDefault(module.Name) ?? $"closure-{i}.trulic", module))
+            .ToList();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var driver = IncrementalDriver.Create(
+                    modules, cacheRoot: _cacheRoot, configuredSeverities: _configuredSeverities);
+                var entries = driver.ListEntries()
+                    .Where(e => e.Kind == EntryKind.DeadOutcomes && wanted.Contains((e.TargetFunction, e.LogicHash, e.SourceFile)))
+                    .ToList();
+                if (entries.Count == 0) return;
+                var run = driver.ExecuteEntries(entries, token);
+                RecordDeadOutcomes(run.DeadOutcomes, open: false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Disposed meanwhile.
+            }
+#pragma warning disable CA1031 // A run that fails leaves the callee waiting, as before; `trulic compile` judges it.
+            catch (Exception)
+            {
+            }
+#pragma warning restore CA1031
+        }, token);
+    }
+
     /// <summary>The rows for <paramref name="asked"/>: those named before for
     /// the same hash, and Z3's answer for the rest.</summary>
     private Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested> SuggestedRows(
@@ -759,23 +832,34 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// r4438958005): a caller's row credits its callee, so a new caller
     /// report can add or clear the callee's TRULIC3005.
     /// </summary>
-    private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports)
+    private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports) => RecordDeadOutcomes(reports, open: true);
+
+    /// <summary>
+    /// <see cref="OnDeadOutcomes"/> for the reports of open files, or, with
+    /// <paramref name="open"/> false, of closed files run again over the
+    /// workspace text (<see cref="RunClosedAgain"/>): each is kept only while
+    /// its file is still open, or still closed, as it was run.
+    /// </summary>
+    private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         lock (_gate)
         {
+            if (_disposed != 0) return;
             var credited = new HashSet<string>(StringComparer.Ordinal);
             foreach (var report in reports)
             {
-                // A file closed or invalidated meanwhile keeps nothing.
-                if (!_modules.ContainsKey(report.SourceFile)) continue;
+                // A file closed or invalidated meanwhile keeps nothing from
+                // its shard, and one opened meanwhile nothing from a run
+                // over the workspace text.
+                if (_modules.ContainsKey(report.SourceFile) != open) continue;
                 if (!_deadOutcomesByFile.TryGetValue(report.SourceFile, out var byTarget))
                     _deadOutcomesByFile[report.SourceFile] = byTarget = new(StringComparer.Ordinal);
                 if (byTarget.TryGetValue(report.TargetFunction, out var previous))
                     credited.UnionWith(Ran(previous));
                 credited.UnionWith(Ran(report));
                 byTarget[report.TargetFunction] = report;
-                files.Add(report.SourceFile);
+                if (open) files.Add(report.SourceFile);
             }
             foreach (var (file, module) in _modules)
                 if (module.Declarations.OfType<FunctionDecl>().Any(f => credited.Contains($"{module.Name}.{f.Name}")))
@@ -899,10 +983,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _shutdown.Cancel();
         lock (_gate)
         {
             _pool?.Dispose();
             _pool = null;
+            _shutdown.Dispose();
         }
     }
 }

@@ -18,8 +18,9 @@ namespace Trulic.Lsp.Tests.Verification;
 /// <item>An open caller credits: Clamp owes only `n &gt; 100`.</item>
 /// <item>A caller whose tab closed keeps its report while the workspace
 /// text is the text it ran (review r4438957998): Clamp is still judged.</item>
-/// <item>A caller whose text changed since its report ran is stale: Clamp
-/// waits, and shows nothing.</item>
+/// <item>A closed caller whose report went stale runs its rows again over
+/// the workspace text (review N15), and Clamp is judged with them: the
+/// caller's text changed on disk, or Clamp's did.</item>
 /// <item>An edit of the caller's row refreshes the callee's file
 /// (review r4438958005), whose list then moves.</item>
 /// </list>
@@ -97,7 +98,7 @@ public class CallerRowGatingTests
     ];
 
     [Fact]
-    public async Task AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneWaits()
+    public async Task AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneRunsAgain()
     {
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher);
@@ -117,10 +118,42 @@ public class CallerRowGatingTests
         await WaitUntilAsync(() => Owed(coordinator, Workspace).Length == 2);
         Assert.Equal([HighOwed, OtherOwed], Owed(coordinator, Workspace));
 
-        // The workspace's Price changed on disk since its report ran.
-        var edited = Parse(App.Replace("(-3) == 0", "(-4) == 0", System.StringComparison.Ordinal));
+        // The workspace's Price changed on disk since its report ran: its
+        // rows run again over that text, and `(500) == 100` takes `n > 100`.
+        var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
-        Assert.Equal([OtherOwed], Owed(coordinator, Edited));
+        await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
+        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator, Edited));
+    }
+
+    /// <summary>
+    /// An edit of the callee retires the closed caller's report, whose hash
+    /// covers what Price calls (review N15): Price's rows run again over the
+    /// workspace text, and Clamp is judged with them. The driver never ran a
+    /// closed file's entries, so Clamp stayed unjudged for the rest of the
+    /// session and its `n &gt; 100` was never named.
+    /// </summary>
+    [Fact]
+    public async Task AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var lib = Parse(Lib);
+        var app = Parse(App);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+        await coordinator.OnDocumentClosedAsync("app.trulic");
+
+        var editedText = Lib.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
+        Assert.NotEqual(Lib, editedText);
+        var edited = Parse(editedText);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", edited);
+        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [edited, app];
+
+        await WaitUntilAsync(() => Owed(coordinator, Workspace).Length == 2);
+        Assert.Equal([HighOwed, OtherOwed], Owed(coordinator, Workspace));
     }
 
     [Fact]

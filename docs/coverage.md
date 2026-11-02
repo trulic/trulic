@@ -396,8 +396,12 @@ calls it ran against the text the workspace holds, since any of them can
 take its outcomes. A caller's rows run when its file is open, and their
 answer is kept when its tab closes, while the workspace text is the text
 they ran; an edit of a caller's row re-judges the callee's open file
-(`CallerRowGatingTests.AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneWaits`,
+(`CallerRowGatingTests.AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneRunsAgain`,
 `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile`).
+Once a closed caller's text, or what it calls, changes, its rows run again
+over the workspace text, once per text, off the editor's path, and the
+callee is judged with them
+(`CallerRowGatingTests.AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain`).
 A `transitions` block's rows count as a caller's: they credit the helpers
 its guards and updates call, as in `trulic compile`
 (`CallerRowGatingTests.ATransitionsRow_CreditsTheHelperItsGuardCalls`).
@@ -405,9 +409,8 @@ Rows run again when a helper they call from their inputs or expected side
 changes, though the function they test did not
 (`IncrementalDriverTests.ADeadOutcomeEntry_ChangesWithAHelperItsRowsCall`).
 That is the limit of the editor's view: a function with a caller whose
-file has not been opened this session, or whose text changed on disk since
-its rows ran, shows no `TRULIC3005` until that file is opened, and
-`trulic compile` is the judge in the meantime. The rows Z3 names are asked
+file has not been opened this session shows no `TRULIC3005` until that
+file is opened, and `trulic compile` is the judge in the meantime. The rows Z3 names are asked
 once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRowsOnce`).
 
 A `TRULIC3005` names the row that would take it when Z3 finds inputs a row
