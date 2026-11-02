@@ -726,10 +726,10 @@ public class VerifyRunnerTests : IDisposable
         Assert.True(run.HasFailures);
         Assert.Equal(new[]
         {
-            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "(21,5) Describe: arm `Submitted => 1` (line 21) is reached by no verify row. The inputs (s = Status.Submitted) reach it: `trulic compile fix` adds the row `(Status.Submitted) == ___`, and the expected value is yours to state",
+            "(22,5) Describe: arm `Paid => 2` (line 22) is reached by no verify row. The inputs (s = Status.Paid) reach it: `trulic compile fix` adds the row `(Status.Paid) == ___`, and the expected value is yours to state",
+            "(23,5) Describe: arm `Refunded => 3` (line 23) is reached by no verify row. The inputs (s = Status.Refunded) reach it: `trulic compile fix` adds the row `(Status.Refunded) == ___`, and the expected value is yours to state",
+            "(24,5) Describe: arm `_ => -1` (line 24) is reached by no verify row. The inputs (s = Status.Cancelled) reach it: `trulic compile fix` adds the row `(Status.Cancelled) == ___`, and the expected value is yours to state",
         }, UntakenOutcomes(run));
     }
 
