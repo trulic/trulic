@@ -28,7 +28,7 @@ public class LiveVerificationEndToEndTests
     {
         // 1. Spin up the coordinator + capture notifications.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module E2E.Verify
@@ -74,7 +74,7 @@ public class LiveVerificationEndToEndTests
     public async Task PassingEdit_LeavesNoFailureDiagnostic_AndShowsVerifiedLens()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module E2E.Pass
@@ -122,7 +122,7 @@ public class LiveVerificationEndToEndTests
         workspace.OpenDocument(uri, source);
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(
-            publisher, collectProofEvidence: true);
+            publisher, collectProofEvidence: true, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
         await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
@@ -164,7 +164,7 @@ public class LiveVerificationEndToEndTests
             workspace.OpenDocument(uri, source);
             var publisher = new RecordingPublisher();
             using var coordinator = new LiveVerificationCoordinator(
-                publisher, cacheRoot: cacheRoot, collectProofEvidence: true);
+                publisher, cacheRoot: cacheRoot, collectProofEvidence: true, configuredSeverities: null);
 
             await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
@@ -227,7 +227,7 @@ public class LiveVerificationEndToEndTests
             var workspace = new TrulicWorkspace();
             workspace.OpenDocument(file, source);
             var publisher = new RecordingPublisher();
-            using var coordinator = new LiveVerificationCoordinator(publisher, cacheRoot: cacheRoot);
+            using var coordinator = new LiveVerificationCoordinator(publisher, cacheRoot: cacheRoot, configuredSeverities: null);
             await coordinator.OnDocumentChangedAsync(file, workspace.GetDocumentModule(file)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(file).Any(r =>
                 r.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
@@ -273,7 +273,7 @@ public class LiveVerificationEndToEndTests
         workspace.OpenDocument(uri, source);
 
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = workspace.GetDocumentModule(uri);
         Assert.NotNull(module);
         await coordinator.OnDocumentChangedAsync(uri, module!);
@@ -307,7 +307,7 @@ public class LiveVerificationEndToEndTests
         workspace.OpenDocument(uri, source);
 
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
 
         var merged = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
@@ -353,7 +353,7 @@ public class LiveVerificationEndToEndTests
         workspace.OpenDocument(appUri, appSource);
 
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
         await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
 
@@ -415,7 +415,7 @@ public class LiveVerificationEndToEndTests
         workspace.OpenDocument(appUri, appSource);
 
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
         await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
 

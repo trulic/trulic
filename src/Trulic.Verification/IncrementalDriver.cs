@@ -104,9 +104,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// </param>
     public static IncrementalDriver Create(
         IReadOnlyList<(string FilePath, ModuleDecl Module)> modules,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         string? cacheRoot = null,
-        bool collectProofEvidence = false,
-        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
+        bool collectProofEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var snapshots = modules

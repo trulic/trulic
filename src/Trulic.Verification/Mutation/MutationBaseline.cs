@@ -142,10 +142,14 @@ internal sealed class MutationBaseline
     /// unverified verify row does not refuse: its declaration joins
     /// <see cref="SkippedTargets"/>, and its rows stay out of the oracle like
     /// every row that is not Verified (Q48).</para>
+    /// <para><paramref name="config"/> has no default: a caller passes the
+    /// config the run was made under (null for a run made without one), so
+    /// a caller that forgets it fails to compile instead of gating a
+    /// configured run by raw severities.</para>
     /// </summary>
     public static Result<MutationBaseline, MutationBaselineRejection> From(
         VerifyRun run,
-        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
         string? configDirectory = null,
         bool skipFailedDeclarations = false)
     {
