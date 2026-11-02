@@ -110,6 +110,13 @@ travel together.
   credits that function nothing, the rule that keeps the row from judging
   the function's mutation variants
   (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`).
+  A row counts wherever it runs; a claim does not. A proven or sampled
+  `verify … forall` credits only the function it is declared on: a proof
+  on `Price` whose domain reaches `Clamp`'s then branch leaves that outcome
+  owed by `Clamp`. The outcome encoder records the outcomes of the
+  function it encodes, not of the callees it inlines, so crediting them
+  would take a question per callee. That costs a row, never a pass: the
+  build stays red until a row or `Clamp`'s own claim takes the outcome.
 - A call to an `extern` ends the recorded path: the host's body is C#, so it
   records no outcome and the report has no function for it, while the
   caller's outcomes after the call are still taken
