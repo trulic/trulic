@@ -634,10 +634,11 @@ public sealed class CompileCommandTests
     {
         // The claim's domain (n >= 0) takes the else side, so the report
         // credits that side and its line by proof; the then side and its line
-        // are uncovered, and both outcomes count in branches-valid.
+        // are uncovered, and both outcomes count in branches-valid. The then
+        // side is owed (TRULIC3005), lowered here so the build passes.
         InTempWorkspace(ClaimOnlyModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning", "TRULIC3005": "warning" }""");
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 

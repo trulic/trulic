@@ -96,17 +96,17 @@ public class BranchInstrumentationTests
         // Codex 4430721018: the gate keyed on example rows, so a function
         // verified only by a `forall` claim had no branch table and coverage
         // could not keep its proof and sample credit per outcome. A claim is
-        // a verify block: its decisions are tracked as a row's are. The
-        // sibling with neither stays untracked, so production callers of an
-        // unverified function still pay nothing.
+        // a verify block: its decisions are tracked as a row's are. So is
+        // the sibling with neither, since a caller's row credits what it
+        // runs (#1278 D).
         var module = TrulicParser.Parse(ClaimOnlySource);
         var code = string.Concat(CodeGenPipeline.EmitProject([module], ["B.trulic"], config: null, out var tables)
             .Select(s => s.SourceText));
 
-        Assert.Equal("Test.B.Abs: 0 If@8:3 [1@8:14, 0@10:10]\nTest.B.Sign: ", PinTables(tables));
-        // Every record the project emits: Abs's two outcomes, nothing of Sign's.
+        Assert.Equal("Test.B.Abs: 0 If@8:3 [1@8:14, 0@10:10]\nTest.B.Sign: 1 If@17:3 [1@17:14, 0@17:3]", PinTables(tables));
+        // Every record the project emits: Abs's two outcomes, then Sign's.
         Assert.Equal(
-            ["RecordBranch(0, 1)", "RecordBranch(0, 0)"],
+            ["RecordBranch(0, 1)", "RecordBranch(0, 0)", "RecordBranch(1, 1)", "RecordBranch(1, 0)"],
             System.Text.RegularExpressions.Regex.Matches(code, @"RecordBranch\(\d+, \d+\)").Select(m => m.Value));
     }
 
