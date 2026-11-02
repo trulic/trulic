@@ -21,8 +21,9 @@ Issue #82 proposed native mutation testing: perturb the user's `.trulic` logic
 and check that their `verify` blocks notice, so a reviewer can tell whether
 AI-authored verifications actually defend the code. An eight-persona review and
 grilling (2026-08-05) established that the technique is genuinely native to
-Trulic — it is the missing third instrument beside the TCC obligation
-(quantity) and TRULIC3005 trace distinctness (path coverage), measuring
+Trulic — it is the missing third instrument beside the trace-count
+obligation (quantity, since replaced by the outcome obligation, #302) and
+TRULIC3005 trace distinctness (path coverage, now: every outcome taken), measuring
 semantic *sensitivity* — but that Stryker's model (binary oracle,
 killed/survived vocabulary, percentage threshold) cannot be transplanted onto
 the four-state verification model. This ADR records the native re-derivation.

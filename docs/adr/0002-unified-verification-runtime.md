@@ -1,10 +1,31 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-10-22
+amended: 2026-11-02
 ---
 
 # Unified verification runtime
+
+> **Amendment 2026-11-02 (#302, #1273).** The runtime judges the outcome
+> obligation after the rows ran: every outcome of every decision in a body (an
+> `if`'s sides, a `match` arm, a `when` guard's sides, a `table` row) is taken
+> by a `Verified` row whose recorded path takes it, a proven claim whose
+> domain reaches it, or a sample that ran it, and `TRULIC3005` names each one
+> that is not, at its line
+> (`OutcomeObligationTests.OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes`).
+> A `Failed` row is credited by the report and not by the obligation
+> (`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`),
+> and a row counts in every function it runs
+> (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+> The step it replaces, `1 + floor((TCC − 1) / 4)` distinct traces per
+> function, is retired: rows that all took one path could meet it, and a
+> function whose paths two rows take was asked for three
+> (`OutcomeObligationTests.EightIfsAndTwoRowsTakingEverySide_MeetTheObligation`). Cyclomatic
+> complexity stays a measure and sets no count (language-reference §6.6.2).
+> Each `TRULIC3005` names the row Z3's inputs make, with `___` as its
+> expected value, and `trulic compile fix` adds it; the expected value is
+> never read from the code
+> (`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
 
 > **Amendment 2026-10-22 (#922).** CI gates on the build as one required job,
 > `trulic`: `trulic compile fix --check`, a cold `trulic compile

@@ -65,6 +65,22 @@ travel together.
   across the whole compiled project, so a helper called inside a verify row
   never credits its outcomes to the caller
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
+- **A row counts wherever it runs** (#1278): every function with a body
+  records its outcomes, whether it declares verify rows or not, and a row
+  credits each outcome its path takes in every function it runs. A row of
+  `Price` that calls `Clamp` takes `Clamp`'s outcomes as by example, and the
+  report names the caller's row
+  (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+  It is a labelled sub-count of by example, not a kind of its own:
+  `2 outcomes · 2 by example (1 through callers: Price "Price")`
+  (`CallerRowsTests.TheMix_NamesTheCallerCredit_AsASubCountOfByExample`), and
+  the function's doc page quotes the calls that took them, under "Verified
+  through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
+  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`).
+- A call to an `extern` ends the recorded path: the host's body is C#, so it
+  records no outcome and the report has no function for it, while the
+  caller's outcomes after the call are still taken
+  (`CallerRowsTests.AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
 - An `Unverified` row (one whose run threw) counts on the lines and outcomes
@@ -273,6 +289,43 @@ It is not offered once the function has changed since Z3 answered
 (`TrulicCoverage.MixByModule`); no percentage is derived from it. The docs
 page, `docs.json` and the trust report show it from #1280.
 
+## What the build requires
+
+The report counts evidence; the build requires that every outcome be taken.
+An outcome no `Verified` row, proven claim or sample takes is `TRULIC3005`,
+named at its line as it is written
+(`OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten`). The report and
+the obligation read the same records with one difference: a `Failed` row
+counts in the report and meets no obligation
+(`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`).
+A dead outcome (`TRULIC3022`) is out of both
+(`OutcomeObligationTests.ADeadOutcome_OwesNoRow`). A helper's outcome that
+some input reaches and no caller's row takes stays owed, by a row of its
+own, and the message names no caller row: a build has only its own rows'
+records, not the rows that took the outcome in an earlier build
+(`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`).
+
+Each `TRULIC3005` names the row that would take it. Z3 is asked for inputs
+that reach the outcome, small ones (within ±1000) first, and the message
+names the row they make, with `___` as its expected value:
+
+```
+Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state
+```
+
+(`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
+`trulic compile fix` and the editor's quick fix add that row to the
+function's first verify block
+(`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
+`SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
+The expected value is never read from the code: `___` is `TRULIC2002` until
+the author states it, so the build stays red. No row is suggested, and the
+message says so, for a `String` input the encoder knows only by equality
+(`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`)
+and for a body that holds a form the encoder does not model yet, such as a
+`table`, a relational match pattern (`< 0`) or a match with no closing arm
+(`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`).
+
 ## What is outside the report
 
 - `&&`/`||` leaves of an `if` condition: only the `if`'s two outcomes are
@@ -297,9 +350,11 @@ element carries the totals a gate reads: `line-rate`, `branch-rate`,
 
 Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 `.trulic` files appear next to your C# sources in the merged report. This
-repository's own CI does exactly this: the dogfooded
-`VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
-same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
+repository's own CI does not merge it: the build gates the `.trulic`
+sources through `TRULIC3005`, so the `trulic` job uploads the report as the
+`trulic-source-coverage` artifact and the C# gate's totals count only the C#
+suites (`.github/workflows/dotnet-tests.yml`,
+`WorkflowCoverageMergeTests.TheTrulicSourceReport_IsUploaded_AndLeftOutOfTheMerge`).
 
 ### Do not merge with `dotnet-coverage merge`
 

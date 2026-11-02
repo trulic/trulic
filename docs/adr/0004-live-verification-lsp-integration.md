@@ -113,8 +113,9 @@ FQN whose hash changed, every verify/proof/conjecture/module-VC whose
 Unaffected entries hit the `{logicHash, toolchainVersion}` proof-discharge
 cache (#207, ADR-0002) and skip execution.
 
-The #42 trace fingerprint serves a different question — distinct execution
-traces per verify (TRULIC3005) — and is not used for targeting. The issue
+The #42 trace fingerprint serves a different question — which outcomes the
+rows took (TRULIC3005; once a count of distinct traces, replaced by the
+outcome obligation, #302) — and is not used for targeting. The issue
 body's framing of "#42 provides the verify → function map" is corrected
 here: #207's transitive Logic Hash is the targeting primitive.
 
