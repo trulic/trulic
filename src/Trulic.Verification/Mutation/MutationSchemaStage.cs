@@ -17,7 +17,7 @@ namespace Trulic.Verification.Mutation;
 
 /// <summary>
 /// The production <see cref="IVariantBatchStage"/> (ADR-0037): emit the
-/// baseline once, splice every variant that <see cref="MutationSchema.Find"/>
+/// scope's baseline once, splice every variant that <see cref="MutationSchema.Find"/>
 /// accepts, and load one assembly for all of them. With <c>dispatch</c>
 /// false the batch never sets the switch, so every variant runs the baseline:
 /// the negative control of <c>MutationBatchTests</c>.
@@ -27,7 +27,7 @@ internal static class MutationSchemaStage
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "Ownership of the loaded stage transfers to the returned batch.")]
     public static IVariantBatch Prepare(
-        MutationBaseline baseline,
+        MutationScope scope,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
         IReadOnlyList<VariantBatchRequest> requests,
@@ -35,19 +35,20 @@ internal static class MutationSchemaStage
         CancellationToken cancellationToken,
         bool dispatch = true)
     {
-        var analyzed = SemanticAnalyzer.Analyze(
-            baseline.Modules, config, baseline.AbsolutePaths, baseline.ConfigDirectory).Modules.ToList();
-        var baseSources = VerificationPipeline.EmitAll(analyzed, baseline.ModulePaths, config, out var branchTables);
         // Host C# can keep state across rows and call any emitted method, and
-        // no syntax walk proves it does not, so such a project loads per variant.
-        if (VerificationPipeline.CollectExternImplSources(baseline.Modules, baseline.ModulePaths, out _, out _).Count > 0)
+        // no syntax walk proves it does not, so a scope with host code loads per variant.
+        // The same test as MutationScope.RunIndicesOf, so a batch never sees a run set wider than its scope.
+        if (scope.Modules.Any(module => module.ImplPaths.Count > 0))
             return SchemaBatch.Empty;
+        var analyzed = SemanticAnalyzer.Analyze(
+            scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory).Modules.ToList();
+        var baseSources = VerificationPipeline.EmitAll(analyzed, scope.ModulePaths, config, out var branchTables);
         var baselineFiles = new MutationSchema.Baseline(baseSources);
 
         var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         Parallel.ForEach(requests, parallelOptions, request =>
         {
-            var variantSources = VerificationPipeline.EmitAll(request.AnalyzedModules, baseline.ModulePaths, config);
+            var variantSources = VerificationPipeline.EmitAll(request.AnalyzedModules, scope.ModulePaths, config);
             if (MutationSchema.Find(baselineFiles, variantSources, out _) is { } splice)
                 splices.Add((request.Id, splice));
         });
@@ -55,7 +56,7 @@ internal static class MutationSchemaStage
 
         var sources = MutationSchema.Build(baseSources, splices.OrderBy(s => s.Id).ToList());
         var load = ExecutionStage.LoadEmitted(
-            sources, branchTables, analyzed, baseline.ModulePaths, references, cancellationToken);
+            sources, branchTables, analyzed, scope.ModulePaths, references, cancellationToken);
         // A schema that does not compile costs speed only: every variant then
         // runs the per-variant path.
         if (load.Stage is null) return SchemaBatch.Empty;

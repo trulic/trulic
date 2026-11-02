@@ -604,11 +604,10 @@ internal static class VariantDomains
                 errorDecl.Name,
                 IsError: true,
                 ExternContracts.GetEffectiveErrorVariants(
+                    entry.ModuleName,
                     errorDecl.Name,
                     errorDecl.Variants,
-                    symbols.AllFunctions
-                        .Where(f => f.Declaration is FunctionDecl)
-                        .Select(f => (FunctionDecl)f.Declaration)))
+                    symbols.InjectedErrors))
             {
                 DeclaringModule = entry.ModuleName,
             },
@@ -617,11 +616,10 @@ internal static class VariantDomains
                     entry.Name,
                     IsError: true,
                     ExternContracts.GetEffectiveErrorVariants(
+                        BuiltInModule,
                         entry.Name,
                         [],
-                        symbols.AllFunctions
-                            .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration)))
+                        symbols.InjectedErrors))
                 {
                     DeclaringModule = BuiltInModule,
                 },
@@ -637,15 +635,17 @@ internal static class VariantDomains
     /// </summary>
     internal sealed class InjectionScope
     {
-        private InjectionScope(IReadOnlyList<FunctionDecl> functions)
+        private InjectionScope(HashSet<(string Module, string Name)> injected)
         {
-            Functions = functions;
+            Injected = injected;
         }
 
-        public IReadOnlyList<FunctionDecl> Functions { get; }
+        /// <summary>The error declarations an extern of the modules injects
+        /// <c>Unexpected</c> into (<see cref="ExternContracts.InjectedErrors"/>).</summary>
+        public HashSet<(string Module, string Name)> Injected { get; }
 
         public static InjectionScope Build(IReadOnlyList<ModuleDecl> visibleModules) =>
-            new(visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
+            new(ExternContracts.InjectedErrors(visibleModules));
     }
 
     /// <summary>The effective domain of one declaration inside
@@ -668,9 +668,10 @@ internal static class VariantDomains
                 e.Name,
                 IsError: true,
                 ExternContracts.GetEffectiveErrorVariants(
+                    declaringModule,
                     e.Name,
                     e.Variants,
-                    scope.Functions))
+                    scope.Injected))
             {
                 DeclaringModule = declaringModule,
             },
@@ -810,7 +811,7 @@ internal static class VariantDomains
         new(
             "ExternFault",
             IsError: true,
-            ExternContracts.GetEffectiveErrorVariants("ExternFault", [], scope.Functions))
+            ExternContracts.GetEffectiveErrorVariants(BuiltInModule, "ExternFault", [], scope.Injected))
         {
             DeclaringModule = BuiltInModule,
         };

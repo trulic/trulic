@@ -1139,11 +1139,10 @@ public sealed class ContractValidator
         var entry = _symbols.ResolveType(errorTypeName);
         if (entry?.Declaration is ErrorDecl errorDecl)
             return ExternContracts.GetEffectiveErrorVariantNames(
-                errorTypeName,
+                entry.ModuleName,
+                errorDecl.Name,
                 errorDecl.Variants,
-                _symbols.AllFunctions
-                    .Where(f => f.Declaration is FunctionDecl)
-                    .Select(f => (FunctionDecl)f.Declaration));
+                _symbols.InjectedErrors);
 
         // A fixed built-in error union carries its variants in the runtime type
         // that declares them, so there is no `ErrorDecl` to read (#797).
@@ -1152,11 +1151,10 @@ public sealed class ContractValidator
 
         if (string.Equals(errorTypeName, "ExternFault", StringComparison.Ordinal))
             return ExternContracts.GetEffectiveErrorVariantNames(
+                VariantDomains.BuiltInModule,
                 errorTypeName,
                 [],
-                _symbols.AllFunctions
-                    .Where(f => f.Declaration is FunctionDecl)
-                    .Select(f => (FunctionDecl)f.Declaration));
+                _symbols.InjectedErrors);
 
         return null;
     }
