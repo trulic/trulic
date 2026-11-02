@@ -199,9 +199,10 @@ public sealed record FunctionCoverage(
     public int RowsThatRanBody { get; init; }
 
     /// <summary>Every row that ran the body, by the row and the calls of this
-    /// function it made, own rows first: what a doc page quotes for the
-    /// outcomes callers took.</summary>
-    public IReadOnlyList<(VerificationResult Row, IReadOnlyList<CallRecord> Calls)> Runs { get; init; } = [];
+    /// function it made, each with the outcomes of this function it took,
+    /// own rows first: what a doc page quotes for the outcomes callers
+    /// took.</summary>
+    public IReadOnlyList<(VerificationResult Row, IReadOnlyList<(CallRecord Call, IReadOnlySet<OutcomeKey> Took)> Calls)> Runs { get; init; } = [];
 
     /// <summary>The body's outcomes that owe a coverage obligation and do
     /// not meet it (<see cref="OutcomeCoverage.MeetsObligation"/>): every
@@ -470,7 +471,8 @@ public static class TrulicCoverage
                     CollectLines(fn, decisions, runs, evidence))
                 {
                     RowsThatRanBody = runs.Count(r => r.RanThrough > 0),
-                    Runs = [.. runs.Select(r => (r.Row, r.Calls))],
+                    Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
+                        [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
                 });
             }
         }

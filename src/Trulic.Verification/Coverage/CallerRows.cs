@@ -49,8 +49,8 @@ public static class CallerRows
     }
 
     /// <summary>
-    /// Each call of <paramref name="fn"/> that a caller's row made, where that
-    /// row took an outcome no row of <paramref name="fn"/>'s own took, as the
+    /// Each call of <paramref name="fn"/> that a caller's row made and that
+    /// took an outcome no row of <paramref name="fn"/>'s own took, as the
     /// call and what it gave, and the row:
     /// <c>Clamp(3) → 3 (via Price "Price": (3) == 30)</c>. A rejection reads
     /// by its qualified kind, <c>rejects GateError.TooBig</c>, as a verify
@@ -67,10 +67,18 @@ public static class CallerRows
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
-        var credited = new HashSet<VerificationResult>(
-            fn.Outcomes.SelectMany(o => o.ThroughCallers), ReferenceEqualityComparer.Instance);
+        // The outcomes each caller's row is credited with: no row of fn's
+        // own took them.
+        var credited = new Dictionary<VerificationResult, HashSet<OutcomeKey>>(ReferenceEqualityComparer.Instance);
+        foreach (var outcome in fn.Outcomes)
+            foreach (var row in outcome.ThroughCallers)
+            {
+                if (!credited.TryGetValue(row, out var keys)) credited[row] = keys = [];
+                keys.Add(outcome.Key);
+            }
         if (credited.Count == 0) return [];
         var decl = FunctionOf(modules, fn.Target);
+        var owner = modules.FirstOrDefault(m => m.Name == fn.ModuleName);
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
         var redacting = DocRedaction.CollectRedactingTagNames(modules);
         var secretArguments = SecretParameters(decl, redacting);
@@ -78,18 +86,19 @@ public static class CallerRows
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
-            if (!credited.Contains(row)) continue;
+            if (!credited.TryGetValue(row, out var keys)) continue;
             var via = $"via {Label(modules, row)}" + (RowText(modules, row, redacting) is { } text ? $": {text}" : "");
-            foreach (var call in calls)
+            foreach (var (call, took) in calls)
             {
                 // A call no exit names ran no line and took nothing, and
                 // nothing is known of how it left: there is no call to quote.
-                if (call.Exit is null) continue;
+                // Nor is one that took only what fn's own rows take.
+                if (call.Exit is null || !took.Overlaps(keys)) continue;
                 var arguments = call.Arguments.Select((argument, i) =>
                     secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
                 var gave = secretResult && call.Exit == CallExit.Returned
                     ? DocRedaction.Placeholder
-                    : Gave(call, decl, modules);
+                    : Gave(call, decl, owner, modules);
                 var quote = $"{name}({string.Join(", ", arguments)}) → {gave} ({via})";
                 if (!quotes.Contains(quote, StringComparer.Ordinal)) quotes.Add(quote);
             }
@@ -158,32 +167,49 @@ public static class CallerRows
     /// <summary>What the call gave: the value it returned, the qualified
     /// kind it rejected with, or the exception that left it. A call with an
     /// exit always has a result.</summary>
-    private static string Gave(CallRecord call, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules)
+    private static string Gave(CallRecord call, FunctionDecl? decl, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
     {
         var result = call.Result ?? Trulic.Runtime.TrulicRender.Absent;
         return call.Exit switch
         {
             CallExit.Returned => result,
-            CallExit.Rejected => "rejects " + QualifiedRejection(result, decl, modules),
+            CallExit.Rejected => "rejects " + QualifiedRejection(result, decl, owner, modules),
             _ => "throws " + result,
         };
     }
 
     /// <summary><c>TooBig { }</c> as <c>GateError.TooBig</c>: the kind
     /// qualified by the error type of the function's <c>rejects</c> clause
-    /// that declares it, its payload kept when it has one.</summary>
-    private static string QualifiedRejection(string rendered, FunctionDecl? decl, IReadOnlyList<ModuleDecl> modules)
+    /// that declares it, its payload kept when it has one. The error type is
+    /// the one the clause's name binds to from the function's module (review
+    /// N13): declared there, or imported into it, never a type of the same
+    /// name another module declares.</summary>
+    private static string QualifiedRejection(
+        string rendered, FunctionDecl? decl, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
     {
         var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
         var kind = brace < 0 ? rendered : rendered[..brace];
         var payload = brace < 0 ? "" : rendered[brace..];
         if (payload.Replace(" ", "", StringComparison.Ordinal) == "{}") payload = "";
-        var channels = decl?.RejectsChannels.Select(c => c.Name[(c.Name.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal)
-            ?? [];
-        var error = modules
-            .SelectMany(m => m.Declarations.OfType<ErrorDecl>())
-            .FirstOrDefault(e => channels.Contains(e.Name) && e.Variants.Any(v => v.Name == kind));
+        var error = (decl?.RejectsChannels ?? [])
+            .Select(c => ErrorNamed(c.Name, owner, modules))
+            .FirstOrDefault(e => e is not null && e.Variants.Any(v => v.Name == kind));
         return (error is null ? kind : $"{error.Name}.{kind}") + payload;
+    }
+
+    /// <summary>The error type <paramref name="name"/> binds to in
+    /// <paramref name="owner"/>: its own declaration, or the one a module it
+    /// imports declares, by the import's name list or the whole
+    /// module.</summary>
+    private static ErrorDecl? ErrorNamed(string name, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
+    {
+        if (owner is null) return null;
+        if (owner.Declarations.OfType<ErrorDecl>().FirstOrDefault(e => e.Name == name) is { } own) return own;
+        return owner.Imports
+            .Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name, StringComparer.Ordinal))
+            .Select(i => modules.FirstOrDefault(m => m.Name == i.ModulePath))
+            .SelectMany(m => m?.Declarations.OfType<ErrorDecl>() ?? [])
+            .FirstOrDefault(e => e.Name == name);
     }
 
     private static FunctionDecl? FunctionOf(IReadOnlyList<ModuleDecl> modules, string fqn)

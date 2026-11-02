@@ -246,6 +246,46 @@ public sealed class CallerRowsTests : IDisposable
     }
 
     /// <summary>
+    /// Only the calls that took an outcome no row of the function's own took
+    /// are quoted (review N13): Price's row calls Clamp twice, and the call
+    /// with -1 takes the side Clamp's own row takes.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_LeaveOutACallThatTookOnlyWhatTheFunctionsOwnRowsTook()
+    {
+        var run = Run("""
+            module Test.Through
+
+            pure Clamp(n: Integer): Integer
+              verify "below zero" {
+                (-5) == 0
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(n: Integer): Integer
+              verify "Price" {
+                (3) == 3
+              }
+            {
+              let low = Clamp(n - 4);
+              let high = Clamp(n);
+              return low + high;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        var clamp = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Through.Clamp");
+        Assert.Equal(
+            ["Clamp(3) → 3 (via Price \"Price\": (3) == 3)"],
+            CallerRows.Quotes(clamp, run.Modules));
+    }
+
+    /// <summary>
     /// An outcome some input reaches, and no caller's row takes, stays owed:
     /// the callee's own analysis says it is live, and no row ran it. Here
     /// Price passes only non-negative values, and the side stays owed by a
