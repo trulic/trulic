@@ -396,6 +396,32 @@ public class CapturingRunContextTests
                 $"{c.Function}({string.Join(", ", c.Arguments)}){string.Concat(c.Capabilities.Select(k => $" {k.Name}={k.Value}"))} {c.Exit} {c.Result}"))));
     }
 
+    [Fact]
+    public void A_Failed_Row_Keeps_The_First_Runs_Calls_With_The_Re_Runs_Trace()
+    {
+        // Review N10: the executor re-runs a failed row to capture its trace
+        // and takes only the trace from that run; the re-run records no calls,
+        // so the argument renders once, for the first run's record.
+        var argument = new CountedRender("arg");
+        var failed = Assert.Single(VerificationExecutor.Run(
+        [
+            CreateEntry("Fails", ctx =>
+            {
+                var call = ctx.EnterCall("M.F", 0, [argument], [], []);
+                ctx.RecordBranch(0, 1);
+                ctx.RecordBinding(0, "n", "7", pii: false);
+                ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, 7L);
+                ctx.Fail("7", "8");
+            }),
+        ]));
+
+        Assert.Equal(VerificationState.Failed, failed.State);
+        Assert.Equal(["M.F(arg) Returned 7"], failed.Calls!.Select(c => $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"));
+        Assert.Equal([new BindingValue(0, "n", "7", false)], failed.Trace!.Bindings);
+        Assert.Equal([new BranchStep(0, 1)], failed.Trace.Branches);
+        Assert.Equal(1, argument.Renders);
+    }
+
     /// <summary>A value whose rendering throws.</summary>
     private sealed class ThrowingRender
     {
