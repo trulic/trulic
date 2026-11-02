@@ -54,6 +54,20 @@ public static partial class ExpressionEmitter
     /// <summary>The module being emitted, or null outside a module emission.</summary>
     internal static string? EmittingModuleName => _emittingModuleName;
 
+    /// <summary>A type the emitting module declares, qualified from
+    /// <c>global::</c> where its namespace is known, so the spelling names the
+    /// type even inside a class whose inherited members share its name
+    /// (<c>GetType</c>).</summary>
+    internal static string QualifiedInEmittingModule(string typeSpelling) =>
+        _emittingModuleName is not { } module
+            ? typeSpelling
+            : BoundTypeNamespace(module) switch
+            {
+                null => typeSpelling,
+                "" => $"global::{typeSpelling}",
+                var ns => $"global::{ns}.{typeSpelling}",
+            };
+
     /// <summary>The functions class of <paramref name="module"/>, qualified
     /// from <c>global::</c> where its namespace is known.</summary>
     internal static string FunctionsClassSpelling(string module)
@@ -206,6 +220,27 @@ public static partial class ExpressionEmitter
             return [];
 
         return RejectionChannels.AcceptedAt(channels, alias, declaration.Module, analysis)
+            .Select(KindPatternType)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>The C# types of the rejections a record of
+    /// <paramref name="record"/>'s type, built here, can raise that the
+    /// enclosing function's clause carries (#751); empty where the
+    /// construction keeps its throw: outside a function, in a lambda, or for
+    /// a type that is no shape or entity with checks.</summary>
+    private static List<string> AcceptedRecordPatterns(BoundType? record)
+    {
+        if (record is null
+            || _lambdaDepth > 0
+            || _callerChannels is not { Kinds.Count: > 0 } channels
+            || _typeAnalysis is not { } analysis
+            || analysis.DeclarationOf(record) is not { } declaration
+            || CheckedType.OfRecord(declaration.Declaration) is not { } checkedRecord)
+            return [];
+
+        return RejectionChannels.AcceptedAt(channels, checkedRecord, declaration.Module, analysis)
             .Select(KindPatternType)
             .Distinct(StringComparer.Ordinal)
             .ToList();

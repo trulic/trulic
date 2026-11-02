@@ -14,7 +14,7 @@ public static class ShapeEmitter
     /// (CS0542). The record declares <c>Equals</c>, <c>GetHashCode</c>,
     /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c> and
     /// <c>Deconstruct</c>, the boundary parsers <c>Parse</c>,
-    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Validate</c> once the
+    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Create</c> once the
     /// shape has a <c>check</c>; the name is held for a shape without one, so
     /// a check added later cannot break it. <c>CompareTo</c> is implemented
     /// explicitly and stays free. <c>HostMemberNameTests</c> compiles each
@@ -23,14 +23,14 @@ public static class ShapeEmitter
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Validate",
+        "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null, Func<AstNode, string?>? rejectionIdentity = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -59,6 +59,8 @@ public static class ShapeEmitter
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
+        if (ExpressionEmitter.DeclarationVerifies(decl))
+            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -82,11 +84,12 @@ public static class ShapeEmitter
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
 
-        // Validate method
-        if (decl.Checks.Count > 0)
-        {
-            EmitValidateMethod(sb, decl);
-        }
+        // The fail-fast guard, Create, and the rejections the checks name
+        // inline (#751); a generic record's rejections are on its companion.
+        EmitGuard(sb, name, name + typeParamStr, decl.TypeParams, members, decl.Checks, rejectionIdentity);
+        // The walk an entry point re-checks a host's value with (Q1 = B).
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, decl.Checks.Count > 0);
 
         // Example static properties
         if (decl.TypeParams.Count == 0)
@@ -114,6 +117,7 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -154,6 +158,60 @@ public static class ShapeEmitter
             EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted, crefs);
         }
         sb.AppendLine("}");
+    }
+
+    /// <summary>
+    /// A generic record's inline rejections (#751) are not of one
+    /// instantiation, so they live in the non-generic <c>static partial
+    /// class</c> of the same name, beside its examples, where
+    /// <c>Box.Empty</c> and <c>Box.Rejection</c> resolve. The coverage
+    /// exclusion stands on one part of that class only, so where the examples'
+    /// part carries it (<paramref name="hasExamples"/>) this part does not.
+    /// </summary>
+    internal static void EmitRejectionCompanion(
+        StringBuilder sb, string name, IReadOnlyList<string> typeParams, IReadOnlyList<CheckClause> checks,
+        bool hasExamples)
+    {
+        if (typeParams.Count == 0 || checks.Count == 0)
+            return;
+        var members = new StringBuilder();
+        TypeEmitter.EmitInlineRejections(members, name, checks);
+        members.Append(RecordGuardEmitter.CreateErrorOf(name, checks, generic: true).Members);
+        if (members.Length == 0)
+            return;
+
+        sb.AppendLine();
+        sb.AppendLine($"/// <summary>The rejections the checks of the generic <c>{name}</c> name.</summary>");
+        if (!hasExamples)
+            sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"public static partial class {name}");
+        sb.AppendLine("{");
+        sb.Append(members);
+        sb.AppendLine("}");
+    }
+
+    /// <summary>
+    /// The record's fail-fast guard and <c>Create</c>
+    /// (<see cref="RecordGuardEmitter"/>), with the rejections its checks
+    /// name inline and the union <c>Create</c> rejects with, for a non-generic
+    /// record. Nothing for a record without checks.
+    /// </summary>
+    internal static void EmitGuard(
+        StringBuilder sb, string name, string type, IReadOnlyList<string> typeParams,
+        IReadOnlyList<(string Name, string Type)> fields, IReadOnlyList<CheckClause> checks,
+        Func<AstNode, string?>? rejectionIdentity)
+    {
+        if (checks.Count == 0)
+            return;
+        var generic = typeParams.Count > 0;
+        var (createError, createMembers) = RecordGuardEmitter.CreateErrorOf(name, checks, generic);
+        if (!generic)
+        {
+            sb.AppendLine();
+            TypeEmitter.EmitInlineRejections(sb, name, checks);
+            sb.Append(createMembers);
+        }
+        RecordGuardEmitter.Emit(sb, name, type, fields, checks, createError, null, rejectionIdentity);
     }
 
     private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> arguments) =>
@@ -214,26 +272,21 @@ public static class ShapeEmitter
         }
     }
 
-    private static void EmitValidateMethod(StringBuilder sb, ShapeDecl decl)
-    {
-        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
-        sb.AppendLine("    {");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<string> errors = new {EmittedFrameworkTypeNames.List}<string>();");
-        foreach (var check in decl.Checks)
-        {
-            var condition = ExpressionEmitter.Emit(check.Condition);
-            var message = CommonEmitter.EscapeStringLiteral(check.Because ?? "Validation failed");
-            sb.AppendLine($"        if (!({condition})) errors.Add(\"{message}\");");
-        }
-        sb.AppendLine("        return errors;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-    }
-
     /// <summary>
     /// Emits one example as a static member. Its summary is
     /// <c>Example: Name - doc</c>, the doc's Markdown rendered as every other
     /// summary renders it (#922).
+    /// <para>
+    /// The member is a property that builds the example on its first read and
+    /// keeps it (#751). A record's guard runs its checks wherever one is
+    /// built, and a field initializer would build every example of the type
+    /// in its type initializer, so one example that fails would fail the
+    /// type's first touch, as a <c>TypeInitializationException</c> that names
+    /// no example. Built on its own read, an example that fails throws its
+    /// own guard's exception there, and the type's other examples still read.
+    /// The build reads each example it cannot judge from constants
+    /// (<see cref="ManifestEmitter"/>), so a failing one does not build.
+    /// </para>
     /// </summary>
     internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
@@ -243,7 +296,8 @@ public static class ShapeEmitter
             ? $"Example: {example.Name}"
             : $"Example: {example.Name} - {exampleDoc}";
         sb.Append(CommonEmitter.EmitDocComment(new DocComment(summary, example.Location), "    ", crefs));
-        sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
+        var cache = ExampleCacheField(example.Name);
+        sb.AppendLine($"    public static {shapeName} {example.Name} => {cache} ??= new(");
 
         var assignments = example.Assignments.Select(a =>
         {
@@ -255,7 +309,11 @@ public static class ShapeEmitter
         });
         sb.AppendLine(string.Join(",\n", assignments));
         sb.AppendLine("    );");
+        sb.AppendLine($"    private static {shapeName}? {cache};");
         sb.AppendLine();
     }
+
+    /// <summary>The private field that keeps an example once it is built.</summary>
+    internal static string ExampleCacheField(string exampleName) => $"__example_{exampleName}";
 
 }

@@ -1,0 +1,90 @@
+module Snapshot.EntryCheck
+
+// Pins the entry re-check (§3.6, Q1 = B): a host's C# `with` runs no check,
+// so a public function whose arguments can hold a record with checks walks
+// them before its body runs, at any depth (a field, an Option, a list item,
+// a union case, a generic record's items), and a Trulic call reaches the
+// internal `__Body` directly. A function whose clause carries the failing
+// check's rejection returns it.
+
+error AccountError {
+  Frozen
+}
+
+shape Account {
+  Balance: Integer
+  Limit: Integer
+
+  check Balance >= 0 - Limit rejects Overdrawn("a balance stays above the limit")
+  check Limit <= 1000 rejects AccountError.Frozen
+}
+
+shape Holder {
+  Main: Account
+  Spare: Option<Account>
+  Plain: Integer
+}
+
+union Slot {
+  Held(Item: Account)
+  Vacant
+}
+
+shape Box<T> {
+  Items: List<T>
+}
+
+pure Guarded(a: Account): Integer
+  rejects Account.Overdrawn
+  check a.Balance <= 100 rejects Account.Overdrawn
+  verify "reads" {
+    (Account { Balance: 3, Limit: 0 }) == 3
+    (Account { Balance: 200, Limit: 0 }) rejects Account.Overdrawn
+  }
+{
+  return a.Balance;
+}
+
+pure Main(h: Holder, s: Slot, b: Box<Account>, n: Integer): Integer
+  verify "reads" {
+    (Holder { Main: Account { Balance: 3, Limit: 0 }, Spare: None, Plain: 1 }, Slot.Vacant, Box { Items: [] }, 1) == 4
+  }
+{
+  return h.Main.Balance + n;
+}
+
+pure Ranks(xs: List<Account>): Integer
+  verify "ranks" {
+    ([Account { Balance: 3, Limit: 0 }]) == 1
+  }
+{
+  return xs.map(a => Read(a)).Length;
+}
+
+pure Read(a: Account): Integer
+  verify "reads" {
+    (Account { Balance: 3, Limit: 0 }) == 3
+  }
+{
+  return a.Balance;
+}
+
+// An alias that names itself through a map: its walk is a local function
+// that calls itself for the next level.
+type Pile: Map<Account, Pile>
+
+pure Depth(p: Pile): Integer
+  verify "counts" {
+    (Map { }) == 0
+  }
+{
+  return p.Length;
+}
+
+pure Plain(n: Integer): Integer
+  verify "returns" {
+    (1) == 1
+  }
+{
+  return n;
+}

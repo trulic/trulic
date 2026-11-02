@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 
 namespace Trulic.Verification.Smt;
 
@@ -177,6 +178,7 @@ internal sealed class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsVariant = VariantReadsOf(analysis),
             NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
             // R2.11: an inexact Decimal `+ - *` is the host's rounding of its
             // exact result, and a model leaning on a rounding is refused.
@@ -184,6 +186,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -280,6 +283,7 @@ internal sealed class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsVariant = VariantReadsOf(analysis),
             // The landing proof gate (#751) reads the host's rounding: an
             // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values
             // (R2.11). Every other module-VC family keeps exact arithmetic.
@@ -289,9 +293,16 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
+
+    /// <summary>Whether a dotted name is a union's case by the typed table,
+    /// whatever value its head also names: <c>Phase.Open</c> beside a field
+    /// <c>Phase: Phase</c> is the case (Codex round 3 on #1286).</summary>
+    private static Func<QualifiedIdentifierExpr, bool> VariantReadsOf(ModuleAnalysis analysis) =>
+        path => analysis.Typed.SymbolOf(path) is BindingSymbol.Variant;
 
     /// <summary>Whether a member read takes <c>Value</c> off an alias, by the
     /// typed table: a <see cref="MemberAccessExpr"/> by the type of its
@@ -1314,29 +1325,36 @@ internal sealed class SmtEncoder : IDisposable
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
+    // A record's checks hold of it too (#751): no path builds one its checks
+    // refuse, so they are domain axioms of the binding.
     private void AssumeBindingAliasChecks(
         ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
-        void AssumeFor(string name, string? typeName)
+        // Each type is bound where it is written, so its checks are those of
+        // the declarations it names (Codex P2 on #1286).
+        void AssumeFor(string name, BoundType? type)
         {
-            if (typeName is null) return;
+            if (type is null) return;
             if (!env.TryGet(name, out var z3Const)) return;
             var aliasEnv = new Environment();
             aliasEnv.Bind("value", z3Const);
-            AssumeChecks(_analysis.CollectInheritedChecks(typeName), aliasEnv, assumptions, tracked: tracked);
+            AssumeChecks(_analysis.AliasChecksOf(type), aliasEnv, assumptions, tracked: tracked);
+            _exprEncoder.AssumeRecordChecks(z3Const, _analysis.RecordOf(type));
         }
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, ResolveBindingType(binding)?.Name);
+            AssumeFor(binding.Name, Function.Params.FirstOrDefault(p => p.Name == binding.Name) is { } param
+                ? _analysis.BindType(param.Type)
+                : binding.Type is { } written ? _analysis.BindType(written) : _analysis.Typed.TypeOf(binding));
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
         foreach (var param in Function.Params)
         {
             if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
-            AssumeFor(param.Name, param.Type.Name);
+            AssumeFor(param.Name, _analysis.BindType(param.Type));
         }
     }
 
@@ -1911,9 +1929,9 @@ internal sealed class SmtEncoder : IDisposable
     {
         foreach (var landing in LandingSites.InFunction(fn, _analysis))
             if (!_modelledLandings.Contains(landing.Node)
-                && RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Declaring, _analysis).Count > 0)
+                && RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, _analysis).Count > 0)
                 throw new EncoderUnknownException(
-                    $"a landing at `{landing.Alias.Name}` that rejects is in a position the SMT tier does not encode");
+                    $"a landing at `{landing.Type.Name}` that rejects is in a position the SMT tier does not encode");
     }
 
     private Expr? EncodeBlock(Block block, Environment env, string? resultBaseType = null)
@@ -1945,7 +1963,7 @@ internal sealed class SmtEncoder : IDisposable
     /// <summary>
     /// The rejections a landing of <paramref name="value"/> (encoded as
     /// <paramref name="encoded"/>) adds (#751): for each alias the node lands
-    /// at, each check whose rejection the innermost clause carries rejects
+    /// at, and the record it builds, each check whose rejection the innermost clause carries rejects
     /// where it fails and every check before it passed. A check the clause does
     /// not carry throws, which a row does not model; it adds nothing. The
     /// expression encoder calls it for every node it encodes, so a `let`, a
@@ -1957,21 +1975,27 @@ internal sealed class SmtEncoder : IDisposable
             return;
         var channels = _channelFrames[^1];
         var guard = _exprEncoder.CurrentPathGuard();
-        foreach (var (alias, declaring) in LandingSites.LandingsAt(value, _analysis))
+        foreach (var (type, declaring) in LandingSites.TypesAt(value, _analysis))
         {
-            var accepted = RejectionChannels.AcceptedAt(channels, alias, declaring, _analysis);
+            var accepted = RejectionChannels.AcceptedAt(channels, type, declaring, _analysis);
             if (accepted.Count == 0)
                 continue;
             _modelledLandings.Add(value);
+            // An alias's check reads `value`; a record's reads its fields, each
+            // the field of the record the landing builds.
             var checkEnv = new Environment();
-            checkEnv.Bind("value", encoded);
+            if (type.IsRecord)
+                foreach (var field in type.Fields)
+                    checkEnv.Bind(field.Name, _exprEncoder.Project(encoded, field.Name));
+            else
+                checkEnv.Bind("value", encoded);
             BoolExpr passed = _ctx.MkTrue();
             var scope = RejectionScope.For(declaring, _analysis.VisibleModules.ToList());
-            foreach (var check in alias.Checks)
+            foreach (var check in type.Checks)
             {
                 if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
-                    throw new EncoderUnknownException("an alias check at a landing did not encode as Boolean");
-                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope);
+                    throw new EncoderUnknownException("a check at a landing did not encode as Boolean");
+                var kind = AliasRejectionKinds.KindOf(check, declaring.Name, type, scope);
                 var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
                 if (carried is not null)
                 {
@@ -2227,8 +2251,23 @@ internal sealed class SmtEncoder : IDisposable
 
         // An explicit alias call `WireId(i)` is the value of its argument; the
         // landing it makes is read off the encoded node (#751).
-        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan)
+        // In a check another module declares, the call is an alias call only
+        // where that module's own scope names the same alias (Codex P2 on #1286).
+        var foreign = _analysis.ForeignCheckOwner(call);
+        if (call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasPlan
+            && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasPlan.AliasType, foreign)))
             return Encode(call.Arguments[0], env, _analysis.BaseTypeName(aliasPlan.AliasType.Type));
+
+        // A check another module declares (an imported alias's or record's)
+        // calls a function of its own module, and a function of this module
+        // spelled alike is another function (Codex P1 on #1286): the call is
+        // read as no function of this module answers it.
+        if (_functionsByName.ContainsKey(name) && foreign is not null)
+        {
+            throw new EncoderUnknownException(
+                $"call to `{name}` is not encoded by the SMT expression encoder: a check of another module "
+                + $"makes it, and this module's `{name}` is not that function");
+        }
 
         if (!_functionsByName.TryGetValue(name, out var callee))
         {

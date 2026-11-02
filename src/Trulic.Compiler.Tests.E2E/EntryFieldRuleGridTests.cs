@@ -556,8 +556,9 @@ public sealed class EntryFieldRuleGridTests
             + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Instant>` is "
             + "not one.",
         ["with-variant"] =
-            "TRULIC2122: 'St' is not a member of an entry of a 'Map<String, Pt>'. An entry carries only 'Key' "
-            + "and 'Value', and every value carries 'Text'.",
+            "TRULIC2010: `with` copies a shape or an entity, and `kv` is an entry of a `Map<String, Pt>`, which "
+            + "has no fields to set. | TRULIC2122: 'St' is not a member of an entry of a 'Map<String, Pt>'. An "
+            + "entry carries only 'Key' and 'Value', and every value carries 'Text'.",
     };
 
     /// <summary>

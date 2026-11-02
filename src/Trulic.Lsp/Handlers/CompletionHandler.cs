@@ -424,16 +424,25 @@ public static class CompletionProvider
             return;
         }
         // An alias's own rejections (#751): `WireId.` offers `OutOfRange`.
-        if (typeEntry?.Declaration is TypeAliasDecl alias)
+        // A shape's or an entity's too, `Account.` offers `Negative`, beside
+        // what else its name reaches (its examples).
+        var checkedType = typeEntry?.Declaration switch
+        {
+            TypeAliasDecl a => a.Checks,
+            ShapeDecl s => s.Checks,
+            EntityDecl e => e.Checks,
+            _ => null,
+        };
+        if (checkedType is not null)
         {
             var offered = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var check in alias.Checks)
+            foreach (var check in checkedType)
                 if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form && offered.Add(form.Variant))
                     completions.Add(new CompletionItem(form.Variant, CompletionItemKind.EnumMember)
                     {
                         Detail = AliasRejectionKinds.MessageOf(check),
                     });
-            if (offered.Count > 0)
+            if (offered.Count > 0 && typeEntry!.Declaration is TypeAliasDecl)
                 return;
         }
 

@@ -395,7 +395,7 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC2173", "TRULIC2175", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
+            "TRULIC3017", "TRULIC3019", "TRULIC3020", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
 
@@ -495,7 +495,10 @@ public class ProseSeverityClaimTests
         // 160 -> 163 with #1249: §3.12 states TRULIC2175's error for a value
         // written as a call, and the scalar field-pattern rule (§4.7.6)
         // states TRULIC2102's and TRULIC2049's warnings.
-        Assert.Equal(163, harvest.Claims.Count());
+        // 163 -> 167 with the transition arrow's proof (#751, S6b): the Z3
+        // tier now names TRULIC3020 beside its severity at a raise site this
+        // reader scans, so four sentences that state its error are claims.
+        Assert.Equal(167, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with the read model's closed set: TRULIC3003's warning.
@@ -732,10 +735,12 @@ public class ProseSeverityClaimTests
         // diagnostics reads the code from the hole, so no raise site names it
         // beside a severity. A hole is always an error.
         Assert.Equal(
-            // TRULIC3020 and TRULIC3021 join with the landing gate (#751):
-            // the Z3 tier raises both, outside the compiler this reader scans.
+            // TRULIC3021 joins with the landing gate (#751): the Z3 tier raises
+            // it, outside the compiler this reader scans. TRULIC3020 left the
+            // list with the transition arrow's proof (#751, S6b), whose raise
+            // site names it beside its severity.
             ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3006", "TRULIC3007",
-             "TRULIC3008", "TRULIC3016", "TRULIC3020", "TRULIC3021", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+             "TRULIC3008", "TRULIC3016", "TRULIC3021", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

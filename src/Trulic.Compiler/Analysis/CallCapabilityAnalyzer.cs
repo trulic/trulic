@@ -8,7 +8,9 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// Refuses calls whose required capabilities the enclosing function or
 /// transition block does not hold (TRULIC2119). A block's record seed and
-/// its facts (#744) hold none: the fold takes no capability. The language reference 4.4
+/// its facts (#744) hold none: the fold takes no capability. A declaration's
+/// own <c>check</c> (alias, shape, entity) holds none either: it runs wherever
+/// a value of the type is built (#979). The language reference 4.4
 /// states the scope boundary; ContextualCapabilityThreadingTests pins it.
 /// <see cref="Binding.CodeRootEnumerator"/> owns evaluated roots and
 /// <see cref="ModuleAnalysis.CallCallee"/> resolves the callee.
@@ -34,6 +36,27 @@ public static class CallCapabilityAnalyzer
             foreach (var root in Binding.CodeRootEnumerator.Enumerate(module, function, analysis.BuiltOver))
                 foreach (var call in Calls(root.Node))
                     Check(function, function.Name, held, call, analysis, diagnostics);
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            var declared = declaration switch
+            {
+                TypeAliasDecl alias => (Kind: "type", alias.Name, alias.Checks),
+                ShapeDecl shape => (Kind: "shape", shape.Name, shape.Checks),
+                EntityDecl entity => (Kind: "entity", entity.Name, entity.Checks),
+                _ => default,
+            };
+            if (declared.Checks is { Count: > 0 } checks)
+            {
+                var position = new FoldPosition(
+                    $"A check of {declared.Kind} '{declared.Name}' calls",
+                    "A check holds no capability: it runs wherever a value of the type is built.",
+                    "Call a function that requires no capability, or check the value where the capability is held.");
+                foreach (var check in checks)
+                    foreach (var call in Calls(check.Condition).Concat(Calls(check.RejectsExpr)))
+                        Check(declaration, declared.Name, [], call, analysis, diagnostics, position);
+            }
         }
 
         foreach (var declaration in module.Declarations)

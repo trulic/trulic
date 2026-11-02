@@ -83,7 +83,7 @@ internal sealed class MatchVariantModel
         _analysis.BindType(TypeRef.Simple(unionName)) is { } union
         && _analysis.VariantDomainOf(union, _analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is not null
         && _analysis.CaseTypeOf(union, caseName, _analysis.VariantInjectionScope()) is { } caseType
-            ? _analysis.CollectInheritedChecks(caseType.Type.Name)
+            ? _analysis.AliasChecksOf(caseType)
             : Array.Empty<CheckClause>();
 
     /// <summary>
@@ -99,7 +99,7 @@ internal sealed class MatchVariantModel
     /// </remarks>
     public IReadOnlyList<CheckClause> PayloadAliasChecks(
         string unionName, string variantName, string fieldName) =>
-        _analysis.VariantNamedFieldTypeName(unionName, variantName, fieldName) is { } declared
-            ? _analysis.CollectInheritedChecks(declared)
+        _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared
+            ? _analysis.AliasChecksOf(declared)
             : Array.Empty<CheckClause>();
 }

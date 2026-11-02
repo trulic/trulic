@@ -288,11 +288,12 @@ public sealed record Order(
     /// <summary>
     /// Example: Draft
     /// </summary>
-    public static readonly Order Draft = new(
+    public static Order Draft => __example_Draft ??= new(
         Id: new global::System.Guid("11111111-1111-1111-1111-111111111111"),
         Status: OrderStatus.Draft,
         Total: (global::Test.EntitySnapshot.Money)(20.00m)
     );
+    private static Order? __example_Draft;
 
 
     public static global::Trulic.Runtime.ParseResult<Order> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

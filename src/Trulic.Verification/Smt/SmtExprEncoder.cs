@@ -710,6 +710,12 @@ internal sealed class SmtExprEncoder
     /// alias's checks state about it hold for the read too.</summary>
     public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
+    /// <summary>Whether a dotted name the binder reads as a union's case is
+    /// one, though its head also names a bound value: a field named like its
+    /// union type (<c>Phase: Phase</c>) beside the case <c>Phase.Open</c>
+    /// (Codex round 3 on #1286).</summary>
+    public Func<QualifiedIdentifierExpr, bool>? ReadsVariant { get; init; }
+
     /// <summary>The case of a union the typed table records a node fills at
     /// its slot (#1241, D8), by the union's base name and the case's name;
     /// null where it records none. The encoder states the conversion as the
@@ -727,6 +733,82 @@ internal sealed class SmtExprEncoder
     /// never the case its name spells. Null reads every call by its
     /// spelling.</summary>
     public Func<AstNode, bool>? CallsFunction { get; init; }
+
+    /// <summary>
+    /// The shape or the entity with checks a member of a type holds, by the
+    /// type's name and the member's, or null (#751, plan step 5). A record no
+    /// path builds invalid: the guard runs at every construction, every
+    /// Trulic <c>with</c> and every host entry. So an input of its type (a
+    /// parameter, a <c>forall</c> binding, a field read off an input) passes
+    /// its checks, and <see cref="AssumeRecordChecks"/> states them. The
+    /// member's type is the one its declaration writes, read in the module
+    /// that writes it, never a record of this module spelled alike (Codex P2
+    /// on #1286). Null leaves fields' records unassumed.
+    /// </summary>
+    public Func<string, string, Trulic.Compiler.Analysis.CheckedType?>? MemberRecordOf { get; init; }
+
+    // How deep a record's checks are being stated: a check that reads a field
+    // holding a record of its own type would otherwise state them forever.
+    private int _recordDepth;
+    private const int MaxRecordDepth = 3;
+
+    /// <summary>
+    /// States the checks of <paramref name="recordType"/>, the record of
+    /// <paramref name="record"/> as domain axioms, each field the checks read
+    /// as the projection a member access encodes, when the term is an input.
+    /// A value the body computed is what the computation produced, and its
+    /// landing owes the checks instead (the landing gate). A check Z3 does
+    /// not read gives no fact, and its arithmetic is assumed in range, as a
+    /// field's alias check is: the guard evaluated it.
+    /// </summary>
+    internal void AssumeRecordChecks(Expr record, Trulic.Compiler.Analysis.CheckedType? recordType)
+    {
+        if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
+            || !IsInput(record) || _recordDepth >= MaxRecordDepth
+            || !_domainAxiomSeen.Add(("record", record.Id)))
+            return;
+        var outerPath = _pathStack.ToList();
+        _pathStack.Clear();
+        _recordDepth++;
+        try
+        {
+            foreach (var check in type.Checks)
+            {
+                var mark = _overflowObligations.Count;
+                var axioms = new List<BoolExpr>();
+                try
+                {
+                    var read = new HashSet<string>(StringComparer.Ordinal);
+                    Trulic.Compiler.Analysis.Binding.FreeIdentifiers.CollectEvaluatedHeads(check.Condition, read);
+                    var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
+                    foreach (var field in type.Fields)
+                        if (read.Contains(field.Name))
+                            env[field.Name] = EncodeProjection(record, field.Name);
+                    if (Encode(check.Condition, env) is not BoolExpr holds)
+                        continue;
+                    axioms.Add(holds);
+                    for (int i = mark; i < _overflowObligations.Count; i++)
+                        axioms.Add(InRange(_overflowObligations[i]));
+                    _domainAxioms.AddRange(axioms);
+                }
+                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                {
+                    // A check Z3 does not read is no fact about the record.
+                }
+                finally
+                {
+                    _pathStack.Clear();
+                    DropObligationsSince(mark);
+                }
+            }
+        }
+        finally
+        {
+            _recordDepth--;
+            _pathStack.Clear();
+            _pathStack.AddRange(outerPath);
+        }
+    }
 
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
@@ -1646,7 +1728,9 @@ internal sealed class SmtExprEncoder
         // variant (`OrderStatus.Draft`) or a module-qualified constant — which
         // the SMT tier does not model. Refuse it so the four-state contract stays
         // honest instead of inventing a value for it.
-        if (!env.TryGetValue(qualified.Parts[0], out var current))
+        // A case the binder reads as one is the case, though its head also
+        // names a bound value: `Phase.Open` beside a field `Phase: Phase`.
+        if (!env.TryGetValue(qualified.Parts[0], out var current) || ReadsVariant?.Invoke(qualified) == true)
         {
             if (TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
@@ -1899,9 +1983,12 @@ internal sealed class SmtExprEncoder
         _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
-        return RecordProjectionDomain(
+        var projected = RecordProjectionDomain(
             app, memberName, baseTypeName, width, nonNegative,
             _memberChecks is null ? Array.Empty<CheckClause>() : _memberChecks(receiverBase, memberName));
+        // A field that holds a record holds a valid one (#751).
+        AssumeRecordChecks(projected, MemberRecordOf?.Invoke(receiverBase, memberName));
+        return projected;
     }
 
     /// <summary>

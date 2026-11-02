@@ -325,9 +325,9 @@ internal static class MatchBindingShadowRenamer
     ///   (<c>ParserEmitter.EmitAlias</c>) <c>ParseAt(input, path, draft)</c> —
     ///   parameters <c>input</c>/<c>path</c>/<c>draft</c>, locals
     ///   <c>errors</c> and the coerced <c>value</c>.</item>
-    ///   <item><b>Shape / entity</b> (<c>ShapeEmitter</c>/<c>EntityEmitter</c>):
-    ///   instance <c>Validate()</c> — local <c>errors</c> (fields are
-    ///   properties, not locals); plus (<c>ParserEmitter.EmitShapeLike</c>)
+    ///   <item><b>Shape / entity</b> (<c>RecordGuardEmitter</c>): the static
+    ///   run-time guard <c>__Guard(…)</c> and <c>Create(…)</c> — ONE PARAMETER
+    ///   PER FIELD NAME; plus (<c>ParserEmitter.EmitShapeLike</c>)
     ///   <c>ParseAt(input, path, draft)</c> — same parameters, locals
     ///   <c>errors</c>, <c>map</c>, and ONE LOCAL PER FIELD NAME.</item>
     ///   <item><b>Function</b> (<c>FunctionEmitter</c>): the guards share the

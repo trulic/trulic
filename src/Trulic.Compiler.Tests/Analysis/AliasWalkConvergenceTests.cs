@@ -203,8 +203,10 @@ public class AliasWalkConvergenceTests
                     + "the two domain lookups read effective union/error payloads; alias resolution "
                     + "itself delegates to ModuleAnalysis.ResolveBaseType"),
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (3, 7, "the owner itself, plus the index's domain of a constrained alias's own "
-                    + "rejections, read off that alias's checks by its own name with no chain (#751)"),
+                (3, 8, "the owner itself, plus the index's domain of a constrained alias's own "
+                    + "rejections, read off that alias's checks by its own name with no chain (#751), "
+                    + "and the same domain of a shape's or an entity's own rejections, read off the "
+                    + "record's checks by its own name"),
             ["src/Trulic.Compiler/CodeGen/TypeEmitter.cs"] =
                 (6, 1, "keeps no walk to a domain. Its BaseType mentions spell the alias struct over "
                     + "its base; its one domain lookup is AliasRejectionKinds.DomainOf, the alias's "
@@ -241,12 +243,13 @@ public class AliasWalkConvergenceTests
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/RejectionChannels.cs"] =
-                (1, 2, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
+                (1, 4, "keeps no walk to a domain. Its one BaseType mention is ChainOf, which lists "
                     + "an alias and its bases for their CHECKS — the inline rejections a verify row "
                     + "may name bare — through ModuleAnalysis.AliasDeclarationsOf, and ends at no "
-                    + "variant domain. Both domain lookups resolve a `rejects` channel's owner by its "
-                    + "own name with no chain: a whole declared error, and the alias whose inline "
-                    + "rejections a channel names (#751)"),
+                    + "variant domain. Its domain lookups resolve a `rejects` channel's owner by its "
+                    + "own name with no chain: a whole declared error, and the alias, shape or entity "
+                    + "whose inline rejections a channel names (#751); the alias form of DomainOf "
+                    + "forwards to the one that reads any type's own checks"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "
@@ -280,12 +283,14 @@ public class AliasWalkConvergenceTests
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
                     + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (9, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (10, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
                     + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
                     + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant. "
                     + "Four fewer walks since #1241: the TypeRef forms of ValueFitsSlot and HasDeclaredEquality and their "
-                    + "scope-retaining helpers had no caller left"),
+                    + "scope-retaining helpers had no caller left. One more since Codex round 3 on #1286: AliasChainContains' "
+                    + "BoundType form binds each alias's base in its declaring module, so the first hop of an alias chain is "
+                    + "compared by identity, not by name"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

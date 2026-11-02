@@ -93,7 +93,7 @@ public static class DivisionGuardAnalyzer
             {
                 foreach (var input in types)
                 {
-                    foreach (var check in analysis.CollectInheritedChecks(input.Value.Name))
+                    foreach (var check in analysis.AliasChecksOf(input.Value))
                         foreach (var fact in FactsOf(check.Condition))
                             if (AsInput(fact, input.Key) is { } stated)
                                 facts.Add(stated);

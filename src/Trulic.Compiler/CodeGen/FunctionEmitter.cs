@@ -32,23 +32,47 @@ public static class FunctionEmitter
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(
             decl.Doc, indent: "    ", capabilities: capabilityDocs, crefs: docCrefs));
 
+        // A host may hand in a record its own C# `with` broke (§3.6, Q1 = B):
+        // the public entry re-checks every record its arguments hold, then
+        // runs the body, which a call from Trulic reaches directly.
+        var entryChecked = ExpressionEmitter.EntryCheckedParams(decl.Params);
+        var bodyName = entryChecked.Count > 0 ? ExpressionEmitter.EntryBodyName(decl.Name) : decl.Name;
+        var bodyParamStr = entryChecked.Count > 0
+            ? string.Join(", ", BuildParameterList(decl, context, receiver: false))
+            : paramStr;
+        if (entryChecked.Count > 0)
+        {
+            var access = decl.Kind == FunctionKind.Extern && !decl.IsPublic ? "internal" : "public";
+            sb.AppendLine($"    {access} static {returnType} {decl.Name}({paramStr})");
+            sb.AppendLine("    {");
+            EmitEntryCheck(sb, decl, entryChecked, emitsType is not null, context, "        ");
+            var args = decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name));
+            if (decl.Kind == FunctionKind.Contextual)
+                args = args.Concat(decl.Capabilities.Select(CommonEmitter.CapabilityReference));
+            sb.AppendLine($"        return {bodyName}({string.Join(", ", args)});");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+        }
+
         // Extern functions emit a wrapper plus a renamed partial
         // implementation so no exception can escape the boundary.
         if (decl.Kind == FunctionKind.Extern)
         {
-            var access = decl.IsPublic ? "public" : "internal";
+            var access = entryChecked.Count > 0 ? "internal" : decl.IsPublic ? "public" : "internal";
             var implReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
             var implName = $"{decl.Name}__Impl";
             sb.AppendLine($"    private static partial {implReturnType} {implName}({paramStr});");
             sb.AppendLine();
-            sb.AppendLine($"    {access} static {returnType} {decl.Name}({paramStr})");
+            sb.AppendLine($"    {access} static {returnType} {bodyName}({bodyParamStr})");
             sb.AppendLine("    {");
             EmitExternWrapperBody(sb, decl, implName, "        ", context, moduleName);
             sb.AppendLine("    }");
             return sb.ToString();
         }
 
-        sb.AppendLine($"    public static {returnType} {decl.Name}({paramStr})");
+        sb.AppendLine(entryChecked.Count > 0
+            ? $"    internal static {returnType} {bodyName}({bodyParamStr})"
+            : $"    public static {returnType} {decl.Name}({paramStr})");
         sb.AppendLine("    {");
 
         // Emit body, gathering the branchId → source-span table for coverage
@@ -89,14 +113,15 @@ public static class FunctionEmitter
     /// receiver emission, and appending required host-supplied capability
     /// params (ADR-0011) for contextual functions.
     /// </summary>
-    private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context)
+    private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context, bool receiver = true)
     {
         var parameters = new List<string>();
         // The `this` modifier is not decided here: this site ASKS
         // `EmitsAsExtensionMethod`, which owns the rule, so the signature this
         // emits and the lowering `UfcsRewriter` chooses cannot state it
-        // differently (#658 one level up — see that method's remarks).
-        var emitsThis = EmitsAsExtensionMethod(decl, context);
+        // differently (#658 one level up — see that method's remarks). The
+        // body method behind a re-checking entry is no receiver member.
+        var emitsThis = receiver && EmitsAsExtensionMethod(decl, context);
         var isFirstParam = true;
         foreach (var p in decl.Params)
         {
@@ -202,6 +227,50 @@ public static class FunctionEmitter
         return channels is { HasProblem: false, Groups.Count: > 0 } ? channels : null;
     }
 
+    /// <summary>
+    /// The entry re-check (§3.6, Q1 = B): every record the arguments hold runs
+    /// its checks again, fail-fast. Where the function's clause carries the
+    /// rejection the failing check names, the entry returns it, as a landing
+    /// does; any other failure throws <c>RecordValidationException</c>.
+    /// </summary>
+    private static void EmitEntryCheck(
+        StringBuilder sb,
+        FunctionDecl decl,
+        IReadOnlyList<(ParamDecl Param, Analysis.BoundType Type)> entryChecked,
+        bool emits,
+        EmitContext? context,
+        string indent)
+    {
+        string Walks(string at) => string.Concat(entryChecked.Select(entry => ExpressionEmitter.EntryWalk(
+            entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), at)));
+
+        var channels = decl.Rejects is null ? null : ChannelsOf(decl);
+        var errorType = decl.Rejects is null ? null : ErrorTypeOf(decl, context);
+        var accepted = channels is null
+            ? []
+            : channels.Kinds.Select(ExpressionEmitter.KindPatternType).Distinct(StringComparer.Ordinal).ToList();
+        if (accepted.Count == 0 || errorType is null)
+        {
+            sb.Append(Walks(indent));
+            return;
+        }
+
+        var okType = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
+        if (emits)
+            okType = $"{EmittedTypeNames.DomainOutcome}<{okType}>";
+        var kind = channels is { Groups.Count: > 1 }
+            ? $"{errorType}.From(__kind)"
+            : $"({errorType})__kind";
+        sb.AppendLine($"{indent}try");
+        sb.AppendLine($"{indent}{{");
+        sb.Append(Walks(indent + "    "));
+        sb.AppendLine($"{indent}}}");
+        sb.AppendLine($"{indent}catch ({EmittedTypeNames.RecordValidationException} __entry) when (__entry.Rejection is {{ }} __kind && (__kind is {string.Join(" or ", accepted)}))");
+        sb.AppendLine($"{indent}{{");
+        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Error<{okType}, {errorType}>({kind});");
+        sb.AppendLine($"{indent}}}");
+    }
+
     private static void EmitExternWrapperBody(
         StringBuilder sb,
         FunctionDecl decl,
@@ -213,6 +282,14 @@ public static class FunctionEmitter
         var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+        // The host builds the result, and its C# `with` copies a record
+        // without running a check, so the result is a host entry (#751,
+        // review B1): every record it holds is re-checked before Trulic reads
+        // it, and a failed check throws inside the `try`, which answers it
+        // as the extern's `Unexpected`.
+        var resultWalk = ExpressionEmitter.TypeAnalysis?.BindType(decl.ReturnType) is { } resultType
+            ? ExpressionEmitter.EntryWalk(resultType, "__result", indent + "    ")
+            : string.Empty;
 
         if (ExternContracts.TryGetExternResultErrorType(decl, out var errorType))
         {
@@ -232,7 +309,16 @@ public static class FunctionEmitter
             }
             sb.AppendLine($"{indent}try");
             sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    return {implName}({args});");
+            if (resultWalk.Length == 0)
+            {
+                sb.AppendLine($"{indent}    return {implName}({args});");
+            }
+            else
+            {
+                sb.AppendLine($"{indent}    var __result = {implName}({args});");
+                sb.Append(resultWalk);
+                sb.AppendLine($"{indent}    return __result;");
+            }
             sb.AppendLine($"{indent}}}");
             sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
             sb.AppendLine($"{indent}{{");
@@ -244,7 +330,16 @@ public static class FunctionEmitter
         var bareSuccessType = CommonEmitter.ResolveType(decl.ReturnType, context);
         sb.AppendLine($"{indent}try");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+        if (resultWalk.Length == 0)
+        {
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>({implName}({args}));");
+        }
+        else
+        {
+            sb.AppendLine($"{indent}    var __result = {implName}({args});");
+            sb.Append(resultWalk);
+            sb.AppendLine($"{indent}    return {EmittedTypeNames.Result}.Ok<{bareSuccessType}, {EmittedTypeNames.ExternFault}>(__result);");
+        }
         sb.AppendLine($"{indent}}}");
         sb.AppendLine($"{indent}catch ({EmittedFrameworkTypeNames.Exception} __ex)");
         sb.AppendLine($"{indent}{{");

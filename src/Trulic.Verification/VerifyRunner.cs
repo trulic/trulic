@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
@@ -351,8 +352,12 @@ public static class VerifyRunner
 
     /// <summary>
     /// Attribute each unproven-landing error and each sure failure of a
-    /// carried landing (#751) to the module its row names, so it prints with its file as any analysis error does. Every
-    /// other module-VC diagnostic stays unattributed, as before.
+    /// carried landing (#751) to the module its row names, so it prints with
+    /// its file as any analysis error does. A landing's row (and a generic
+    /// seed's) stands where its error does; an arrow's error stands at its
+    /// update while its row stands at the arrow, so an arrow's error is found
+    /// by its row's message, which is the error's and its help (review N1).
+    /// Every other module-VC diagnostic stays unattributed, as before.
     /// </summary>
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
         ModuleVcGenerator.Output output,
@@ -361,6 +366,9 @@ public static class VerifyRunner
     {
         var rows = output.Results
             .Where(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified)
+            .ToList();
+        var arrows = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation && r.State != VerificationState.Verified)
             .ToList();
         foreach (var diagnostic in output.Diagnostics)
         {
@@ -375,18 +383,32 @@ public static class VerifyRunner
                     module = file >= 0 ? modules[file].Name : null;
                     rows.RemoveAt(at);
                 }
+                else if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
+                {
+                    var shown = diagnostic.Help is null ? diagnostic.Message : diagnostic.Message + "\n" + diagnostic.Help;
+                    var arrow = arrows.FindIndex(r => string.Equals(r.Message, shown, StringComparison.Ordinal));
+                    if (arrow >= 0)
+                    {
+                        var file = modulePaths.ToList().IndexOf(arrows[arrow].SourceFile);
+                        module = file >= 0 ? modules[file].Name : null;
+                        arrows.RemoveAt(arrow);
+                    }
+                }
             }
             yield return new ModuleDiagnostic(module, diagnostic);
         }
     }
 
     private static readonly System.Text.RegularExpressions.Regex ThrownLanding = new(
-        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails",
+        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails"
+        // A record's guard (#751): RecordValidationException.
+        + @"|^Not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b",
         System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A landing that threw when a row or the sampler ran (R2.4, #751), read
-    /// by one rule wherever rows run, the command line and the editor alike.
+    /// by one rule wherever rows run, the command line and the editor alike;
+    /// an alias's throw and a record's guard ("Not a valid T") alike.
     /// A row whose own input fails the alias of the parameter it is passed to
     /// fails on every run, before the function does anything: a sure failure
     /// at that input (TRULIC2173), as a constant that fails its alias is. A
@@ -418,6 +440,13 @@ public static class VerifyRunner
         var paths = modulePaths.ToList();
         foreach (var result in results)
         {
+            if (result.Claim == ModuleVcClaim.None
+                && VerifyEntryNaming.IsValueJudgement(result.EntryName))
+            {
+                if (ValueJudgementFailure(result, modules, paths) is { } judged)
+                    yield return judged;
+                continue;
+            }
             if (result.Claim != ModuleVcClaim.None
                 || result.State == VerificationState.Verified
                 || result.Message is null
@@ -467,6 +496,87 @@ public static class VerifyRunner
                 + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
                 DiagnosticSeverity.Error, row));
         }
+    }
+
+    /// <summary>
+    /// What the build's read of an example or a seed found (#751, plan H):
+    /// nothing when it built, <c>TRULIC2173</c> at the value when the record's
+    /// guard refused it ("Not a valid T"), since the value fails on every
+    /// read, and <c>TRULIC3020</c> when it threw anything else or could not
+    /// be read, since then nothing shows the value is valid.
+    /// </summary>
+    private static ModuleDiagnostic? ValueJudgementFailure(
+        VerificationResult result, IReadOnlyList<ModuleDecl> modules, List<string> paths)
+    {
+        if (result.State == VerificationState.Verified)
+            return null;
+        var file = paths.IndexOf(result.SourceFile);
+        if (file < 0)
+            return null;
+        var module = modules[file];
+        var owner = result.TargetFunction.StartsWith(module.Name + ".", StringComparison.Ordinal)
+            ? result.TargetFunction[(module.Name.Length + 1)..]
+            : result.TargetFunction;
+        var what = result.EntryName.StartsWith(VerifyEntryNaming.SeedEntryPrefix, StringComparison.Ordinal)
+            ? "the `init { … }` seed"
+            : $"example `{result.EntryName[(VerifyEntryNaming.ExampleEntryPrefix.Length + owner.Length + 1)..]}`";
+        var at = new SourceLocation(result.Line, result.Column);
+        var message = result.Message ?? "";
+        if (ThrownLanding.Match(message) is { Success: true } thrown)
+        {
+            var type = thrown.Groups["alias"].Value;
+            return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                DiagnosticCodes.SureLandingFailure,
+                $"{what} is not a valid {type}: {WhyNotValid(message, type, module, modules)}. The build read it, "
+                + "and it fails on every read, so a declared rejection does not make it valid.",
+                DiagnosticSeverity.Error, at)
+            {
+                Help = $"build a {type} its checks accept.",
+            });
+        }
+        return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+            DiagnosticCodes.UnprovenLanding,
+            $"{what} could not be evaluated when the build ran: {message}",
+            DiagnosticSeverity.Error, at)
+        {
+            Help = $"build the {owner} from values the build can read, such as constants and calls that do not throw.",
+        });
+    }
+
+    /// <summary>
+    /// Why a record's guard refused a value, after "is not a valid T: " (review
+    /// N5): the check's message, which the guard's own "Not a valid T: …"
+    /// carries; else, for a record with one check, the check and its
+    /// rejection; else that it fails one of the record's checks.
+    /// </summary>
+    private static string WhyNotValid(string thrown, string type, ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
+    {
+        var prefix = $"Not a valid {type}";
+        if (!thrown.StartsWith(prefix, StringComparison.Ordinal))
+            return thrown;
+        var said = thrown[prefix.Length..].TrimEnd('.');
+        if (said.StartsWith(": ", StringComparison.Ordinal) && said.Length > 2)
+            return said[2..];
+        // The guard says the record only by its name, so a name two modules
+        // declare says no one record's check (the sweep after Codex P2 on
+        // #1286).
+        var named = new[] { module }.Concat(modules)
+            .SelectMany(m => m.Declarations)
+            .Select(d => d switch
+            {
+                ShapeDecl shape when shape.Name == type => shape.Checks,
+                EntityDecl entity when entity.Name == type => entity.Checks,
+                _ => null,
+            })
+            .Where(found => found is not null)
+            .Distinct()
+            .ToList();
+        var checks = named.Count == 1 ? named[0] : null;
+        if (checks is not { Count: 1 })
+            return $"it fails one of {type}'s checks";
+        var rejection = LandingConstantJudge.RejectionSpelling(checks[0], type);
+        return $"it fails `{Trulic.Verification.Smt.LandingProofGenerator.Describe(checks[0].Condition)}`"
+            + (rejection is null ? "" : $" ({rejection})");
     }
 
     /// <summary>

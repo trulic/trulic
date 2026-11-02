@@ -265,6 +265,8 @@ public class ContextualCapabilityThreadingTests
                 """),
             [], ["CS7036"], "probes/979-a-contextual-call-in-an-example-value"),
 
+        // A declaration's check runs wherever a value of the type is built,
+        // so it holds no capability (#979).
         ["a shape's declaration check"] = new(
             ReadyCaller("""
                 shape Item {
@@ -278,7 +280,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-a-shape-check"),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-shape-check"),
 
         // The ENTITY twin of the cell above. §4.4 says "shape or entity", and a
         // claim about entities that only shapes measure is a claim about a gate.
@@ -297,7 +299,7 @@ public class ContextualCapabilityThreadingTests
                   }
                 }
                 """),
-            [], ["CS7036"], "an entity declaration check reaches the host, as a shape's does"),
+            ["TRULIC2119"], [], "an entity's check runs wherever a value is built, as a shape's does"),
 
         // The same scope with a FUNCTION of the shape's name beside it. Types
         // and functions have separate namespaces, so both declarations answer
@@ -324,14 +326,14 @@ public class ContextualCapabilityThreadingTests
                   return n;
                 }
                 """),
-            [], ["CS7036"], "a name is not an identity: the check keeps its own scope"),
+            ["TRULIC2119"], [], "a name is not an identity: the check keeps its own scope"),
 
         ["a refined alias's check"] = new(
             ReadyCaller("""
                 type Positive: Integer
                   check Ready(value) rejects InvalidPositive("value must be ready")
                 """),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-an-alias-check"),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-an-alias-check"),
 
         ["a transition arrow's check"] = new(
             TransitionCaller(""),
