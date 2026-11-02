@@ -45,13 +45,16 @@ Use new measurement labels for reproduction: the tool refuses existing output di
 
 The `equivalence` run exits zero: 603 passed, no failures or skips. All 298 corpus programs compare complete ordered violation records against the old implementation. Existing gate assertions and both corpus theories remain intact. Invalid fixtures cover all existing refusal kinds plus conversions in fields, property initializers, arrows, accessors, constructors, nested conditionals, lambdas, and arrays. Explicit casts and excluded host trees have silence checks.
 
-`Operations_PreserveOrderedViolationsAcrossExecutableRoots` compares the full oracle list and asserts exactly eight implicit conversions. `Operations_DoNotQueryExplicitConversions` asserts that explicit casts nominate no conversion queries. `Operations_RejectAnUncoveredExecutableRoot` asserts the exact rejection for both a composite expression and a bare identifier.
+`Operations_PreserveOrderedViolationsAcrossExecutableRoots` compares the full oracle list and asserts exactly eleven implicit conversions. Its nested-parenthesis assignment places `((age))` directly in a `long` slot and preserves all three ordered reports: `((age))`, `(age)`, and `age`. `Operations_DoNotQueryExplicitConversions` asserts that explicit casts nominate no conversion queries. `Operations_RejectAnUncoveredExecutableRoot` asserts the exact rejection for both a composite expression and a bare identifier.
 
 Demonstrated red evidence:
 
 - `red-detection`: disable nomination of user-defined conversions; one selected test fails with an empty candidate list against the oracle's violations.
 - `red-explicit`: remove the implicit-operation filter; one selected test fails because explicit casts nominate queries.
 - `red-root`: before the semantic type-syntax guard, the composite case passes but the bare-identifier case fails because no exception occurs.
+- `parentheses-red`: remove parenthesis propagation; the expanded fixture fails the complete oracle comparison because the two parenthesized reports disappear. The mutation is restored before validation.
+
+The restored nested-parenthesis fixture and the focused, inventory, and citation checks pass all 636 tests in `review-validation`, with no failures or skips and process exit zero.
 
 All mutations are restored. The final equivalence run includes the fixed guard and all four added test rows.
 
@@ -82,7 +85,7 @@ Inventory/citation recheck: exit zero, exactly 33 passed, no failures or skips. 
 
 ## Rejected trials and limitations
 
-The first traversal queried nested local initializers separately and included explicit conversion operations. Those redundant roots/queries are removed. The first corpus audit rejected omitted array-size syntax; the inventory now names that non-executable placeholder explicitly. An early fixture count expected eleven violations, but the independent oracle reports eight; the final fixture pins eight and compares complete records.
+The first traversal queried nested local initializers separately and included explicit conversion operations. Those redundant roots/queries are removed. The first corpus audit rejected omitted array-size syntax; the inventory now names that non-executable placeholder explicitly. The original fixture has eight violations; the nested-parenthesis assignment adds three reports without changing the gate implementation.
 
 `differential-final` is invalid as candidate evidence: restoration preserved an old source timestamp and MSBuild reused the preceding mutation binary. Its two failures are retained in raw evidence. Source was touched and rebuilt afterward; `equivalence` is the valid final full comparison. Earlier `differential*` runs describe intermediate candidates, not the measured source.
 
@@ -94,6 +97,6 @@ Raw evidence root: `C:/Dev/trulic-inference-conversion-spike/artifacts/inference
 
 Review the root inventory and fail-closed policy for unfamiliar host syntax, the retained independent oracle, and the small permanent differential fixtures. Normal runs keep the full 298-program corpus gate and all original assertions, with no duplicate full oracle pass. No compiler production code, coverage setting, concurrency setting, or workflow changes. No production-performance claim follows from this test-helper optimization.
 
-The three unchanged Windows line-ending failures remain outside this spike. The measurement stage leaves the setup documents uncommitted and uses intent-to-add for their index visibility. The PR records those documents with the implementation. The gate file matches its measured hash. After instrumentation removal, both files matched their measured hashes; final cleanup then removes one blank line at EOF from the oracle. Its body remains identical. `final-code.diff` includes both code files for review; `implementation.diff` is the original measured tracked-file diff before intent-to-add made the new oracle visible to Git.
+The three unchanged Windows line-ending failures remain outside this spike. The measurement stage leaves the setup documents uncommitted and uses intent-to-add for their index visibility. The PR records those documents with the implementation. The recorded gate hash identifies the measured fixture version, before the nested-parenthesis assignment. The traversal implementation remains unchanged. After instrumentation removal, both files matched their measured hashes; final cleanup then removes one blank line at EOF from the oracle. Its body remains identical. `final-code.diff` includes both code files for review; `implementation.diff` is the original measured tracked-file diff before intent-to-add made the new oracle visible to Git.
 
 Final cleanup: oracle SHA-256 `6be6f27a15ae9e9afc0dc0759cfc831ddd1f2bcb8b984d2f2fd334114787c1f5`; final code diff SHA-256 `4bef15c015500f47fde1add3b9d5c26d45263fa7bb1cfc226302e0c8b67f29e1`. A final Release build passes with zero warnings/errors, and `final-fixtures` executes all six selected walker/root fixtures successfully, exit zero. The only code-file change after measurements is the oracle's EOF whitespace cleanup. `git diff --check` passes. The full E2E run is not repeated for that whitespace edit.

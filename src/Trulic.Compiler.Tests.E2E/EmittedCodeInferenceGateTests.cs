@@ -207,15 +207,16 @@ public class EmittedCodeInferenceGateTests
                 public long M(bool flag)
                 {
                     long nested = flag ? (age) : age;
+                    long wrapped = ((age));
                     Func<long> lambda = () => age;
                     long[] array = new long[] { age, (long)age };
-                    return nested + lambda() + array[0];
+                    return nested + wrapped + lambda() + array[0];
                 }
             }
             """;
         var compilation = Compile(source);
         var expected = HostInferenceOracle.Violations(compilation);
-        Assert.Equal(8, expected.Count);
+        Assert.Equal(11, expected.Count);
         Assert.All(expected, v => Assert.Equal("implicit-conversion", v.Kind));
         Assert.Equal(expected, HostInference.Violations(compilation));
         var excluded = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(),
