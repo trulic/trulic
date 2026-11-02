@@ -734,7 +734,10 @@ public class ProseSeverityClaimTests
         Assert.Equal(
             // TRULIC3020 and TRULIC3021 join with the landing gate (#751):
             // the Z3 tier raises both, outside the compiler this reader scans.
-            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3006", "TRULIC3007",
+            // TRULIC3005 joins with the outcome obligation (#302): the
+            // verifier's OutcomeObligationRule raises it after the rows ran,
+            // outside the compiler too.
+            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3005", "TRULIC3006", "TRULIC3007",
              "TRULIC3008", "TRULIC3016", "TRULIC3020", "TRULIC3021", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
