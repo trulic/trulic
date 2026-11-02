@@ -1857,7 +1857,7 @@ hold would read as that law in the rendered docs.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Examples.PropertyVerification.Abs" data-name="abs">
+<div class="decl" id="d-Examples.PropertyVerification.Abs" data-name="abs" data-trust="acceptedsurvivor">
 <h3><code>pure Abs(n: Integer): Integer</code></h3>
 <p><code>where</code> narrows the universe the claim quantifies over: a
 non-negative input must pass through <code>Abs</code> unchanged. The
@@ -1912,7 +1912,14 @@ surfaces on reruns.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>Abs</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because <code>0 - n</code> can overflow at the Integer minimum, which both versions share.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Examples.Shared" class="page module">
 <h1>Module: Examples.Shared</h1>
@@ -2155,7 +2162,7 @@ Currency: "USD"
 </table>
 </div>
 <h2>Functions</h2>
-<div class="decl" id="d-Patterns.Money.Add" data-name="add">
+<div class="decl" id="d-Patterns.Money.Add" data-name="add" data-trust="acceptedsurvivor">
 <h3><code>pure Add(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
 <p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
@@ -2359,7 +2366,14 @@ Kept in the template so the property survives every local edit.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>Add</code></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Cli.CliPolicy" class="page module">
 <h1>Module: Trulic.Cli.CliPolicy</h1>
@@ -2600,7 +2614,7 @@ for a name that is not a number.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" data-name="scalarstep">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" data-name="scalarstep" data-trust="acceptedsurvivor">
 <h3><code>pure ScalarStep(value: String, slot: String): Step</code></h3>
 <p>The step a built-in scalar takes to fill a slot of another. An Integer
 widens to a Decimal; every other pair of distinct names is refused.</p>
@@ -2660,7 +2674,7 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" data-name="numericjoin">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" data-name="numericjoin" data-trust="acceptedsurvivor">
 <h3><code>pure NumericJoin(left: String, right: String): String</code></h3>
 <p>The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.</p>
@@ -2720,7 +2734,16 @@ case is the value's own type.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Compiler.Analysis.IntegerRangePolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.IntegerRangePolicy</h1>
@@ -3495,7 +3518,7 @@ analyzers that read them and the row rule ask one set (#908).</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" data-name="numericresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" data-name="numericresult" data-trust="acceptedsurvivor">
 <h3><code>pure NumericResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>What an operator over two numeric scalars denotes (#882). Every pairing
 carries +, -, *, / and ordering, because the host widens an Integer
@@ -3521,7 +3544,7 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" data-name="sumresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" data-name="sumresult" data-trust="acceptedsurvivor">
 <h3><code>pure SumResult(left: String, right: String): ArithmeticResult</code></h3>
 <p>The type a sum, difference or product over two numbers denotes.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
@@ -3590,7 +3613,7 @@ no date (#798).</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult" data-name="temporalresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult" data-name="temporalresult" data-trust="acceptedsurvivor">
 <h3><code>pure TemporalResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>What an operator with a temporal operand denotes (#793, #798). An Instant
 moves by a Duration, two Durations add and subtract, two Instants
@@ -3626,7 +3649,7 @@ Duration / Integer would round with no rounding mode named.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult" data-trust="acceptedsurvivor">
 <h3><code>pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
 <p>Boolean for an ordering of two values of one timeline, refused for every
 other operator. No row of TemporalResult's table names an ordering
@@ -3663,7 +3686,20 @@ round, and the language names no rounding mode there.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>NumericResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>SumResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>accepted survivor</td><td><code>TemporalResult</code></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>accepted survivor</td><td><code>TimelineOrderResult</code></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.TypeSpellingPolicy</h1>
@@ -5893,14 +5929,44 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
+<tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
+<tr><td>Patterns.Money</td><td>accepted survivor</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 </tbody>
 </table>
 </section>
 <section id="accepted-debt" class="page">
 <h1>Accepted mutation debt</h1>
 <p>The mutation survivors <code>mutation-baseline.json</code> accepts, each with the reason it may stand. A change to the declaration or to the rows that judge it voids the acceptance.</p>
-<p>No accepted survivors.</p>
+<table>
+<thead>
+<tr><th>Module</th><th>Declaration</th><th>Edit</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td><code>ParameterTransposition (a: MoneyValue, b: MoneyValue) -&gt; (b: MoneyValue, a: MoneyValue) #1</code></td><td>Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td><code>ArgumentTransposition TimelineOrderResult(op, left, right) -&gt; TimelineOrderResult(op, right, left) #1</code></td><td>TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="extern-justifications" class="page">
 <h1>Extern justifications</h1>

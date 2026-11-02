@@ -231,5 +231,13 @@ round, and the language names no rounding mode there.
 
 ## Trust
 
-No trust entries.
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| accepted survivor | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| accepted survivor | `NumericResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| accepted survivor | `SumResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. |
+| accepted survivor | `TemporalResult` | `ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1` | TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| accepted survivor | `TimelineOrderResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
 

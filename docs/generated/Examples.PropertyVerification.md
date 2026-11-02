@@ -159,5 +159,7 @@ surfaces on reruns.
 
 ## Trust
 
-No trust entries.
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| accepted survivor | `Abs` | `RelationalSwap < -> <= #1` | Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share. |
 

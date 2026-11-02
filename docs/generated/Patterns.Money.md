@@ -221,5 +221,7 @@ Kept in the template so the property survives every local edit.
 
 ## Trust
 
-No trust entries.
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| accepted survivor | `Add` | `ParameterTransposition (a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue) #1` | Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money. |
 
