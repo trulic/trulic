@@ -98,6 +98,138 @@ public sealed class CompileFixCommandTests : IDisposable
         }
         """.ReplaceLineEndings("\n");
 
+    // The inner else is dead (#1276, TRULIC3022): n < 0 is excluded on the
+    // outer else and n >= 0 covers the rest. Canonically formatted, so the
+    // only change a fix makes is the removal.
+    private const string DeadElse = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "signs" {
+                (-3) == -1
+                (4) == 1
+            }
+        {
+            if (n < 0) {
+                return -1;
+            } else {
+                if (n >= 0) {
+                    return 1;
+                } else {
+                    return 0;
+                }
+            }
+        }
+
+        """;
+
+    [Fact]
+    public void Check_OnADeadOutcome_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", DeadElse);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Check_OnADeadOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite()
+    {
+        // A lowered TRULIC3022 keeps the outcome: `compile` passes on it, so
+        // `compile fix --check`, the CI step after it, passes too.
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3022": "warning" } }""");
+        var path = Write("a.trulic", DeadElse);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    // A second module whose function is verified only by a claim: TRULIC3001.
+    // Canonically formatted, its final newline inside the literal as
+    // DeadElse's is, so every line ends the way the checkout ends them: an
+    // appended "\n" after a CRLF checkout mixes the endings, and the
+    // formatter rewrites the file (Windows CI).
+    private const string ClaimOnly = """
+        module N
+
+        pure Same(n: Integer): Integer
+            verify "is itself" forall (n: Integer) {
+                (n) == n
+            }
+        {
+            return n;
+        }
+
+        """;
+
+    [Fact]
+    public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
+    {
+        // #1276 sweep: the rewrite left a system with an analysis error as
+        // written, and counted the errors raw, so a lowered TRULIC3001 in
+        // another module kept the dead outcome: `compile` failed on it while
+        // `compile fix --check` passed. The errors are counted at the
+        // configured severities, as the build counts them.
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3001": "warning" } }""");
+        var path = Write("a.trulic", DeadElse);
+        Write("b.trulic", ClaimOnly);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Check_OnADeadOutcome_BesideAnErrorNotLowered_LeavesTheSystemAsWritten()
+    {
+        // The twin: TRULIC3001 at its default severity is an analysis error,
+        // and a system with one is not rewritten, as before.
+        var path = Write("a.trulic", DeadElse);
+        Write("b.trulic", ClaimOnly);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal((0, "Nothing to fix across 2 file(s).\n"), (exit, output));
+        Assert.Equal(DeadElse, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Default_RemovesADeadOutcome_AndTheLastElseIfBecomesElse()
+    {
+        var path = Write("a.trulic", DeadElse);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "signs" {
+                    (-3) == -1
+                    (4) == 1
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                } else {
+                    return 1;
+                }
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
     [Fact]
     public void Default_MergesAProjection_IntoItsShape()
     {

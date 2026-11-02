@@ -392,4 +392,57 @@ internal static class VerificationPipeline
     /// </summary>
     public static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
         diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+    /// <summary>
+    /// Whether <paramref name="diagnostics"/> stop a run: true when one is
+    /// an error that the severity <paramref name="config"/>'s
+    /// <c>diagnostics</c> overrides give it leaves an error
+    /// (<see cref="Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride"/>).
+    /// A gate on what runs reads this, not <see cref="HasErrors"/>: an error
+    /// the system lowered or turned off does not stop evaluation, where a
+    /// raw gate ran nothing and the build passed over a wrong row (#1276).
+    /// A warning the system raises to an error does not stop a run either:
+    /// what stops a run is what stopped it before, less what the system
+    /// lowered. With no config this is <see cref="HasErrors"/>. Whether the
+    /// build accepts the program is the other question,
+    /// <see cref="TheBuildRejects(IEnumerable{CompilerDiagnostic}, Trulic.Compiler.Config.TrulicProjectConfig?)"/>.
+    /// </summary>
+    public static bool StopTheRun(
+        IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostics.Any(d => StopsTheRun(d, config));
+
+    /// <summary>
+    /// Whether <paramref name="diagnostic"/> alone stops a run under
+    /// <paramref name="config"/>
+    /// (<see cref="StopTheRun(IEnumerable{CompilerDiagnostic}, Trulic.Compiler.Config.TrulicProjectConfig?)"/>).
+    /// </summary>
+    public static bool StopsTheRun(
+        CompilerDiagnostic diagnostic, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+        && TheBuildRejects(diagnostic, config);
+
+    /// <summary>
+    /// Whether the build rejects a program with <paramref name="diagnostics"/>:
+    /// true when one is an error at the severity <paramref name="config"/>
+    /// gives it, a warning the system raises to an error included. This is
+    /// how <c>trulic compile</c> counts the errors that fail it, so a caller
+    /// that asks whether the build would accept a program reads this, not
+    /// <see cref="StopTheRun(IEnumerable{CompilerDiagnostic}, Trulic.Compiler.Config.TrulicProjectConfig?)"/>
+    /// (#1276 pass 8, N17). With no config this is <see cref="HasErrors"/>.
+    /// </summary>
+    public static bool TheBuildRejects(
+        IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        diagnostics.Any(d => TheBuildRejects(d, config));
+
+    /// <summary>
+    /// Whether the build rejects a program for <paramref name="diagnostic"/>
+    /// alone under <paramref name="config"/>
+    /// (<see cref="TheBuildRejects(IEnumerable{CompilerDiagnostic}, Trulic.Compiler.Config.TrulicProjectConfig?)"/>).
+    /// </summary>
+    public static bool TheBuildRejects(
+        CompilerDiagnostic diagnostic, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        config is null
+            ? diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+            : Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var configured)
+                && configured.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error;
 }

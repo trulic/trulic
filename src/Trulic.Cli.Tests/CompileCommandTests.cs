@@ -412,6 +412,433 @@ public sealed class CompileCommandTests
         });
     }
 
+    private const string ProvenElseModule = """
+        module Test.Verify.Abs
+
+        pure Abs(n: Integer): Integer
+          verify "negative input flips sign" {
+            (-5) == 5
+          }
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+        """;
+
+    [Fact]
+    public void Coverage_CountsAProofInHits_AndMarksTheProofOnlyLine()
+    {
+        InTempWorkspace(ProvenElseModule, dir =>
+        {
+            // The else line is reached by the proof alone (#1276): it counts
+            // in hits, so a tool reading hits sees no red, and it says why.
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, _) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.Abs" line-rate="1" branch-rate="1" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.Abs.Abs" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="12" hits="1" branch="false" />
+                            <line number="14" hits="1" branch="false" proven="true" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
+    private const string DeadElseModule = """
+        module Test.Verify.Dead
+
+        pure Sign(n: Integer): Integer
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
+          }
+        {
+          if (n < 0) {
+            return -1;
+          } else {
+            if (n >= 0) {
+              return 1;
+            } else {
+              return 0;
+            }
+          }
+        }
+        """;
+
+    private const string DeadElseMessage =
+        "Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.";
+
+    [Fact]
+    public void DeadOutcome_FailsTheBuild_ByDefault()
+    {
+        InTempWorkspace(DeadElseModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains($"ERR TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void DeadOutcome_LoweredToAWarning_PassesTheBuild_AndLeavesTheDeadLineOutOfTheReport()
+    {
+        InTempWorkspace(DeadElseModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3022": "warning" }""");
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            Assert.Contains($"WRN TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.Dead" line-rate="1" branch-rate="1" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.Dead.Sign" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
+                            <line number="10" hits="1" branch="false" />
+                            <line number="12" hits="1" branch="true" condition-coverage="100% (1/1)" />
+                            <line number="13" hits="1" branch="false" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
+    // A function verified only by a claim (TRULIC3001: no happy-path row)
+    // beside one whose row is wrong. Line numbers are load-bearing.
+    private const string ClaimOnlyAndWrongRowModule = """
+        module Test.Verify.Lowered
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void LoweredError_DoesNotStopEvaluation_SoAWrongRowElsewhereFailsTheBuild()
+    {
+        // A trulic.json that lowers an error lowered it only in the printout:
+        // the runner's error gate read the raw severity, so nothing was
+        // evaluated and the build passed over the wrong row ("0 rows
+        // evaluated"). The gate reads the configured severity now.
+        InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                "  WRN TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+                + "  FAIL Module.trulic(17,5) Twice_doubles\n"
+                + "       expected 5\n"
+                + "       actual   4\n"
+                + "       values:\n"
+                + "         n = 2\n"
+                + "State|Count\n"
+                + "Verified|1\n"
+                + "Failed|1\n"
+                + "Total|2\n"
+                + "Time|*\n"
+                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
+                + "Build failed.\n",
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    /// <summary>
+    /// The output with its run table reduced to cells: the border lines go,
+    /// each row becomes its cells joined by `|`, and a time cell becomes `*`.
+    /// What remains is the whole output, free of timing.
+    /// </summary>
+    private static string WithTableCells(string output) => string.Join("\n", output
+        .ReplaceLineEndings("\n")
+        .Split('\n')
+        .Where(line => !line.TrimStart().StartsWith('╭') && !line.TrimStart().StartsWith('├') && !line.TrimStart().StartsWith('╰'))
+        .Select(line => line.TrimStart().StartsWith('│')
+            ? string.Join("|", line.Split('│', StringSplitOptions.RemoveEmptyEntries)
+                .Select(cell => cell.Trim())
+                .Where(cell => cell.Length > 0)
+                .Select(cell => System.Text.RegularExpressions.Regex.IsMatch(cell, @"^\d+ms$") ? "*" : cell))
+            : line));
+
+    // A program whose extern has no implementation file: nothing of it can
+    // be built, so nothing of it can run.
+    private const string MissingImplExtern = """
+        extern module Test.Ext impl "D.impl.cs"
+
+        public extern Run(data: Bytes): Bytes
+          because "x"
+        """;
+
+    private const string WrongRowModule = """
+        module Test.App
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // A row that names a requirement of a tracker trulic.json does not
+    // configure: TRULIC4007 from the docs emitter, a warning.
+    private const string UnknownTrackerModule = """
+        module Test.App
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" fulfills("ABC-1") {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+
+        """;
+
+    private static string UnknownTrackerLines(string severity) =>
+        $"  {severity} TRULIC4007 Module.trulic(3,1): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n"
+        + $"  {severity} TRULIC4007 Module.trulic(4,3): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n";
+
+    private static string UnknownTrackerOutput(string docsLines, string verdict) =>
+        "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+        + "State|Count\n"
+        + "Verified|1\n"
+        + "Total|1\n"
+        + "Time|*\n"
+        + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+        + docsLines
+        + $"Docs: 3 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
+        + verdict;
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonRaises_IsAnErrorThatFailsTheBuild()
+    {
+        // Pass-8 N15: the docs emitter's diagnostics were printed and counted
+        // at their raw severity, so trulic.json could neither raise nor
+        // silence them.
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "error" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                UnknownTrackerOutput(UnknownTrackerLines("ERR"), "Build failed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonSilences_IsNotPrinted()
+    {
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "none" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Equal(
+                UnknownTrackerOutput("", "Build passed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Theory]
+    [InlineData("TRULIC0001")]
+    [InlineData("TRULIC3004")]
+    [InlineData("TRULIC3012")]
+    public void ACodeThatMeansNothingCanRun_CannotBeLowered(string code)
+    {
+        // Lowering a code that means the program could not be built or run
+        // made the build pass with nothing run (pass-8 B12). The policy
+        // refuses such an override, so the build fails on the config.
+        InTempWorkspace(WrongRowModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), $$"""{ "diagnostics": { "{{code}}": "warning" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                $"  WRN TRULIC4006: Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.\n"
+                + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+                + "  FAIL Module.trulic(5,5) Twice_doubles\n"
+                + "       expected 5\n"
+                + "       actual   4\n"
+                + "       values:\n"
+                + "         n = 2\n"
+                + "State|Count\n"
+                + "Verified|0\n"
+                + "Failed|1\n"
+                + "Total|1\n"
+                + "Time|*\n"
+                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
+                + "Build failed.\n",
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void AMissingExternImpl_WithTRULIC3012Lowered_FailsTheBuild()
+    {
+        // Pass-8 probe p1: the extern's implementation is missing, the code
+        // that says so is lowered, and a wrong row sits beside it. The build
+        // passed with "0 rows evaluated"; it fails now.
+        InTempWorkspace(WrongRowModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "D.trulic"), MissingImplExtern);
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC3012": "warning", "TRULIC3014": "none" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            // The console wraps the long line where the path ends it, so the
+            // whole output is compared unwrapped.
+            Assert.Equal(
+                "  WRN TRULIC4006: Diagnostic 'TRULIC3012' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored."
+                + "  ERR TRULIC3012 (1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
+                + "The 'impl' path is resolved relative to the declaring .trulic file."
+                + "Build aborted due to compilation errors.",
+                Unwrapped(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void ErrorNotLowered_StillStopsEvaluation()
+    {
+        // The twin: the same tree with TRULIC3001 at its default severity
+        // stops before anything runs, as it always has. The whole output.
+        InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                "  ERR TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                + "Build aborted due to compilation errors.\n",
+                output.ReplaceLineEndings("\n"));
+        });
+    }
+
+    // Codex 4430721018, end to end: only Abs, verified only by its claim.
+    private const string ClaimOnlyModule = """
+        module Test.Verify.ClaimOnly
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+        """;
+
+    [Fact]
+    public void ClaimOnlyFunction_WithTRULIC3001Lowered_ItsProvenClaimCreditsOnlyTheElseSide()
+    {
+        // The claim's domain (n >= 0) takes the else side, so the report
+        // credits that side and its line by proof; the then side and its line
+        // are uncovered, and both outcomes count in branches-valid.
+        InTempWorkspace(ClaimOnlyModule, dir =>
+        {
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            var expected = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                  <sources>
+                    <source>SOURCES_ROOT</source>
+                  </sources>
+                  <packages>
+                    <package name="Test.Verify.ClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                      <classes>
+                        <class name="Test.Verify.ClaimOnly.Abs" filename="Module.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                          <methods />
+                          <lines>
+                            <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
+                            <line number="9" hits="0" branch="false" />
+                            <line number="11" hits="1" branch="false" proven="true" />
+                          </lines>
+                        </class>
+                      </classes>
+                    </package>
+                  </packages>
+                </coverage>
+                """.Replace("SOURCES_ROOT", new System.Xml.Linq.XText(dir).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n");
+            Assert.Equal(expected, File.ReadAllText(coveragePath).ReplaceLineEndings("\n"));
+        });
+    }
+
+    // The 200-column test console wraps long lines; joined, they are whole.
+    private static string Unwrapped(string output) =>
+        output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+
     [Fact]
     public void EmptyRoot_ExitsOne_WithTrulic4014()
     {

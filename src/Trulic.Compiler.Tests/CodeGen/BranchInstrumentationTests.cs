@@ -57,6 +57,56 @@ public class BranchInstrumentationTests
         Assert.DoesNotContain("RecordBranch(", code);
     }
 
+    // Line numbers are load-bearing: the table pin below references them.
+    private const string ClaimOnlySource = """
+        module Test.B
+
+        pure Abs(n: Integer): Integer
+          verify "non-negative input passes through" forall (n: Integer) where n >= 0 {
+            (n) == n
+          }
+        {
+          if (n < 0) {
+            return 0 - n;
+          } else {
+            return n;
+          }
+        }
+
+        pure Sign(n: Integer): Integer
+        {
+          if (n < 0) { return -1; }
+          return 1;
+        }
+        """;
+
+    private static string PinTables(IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> tables) =>
+        string.Join("\n", tables.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t =>
+            $"{t.Key}: " + string.Join("; ", t.Value.Select(s =>
+                $"{s.BranchId} {s.Kind}@{s.Location.Line}:{s.Location.Column} ["
+                + string.Join(", ", s.Outcomes.Select(o => $"{o.OutcomeId}@{o.Location.Line}:{o.Location.Column}"))
+                + "]"))));
+
+    [Fact]
+    public void Function_Whose_Only_Verify_Block_Is_A_Claim_Is_Instrumented_And_Tabled()
+    {
+        // Codex 4430721018: the gate keyed on example rows, so a function
+        // verified only by a `forall` claim had no branch table and coverage
+        // could not keep its proof and sample credit per outcome. A claim is
+        // a verify block: its decisions are tracked as a row's are. The
+        // sibling with neither stays untracked, so production callers of an
+        // unverified function still pay nothing.
+        var module = TrulicParser.Parse(ClaimOnlySource);
+        var code = string.Concat(CodeGenPipeline.EmitProject([module], ["B.trulic"], config: null, out var tables)
+            .Select(s => s.SourceText));
+
+        Assert.Equal("Test.B.Abs: 0 If@8:3 [1@8:14, 0@10:10]\nTest.B.Sign: ", PinTables(tables));
+        // Every record the project emits: Abs's two outcomes, nothing of Sign's.
+        Assert.Equal(
+            ["RecordBranch(0, 1)", "RecordBranch(0, 0)"],
+            System.Text.RegularExpressions.Regex.Matches(code, @"RecordBranch\(\d+, \d+\)").Select(m => m.Value));
+    }
+
     [Fact]
     public void Nested_If_Gets_Distinct_Branch_Ids()
     {

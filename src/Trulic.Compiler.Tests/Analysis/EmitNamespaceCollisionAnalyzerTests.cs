@@ -422,6 +422,173 @@ public class EmitNamespaceCollisionAnalyzerTests
         Assert.Empty(Collisions(result.Diagnostics));
     }
 
+    // A module per manifest gate: a verify row, a function's claim, a
+    // transitions block's claim, and neither.
+    private static readonly (string Label, string Source)[] ManifestGateModules =
+    [
+        ("row", """
+            module Gate.Row
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+            """),
+        ("function claim", """
+            module Gate.FunctionClaim
+
+            pure Double(n: Integer): Integer
+              verify "even" forall (n: Integer) {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """),
+        ("transitions claim", """
+            module Gate.TransitionsClaim
+
+            union Status {
+              Open
+              Closed
+            }
+
+            shape Ticket {
+              Status: Status
+
+              transitions on Status {
+                Close {
+                  Open => Closed
+                }
+
+                verify "closing ends open" forall (state: Status) {
+                  Close(state) == Closed
+                }
+              }
+            }
+            """),
+        // No verify block at all: an example the constant judge cannot decide
+        // is read in the build's row run (#751, plan H), so the module still
+        // emits a manifest (#1276 pass 8, N18).
+        ("judged example", """
+            module Gate.JudgedExample
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance <= Limit rejects OverLimit
+
+              example Over {
+                Balance: Account.Base.Limit + 1
+                Limit: 10
+              }
+
+              example Base {
+                Balance: 0
+                Limit: 10
+              }
+            }
+            """),
+        ("decided example", """
+            module Gate.DecidedExample
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance <= Limit rejects OverLimit
+
+              example Base {
+                Balance: 0
+                Limit: 10
+              }
+            }
+            """),
+        ("neither", """
+            module Gate.Neither
+
+            pure Double(n: Integer): Integer {
+              return n * 2;
+            }
+            """),
+    ];
+
+    [Fact]
+    public void ManifestPredicate_AgreesWithTheManifestEmitter_ForEveryGate()
+    {
+        // Codex 4430721018 sweep: the predicate keyed on verify rows, but
+        // ManifestEmitter emits a manifest for a module whose only verify
+        // blocks are claims too (ADR-0024). Each module is asked both
+        // questions: does the analyzer track the manifest class, and does the
+        // emitter write it.
+        var answers = ManifestGateModules.Select(m =>
+        {
+            var module = Parse(m.Source);
+            var emitted = new List<EmitNamespaceCollisionAnalyzer.EmittedType>();
+            EmitNamespaceCollisionAnalyzer.CollectEmittedTypeNames(module, emitted);
+            var tracked = emitted.Any(e => e.Name == "Verification.__TrulicVerificationManifest");
+            var written = Trulic.Compiler.CodeGen.CodeGenPipeline.EmitProject([module], [m.Label + ".trulic"], config: null)
+                .Any(s => s.SourceText.Contains("static class __TrulicVerificationManifest", StringComparison.Ordinal));
+            return $"{m.Label}: tracked={tracked} written={written}";
+        });
+
+        Assert.Equal(
+            [
+                "row: tracked=True written=True",
+                "function claim: tracked=True written=True",
+                "transitions claim: tracked=True written=True",
+                "judged example: tracked=True written=True",
+                "decided example: tracked=False written=False",
+                "neither: tracked=False written=False",
+            ],
+            answers);
+    }
+
+    [Fact]
+    public void SharedNamespace_BothModulesEmitManifest_OneByClaimsOnly_ManifestCollisionReported()
+    {
+        // The prefixed module verifies only by a claim, so it still emits the
+        // manifest class into Acme.Refunds.Verification, where the extern
+        // module's test vectors put theirs. Before the fix the claim-only
+        // manifest was not tracked and the clash surfaced as CS0101. Both
+        // modules also emit RefundsFunctions, which was reported already.
+        var externMod = Parse("""
+            extern module Acme.Refunds impl "refunds.impl.cs"
+
+            public extern Digest(data: Integer): Integer
+              verify "known answer" {
+                (1) == 1
+              }
+            """);
+        var prefixed = Parse("""
+            module Refunds
+
+            pure Double(n: Integer): Integer
+              verify "even" forall (n: Integer) {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([externMod, prefixed], ConfigWithPrefix("Acme"));
+        const string Tail = " is emitted into namespace 'Acme.Refunds' by multiple modules: 'Acme.Refunds', 'Refunds'. "
+            + "Rename the colliding declarations or give one module a distinct emit namespace.";
+        Assert.Equal(
+            [
+                "1:1 Error Type 'RefundsFunctions'" + Tail,
+                "1:1 Error Type 'RefundsFunctions'" + Tail,
+                "1:1 Error Type 'Verification.__TrulicVerificationManifest'" + Tail,
+                "1:1 Error Type 'Verification.__TrulicVerificationManifest'" + Tail,
+            ],
+            Collisions(result.Diagnostics).Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Message}"));
+    }
+
     [Fact]
     public void SharedNamespace_DisjointTypeNames_NoCollision()
     {

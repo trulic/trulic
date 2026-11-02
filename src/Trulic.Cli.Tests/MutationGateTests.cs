@@ -188,6 +188,46 @@ public sealed class MutationGateTests : IDisposable
             AfterSummary(output));
     }
 
+    // A second module whose function is verified only by a claim: TRULIC3001,
+    // which the system below lowers.
+    private const string ClaimOnlySource = """
+        module Examples.ClaimOnly
+
+        pure Same(n: Integer): Integer
+          verify "is itself" forall (n: Integer) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+        """;
+
+    [Fact]
+    public void ALoweredError_DoesNotRejectEveryVariant_SoTheSurvivorStillFailsTheBuild()
+    {
+        // #1276 sweep: each variant's analysis was judged by the raw
+        // severities, so an error the system lowers rejected every variant as
+        // ill-typed ("distinguished by analysis") and the survivor below went
+        // unreported. Judged as the build is, it is the survivor it is
+        // without the second module.
+        Write("Weak.trulic", WeakSource);
+        Write("ClaimOnly.trulic", ClaimOnlySource);
+        Write("mutation-baseline.json", EmptyBaseline);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3001": "warning" } }""");
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Contains("WRN TRULIC3001 ClaimOnly.trulic(3,1)", output, StringComparison.Ordinal);
+        Assert.Equal(
+            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
+            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Build failed.\n",
+            AfterSummary(output));
+    }
+
     [Fact]
     public void ADisprovedSurvivor_FailsTheBuild_AndNamesTheRowThatKillsIt()
     {

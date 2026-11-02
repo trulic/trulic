@@ -5,6 +5,8 @@ using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 
 namespace Trulic.Verification.Smt;
@@ -26,7 +28,7 @@ namespace Trulic.Verification.Smt;
 /// <see cref="Context"/>; callers dispose the result so native resources
 /// are released even when the discharge throws.</para>
 /// </summary>
-internal sealed class SmtEncoder : IDisposable
+internal sealed partial class SmtEncoder : IDisposable
 {
     private readonly Context _ctx;
 
@@ -56,6 +58,16 @@ internal sealed class SmtEncoder : IDisposable
     // stays out of the tier. A `reject` statement, and a landing whose check
     // the enclosing function's clause carries, each add one arm.
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
+
+    // Parallel to _rejectionArms while EncodeOutcomes runs, and null
+    // otherwise: where each arm's rejection is (the inlined callee it is in,
+    // null in the function itself, and its line), so a dead outcome's reason
+    // can name the earlier rejection that made it dead (#1276).
+    private List<(string? Callee, int Line)>? _rejectionArmLines;
+
+    // The callees being inlined, outermost first: the last one is the body
+    // the encoder is in, or none in the function itself.
+    private readonly List<string> _inlinedCallees = new();
 
     // The channels of each function whose body is being encoded, innermost
     // last: a `reject` and a landing are read against the clause of the body
@@ -94,6 +106,10 @@ internal sealed class SmtEncoder : IDisposable
     // check rejects first, and with what payload.
     private readonly List<(CheckClause Clause, Environment Frame)> _calleeCheckSources = new();
 
+    // Parallel to _calleeCheckAssumptions: the callee whose check each one
+    // is, so a dead outcome's reason can name it (#1276).
+    private readonly List<string> _calleeCheckOwners = new();
+
     // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
     // so an operation reading it back (`x - 0`) cannot overflow relative to it —
@@ -125,6 +141,10 @@ internal sealed class SmtEncoder : IDisposable
     // these constants are the only concrete anchors a timeline proof has.
     private readonly List<BoolExpr> _representableInputBounds = new();
 
+    // How many function bodies are being encoded now: 1 inside the function
+    // under encoding, more inside an inlined callee.
+    private int _bodyDepth;
+
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
@@ -147,6 +167,14 @@ internal sealed class SmtEncoder : IDisposable
     /// only where neither rejects, and a variant that rejects more would pass.
     /// </summary>
     internal bool CompareCalleeRejections { get; init; }
+
+    /// <summary>
+    /// When set, a discharge hands it every assumption its goal is implied
+    /// by, before the goal is checked. The parity test reads it, to show that
+    /// each one also bounds the reachability domain
+    /// (<see cref="EncodeOutcomes"/>).
+    /// </summary>
+    internal Action<IReadOnlyList<BoolExpr>>? AntecedentSink { get; init; }
 
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
@@ -186,6 +214,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
@@ -293,6 +322,7 @@ internal sealed class SmtEncoder : IDisposable
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
+            MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
@@ -464,6 +494,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
         _calleeCheckSources.Clear();
+        _calleeCheckOwners.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
         // The obligation list is per-discharge too, and it is the one piece of
@@ -489,7 +520,7 @@ internal sealed class SmtEncoder : IDisposable
             // The width is the slot's obligation; the NAME is what the timeline
             // rules read (ADR-0029). `BindIntoSlot` owns the first and is the
             // only seeder of it, so the second is seeded beside the call.
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(resolvedType));
+            SeedInputBaseType(z3Const, resolvedType);
             AddInputWidthBound(z3Const, bindWidth);
             AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
@@ -505,7 +536,7 @@ internal sealed class SmtEncoder : IDisposable
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
-            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(param.Type));
+            SeedInputBaseType(z3Const, param.Type);
             AddInputWidthBound(z3Const, paramWidth);
             AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
@@ -605,6 +636,7 @@ internal sealed class SmtEncoder : IDisposable
         // assumption side. Gathered after goal encoding so projections in the
         // goals contribute their axioms too.
         assumptions.AddRange(_exprEncoder.DomainAxioms);
+        AntecedentSink?.Invoke(assumptions);
 
         BoolExpr fullGoal = assumptions.Count switch
         {
@@ -805,8 +837,12 @@ internal sealed class SmtEncoder : IDisposable
             var (min, max, _) = BoundsFor(SmtExprEncoder.DecimalRange, real: true);
             _representableInputBounds.Add(_ctx.MkGe(realConst, min));
             _representableInputBounds.Add(_ctx.MkLe(realConst, max));
+            _exprEncoder.NoteDecimalInput(realConst);
         }
     }
+
+    /// <summary>The terms that hold a <c>Decimal</c> input (<see cref="SmtExprEncoder.DecimalInputs"/>).</summary>
+    internal IReadOnlyList<ArithExpr> DecimalInputs => _exprEncoder.DecimalInputs;
 
     private DischargeResult? CheckOverflowSlice(
         int start, int end, List<BoolExpr> antecedent, IReadOnlyList<GatedCheck> gated)
@@ -1295,7 +1331,8 @@ internal sealed class SmtEncoder : IDisposable
         IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
         List<int>? floors = null, BoolExpr? guard = null,
         List<UnsatCoreAssumption>? tracked = null,
-        List<(CheckClause Clause, Environment Frame)>? sources = null)
+        List<(CheckClause Clause, Environment Frame)>? sources = null,
+        string? owner = null)
     {
         foreach (var check in checks)
         {
@@ -1319,12 +1356,17 @@ internal sealed class SmtEncoder : IDisposable
             floors?.Add(_exprEncoder.OverflowObligations.Count);
             // A copy: the callee body binds its locals into the same frame.
             sources?.Add((check, env.Fork()));
+            if (sources is not null) _calleeCheckOwners.Add(owner ?? "");
         }
     }
 
     // For every forall binding / parameter whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
+    // The chain is the BOUND one (ModuleAnalysis.AliasChecksOf, #1276): an
+    // imported alias's base is the alias its own module names, never one this
+    // module declares under the same name, so the proof assumes exactly what
+    // the reachability domain assumes.
     // A record's checks hold of it too (#751): no path builds one its checks
     // refuse, so they are domain axioms of the binding.
     private void AssumeBindingAliasChecks(
@@ -1506,6 +1548,7 @@ internal sealed class SmtEncoder : IDisposable
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
             _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
             trackedRowPreconditions.AddRange(
                 _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1600,6 +1643,7 @@ internal sealed class SmtEncoder : IDisposable
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
             _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
             tracked.AddRange(
                 _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1701,6 +1745,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
         _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+        _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
 
         // The left side is the function itself, whose own checks are the
         // antecedent; the right side calls the candidate, so its own checks
@@ -1901,6 +1946,7 @@ internal sealed class SmtEncoder : IDisposable
         var channels = framed ? RejectionChannels.Of(fn, _analysis.RejectionDomains) : null;
         if (framed)
             _channelFrames.Add(channels!);
+        _bodyDepth++;
         try
         {
             var value = EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType))
@@ -1912,6 +1958,7 @@ internal sealed class SmtEncoder : IDisposable
         }
         finally
         {
+            _bodyDepth--;
             if (framed)
                 _channelFrames.RemoveAt(_channelFrames.Count - 1);
         }
@@ -2001,6 +2048,7 @@ internal sealed class SmtEncoder : IDisposable
                 {
                     var fails = _ctx.MkAnd(passed, _ctx.MkNot(holds));
                     _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried.Identity));
+                    _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], value.Location.Line));
                 }
                 passed = _ctx.MkAnd(passed, holds);
             }
@@ -2036,6 +2084,7 @@ internal sealed class SmtEncoder : IDisposable
                 case RejectStatement reject when _rejectionArms is not null && _channelFrames.Count > 0:
                     // The path leaves as the rejection; its value is never read.
                     _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
+                    _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
                     return null;
                 case IfStatement ifs:
                     // A returning guard's false branch is the rest of this
@@ -2051,15 +2100,23 @@ internal sealed class SmtEncoder : IDisposable
                     // Guard each branch's overflow obligations by its reachability
                     // condition so an unreachable branch's arithmetic can't refuse a
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
-                    _exprEncoder.PushPathGuard(bcond);
+                    var conditionLine = new[] { ifs.Condition.Location.Line };
+                    _exprEncoder.PushPathGuard(bcond, conditionLine);
                     Expr? thenE;
-                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType); }
+                    try
+                    {
+                        _exprEncoder.OutcomeEntered?.Invoke(
+                            OutcomeKey.At(ifs.Location, BranchSiteKind.If, 1), null, []);
+                        thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType);
+                    }
                     finally { _exprEncoder.PopPathGuard(); }
 
-                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond), conditionLine);
                     Expr? elseE;
                     try
                     {
+                        _exprEncoder.OutcomeEntered?.Invoke(
+                            OutcomeKey.At(ifs.Location, BranchSiteKind.If, 0), null, []);
                         elseE = ifs.ElseBlock is { } elseBlock
                             ? EncodeBlock(elseBlock, localEnv, resultBaseType)
                             : EncodeBlock(block, localEnv.Fork(), resultBaseType, index + 1);
@@ -2335,7 +2392,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             AssumeChecks(
                 callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources);
+                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources, callee.Name);
         }
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.
@@ -2377,12 +2434,14 @@ internal sealed class SmtEncoder : IDisposable
                 + "than reasoning about a fixed point, so it is not encoded");
         }
         Expr returned;
+        _inlinedCallees.Add(callee.Name);
         try
         {
             returned = EncodeFunctionBody(callee, callEnv);
         }
         finally
         {
+            _inlinedCallees.RemoveAt(_inlinedCallees.Count - 1);
             _inlining.Remove(callee.Name);
         }
 
@@ -2405,6 +2464,20 @@ internal sealed class SmtEncoder : IDisposable
     //
     // A binding that names no parameter keeps its written type. That is the
     // only case where the binding is the sole source.
+    /// <summary>
+    /// Tags an input with the name of its type's base, which every read off
+    /// the input looks up in this module. A base of another module that this
+    /// module's name gives to a declaration that does not read alike would
+    /// read that declaration's fields, equality or variants, so the input
+    /// refuses (<see cref="ModuleAnalysis.InputReadRefusal"/>, #1276, B9).
+    /// </summary>
+    private void SeedInputBaseType(Expr z3Const, TypeRef type)
+    {
+        if (_analysis.BindType(type) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
+            throw new EncoderUnknownException(reason);
+        _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
+    }
+
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
         var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);

@@ -20,6 +20,15 @@ namespace Trulic.Verification.Coverage;
 /// <c>branch="true"</c> with a <c>condition-coverage</c> summary. The
 /// document is deterministic — <c>timestamp</c> is fixed at 0 because the
 /// report is a pure function of the verification run.</para>
+///
+/// <para>Evidence (#1276): a line's <c>hits</c> counts the rows, the proven
+/// claims and the sampled claims that reach it, so a tool that reads only
+/// <c>hits</c> reads no false red; a line no row reaches carries
+/// <c>proven="true"</c> when a proof reaches it, else <c>sampled="true"</c>
+/// when a sample ran it. An outcome is covered when a row, a proof or a
+/// sample establishes it. A dead line (Z3 proves no input reaches it) is
+/// omitted, and a dead outcome is in neither <c>branches-valid</c> nor a
+/// line's <c>condition-coverage</c>.</para>
 /// </summary>
 public static class CoberturaExporter
 {
@@ -35,7 +44,7 @@ public static class CoberturaExporter
                 .Select(g => BuildPackage(g.Key, [.. g], sourcesRoot)));
 
         var (lineRate, branchRate, linesCovered, linesValid, branchesCovered, branchesValid) =
-            Tally(functions.SelectMany(f => f.Lines));
+            Tally(functions.SelectMany(Reported));
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),
@@ -57,7 +66,7 @@ public static class CoberturaExporter
 
     private static XElement BuildPackage(string moduleName, IReadOnlyList<FunctionCoverage> functions, string sourcesRoot)
     {
-        var (lineRate, branchRate, _, _, _, _) = Tally(functions.SelectMany(f => f.Lines));
+        var (lineRate, branchRate, _, _, _, _) = Tally(functions.SelectMany(Reported));
         return new XElement("package",
             new XAttribute("name", moduleName),
             new XAttribute("line-rate", Rate(lineRate)),
@@ -71,7 +80,7 @@ public static class CoberturaExporter
 
     private static XElement BuildClass(FunctionCoverage fn, string sourcesRoot)
     {
-        var (lineRate, branchRate, _, _, _, _) = Tally(fn.Lines);
+        var (lineRate, branchRate, _, _, _, _) = Tally(Reported(fn));
         return new XElement("class",
             new XAttribute("name", fn.Target),
             new XAttribute("filename", Relativize(fn.SourceFile, sourcesRoot)),
@@ -79,24 +88,33 @@ public static class CoberturaExporter
             new XAttribute("branch-rate", Rate(branchRate)),
             new XAttribute("complexity", 0),
             new XElement("methods"),
-            new XElement("lines", fn.Lines.Select(BuildLine)));
+            new XElement("lines", Reported(fn).Select(BuildLine)));
     }
+
+    /// <summary>The lines the report states: every line but a dead one.</summary>
+    private static IEnumerable<LineCoverage> Reported(FunctionCoverage fn) =>
+        fn.Lines.Where(l => l.Evidence != CoverageEvidence.Dead);
+
+    private static int Hits(LineCoverage line) => line.Hits + line.ProofHits + line.SampledHits;
 
     private static XElement BuildLine(LineCoverage line)
     {
         var element = new XElement("line",
             new XAttribute("number", line.Line),
-            new XAttribute("hits", line.Hits),
+            new XAttribute("hits", Hits(line)),
             new XAttribute("branch", line.IsBranchLine ? "true" : "false"));
         if (line.IsBranchLine)
         {
-            var percent = line.TotalOutcomes == 0
-                ? 0
-                : (int)(100L * line.CoveredOutcomes / line.TotalOutcomes);
+            var credited = line.CreditedOutcomes;
+            var percent = (int)(100L * credited / line.TotalOutcomes);
             element.Add(new XAttribute(
                 "condition-coverage",
-                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({line.CoveredOutcomes.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
+                $"{percent.ToString(CultureInfo.InvariantCulture)}% ({credited.ToString(CultureInfo.InvariantCulture)}/{line.TotalOutcomes.ToString(CultureInfo.InvariantCulture)})"));
         }
+        if (line.Evidence == CoverageEvidence.ByProofOnly)
+            element.Add(new XAttribute("proven", "true"));
+        else if (line.Evidence == CoverageEvidence.SampledOnly)
+            element.Add(new XAttribute("sampled", "true"));
         return element;
     }
 
@@ -107,9 +125,9 @@ public static class CoberturaExporter
         foreach (var line in lines)
         {
             linesValid++;
-            if (line.Hits > 0) linesCovered++;
+            if (Hits(line) > 0) linesCovered++;
             branchesValid += line.TotalOutcomes;
-            branchesCovered += line.CoveredOutcomes;
+            branchesCovered += line.CreditedOutcomes;
         }
         // An empty report (or one with no decisions) rates 1.0: nothing was
         // required, so nothing is uncovered — mirrors dotnet-coverage.

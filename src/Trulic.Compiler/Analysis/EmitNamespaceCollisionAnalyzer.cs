@@ -42,7 +42,7 @@ public static class EmitNamespaceCollisionAnalyzer
         var diagnostics = new List<ModuleDiagnostic>();
 
         foreach (var module in modules)
-            ReportWithinModule(module, EmitNamespaceResolver.Resolve(module, config), diagnostics);
+            ReportWithinModule(module, modules, EmitNamespaceResolver.Resolve(module, config), diagnostics);
 
         foreach (var namespaceGroup in modules
             .GroupBy(m => EmitNamespaceResolver.Resolve(m, config), StringComparer.Ordinal))
@@ -53,7 +53,7 @@ public static class EmitNamespaceCollisionAnalyzer
 
             var emitted = new List<EmittedType>();
             foreach (var module in cohabitants)
-                CollectEmittedTypeNames(module, emitted);
+                CollectEmittedTypeNames(module, emitted, modules);
 
             foreach (var nameGroup in emitted.GroupBy(e => e.Name, StringComparer.Ordinal))
             {
@@ -96,10 +96,11 @@ public static class EmitNamespaceCollisionAnalyzer
     /// each declaration involved. Two declarations of one name are the symbol
     /// table's TRULIC2003 already and are left to it.
     /// </summary>
-    private static void ReportWithinModule(ModuleDecl module, string emitNamespace, List<ModuleDiagnostic> diagnostics)
+    private static void ReportWithinModule(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, string emitNamespace, List<ModuleDiagnostic> diagnostics)
     {
         var emitted = new List<EmittedType>();
-        CollectEmittedTypeNames(module, emitted);
+        CollectEmittedTypeNames(module, emitted, modules);
         foreach (var group in emitted.GroupBy(e => (e.Name, e.Arity)))
         {
             var entries = group.ToList();
@@ -123,8 +124,11 @@ public static class EmitNamespaceCollisionAnalyzer
     /// Collects what each declaration actually lands in C# as, using the same
     /// <see cref="EmittedTypeNames"/> helpers the emitters themselves use —
     /// detection and emission share one set of naming rules by construction.
+    /// <paramref name="modules"/> is the program the module is emitted in
+    /// (the module alone when null); the manifest's own predicate reads it.
     /// </summary>
-    internal static void CollectEmittedTypeNames(ModuleDecl module, List<EmittedType> emitted)
+    internal static void CollectEmittedTypeNames(
+        ModuleDecl module, List<EmittedType> emitted, IReadOnlyList<ModuleDecl>? modules = null)
     {
         foreach (var decl in module.Declarations)
         {
@@ -193,11 +197,12 @@ public static class EmitNamespaceCollisionAnalyzer
         }
 
         // ManifestEmitter emits one __TrulicVerificationManifest class into
-        // {emitNamespace}.Verification per module that has verify blocks. Two
+        // {emitNamespace}.Verification per module that has verify blocks
+        // (rows or claims) or an example the build reads. Two
         // co-located modules that both verify therefore collide on it even
         // when every declared type name is disjoint. Tracked under its
         // sub-namespace-qualified name so the diagnostic reads accurately.
-        if (EmitsVerificationManifest(module))
+        if (ManifestEmitter.EmitsManifest(module, modules ?? [module]))
         {
             emitted.Add(new EmittedType(
                 EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
@@ -237,29 +242,5 @@ public static class EmitNamespaceCollisionAnalyzer
             .OfType<FunctionDecl>()
             .Where(f => f.Kind != FunctionKind.Extern)
             .Any(f => f.Params.Any(p => aliasNames.Contains(p.Type.Name)));
-    }
-
-    /// <summary>
-    /// Mirrors <c>ManifestEmitter</c>'s emission predicate: a manifest exists
-    /// iff the module has at least one verify block on a function, on a
-    /// shape/entity/union transitions block.
-    /// </summary>
-    private static bool EmitsVerificationManifest(ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var hasVerify = decl switch
-            {
-                FunctionDecl f => f.VerifyBlocks.Count > 0,
-                TypeAliasDecl a => a.VerifyBlocks.Count > 0,
-                ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
-                EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
-                UnionDecl u => u.Transitions is { VerifyBlocks.Count: > 0 },
-                _ => false,
-            };
-            if (hasVerify)
-                return true;
-        }
-        return false;
     }
 }

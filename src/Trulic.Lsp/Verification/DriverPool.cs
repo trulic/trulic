@@ -41,6 +41,7 @@ internal sealed class DriverPool : IDisposable
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
     private readonly Action<string, IReadOnlyList<CompilerDiagnostic>> _publishRunDiagnostics;
+    private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private readonly Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver> _driverFactory;
 
     // Serialises topology mutation (Reconcile) and shard-map reads/routing.
@@ -72,9 +73,12 @@ internal sealed class DriverPool : IDisposable
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<CompilerDiagnostic>> publishRunDiagnostics,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? driverFactory = null,
-        bool collectProofEvidence = false)
+        bool collectProofEvidence = false,
+        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null)
     {
+        _publishDeadOutcomes = publishDeadOutcomes ?? (static _ => { });
         var count = maxParallelSmt ?? VerificationScheduler.DefaultWorkerCount;
         if (count <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxParallelSmt), "must be positive");
@@ -86,8 +90,11 @@ internal sealed class DriverPool : IDisposable
         _publishRunDiagnostics = publishRunDiagnostics;
         // Default: real warm-state drivers sharing the CLI proof cache. Tests
         // inject a fake to drive the concurrency / disposal paths deterministically.
+        // Each driver reads the project's severity overrides at every run, so
+        // a lowered error does not stop live verification (#1276).
         _driverFactory = driverFactory ?? (modules => IncrementalDriver.Create(
-            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence));
+            modules, cacheRoot: _cacheRoot, collectProofEvidence: _collectProofEvidence,
+            configuredSeverities: configuredSeverities));
     }
 
     /// <summary>
@@ -128,6 +135,42 @@ internal sealed class DriverPool : IDisposable
         // path) so a slow-cancelling discharge can't freeze edit routing.
         DisposeOffLock(superseded);
         return scheduler.ApplyEditAsync(editedFile, editedModule, cancellationToken);
+    }
+
+    /// <summary>
+    /// Run every entry of every live shard again, each through its own
+    /// scheduler (<see cref="VerificationScheduler.ExecuteAllAsync"/>), over
+    /// the modules its driver holds now. A <c>trulic.json</c> reload changes
+    /// which errors stop a run (#1276) without changing any Logic Hash, so no
+    /// entry would re-dispatch on its own. Nothing is retired and no module
+    /// is replayed (pass-8 review B13): replaying a snapshot taken before the
+    /// run applied an older module over an edit made meanwhile, re-added a
+    /// file closed meanwhile, and retiring disposed shards an edit was using.
+    /// A shard an edit supersedes meanwhile is skipped: its successor ran
+    /// every entry when it was built.
+    /// </summary>
+    public Task ExecuteAllAsync(CancellationToken cancellationToken)
+    {
+        List<VerificationScheduler> live;
+        lock (_poolLock)
+            live = _shards.Values.Select(s => s.Scheduler).ToList();
+        return Task.WhenAll(live.Select(scheduler => ExecuteAllOfAsync(scheduler, cancellationToken)));
+    }
+
+    private static async Task ExecuteAllOfAsync(VerificationScheduler scheduler, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await scheduler.ExecuteAllAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Superseded meanwhile; its successor ran every entry.
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Superseded meanwhile: its disposal cancelled the run.
+        }
     }
 
     /// <summary>
@@ -223,7 +266,8 @@ internal sealed class DriverPool : IDisposable
             publishDecoration: _publishDecoration,
             publishResult: _publishResult,
             publishRunDiagnostics: (file, diags) => _publishRunDiagnostics(file, diags),
-            sharedWorkerPool: _smtPool);
+            sharedWorkerPool: _smtPool,
+            publishDeadOutcomes: reports => _publishDeadOutcomes(reports));
         var memberFiles = new HashSet<string>(
             component.Members.Select(m => m.FilePath), StringComparer.Ordinal);
         return new Shard(scheduler, memberFiles);

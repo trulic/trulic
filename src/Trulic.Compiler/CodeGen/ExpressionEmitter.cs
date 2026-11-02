@@ -174,8 +174,7 @@ public static partial class ExpressionEmitter
         // Allocated before the leaves so any decision nested inside a leaf
         // gets a larger id, matching the if / match / table convention.
         var guardBranchId = NextBranchId();
-        var leaves = new List<AstNode>();
-        CollectGuardLeaves(guard, leaves);
+        var leaves = GuardLeaves(guard);
         BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, BranchSiteKind.Guard, guard.Location,
         [
             .. leaves.SelectMany((leaf, i) => new[]
@@ -197,6 +196,13 @@ public static partial class ExpressionEmitter
     /// decomposition — a boolean operator under a <c>!</c> or inside a call
     /// argument is a leaf to both.
     /// </summary>
+    internal static List<AstNode> GuardLeaves(AstNode guard)
+    {
+        var leaves = new List<AstNode>();
+        CollectGuardLeaves(guard, leaves);
+        return leaves;
+    }
+
     private static void CollectGuardLeaves(AstNode node, List<AstNode> leaves)
     {
         if (node is BinaryExpr { Operator: "&&" or "||" } bin)

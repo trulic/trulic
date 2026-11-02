@@ -353,12 +353,16 @@ public static class FunctionEmitter
     {
         // #42 branch instrumentation: enabled for any function with verify
         // blocks (a function under verification, where trace fingerprinting
-        // matters). Inside a project emission (CodeGenPipeline.EmitProject)
+        // matters). A `verify … forall` claim is a verify block as a row is:
+        // a function verified only by claims needs its decisions tabled too,
+        // or coverage cannot keep a claim's proof or sample credit per
+        // outcome and credits every line of the body instead (#1276, Codex
+        // 4430721018). Inside a project emission (CodeGenPipeline.EmitProject)
         // the id counter runs continuously so ids are unique project-wide —
         // required for coverage attribution when instrumented functions call
         // each other. Outside a session (direct emission, tests) ids stay
         // stable 0-based per function.
-        var trackBranches = decl.VerifyBlocks.Count > 0 && decl.Body is not null;
+        var trackBranches = (decl.VerifyBlocks.Count > 0 || decl.ForallBlocks.Count > 0) && decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
             ExpressionEmitter.ResetBranchCounter();

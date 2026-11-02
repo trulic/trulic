@@ -93,10 +93,15 @@ internal static class DocsOutput
         string? FileOf(string moduleName) =>
             run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(system.Directory, path) : null;
 
+        // At the severity trulic.json gives it, as every other diagnostic of
+        // the build is printed and counted: a raised one fails the build, a
+        // silenced one is not printed (#1276 pass 8, N15).
         void Report(Diagnostic diagnostic, string? file)
         {
-            DiagnosticOutput.WriteDiagnosticLine(diagnostic, file);
-            if (diagnostic.Severity == DiagnosticSeverity.Error)
+            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var configured))
+                return;
+            DiagnosticOutput.WriteDiagnosticLine(configured, file);
+            if (configured.Severity == DiagnosticSeverity.Error)
                 errors++;
         }
 

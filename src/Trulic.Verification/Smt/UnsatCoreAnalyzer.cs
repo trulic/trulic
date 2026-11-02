@@ -18,6 +18,32 @@ internal readonly record struct UnsatCoreObligation(
 
 internal static class UnsatCoreAnalyzer
 {
+    /// <summary>
+    /// Re-checks a question whose UNSAT verdict is already known, with each
+    /// of <paramref name="tracked"/> tracked, and returns the labels of the
+    /// terms the unsat core holds. Null when the question is not UNSAT. The
+    /// dead-outcome rule (#1276) uses it to name why an outcome is dead, after
+    /// <c>OutcomeReachability</c> proved it dead with no tracking.
+    /// </summary>
+    public static List<TLabel>? Core<TLabel>(
+        Context context,
+        IEnumerable<BoolExpr> asserted,
+        IReadOnlyList<(BoolExpr Term, TLabel Label)> tracked)
+    {
+        using var solver = SolverBounds.NewSolver(context);
+        foreach (var term in asserted) solver.Assert(term);
+        var literals = new List<(BoolExpr Literal, TLabel Label)>(tracked.Count);
+        foreach (var (term, label) in tracked)
+        {
+            var literal = (BoolExpr)context.MkFreshConst("core_reach", context.BoolSort);
+            solver.Track(term, literal);
+            literals.Add((literal, label));
+        }
+        if (solver.Check() != Status.UNSATISFIABLE) return null;
+        var coreNames = solver.UnsatCore.ToHashSet(StringComparer.Ordinal);
+        return [.. literals.Where(x => coreNames.Contains(x.Literal.ToString())).Select(x => x.Label)];
+    }
+
     public static List<ProofObligationEvidence>? Analyze(
         Context context,
         IReadOnlyList<BoolExpr> globalAssumptions,

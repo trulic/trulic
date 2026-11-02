@@ -895,8 +895,8 @@
       "Rows": "d64e05227c74fb29"
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable": {
-      "Logic": "c148e04961121a26",
-      "Rows": "6f3f2d8b2e393bdf"
+      "Logic": "3bd2479dcfab9ca7",
+      "Rows": "a6262b51ee69a986"
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect": {
       "Logic": "ff4ca644b425f8e6",
@@ -941,6 +941,14 @@
     "Trulic.Lsp.LspPolicy.SymbolRendering": {
       "Logic": "3184c35945dc320f",
       "Rows": "579fdc71438cc72e"
+    },
+    "Trulic.Verification.CoveragePolicy.EvidenceOf": {
+      "Logic": "43dc0ddfc1ce17d3",
+      "Rows": "8fbfdef93c946bf8"
+    },
+    "Trulic.Verification.CoveragePolicy.OutcomeEvidence": {
+      "Logic": "7f0e645851108590",
+      "Rows": "8fbfdef93c946bf8"
     },
     "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
       "Logic": "62f26549bc1c3aca",

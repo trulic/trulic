@@ -666,7 +666,9 @@ pure F(q: {slot}, extra: {slot}): {slot}
         // Direction 2 — every binding site reaches the seam, counted so a site
         // that stops calling it is caught rather than absorbed by its siblings.
         // Two forall/parameter const sites in DischargeInternal, the row-input
-        // tuple in EncodeAssertion, the callee argument in EncodeCall.
+        // tuple in EncodeAssertion, the callee argument in EncodeCall, and the
+        // outcome questions' input const and row-input tuple in EncodeOutcomes
+        // (#1276).
         var bind = typeof(SmtEncoder).GetMethod("BindIntoSlot",
             BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(bind);
@@ -677,6 +679,7 @@ pure F(q: {slot}, extra: {slot}): {slot}
                 ["DischargeInternal"] = 2,
                 ["EncodeAssertion"] = 1,
                 ["EncodeCall"] = 1,
+                ["EncodeOutcomes"] = 2,
             },
             CallSiteCounts(bind!));
     }

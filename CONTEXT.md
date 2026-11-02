@@ -151,6 +151,14 @@ The badge of a forall claim Z3 discharged over the whole domain, defect-freedom 
 **Sampled(N)**:
 The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
+**Evidence** (of a decision outcome):
+What establishes that a decision outcome of a body is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
+_Avoid_: coverage percentage, proof coverage.
+
+**Dead outcome**:
+A decision outcome Z3 proves no legal input reaches, given the function's `check`s, its parameters' alias checks, the `check`s of a shape or entity parameter's type (or of the record its alias names), the conditions on the path, the `check`s of the functions it calls before the outcome and the earlier rejections that did not fire: dead code, reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide is not dead; it stays an outcome a row owes.
+_Avoid_: unreachable branch (unqualified), unused arm.
+
 **Domain pattern** (also **template**):
 A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project via `trulic init --pattern <name>` and owned by the adopter from the moment of copy. Safe because verification travels with the source: the copy carries its checks, verify rows, and proofs, discharged by the adopter's own build. Distinct from the **stdlib**, which contains only what users cannot author (extern modules). See ADR-0015.
 _Avoid_: stdlib module, library, snippet.

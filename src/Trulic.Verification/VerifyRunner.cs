@@ -179,10 +179,22 @@ public static class VerifyRunner
 
         IReadOnlyList<SkippedClaim> skippedClaims = Array.Empty<SkippedClaim>();
         AnalysisResult? analysisResult = null;
+        IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> claimOutcomes =
+            new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
+        IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> deadOutcomes =
+            new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+
+        // Set once the execution stage ran the program (#1276 pass 8, B12):
+        // a run that carries verify rows or claims and never reached this is
+        // one nothing ran in, whatever the diagnostics now say.
+        var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
             {
+                Config = config,
+                StoppedBeforeRunning = StoppedBeforeRunning(
+                    execute, parsedModules.Any(m => ManifestEmitter.EmitsManifest(m, parsedModules)), executed),
                 ModuleDiagnostics = moduleDiagnostics,
                 ModuleFiles = moduleFiles,
                 Modules = parsedModules,
@@ -190,6 +202,8 @@ public static class VerifyRunner
                 BranchTables = branchTables,
                 SkippedClaims = skippedClaims,
                 Analysis = analysisResult,
+                ClaimOutcomes = claimOutcomes,
+                DeadOutcomes = deadOutcomes,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
@@ -235,8 +249,13 @@ public static class VerifyRunner
                 moduleFiles[parsedModules[i].Name] = modulePaths[i];
         }
         // A test seam stops here: the CLI's tests render docs without running
-        // the claims, which no public option offers.
-        if (HasErrors(diagnostics) || !execute) return MakeRun(Array.Empty<VerificationResult>());
+        // the claims, which no public option offers. The gate reads each
+        // error at the severity trulic.json gives it (#1276): a lowered or
+        // silenced code does not stop the run, so a project that lowers
+        // TRULIC3001 still runs its other rows and fails on a wrong one. The
+        // run's Diagnostics stay as analysis reported them; every consumer
+        // applies the overrides to what it prints.
+        if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Phases 3–6 are the promoted ExecutionStage (ADR-0019 §Layout):
         // emit C# (domain + manifests + extern impl ingest, ADR-0005),
@@ -254,8 +273,9 @@ public static class VerifyRunner
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc));
         branchTables = fragment.BranchTables;
         AddDiagnostics(null, fragment.Diagnostics);
-        if (!fragment.Executed || HasErrors(diagnostics))
+        if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
+        executed = true;
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
 
@@ -265,6 +285,15 @@ public static class VerifyRunner
         // execution traces (#42, ADR-0002). Without this step a function
         // satisfies the static check with N identical rows.
         AddDiagnostics(null, TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
+
+        // Phase 7b: the dead-outcome rule (TRULIC3022, #1276). An outcome a
+        // row took is reachable, so only the untaken ones are asked of Z3.
+        var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
+        var deadOutput = DeadOutcomeRule.Run(
+            parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken: cancellationToken);
+        deadOutcomes = deadOutput.Dead;
+        AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
+            new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
 
         // Phase 8: Property-based verification (#200, #268). Walk every
         // `verify … forall` attached to a function and discharge it
@@ -277,7 +306,6 @@ public static class VerifyRunner
         // seeds the sampler reproducibly; it is computed even when
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
-        var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
         // A function whose own verify row failed skips its proofs and
         // conjectures (Q48): the row already fails the run. An Unverified row
@@ -301,6 +329,7 @@ public static class VerifyRunner
                 cancellationToken: cancellationToken);
         cache?.Flush();
         skippedClaims = propertyOutput.Skipped;
+        claimOutcomes = propertyOutput.ClaimOutcomes;
         AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
         {
@@ -633,10 +662,37 @@ public static class VerifyRunner
             // Qualify with TargetFunction (Module.Function) so two modules
             // can each host a `forall_MyFn_MyClaim` without one overwriting
             // the other.
-            var key = $"{r.TargetFunction}::{r.EntryName}";
-            map[key] = r;
+            map[VerifyRun.ClaimKey(r.TargetFunction, r.EntryName)] = r;
         }
         return map;
+    }
+
+    /// <summary>
+    /// The outcomes the executed verify rows took, by the target whose body
+    /// holds each (a row of one function takes its callees' outcomes too),
+    /// joined to the emitted branch table by branch id.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> OutcomesTakenByRows(
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables)
+    {
+        var siteById = new Dictionary<int, (string Target, Trulic.Compiler.CodeGen.EmittedBranchSite Site)>();
+        foreach (var (target, sites) in branchTables)
+            foreach (var site in sites)
+                siteById[site.BranchId] = (target, site);
+        var taken = new Dictionary<string, HashSet<Coverage.OutcomeKey>>(StringComparer.Ordinal);
+        foreach (var row in results)
+        {
+            if (row.BranchPath is null) continue;
+            foreach (var step in row.BranchPath)
+            {
+                if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
+                if (!taken.TryGetValue(at.Target, out var set))
+                    taken[at.Target] = set = new HashSet<Coverage.OutcomeKey>();
+                set.Add(Coverage.OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+            }
+        }
+        return taken.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<Coverage.OutcomeKey>)kv.Value, StringComparer.Ordinal);
     }
 
     /// <summary>The functions (<c>Module.Function</c>) with a verify row that failed.</summary>
@@ -655,8 +711,21 @@ public static class VerifyRunner
         return failed;
     }
 
-    private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
-        VerificationPipeline.HasErrors(diagnostics);
+    /// <summary>
+    /// Whether a run stopped before it ran anything it carries: execution
+    /// was asked for, the program carries a verify row or claim, and the
+    /// execution stage did not run it. Such a run proves nothing (#1276
+    /// pass 8, B12). What stops a run is an error the project leaves one,
+    /// and a code that means nothing could run is locked
+    /// (<see cref="Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride"/>),
+    /// so the build rejects every such run on its diagnostics.
+    /// </summary>
+    public static bool StoppedBeforeRunning(bool executionAsked, bool carriesVerifications, bool executed) =>
+        executionAsked && carriesVerifications && !executed;
+
+    private static bool HasErrors(
+        IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        VerificationPipeline.StopTheRun(diagnostics, config);
 
     private sealed class ObserverScope(Action onDispose) : IDisposable
     {

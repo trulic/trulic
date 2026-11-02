@@ -62,11 +62,55 @@ public sealed record VerifyRun(
     public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
 
     /// <summary>
-    /// True when any compiler error or verification failure/unverified
-    /// state is present. Drives <c>trulic compile</c>'s exit code.
+    /// The body outcomes each <c>verify … forall</c> claim credits, keyed by
+    /// <see cref="ClaimKey"/>
+    /// (<see cref="Smt.ProofConjectureDispatcher.Output.ClaimOutcomes"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<Coverage.OutcomeKey>> ClaimOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
+
+    /// <summary>
+    /// The key that names one claim across the run,
+    /// <c>TargetFunction::EntryName</c>: the target (<c>Module.Function</c>)
+    /// qualifies the entry, so two modules can each host a claim of one
+    /// entry name. Every writer and reader of a claim-keyed map builds it here.
+    /// </summary>
+    public static string ClaimKey(string targetFunction, string entryName) =>
+        $"{targetFunction}::{entryName}";
+
+    /// <summary>
+    /// Every decision outcome Z3 proved no legal input reaches, by target
+    /// (<c>Module.Function</c>), nested ones included
+    /// (<see cref="DeadOutcomeRule.Output.Dead"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> DeadOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+
+    /// <summary>
+    /// True when the run was asked to execute, the program carries a verify
+    /// row or claim, and nothing of it ran
+    /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). Such a run always
+    /// holds an error the build rejects, so its
+    /// <see cref="HasFailures"/> is true and <c>trulic compile</c> aborts it.
+    /// </summary>
+    public bool StoppedBeforeRunning { get; init; }
+
+    /// <summary>
+    /// The project configuration the run was made under, whose
+    /// <c>diagnostics</c> overrides give each diagnostic the severity the
+    /// build judges it at. Null for a run made without one.
+    /// </summary>
+    public Trulic.Compiler.Config.TrulicProjectConfig? Config { get; init; }
+
+    /// <summary>
+    /// True when the build rejects a diagnostic of the run at the severity
+    /// <see cref="Config"/> gives it (a lowered error is no failure, a warning
+    /// the project raises to an error is one; #1276 pass 8), or a result is
+    /// Failed or Unverified. <c>trulic compile</c> counts the same
+    /// diagnostics, then applies <c>verify.failOn</c> to the states.
     /// </summary>
     public bool HasFailures =>
-        Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
+        Internal.VerificationPipeline.TheBuildRejects(Diagnostics, Config) ||
         Results.Any(r => r.State is VerificationState.Failed or VerificationState.Unverified);
 
     /// <summary>Count of results in each four-state category.</summary>

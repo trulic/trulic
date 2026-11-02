@@ -1,0 +1,468 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Testing;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// The dead-outcome rule (#1276, TRULIC3022) through the whole pipeline: an
+/// outcome Z3 proves no legal input reaches is reported once, at the
+/// outermost dead outcome, with what made it dead; an outcome Z3 cannot
+/// decide, or one some input reaches, is never reported. Each case pins the
+/// whole diagnostic.
+/// </summary>
+public sealed class DeadOutcomeRuleTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("trulic-dead-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private VerifyRun Run(string source)
+    {
+        var path = Path.Combine(_dir, "Dead.trulic");
+        File.WriteAllText(path, source);
+        return VerifyRunner.RunFiles([path]);
+    }
+
+    /// <summary>Every TRULIC3022 diagnostic of the run, whole, one per line.</summary>
+    private static string Dead(VerifyRun run) => string.Join("\n", run.Diagnostics
+        .Where(d => d.Code == DiagnosticCodes.UnreachableOutcome)
+        .Select(d => $"{d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message} | {d.Help}"));
+
+    private static string Lines(params string[] lines) => string.Join("\n", lines);
+
+    internal const string DeadElseSource = """
+        module Test.Dead
+
+        pure Sign(n: Integer): Integer
+          verify "signs" {
+            (-3) == -1
+            (4) == 1
+          }
+        {
+          if (n < 0) {
+            return -1;
+          } else {
+            if (n >= 0) {
+              return 1;
+            } else {
+              return 0;
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ElseTheGuardsExclude_IsReported_WithTheConditionsThatExcludeIt()
+    {
+        Assert.Equal(
+            Lines(
+                "Error 14:12 Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
+            ),
+            Dead(Run(DeadElseSource)));
+    }
+
+    [Fact]
+    public void TwoFunctionsOfOneName_AreLeftOut_AndTheRestAreAsked()
+    {
+        // A module mid-edit can declare a name twice. A finding names its
+        // function by name, so neither `Sign` can be told apart: both are
+        // left out, and `Other` is still asked.
+        var sign = DeadElseSource["module Test.Dead\n".Length..];
+        var module = Compiler.Syntax.TrulicParser.Parse(
+            "module Test.Dead\n" + sign + "\n" + sign + "\n" + sign.Replace("Sign", "Other", StringComparison.Ordinal));
+
+        var output = DeadOutcomeRule.Run([module]);
+
+        Assert.Equal(
+            ["Other: else branch (line 48) is unreachable: the conditions on lines 43 and 46 leave no input for it. Remove it."],
+            output.Findings.Select(f => f.Diagnostic.Message));
+        Assert.Equal(["Test.Dead.Other"], output.Dead.Keys);
+    }
+
+    [Fact]
+    public void ThenACalleesCheckExcludes_IsReported_NamingTheCalleesCheck()
+    {
+        // `Id` rejects a negative input through its own check, so where
+        // `Id(n)` returns, `Id(n) < 0` is false: the condition and Id's check
+        // together leave no input for the then side.
+        var run = Run("""
+            module Test.Dead
+
+            error E {
+              Negative
+            }
+
+            pure Id(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Negative
+              verify "id" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "f" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
+            {
+              if (Id(n) < 0) {
+                return 1;
+              }
+              return 2;
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 25:18 F: then branch (line 25) is unreachable: the condition on line 25 and the check of `Id` on line 9 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `F` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void ThenACalleesRejectionExcludes_IsReported_NamingTheRejection()
+    {
+        // `G` rejects a negative input in its body, so where `G(n)` returns,
+        // `G(n) < 0` is false: the condition and the rejection in `G`
+        // together leave no input for the then side.
+        var run = Run("""
+            module Test.Dead
+
+            error E {
+              Negative
+            }
+
+            pure G(n: Integer): Integer
+              rejects E
+              verify "g" {
+                (1) == 1
+                (-1) rejects E.Negative
+              }
+            {
+              if (n < 0) {
+                reject E.Negative;
+              }
+              return n;
+            }
+
+            pure H(n: Integer): Integer
+              rejects E
+              verify "h" {
+                (1) == 2
+                (-1) rejects E.Negative
+              }
+            {
+              if (G(n) < 0) {
+                return 1;
+              }
+              return 2;
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 27:17 H: then branch (line 27) is unreachable: the condition on line 27 and the rejection in `G` on line 15 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `H` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void ElseSomeInputReaches_IsNotReported()
+    {
+        // The rows take only the then side of the inner `if`; `n == 0` takes
+        // the else, so it is an untaken outcome, not a dead one.
+        Assert.Equal("", Dead(Run(DeadElseSource.Replace("if (n >= 0)", "if (n > 0)", StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public void CodeInsideADeadBranch_IsReportedOnce_AtTheBranch()
+    {
+        var run = Run("""
+            module Test.Dead
+
+            pure Sign(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+                if (n < 0) {
+                  if (n > 5) {
+                    return 7;
+                  }
+                  return 0;
+                }
+                return 1;
+              }
+            }
+            """);
+
+        Assert.Equal(
+            Lines(
+                "Error 12:16 Sign: then branch (line 12) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void ArmTheEarlierArmsCover_IsReported()
+    {
+        var run = Run("""
+            module Test.Dead
+
+            pure Size(n: Integer): Integer
+              verify "sizes" {
+                (12) == 2
+                (3) == 1
+              }
+            {
+              return match n {
+                _ when n >= 10 => 2
+                _ when n < 10 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        // The false side of the second guard is dead too: an input that
+        // reaches it fails the first guard, so it is below 10.
+        Assert.Equal(
+            Lines(
+                "Error 11:12 Size: guard condition (line 11) is always true: the conditions on lines 10 and 11 leave no input that makes it false. Remove it."
+                + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it.",
+                "Error 12:5 Size: match arm 3 (line 12) is unreachable: the conditions on lines 10 and 11 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Size` reaches this code; a verify row cannot take it."
+            ),
+            Dead(run));
+    }
+
+    [Fact]
+    public void OutcomeZ3CannotDecide_IsNotReported()
+    {
+        // Relational match patterns are outside the encoder: the last arm is
+        // unreachable, but Z3 is never asked, so it stays an obligation.
+        var run = Run("""
+            module Test.Dead
+
+            pure Size(n: Integer): String
+              verify "sizes" {
+                (12) == "big"
+                (3) == "small"
+              }
+            {
+              return match n {
+                >= 10 => "big"
+                < 10 => "small"
+                _ => "never"
+              };
+            }
+            """);
+
+        Assert.Equal("", Dead(run));
+    }
+
+    [Fact]
+    public void RenderedMessage_MatchesSnapshot()
+    {
+        var run = Run(DeadElseSource);
+        var diagnostics = run.Diagnostics.Where(d => d.Code == DiagnosticCodes.UnreachableOutcome).ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(diagnostics, DeadElseSource, "verification-unreachable-outcome.trulic");
+
+        GoldenFile.AssertMatches(
+            Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Diagnostics",
+                "MessageSnapshots", "verification-unreachable-outcome.snap"),
+            rendered,
+            "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
+    }
+
+    /// <summary>Each finding's span, from its diagnostic's location to the
+    /// end of the dead code, with the text it covers, one per line.</summary>
+    private static string Spans(string source)
+    {
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+        string Text(Compiler.Ast.SourceLocation from, Compiler.Ast.SourceLocation? to)
+        {
+            if (to is null) return "(no end)";
+            var covered = new System.Collections.Generic.List<string>();
+            for (var line = from.Line; line <= to.Line; line++)
+            {
+                var text = lines[line - 1];
+                var start = line == from.Line ? from.Column - 1 : 0;
+                var end = line == to.Line ? to.Column - 1 : text.Length;
+                covered.Add(text[start..end].Trim());
+            }
+            return string.Join(" ", covered.Where(c => c.Length > 0));
+        }
+        return string.Join("\n", DeadOutcomeRule.Run([module]).Findings.Select(f =>
+            $"{f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column}-{f.End?.Line}:{f.End?.Column} "
+            + Text(f.Diagnostic.Location, f.End)));
+    }
+
+    [Fact]
+    public void AFindingSpansTheWholeDeadOutcome_ForEachKindOfOutcome()
+    {
+        // The editor greys this span (#1276): the else body, the then body,
+        // the code after an `if` to the end of its block, the match arm, and
+        // the guard condition.
+        Assert.Equal(
+            Lines(
+                "14:12-16:6 { return 0; }",
+                "12:16-17:6 { if (n > 5) { return 7; } return 0; }",
+                "15:3-16:1 return 0;",
+                "11:12-11:18 n < 10",
+                "12:5-12:11 _ => 0"),
+            string.Join("\n",
+                Spans(DeadElseSource),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      } else {
+                        if (n < 0) {
+                          if (n > 5) {
+                            return 7;
+                          }
+                          return 0;
+                        }
+                        return 1;
+                      }
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      }
+                      if (n >= 0) {
+                        return 1;
+                      }
+                      return 0;
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Size(n: Integer): Integer
+                      verify "sizes" {
+                        (12) == 2
+                        (3) == 1
+                      }
+                    {
+                      return match n {
+                        _ when n >= 10 => 2
+                        _ when n < 10 => 1
+                        _ => 0
+                      };
+                    }
+                    """)));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ACancelledRun_StopsTheQueryItHasInFlight()
+    {
+        // Copilot r4439292429: the rule set no execution-cancellation scope,
+        // and a solver reads its token from that scope, so a cancelled run
+        // waited out the query it had in flight. Each query here takes ten
+        // seconds before it starts; the cancelled run ends well before one.
+        using var started = new System.Threading.ManualResetEventSlim();
+        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var observer = Trulic.Verification.Smt.SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        var module = Compiler.Syntax.TrulicParser.Parse(DeadElseSource);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var run = System.Threading.Tasks.Task.Run(() => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the run took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public void ARecordsScopedRejection_AndItsCheck_RuleOutWhatTheyExclude()
+    {
+        // #1286's scoped error members (`Account.Negative`): a rejection of
+        // one, and the check that declares it, each make an outcome dead, as
+        // a module-level error's do.
+        Assert.Equal(
+            Lines(
+                "Error 19:21 Open: then branch (line 19) is unreachable: the conditions on lines 16 and 19 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Open` reaches this code; a verify row cannot take it.",
+                "Error 30:22 Held: then branch (line 30) is unreachable: the condition on line 30 and the checks of `Account` leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Held` reaches this code; a verify row cannot take it."),
+            Dead(Run("""
+                module Test.Dead
+
+                shape Account {
+                  Balance: Integer
+
+                  check Balance >= 0 rejects Negative("a balance is never negative")
+                }
+
+                pure Open(balance: Integer): Integer
+                  rejects Account.Negative
+                  verify "opens or rejects" {
+                    (5) == 5
+                    (-1) rejects Account.Negative
+                  }
+                {
+                  if (balance < 0) {
+                    reject Account.Negative;
+                  }
+                  if (balance < -5) {
+                    return 0;
+                  }
+                  return balance;
+                }
+
+                pure Held(a: Account): Integer
+                  verify "holds" {
+                    (Account { Balance: 3 }) == 3
+                  }
+                {
+                  if (a.Balance < 0) {
+                    return 0;
+                  }
+                  return a.Balance;
+                }
+                """)));
+    }
+}

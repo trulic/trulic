@@ -85,12 +85,17 @@ public sealed class ConjectureSampler
         NoSampleReached,
     }
 
+    /// <param name="Taken">On a <see cref="Outcome.Verified"/> result, the
+    /// decision outcomes of the enclosing function's body that a sample ran
+    /// (#1276), keyed as the emitter's branch table keys them; empty when a
+    /// sample ran the body and took no decision, null when none ran it.</param>
     public readonly record struct Result(
         Outcome Outcome,
         string Detail,
         ulong Seed,
         int CasesRun,
-        Decline? Declined = null);
+        Decline? Declined = null,
+        IReadOnlyList<Coverage.OutcomeKey>? Taken = null);
 
     public static Result Sample(
         ForallBlock conjecture,
@@ -551,12 +556,14 @@ public sealed class ConjectureSampler
                     bool holds;
                     try
                     {
+                        interpreter.BeginJudgedRun();
                         holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
                     }
                     catch (SampleRejectedException)
                     {
                         continue;
                     }
+                    interpreter.CommitJudgedRun();
                     anyRowEvaluated = true;
                     if (!holds)
                     {
@@ -625,7 +632,7 @@ public sealed class ConjectureSampler
         return new Result(Outcome.Verified,
             $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
             + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
-            seed, casesRun);
+            seed, casesRun, Taken: interpreter.TakenInBody());
     }
 
     // Evaluate each binding's inherited alias `check` clauses (expressed
@@ -724,6 +731,7 @@ public sealed class ConjectureSampler
             try
             {
                 Interpreter.RequireChecksPass(fn, callEnv, interp);
+                interp.MarkBodyEntered();
                 lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
                     $"function `{fn.Name}` has no body"), callEnv);
             }
@@ -1573,9 +1581,82 @@ public sealed class ConjectureSampler
 
         public void Leave() => _frames.RemoveAt(_frames.Count - 1);
 
+        // The decision outcomes of the enclosing function's own body that a
+        // sample ran (#1276), as the emitted body records them: an `if` 1
+        // then / 0 else (an `else`-less one's false side too), a match arm by
+        // its index among all the arms, and a guard leaf 2i false / 2i+1 true
+        // where it was evaluated. A callee's outcomes, and the enclosing
+        // function's when it runs as its own callee, are not its body's.
+        // Only a run an assertion judged is credited: what a `where` filter,
+        // an alias check or a run a check rejected partway ran is the
+        // current run's until the assertion judges it (CommitJudgedRun).
+        private readonly HashSet<Coverage.OutcomeKey> _taken = new();
+        private readonly HashSet<Coverage.OutcomeKey> _running = new();
+        private bool _runEntered;
+        private readonly Dictionary<AstNode, Coverage.OutcomeKey> _guardLeaves = new(ReferenceEqualityComparer.Instance);
+        private bool _bodyEntered;
+
+        // A lambda's frame is passed over: a lambda the enclosing body runs
+        // is the body's own code, so its decisions are the body's, as the
+        // emitted body records them. One in a callee's lambda is not.
+        private bool InEnclosingBody
+        {
+            get
+            {
+                FunctionDecl? running = null;
+                foreach (var frame in _frames)
+                {
+                    if (frame is null) continue;
+                    if (running is not null) return false;
+                    running = frame;
+                }
+                return running is not null
+                    && string.Equals(running.Name, _enclosing.Name, StringComparison.Ordinal);
+            }
+        }
+
+        private void Took(SourceLocation at, BranchSiteKind kind, int outcomeId)
+        {
+            if (InEnclosingBody) _running.Add(Coverage.OutcomeKey.At(at, kind, outcomeId));
+        }
+
+        /// <summary>Notes that a sample passed the checks of the running
+        /// function and runs its body.</summary>
+        public void MarkBodyEntered() => _runEntered |= InEnclosingBody;
+
+        /// <summary>Starts a run an assertion judges: what ran before it
+        /// (a <c>where</c> filter, an alias check, a row a check rejected) is
+        /// not the run's.</summary>
+        public void BeginJudgedRun()
+        {
+            _running.Clear();
+            _runEntered = false;
+        }
+
+        /// <summary>The assertion judged the run: what it ran is credited.</summary>
+        public void CommitJudgedRun()
+        {
+            _taken.UnionWith(_running);
+            _bodyEntered |= _runEntered;
+            BeginJudgedRun();
+        }
+
+        /// <summary>The outcomes of the enclosing body a sample ran, in
+        /// source order; null when no sample ran the body.</summary>
+        public IReadOnlyList<Coverage.OutcomeKey>? TakenInBody()
+        {
+            if (!_bodyEntered) return null;
+            var sites = Coverage.DecisionSites.Of(_enclosing);
+            return [.. _taken
+                .Where(key => sites.IndexOf(key) is not null)
+                .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)];
+        }
+
         public object Eval(AstNode node, Dictionary<string, object> env)
         {
             var value = EvalNode(node, env);
+            if (_guardLeaves.Count > 0 && value is bool leafValue && _guardLeaves.TryGetValue(node, out var leaf))
+                Took(new SourceLocation(leaf.Line, leaf.Column), leaf.Kind, leaf.OutcomeId + (leafValue ? 1 : 0));
             if (_analysis is not null)
                 Land(node, value);
             return value;
@@ -1692,6 +1773,7 @@ public sealed class ConjectureSampler
                 case IfExpr ife:
                     var c = Eval(ife.Condition, env);
                     if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
+                    Took(ife.Location, BranchSiteKind.If, cb ? 1 : 0);
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
                 case CallExpr or ConstructExpr when PayloadCaseOf(node, env) is { } built:
                     return new VariantValue(built.Union, built.Case.Name, [.. built.Values.Select(value => Eval(value, env))]);
@@ -1844,6 +1926,7 @@ public sealed class ConjectureSampler
                     case IfStatement ifs:
                         var c = Eval(ifs.Condition, local);
                         if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
+                        Took(ifs.Location, BranchSiteKind.If, cb ? 1 : 0);
                         if (cb)
                         {
                             // Then-branch may early-return; reuse EvalBlock
@@ -1926,8 +2009,9 @@ public sealed class ConjectureSampler
                     $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
             var subject = Eval(match.Subject, env);
 
-            foreach (var arm in match.Arms)
+            for (var armIndex = 0; armIndex < match.Arms.Count; armIndex++)
             {
+                var arm = match.Arms[armIndex];
                 // A lowercase name at the top of an arm takes every subject
                 // and binds it whole (#1241, D16), for the guard and the body.
                 var armEnv = env;
@@ -1941,7 +2025,19 @@ public sealed class ConjectureSampler
                 }
                 if (arm.Guard is not null)
                 {
-                    var guard = Eval(arm.Guard, armEnv);
+                    var leaves = ExpressionEmitter.GuardLeaves(arm.Guard);
+                    object guard;
+                    try
+                    {
+                        for (var leaf = 0; leaf < leaves.Count; leaf++)
+                            _guardLeaves[leaves[leaf]] = Coverage.OutcomeKey.At(arm.Guard.Location, BranchSiteKind.Guard, 2 * leaf);
+                        guard = Eval(arm.Guard, armEnv);
+                    }
+                    finally
+                    {
+                        foreach (var leaf in leaves)
+                            _guardLeaves.Remove(leaf);
+                    }
                     if (guard is not bool taken)
                     {
                         throw new InterpreterUnknownException("match arm `when` guard is not bool");
@@ -1949,6 +2045,7 @@ public sealed class ConjectureSampler
                     if (!taken) continue;
                 }
 
+                Took(match.Location, BranchSiteKind.Match, armIndex);
                 return arm.Body switch
                 {
                     ExprStatement statement => Eval(statement.Expression, armEnv),
@@ -2182,6 +2279,7 @@ public sealed class ConjectureSampler
             try
             {
                 RequireChecksPass(callee, callEnv, this);
+                MarkBodyEntered();
                 return EvalBlock(callee.Body, callEnv);
             }
             finally

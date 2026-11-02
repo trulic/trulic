@@ -31,6 +31,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly int? _maxParallelSmt;
     private readonly string? _cacheRoot;
     private readonly bool _collectProofEvidence;
+    private readonly Func<Trulic.Compiler.Config.TrulicProjectConfig?>? _configuredSeverities;
     private readonly VerificationStateStore _store = new();
     private readonly object _gate = new();
     private DriverPool? _pool;
@@ -46,6 +47,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // analysis or projected from verify results, so without surfacing them
     // here they'd never reach the Problems panel.
     private readonly Dictionary<string, IReadOnlyList<CompilerDiagnostic>> _runDiagnosticsByFile =
+        new(StringComparer.Ordinal);
+    // The dead-outcome reports (TRULIC3022, #1276) by file, then by target:
+    // the latest answer of each function's DeadOutcomes entry. Shown only
+    // while the entry still has the hash it was asked with, so a finding
+    // never points at text an edit has moved or changed.
+    private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -71,8 +78,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// <param name="collectProofEvidence">
     /// Runs the separate proof-evidence solve after a verified discharge.
     /// </param>
+    /// <param name="configuredSeverities">
+    /// The project's current <c>trulic.json</c>, read at each run for its
+    /// <c>diagnostics</c> overrides, so an error the project lowers does not
+    /// stop live verification, as it does not stop <c>trulic compile</c>
+    /// (#1276). Null judges by the raw severities.
+    /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
@@ -83,6 +97,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         _onResultsChanged = onResultsChanged;
         _cacheRoot = cacheRoot;
         _collectProofEvidence = collectProofEvidence;
+        _configuredSeverities = configuredSeverities;
     }
 
     /// <summary>
@@ -253,6 +268,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         {
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
+            _deadOutcomesByFile.Remove(filePath);
             _modules.Remove(filePath);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -281,6 +297,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             if (!_modules.Remove(filePath)) return;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
+            _deadOutcomesByFile.Remove(filePath);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
             // The store keeps prior results for the closed file so a
@@ -298,6 +315,34 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // reopen (especially if the reopened content doesn't parse, where
         // didOpen never invalidates).
         if (hadDecorations)
+            PublishFile(filePath);
+    }
+
+    /// <summary>
+    /// Called after a <c>trulic.json</c> reload: re-run every entry of every
+    /// live shard, over the modules each holds now
+    /// (<see cref="DriverPool.ExecuteAllAsync"/>). The configured severities
+    /// decide which errors stop a run (#1276), and a reload changes no Logic
+    /// Hash, so without this an entry that a lowered error used to stop kept
+    /// its "could not run" state until its function was edited. An edit or a
+    /// close made meanwhile stands: no module is replayed. The files still
+    /// tracked then publish, so the placeholders of work in flight show.
+    /// </summary>
+    public async Task ReverifyAllAsync(CancellationToken cancellationToken = default)
+    {
+        DriverPool? pool;
+        lock (_gate)
+            pool = _pool;
+        if (pool is null) return;
+        await pool.ExecuteAllAsync(cancellationToken).ConfigureAwait(false);
+        List<string> running;
+        lock (_gate)
+        {
+            running = [.. _decorationsByFile
+                .Where(kv => _modules.ContainsKey(kv.Key) && kv.Value.Values.Any(d => d.State == LiveDecorationState.Running))
+                .Select(kv => kv.Key)];
+        }
+        foreach (var filePath in running)
             PublishFile(filePath);
     }
 
@@ -329,6 +374,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool decorationsPruned;
         bool repositioned;
         bool runningPending;
+        bool deadOutcomesPruned;
         lock (_gate)
         {
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
@@ -340,10 +386,37 @@ public sealed class LiveVerificationCoordinator : IDisposable
             repositioned = RepositionDecorationsLocked(filePath, currentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
+            deadOutcomesPruned = PruneDeadOutcomesLocked(filePath, currentEntries);
         }
 
-        if (resultsPruned || decorationsPruned || repositioned || runningPending)
+        // A dead-outcome report whose entry is gone or was re-hashed is
+        // dropped here, and the file is republished: a function whose only
+        // entry was its DeadOutcomes one prunes no result and no decoration,
+        // and the publish on the edit ran before the driver dropped the
+        // entry, so it kept the TRULIC3022 (Copilot r4441173439).
+        if (resultsPruned || decorationsPruned || repositioned || runningPending || deadOutcomesPruned)
             PublishFile(filePath);
+    }
+
+    /// <summary>Drops the reports of <paramref name="filePath"/> that
+    /// <see cref="CurrentDeadOutcomes"/> no longer shows: their entry is gone
+    /// or carries another hash. True when one was dropped.</summary>
+    private bool PruneDeadOutcomesLocked(string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
+    {
+        if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return false;
+        var current = currentEntries
+            .Where(e => e.Kind == EntryKind.DeadOutcomes && string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(e => (e.Name, e.TargetFunction, e.LogicHash))
+            .ToHashSet();
+        var stale = byTarget
+            .Where(kv => !current.Contains((kv.Value.EntryName, kv.Value.TargetFunction, kv.Value.LogicHash)))
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var target in stale)
+            byTarget.Remove(target);
+        if (byTarget.Count == 0)
+            _deadOutcomesByFile.Remove(filePath);
+        return stale.Count > 0;
     }
 
     private bool RepositionDecorationsLocked(
@@ -382,6 +455,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         lock (_gate)
         {
+            // A file closed or invalidated while a run that listed it was in
+            // flight shows nothing of that run (pass-8 review B13).
+            if (!_modules.ContainsKey(decoration.SourceFile)) return;
             if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
                 _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
             map[decoration.EntryName] = decoration;
@@ -394,8 +470,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // The matching FromResult decoration was already recorded by the
         // scheduler's publishDecoration call immediately before this; flush
         // the file so the resolved row (and any async tier's result) reaches
-        // the client, and refresh diagnostics.
-        PublishFile(result.SourceFile);
+        // the client, and refresh diagnostics. A file closed meanwhile is not
+        // published: its close published its empty set (pass-8 review B13).
+        bool tracked;
+        lock (_gate)
+            tracked = _modules.ContainsKey(result.SourceFile);
+        if (tracked)
+            PublishFile(result.SourceFile);
     }
 
     private void PublishFile(string filePath)
@@ -434,8 +515,95 @@ public sealed class LiveVerificationCoordinator : IDisposable
             publishDecoration: RecordDecoration,
             publishResult: OnResult,
             publishRunDiagnostics: OnRunDiagnostics,
-            collectProofEvidence: _collectProofEvidence);
+            collectProofEvidence: _collectProofEvidence,
+            publishDeadOutcomes: OnDeadOutcomes,
+            configuredSeverities: _configuredSeverities);
         return _pool;
+    }
+
+    /// <summary>
+    /// Record each function's latest dead-outcome report (#1276) and
+    /// re-publish the files they name, so a finding appears, moves or clears
+    /// as its entry is answered.
+    /// </summary>
+    private void OnDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports)
+    {
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            foreach (var report in reports)
+            {
+                // A file closed or invalidated meanwhile keeps nothing.
+                if (!_modules.ContainsKey(report.SourceFile)) continue;
+                if (!_deadOutcomesByFile.TryGetValue(report.SourceFile, out var byTarget))
+                    _deadOutcomesByFile[report.SourceFile] = byTarget = new(StringComparer.Ordinal);
+                byTarget[report.TargetFunction] = report;
+                files.Add(report.SourceFile);
+            }
+        }
+        foreach (var file in files)
+            _onResultsChanged?.Invoke(file);
+    }
+
+    /// <summary>
+    /// The reports of <paramref name="filePath"/> whose entry still has the
+    /// hash it was asked with: a function an edit changed, moved or deleted
+    /// shows nothing until its entry is answered again.
+    /// </summary>
+    private List<DeadOutcomeReport> CurrentDeadOutcomes(string filePath)
+    {
+        DriverPool? pool;
+        List<DeadOutcomeReport> reports;
+        lock (_gate)
+        {
+            if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return [];
+            reports = [.. byTarget.Values];
+            pool = _pool;
+        }
+        if (pool is null) return [];
+        var current = new Dictionary<(string, string), ulong>();
+        foreach (var entry in pool.CurrentEntries)
+            if (entry.Kind == EntryKind.DeadOutcomes && string.Equals(entry.SourceFile, filePath, StringComparison.Ordinal))
+                current[(entry.Name, entry.TargetFunction)] = entry.LogicHash;
+        return [.. reports.Where(r => current.TryGetValue((r.EntryName, r.TargetFunction), out var hash) && hash == r.LogicHash)];
+    }
+
+    /// <summary>
+    /// The dead outcomes (TRULIC3022, #1276) the editor's DeadOutcomes entries
+    /// found in <paramref name="filePath"/>, as <c>trulic compile</c> reports
+    /// them, for the server to merge into <c>textDocument/publishDiagnostics</c>.
+    /// </summary>
+    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath) =>
+        [.. DeadOutcomeFindingsForFile(filePath).Select(f => f.Diagnostic)];
+
+    /// <summary>
+    /// The findings behind <see cref="DeadOutcomeDiagnosticsForFile"/>, each
+    /// with the span of its dead code (<see cref="DeadOutcomeRule.Finding.End"/>),
+    /// which the server greys.
+    /// </summary>
+    public IReadOnlyList<DeadOutcomeRule.Finding> DeadOutcomeFindingsForFile(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings)];
+    }
+
+    /// <summary>
+    /// The current finding behind a TRULIC3022 diagnostic at
+    /// (<paramref name="line"/>, <paramref name="column"/>) with
+    /// <paramref name="message"/>, and the report it came from, or null when
+    /// none is current. The quick fix reads it, so it removes exactly what
+    /// Z3 proved dead.
+    /// </summary>
+    public (DeadOutcomeReport Report, DeadOutcomeRule.Finding Finding)? DeadOutcomeFindingAt(
+        string filePath, int line, int column, string message)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+        foreach (var report in CurrentDeadOutcomes(filePath))
+            foreach (var finding in report.Findings)
+                if (finding.Diagnostic.Location.Line == line && finding.Diagnostic.Location.Column == column
+                    && string.Equals(finding.Diagnostic.Message, message, StringComparison.Ordinal))
+                    return (report, finding);
+        return null;
     }
 
     /// <summary>

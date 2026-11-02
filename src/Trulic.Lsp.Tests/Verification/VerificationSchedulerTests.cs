@@ -39,7 +39,7 @@ public class VerificationSchedulerTests
         var decorations = new ConcurrentQueue<LiveDecoration>();
         var results = new ConcurrentQueue<VerificationResult>();
 
-        var driver = IncrementalDriver.Create(new[] { ("sched.trulic", module) });
+        var driver = IncrementalDriver.Create(new[] { ("sched.trulic", module) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(
             driver,
             publishDecoration: d => decorations.Enqueue(d),
@@ -72,7 +72,7 @@ public class VerificationSchedulerTests
             }
             """);
 
-        var driver = IncrementalDriver.Create(new[] { ("u.trulic", first) });
+        var driver = IncrementalDriver.Create(new[] { ("u.trulic", first) }, configuredSeverities: null);
         var decorations = new ConcurrentQueue<LiveDecoration>();
         using var scheduler = VerificationScheduler.Create(
             driver,
@@ -114,7 +114,7 @@ public class VerificationSchedulerTests
             }
             """);
 
-        var driver = IncrementalDriver.Create(new[] { ("b.trulic", passing) });
+        var driver = IncrementalDriver.Create(new[] { ("b.trulic", passing) }, configuredSeverities: null);
         var decorations = new ConcurrentQueue<LiveDecoration>();
         var results = new ConcurrentQueue<VerificationResult>();
         using var scheduler = VerificationScheduler.Create(
@@ -187,7 +187,7 @@ public class VerificationSchedulerTests
             """);
 
         var results = new ConcurrentQueue<VerificationResult>();
-        var driver = IncrementalDriver.Create(new[] { ("claim.trulic", v1) });
+        var driver = IncrementalDriver.Create(new[] { ("claim.trulic", v1) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(
             driver,
             publishResult: r => results.Enqueue(r));
@@ -236,7 +236,7 @@ public class VerificationSchedulerTests
             }
             """);
 
-        var driver = IncrementalDriver.Create(new[] { ("dup.trulic", withDuplicates) });
+        var driver = IncrementalDriver.Create(new[] { ("dup.trulic", withDuplicates) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(driver);
 
         // First edit stores the duplicate-keyed snapshot; the second diffs
@@ -281,7 +281,7 @@ public class VerificationSchedulerTests
             """);
 
         var results = new ConcurrentQueue<VerificationResult>();
-        var driver = IncrementalDriver.Create(new[] { ("row.trulic", passing) });
+        var driver = IncrementalDriver.Create(new[] { ("row.trulic", passing) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(
             driver,
             publishResult: r => results.Enqueue(r));
@@ -322,7 +322,7 @@ public class VerificationSchedulerTests
             """);
 
         var results = new ConcurrentQueue<VerificationResult>();
-        var driver = IncrementalDriver.Create(new[] { ("tiers.trulic", module) });
+        var driver = IncrementalDriver.Create(new[] { ("tiers.trulic", module) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(
             driver,
             publishResult: r => results.Enqueue(r));
@@ -368,14 +368,15 @@ public class VerificationSchedulerTests
             }
             """);
 
-        var driver = IncrementalDriver.Create(new[] { ("salv.trulic", v1) });
+        var driver = IncrementalDriver.Create(new[] { ("salv.trulic", v1) }, configuredSeverities: null);
         var results = new ConcurrentQueue<VerificationResult>();
         using var scheduler = VerificationScheduler.Create(
             driver,
             publishResult: r => results.Enqueue(r));
 
         await scheduler.ExecuteAllAsync();
-        var gConjecture = driver.ListEntries().Single(e => e.TargetFunction.EndsWith(".G", StringComparison.Ordinal)).Name;
+        var gConjecture = driver.ListEntries().Single(e => e.TargetFunction.EndsWith(".G", StringComparison.Ordinal)
+            && e.Kind == EntryKind.Forall).Name;
         // Do NOT wait for the background cycle to finish: editing while it is
         // still registered is what exercises the pre-lock cancel + salvage. The
         // cycle is registered synchronously by ExecuteAllAsync, so the edit
@@ -428,7 +429,7 @@ public class VerificationSchedulerTests
               return n;
             }
             """);
-        var driver = IncrementalDriver.Create(new[] { ("disp.trulic", module) });
+        var driver = IncrementalDriver.Create(new[] { ("disp.trulic", module) }, configuredSeverities: null);
         var scheduler = VerificationScheduler.Create(driver);
 
         await scheduler.ExecuteAllAsync();
@@ -455,7 +456,7 @@ public class VerificationSchedulerTests
               return n;
             }
             """);
-        var driver = IncrementalDriver.Create(new[] { ("rem.trulic", module) });
+        var driver = IncrementalDriver.Create(new[] { ("rem.trulic", module) }, configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(driver);
 
         await scheduler.ExecuteAllAsync();
@@ -476,7 +477,7 @@ public class VerificationSchedulerTests
     [Fact]
     public void Create_RejectsNonPositiveWorkerCount()
     {
-        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
         Assert.Throws<ArgumentOutOfRangeException>(
             () => VerificationScheduler.Create(driver, maxParallelSmt: 0));
     }
@@ -484,7 +485,7 @@ public class VerificationSchedulerTests
     [Fact]
     public async Task ApplyEditAsync_OnUnknownFile_AddsModule()
     {
-        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>());
+        var driver = IncrementalDriver.Create(Array.Empty<(string, ModuleDecl)>(), configuredSeverities: null);
         using var scheduler = VerificationScheduler.Create(driver);
 
         var module = Parse("""
@@ -500,7 +501,10 @@ public class VerificationSchedulerTests
             """);
         await scheduler.ApplyEditAsync("new.trulic", module);
 
-        Assert.Single(driver.ListEntries());
+        // The row, and G's dead-outcome entry (#1276).
+        Assert.Equal(
+            ["G_G_basic:Verify", "dead_outcomes_G:DeadOutcomes"],
+            driver.ListEntries().Select(e => $"{e.Name}:{e.Kind}"));
     }
 
     private static ModuleDecl Parse(string source)

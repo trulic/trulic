@@ -71,7 +71,9 @@ public sealed partial class TypeChecker
             (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
             || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
             || d is UnionDecl { Transitions: not null }
-            || (d is FunctionDecl f && f.VerifyBlocks.Count > 0)
+            // A claim's rows are read as a verify block's are (RowsOf), so a
+            // claim is surface too: an extern verified only by one (#1276).
+            || (d is FunctionDecl f && (f.VerifyBlocks.Count > 0 || f.ForallBlocks.Count > 0))
             || (d is TypeAliasDecl a && a.VerifyBlocks.Count > 0));
         if (roots.Count == 0 && !hasDeclarationSurface)
             return;

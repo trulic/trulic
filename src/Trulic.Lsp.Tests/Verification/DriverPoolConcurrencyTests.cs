@@ -178,6 +178,7 @@ public class DriverPoolConcurrencyTests
             publishDecoration: _ => { },
             publishResult: _ => { },
             publishRunDiagnostics: (_, _) => { },
+            configuredSeverities: null,
             driverFactory: factory.Create);
 
     private static (string FilePath, ModuleDecl Module) File(

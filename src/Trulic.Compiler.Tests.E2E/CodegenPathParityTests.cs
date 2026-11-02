@@ -282,6 +282,77 @@ public partial class CodegenPathParityTests
         Assert.DoesNotContain(sgOffDiags, d => d.Id == suggestion.Code);
     }
 
+    // A function verified only by a forall claim: TRULIC3001 (no happy-path
+    // row) is an error by default and one trulic.json may lower.
+    private const string ClaimOnlySource =
+        "module Demo.ClaimOnly\n\n" +
+        "pure Same(n: Integer): Integer\n" +
+        "  verify \"identity\" forall (n: Integer) {\n    (n) == n\n  }\n" +
+        "{\n  return n;\n}\n";
+
+    [Fact]
+    public void A_Lowered_Error_Does_Not_Stop_Codegen_And_Both_Paths_Emit_The_Same()
+    {
+        // trulic compile runs a project whose TRULIC3001 is lowered (#1276), so
+        // the build-time generator must emit it too, byte for byte, or a
+        // consumer's build has no manifest for the rows the CLI evaluates.
+        var input = new[] { (Path: "/g/ClaimOnly.trulic", Source: ClaimOnlySource) };
+        const string json = "{ \"diagnostics\": { \"TRULIC3001\": \"warning\" } }";
+        var (config, configDiags) = TrulicProjectConfigLoader.Parse(json, "/g/trulic.json");
+        Assert.Empty(configDiags);
+
+        var (cli, cliDiags) = RunCliEmit(input, config);
+        Assert.Contains(cliDiags, d => d.Code == "TRULIC3001" && d.Severity == CompilerSeverity.Error);
+        Assert.NotEmpty(cli);
+
+        var (sg, sgDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: json));
+        Assert.Equal(
+            new[] { ("TRULIC3001", RoslynSeverity.Warning) },
+            sgDiags.Select(d => (d.Id, d.Severity)).ToArray());
+        AssertSourcesEqual("lowered TRULIC3001", sourceGenerator: sg, cli: cli);
+    }
+
+    [Fact]
+    public void An_Error_Not_Lowered_Still_Stops_Codegen_On_Both_Paths()
+    {
+        var input = new[] { (Path: "/g/ClaimOnly.trulic", Source: ClaimOnlySource) };
+        const string json = "{ \"diagnostics\": { \"TRULIC6001\": \"none\" } }";
+        var (config, configDiags) = TrulicProjectConfigLoader.Parse(json, "/g/trulic.json");
+        Assert.Empty(configDiags);
+
+        var (cli, _) = RunCliEmit(input, config);
+        Assert.Empty(cli);
+
+        var (sg, sgDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: json));
+        Assert.Empty(sg);
+        Assert.Equal(
+            new[] { ("TRULIC3001", RoslynSeverity.Error) },
+            sgDiags.Select(d => (d.Id, d.Severity)).ToArray());
+    }
+
+    [Fact]
+    public void An_Error_In_TrulicJson_Stops_Codegen_Even_When_It_Lowers_That_Error()
+    {
+        // The CLI stops on a trulic.json error before it reads a source, so the
+        // generator must too, even when the same file lowers the code it raised.
+        // Both report it as written, an error (pass-8 N16): the generator
+        // reported it at the severity the erroneous file gave it, a warning,
+        // where `trulic compile` printed ERR and exited 1.
+        var input = new[] { (Path: "/g/Sample.trulic", Source: SampleModuleSource) };
+        const string json =
+            "{ \"namespace_prefix\": \"1bad\", \"diagnostics\": { \"TRULIC4008\": \"warning\" } }";
+        var (_, configDiags) = TrulicProjectConfigLoader.Parse(json, "/g/trulic.json");
+
+        var (sg, sgDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: json));
+        Assert.Empty(sg);
+        Assert.Equal(
+            new[] { ("TRULIC4008", RoslynSeverity.Error) },
+            sgDiags.Select(d => (d.Id, d.Severity)).ToArray());
+        Assert.Equal(
+            new[] { ("TRULIC4008", CompilerSeverity.Error) },
+            configDiags.Select(d => (d.Code, d.Severity)).ToArray());
+    }
+
     [Theory]
     [MemberData(nameof(InvalidCorpus))]
     public void Diagnostics_Are_Identical_Across_Paths(string name, string file)
@@ -334,8 +405,11 @@ public partial class CodegenPathParityTests
         if (modules.Count > 0)
             diagnostics.AddRange(SemanticAnalyzer.Analyze(modules, config).Diagnostics);
 
+        // Gated by the runner's own predicate, so the harness cannot keep a
+        // copy of the rule the runner has since changed: an error trulic.json
+        // lowers no longer stops emission, one it leaves an error does (#1276).
         var sources = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        if (!diagnostics.Any(d => d.Severity == CompilerSeverity.Error))
+        if (!Trulic.Verification.Internal.VerificationPipeline.StopTheRun(diagnostics, config))
         {
             foreach (var (hintName, text) in CodeGenPipeline.EmitProject(modules, paths, config))
             {

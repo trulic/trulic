@@ -20,7 +20,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_PublishesNotification_ForChangedFile()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Basic
 
@@ -44,7 +44,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_StoresVerificationResults_InStateStore()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Store
 
@@ -86,7 +86,7 @@ public class LiveVerificationCoordinatorTests
     public async Task ExtraDiagnosticsForFile_UsesTheModuleItsTracesCameFrom_NotTheClosuresCopy()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         // V1: two arms, two rows, two distinct traces — no shortfall.
         var v1 = Parse("""
@@ -146,7 +146,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_PublishesFailedDecoration_OnBrokenVerify()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var failing = Parse("""
             module Coord.Fail
 
@@ -169,7 +169,7 @@ public class LiveVerificationCoordinatorTests
     public async Task Initialize_SeedsWorkspace_BeforeFirstEdit()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module Coord.Seed
@@ -200,7 +200,7 @@ public class LiveVerificationCoordinatorTests
         var publisher = new RecordingPublisher();
         var changed = new ConcurrentQueue<string>();
         using var coordinator = new LiveVerificationCoordinator(
-            publisher, onResultsChanged: changed.Enqueue);
+            publisher, onResultsChanged: changed.Enqueue, configuredSeverities: null);
         var module = Parse("""
             module Coord.Diag
 
@@ -225,7 +225,7 @@ public class LiveVerificationCoordinatorTests
         // the coordinator reconciles per-file state against the obligations
         // that still exist after the edit.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var withVerify = Parse("""
             module Coord.Del
@@ -260,7 +260,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentClosed_DropsModule_SoLaterEditsIgnoreIt()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module Coord.Close
@@ -301,7 +301,7 @@ public class LiveVerificationCoordinatorTests
     public async Task InvalidateFile_ClearsStaleResultsAndPublishesEmpty()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Invalid
 
@@ -326,7 +326,7 @@ public class LiveVerificationCoordinatorTests
     public async Task InvalidateFile_DropsModuleFromMirror_SoLaterEditsIgnoreIt()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Invalidated
 
@@ -370,7 +370,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChanged_LocationOnlyEdit_RepositionsStoredResult()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         const string body = """
             pure F(n: Integer): Integer
@@ -401,7 +401,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentClosed_AfterDecorationsPublished_PublishesEmptySet()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.CloseEmpty
 
@@ -429,7 +429,7 @@ public class LiveVerificationCoordinatorTests
     public async Task RunDiagnosticsForFile_AfterCleanRun_IsEmpty()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.RunDiag
 
@@ -458,7 +458,7 @@ public class LiveVerificationCoordinatorTests
         // arms codegen drops. The guard must decline for the whole chain, not
         // just the first link.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         // Coord.Mid imports Coord.Deep, which is never opened.
         await coordinator.OnDocumentChangedAsync("mid.trulic", Parse(
@@ -513,7 +513,7 @@ public class LiveVerificationCoordinatorTests
         // "declined" — the StillReportsARealShortfall test below is the half
         // that fails when the closure does not reach the checker.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
             "module Coord.Lib\n\ntype Flag: Boolean\n"));
@@ -555,7 +555,7 @@ public class LiveVerificationCoordinatorTests
         // a checker that resolved the import MUST report the shortfall. One
         // handed a single document declines, reports nothing, and this goes red.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
             "module Coord.Lib\n\ntype Flag: Boolean\n"));
@@ -590,7 +590,7 @@ public class LiveVerificationCoordinatorTests
         // factory is what makes "not needed" observable; an eager caller cannot
         // pass this whatever the timings say.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var calls = 0;
         IReadOnlyList<ModuleDecl> Closure()
@@ -623,7 +623,7 @@ public class LiveVerificationCoordinatorTests
     public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         // Two passing verify rows that exercise the same execution trace fall
         // short of the function's distinct-trace requirement (TRULIC3005). The
         // coordinator recomputes this from stored results + the module AST.
@@ -660,7 +660,7 @@ public class LiveVerificationCoordinatorTests
         // shards. Both must still verify and publish — proving the multi-driver
         // split is behaviour-preserving across components.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var a = Parse("""
             module Multi.A
@@ -697,7 +697,7 @@ public class LiveVerificationCoordinatorTests
         // App imports Lib; they share a shard (one driver compiles both, as
         // required for cross-module import soundness). Both verify.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var lib = Parse("""
             module Lib
@@ -736,7 +736,7 @@ public class LiveVerificationCoordinatorTests
         // App, merging their import closures into one component — the pool must
         // rebuild the merged shard and App must still verify against Lib.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var lib = Parse("""
             module Lib
@@ -787,7 +787,7 @@ public class LiveVerificationCoordinatorTests
     {
         // Two disjoint shards; closing one must not disturb the other.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var a = Parse("""
             module Close.A
@@ -833,7 +833,7 @@ public class LiveVerificationCoordinatorTests
         // shared an EntryName, and RepositionDecorationsLocked's
         // ToDictionary(e => e.Name) threw the moment this file was reconciled.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.MultiArrow
 
@@ -893,7 +893,7 @@ public class LiveVerificationCoordinatorTests
               return 0;
             }
             """);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([(file, module)]);
         coordinator.States.Update(new VerificationResult(
             EntryName: "Make_rows", SourceFile: file, Line: 7, Column: 19,
@@ -910,6 +910,273 @@ public class LiveVerificationCoordinatorTests
 
         var alarm = Assert.Single(coordinator.ExtraDiagnosticsForFile(file), d => d.Code == "TRULIC3021");
         Assert.Equal((7, 19), (alarm.Location.Line, alarm.Location.Column));
+    }
+
+    // A claim-only `Same` raises TRULIC3001, an error trulic.json may lower;
+    // `Twice` has a wrong row (#1276).
+    private const string LoweredErrorSource = """
+        module Coord.Lowered
+
+        pure Same(n: Integer): Integer
+          verify "is itself" forall (n: Integer) {
+            (n) == n
+          }
+        {
+          return n;
+        }
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig LoweringTRULIC3001() =>
+        Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC3001"] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        };
+
+    private static string[] StatesOf(LiveVerificationCoordinator coordinator, string file) =>
+        [.. coordinator.States.SnapshotForFile(file)
+            .Select(r => $"{r.EntryName} {r.State} {r.Message}")
+            .Order(StringComparer.Ordinal)];
+
+    // A claim's result lands on its own tier after the edit returns, so wait
+    // (bounded) for the file's states to reach the expected set.
+    private static async Task<string[]> StatesOnceSettledAsync(
+        LiveVerificationCoordinator coordinator, string file, string[] expected)
+    {
+        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        var states = StatesOf(coordinator, file);
+        while (!states.SequenceEqual(expected, StringComparer.Ordinal) && System.DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+            states = StatesOf(coordinator, file);
+        }
+        return states;
+    }
+
+    private const string StoppedByTRULIC3001 =
+        "Unverified verification could not run: Function 'Same' has no happy-path verification";
+
+    [Fact]
+    public async Task AReloadThatLowersAnError_RerunsEveryEntry_SoTheWrongRowFailsAndTheClaimVerifies()
+    {
+        // The server hands the coordinator the workspace's current trulic.json
+        // (TrulicLanguageServer, configuredSeverities) and calls
+        // ReverifyAllAsync after a reload (TrulicWatchedFilesHandler), as the
+        // cold runner reads the file on every compile. No source changes here,
+        // so no Logic Hash would re-dispatch an entry by itself.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: () => config);
+
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+    }
+
+    [Fact]
+    public async Task AReloadThatLeavesTheErrorAnError_StillStopsEveryEntry()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(
+            publisher, configuredSeverities: () => Trulic.Compiler.Config.TrulicProjectConfig.Empty);
+
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        var before = publisher.Notifications.Count;
+
+        await coordinator.ReverifyAllAsync();
+
+        // Pass-8 N22: the states above held before the reload, so the test
+        // could not fail on a reload that ran nothing. The reload runs the
+        // entries again, which shows as the claim's running placeholder (a
+        // row resolves before its file publishes).
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        Assert.Contains(
+            publisher.Notifications.Skip(before).Where(n => n.Uri == "lowered.trulic").SelectMany(n => n.Decorations),
+            d => d.State == LiveDecorationState.Running && d.EntryName == "forall_Same_is_itself");
+    }
+
+    /// <summary>
+    /// A publisher that runs <see cref="Hook"/> inline from a publish, so a
+    /// test can edit or close a file at a fixed point of a run.
+    /// </summary>
+    private sealed class HookPublisher : ILiveDecorationPublisher
+    {
+        public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();
+        public Action<LiveDecorationsParams>? Hook { get; set; }
+
+        public void Publish(LiveDecorationsParams payload)
+        {
+            Notifications.Enqueue(payload);
+            Hook?.Invoke(payload);
+        }
+    }
+
+    // A module of its own (no import of Coord.Lowered), so it is a shard of
+    // its own, and a reload runs it too.
+    private const string OtherShardSource = """
+        module Coord.Other
+
+        pure Once(n: Integer): Integer
+          verify "is itself" {
+            (3) == 3
+          }
+        {
+          return n;
+        }
+        """;
+
+    [Fact]
+    public async Task AnEditDuringAReload_Stands()
+    {
+        // Pass-8 B13: the reload replayed the modules it had snapshotted, one
+        // file after another, so an edit made while it ran was overwritten by
+        // the older module, and the fixed row ended Failed.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        var publisher = new HookPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
+        await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        Task? edit = null;
+        publisher.Hook = payload =>
+        {
+            if (edit is null && payload.Uri == "other.trulic")
+            {
+                edit = coordinator.OnDocumentChangedAsync(
+                    "lowered.trulic", Parse(LoweredErrorSource.Replace("(2) == 5", "(2) == 4", StringComparison.Ordinal)));
+            }
+        };
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+        Assert.NotNull(edit);
+        await edit!;
+
+        string[] ran = ["Twice_doubles Verified ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+    }
+
+    [Fact]
+    public async Task AFileClosedDuringAReload_ShowsNothingOfIt()
+    {
+        // Pass-8 B13: the replay re-added a file closed while the reload ran,
+        // so its decorations came back after its close cleared them.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        var publisher = new HookPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: () => config);
+        await coordinator.OnDocumentChangedAsync("other.trulic", Parse(OtherShardSource));
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+
+        Task? close = null;
+        var closedAt = -1;
+        publisher.Hook = payload =>
+        {
+            if (close is null && payload.Uri == "other.trulic")
+            {
+                close = coordinator.OnDocumentClosedAsync("lowered.trulic");
+                closedAt = publisher.Notifications.Count;
+            }
+        };
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+        Assert.NotNull(close);
+        await close!;
+        // Let any discharge of the reload that listed the file land.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(
+            [],
+            publisher.Notifications.Skip(closedAt)
+                .Where(n => n.Uri == "lowered.trulic")
+                .SelectMany(n => n.Decorations)
+                .Select(d => $"{d.EntryName} {d.State}"));
+    }
+
+    [Fact]
+    public async Task AReload_RunsEveryShard()
+    {
+        // Two modules that import neither other are two shards; a reload that
+        // lowers the error each stops on runs both.
+        Trulic.Compiler.Config.TrulicProjectConfig? config = Trulic.Compiler.Config.TrulicProjectConfig.Empty;
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: () => config);
+        var second = LoweredErrorSource.Replace("module Coord.Lowered", "module Coord.Lowered2", StringComparison.Ordinal);
+        await coordinator.OnDocumentChangedAsync("lowered.trulic", Parse(LoweredErrorSource));
+        await coordinator.OnDocumentChangedAsync("lowered2.trulic", Parse(second));
+        string[] stopped = [$"Twice_doubles {StoppedByTRULIC3001}", $"forall_Same_is_itself {StoppedByTRULIC3001}"];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", stopped));
+
+        config = LoweringTRULIC3001();
+        await coordinator.ReverifyAllAsync();
+
+        string[] ran = ["Twice_doubles Failed ", "forall_Same_is_itself Verified "];
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered.trulic", ran));
+        Assert.Equal(ran, await StatesOnceSettledAsync(coordinator, "lowered2.trulic", ran));
+    }
+
+    // LoweredErrorSource beside `Guard`, which declares a rejection no row
+    // takes: TRULIC3002, an error no trulic.json can lower.
+    private const string LoweredAndLockedErrorSource = LoweredErrorSource + """
+
+
+        error E {
+          Negative
+        }
+
+        pure Guard(n: Integer): Integer
+          rejects E
+          verify "passes" {
+            (1) == 1
+          }
+        {
+          if (n < 0) {
+            reject E.Negative;
+          }
+          return n;
+        }
+        """;
+
+    [Fact]
+    public async Task AnEntryTheRunCouldNotRun_NamesTheErrorThatStoppedIt_NotALoweredOne()
+    {
+        // N19: the reason read the first raw error, which trulic.json lowered
+        // (TRULIC3001), and so named a code that stops nothing.
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: LoweringTRULIC3001);
+
+        await coordinator.OnDocumentChangedAsync("stopped.trulic", Parse(LoweredAndLockedErrorSource));
+
+        const string stoppedByTRULIC3002 =
+            "Unverified verification could not run: Rejection 'Negative' is used in function 'Guard' but has no verification";
+        string[] stopped =
+        [
+            $"Guard_passes {stoppedByTRULIC3002}",
+            $"Twice_doubles {stoppedByTRULIC3002}",
+            $"forall_Same_is_itself {stoppedByTRULIC3002}",
+            $"vc.reject.Guard.Negative {stoppedByTRULIC3002}",
+        ];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
     }
 
     private static ModuleDecl Parse(string source)

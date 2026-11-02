@@ -489,6 +489,55 @@ public class ContractValidatorTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.FulfillsWithoutVerify);
     }
 
+    private static List<string> ParsedDiagnostics(string source)
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return new ContractValidator(symbols).Validate(module)
+            .Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Severity} {d.Code}")
+            .ToList();
+    }
+
+    [Fact]
+    public void FulfillsOnFunction_VerifiedOnlyByAClaim_IsNotTRULIC2025()
+    {
+        // Codex 4430721018 sweep: TRULIC2025 keyed on example rows, so a
+        // function verified only by a `forall` claim was told it has "no
+        // verify blocks". A claim is one. What remains is TRULIC3001, the
+        // missing happy-path row, which is a separate rule.
+        Assert.Equal(
+            ["3:1 Error TRULIC3001"],
+            ParsedDiagnostics("""
+                module Test.Module
+
+                pure Double(n: Integer): Integer
+                  fulfills("SPEC-101")
+                  verify "even" forall (n: Integer) {
+                    (n) == n * 2
+                  }
+                {
+                  return n * 2;
+                }
+                """));
+    }
+
+    [Fact]
+    public void FulfillsOnFunction_WithNeitherRowNorClaim_IsTRULIC2025()
+    {
+        Assert.Equal(
+            ["3:1 Error TRULIC3001", "3:1 Warning TRULIC2025"],
+            ParsedDiagnostics("""
+                module Test.Module
+
+                pure Double(n: Integer): Integer
+                  fulfills("SPEC-101")
+                {
+                  return n * 2;
+                }
+                """));
+    }
+
     [Fact]
     public void FulfillsOnVerifyBlock_Passes()
     {

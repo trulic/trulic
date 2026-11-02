@@ -95,7 +95,13 @@ public static class ConfigSeverityPolicyFunctions
     /// project config can switch off is a report, not a gate; TRULIC3020 (an
     /// unproven alias landing, #751) is the gate that keeps a landing from
     /// throwing at run time, so lowering it brings the throw back; and
-    /// TRULIC3021 (a proven landing that threw) reports a wrong proof.
+    /// TRULIC3021 (a proven landing that threw) reports a wrong proof. Three
+    /// codes mean the program could not be built or run, so nothing is
+    /// verified once one stands, and lowering it would pass a build that ran
+    /// nothing (#1276): TRULIC0001 (the generated C# does not compile),
+    /// TRULIC3012 (an extern&apos;s implementation file is missing) and TRULIC3004
+    /// (a rejection outside the declared set, which emits C# that does not
+    /// compile).
     /// </summary>
     public static bool IsOverridable(long band, string code)
     {
@@ -104,7 +110,7 @@ public static class ConfigSeverityPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "band", band);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "code", code);
-        #line 145 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 154 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
             (1, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 0) ? false : default!),
@@ -117,7 +123,10 @@ public static class ConfigSeverityPolicyFunctions
             (_, "TRULIC3011") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 7) ? false : default!),
             (_, "TRULIC3020") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 8) ? false : default!),
             (_, "TRULIC3021") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 9) ? false : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 10) ? true : default!),
+            (_, "TRULIC0001") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 10) ? false : default!),
+            (_, "TRULIC3004") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 11) ? false : default!),
+            (_, "TRULIC3012") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 12) ? false : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 13) ? true : default!),
         };
         #line default
     }

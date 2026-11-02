@@ -2029,10 +2029,13 @@ internal sealed class ModuleAnalysis
             : null;
 
     /// <summary>The alias declarations on a type's bound path, in construction order.</summary>
-    public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(TypeRef type)
+    public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(TypeRef type) =>
+        BindType(type) is { } bound ? AliasDeclarationsOf(bound) : Array.Empty<BoundTypeDeclaration>();
+
+    /// <summary>The alias declarations on a bound type's path, in construction order.</summary>
+    public IReadOnlyList<BoundTypeDeclaration> AliasDeclarationsOf(BoundType type)
     {
-        var bound = BindType(type);
-        var resolved = bound is null ? null : ResolveBaseType(bound);
+        var resolved = ResolveBaseType(type);
         if (resolved is null) return Array.Empty<BoundTypeDeclaration>();
 
         var aliases = new List<BoundTypeDeclaration>();
@@ -2146,6 +2149,29 @@ internal sealed class ModuleAnalysis
         public static readonly NodeIdentity Instance = new();
         public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
         public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>Whether <paramref name="condition"/> reads a name other than
+    /// one of <paramref name="names"/>, or calls anything. A condition that
+    /// does not is read the same in every module.</summary>
+    internal static bool ReadsBeyond(AstNode condition, IReadOnlyCollection<string> names)
+    {
+        var stack = new Stack<AstNode>();
+        stack.Push(condition);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            switch (node)
+            {
+                case CallExpr:
+                case QualifiedIdentifierExpr:
+                    return true;
+                case IdentifierExpr id when !names.Contains(id.Name, StringComparer.Ordinal):
+                    return true;
+            }
+            foreach (var child in AstWalk.Children(node)) stack.Push(child);
+        }
+        return false;
     }
 
     public VariantDomain? VariantDomainOf(
@@ -2855,11 +2881,13 @@ internal sealed class ModuleAnalysis
 
     /// <summary>
     /// The <c>check</c> clauses a member projection carries: every clause
-    /// inherited along the alias chain of the member's <em>declared</em> type
-    /// (<see cref="MemberDeclaredTypeName"/> then
-    /// <see cref="CollectInheritedChecks"/>), each expressed against
-    /// <c>value</c>. Empty when the member is unknown, ambiguous, or typed by a
-    /// primitive or an unrefined alias. A projection <c>order.Total</c> over
+    /// inherited along the bound alias chain of the member's <em>declared</em>
+    /// type (<see cref="MemberDeclaredTypeRef"/> then
+    /// <see cref="AliasChecksOf(TypeRef)"/>), each expressed against
+    /// <c>value</c>. The field's type binds in the module that declares the
+    /// field, so an alias this module declares under the same name is never
+    /// assumed in its place (#1276). Empty when the member is unknown,
+    /// ambiguous, or typed by a primitive or an unrefined alias. A projection <c>order.Total</c> over
     /// <c>Total: Money</c> with <c>type Money: Decimal check value &gt;= 0.0</c>
     /// otherwise ranges over the whole base sort, and the solver answers with
     /// a total the type excludes (#946). The field's type is read where its
@@ -2897,6 +2925,128 @@ internal sealed class ModuleAnalysis
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Why a member read keyed by its receiver's NAME would misread
+    /// <paramref name="typeName"/>.<paramref name="memberName"/> in this
+    /// module, or null when it would not (#1276). A projection hands its
+    /// result on by the bare name of its type, and the next read looks that
+    /// name up in this module. The field binds where it is declared, so a
+    /// record of another module whose name this module gives to a
+    /// different declaration, and an alias chain whose name walk ends
+    /// elsewhere than its bound one, would read a different type's fields or
+    /// sort. Either refuses.
+    /// </summary>
+    public string? MemberReadRefusal(string typeName, string memberName)
+    {
+        if (MemberDeclaredTypeRef(typeName, memberName) is not { } written
+            || BindType(written) is not { } bound
+            || ResolveBaseType(bound)?.Base is not { } baseType)
+            return null;
+        if (ShadowedDeclarationRefusal(baseType, $"`{typeName}.{memberName}`") is { } shadowed)
+            return shadowed;
+        var boundName = baseType.Identity switch
+        {
+            BoundTypeIdentity.Declared d => d.Name,
+            BoundTypeIdentity.BuiltIn b => b.Name,
+            _ => null,
+        };
+        if (boundName is not null
+            && MemberBaseTypeName(typeName, memberName) is { } walked
+            && !string.Equals(walked, written.Name, StringComparison.Ordinal)
+            && !string.Equals(walked, boundName, StringComparison.Ordinal)
+            && !NameReadsAs(walked, baseType))
+            return $"`{typeName}.{memberName}` is a `{boundName}` where it is declared, "
+                + $"and its type's name reads `{walked}` here";
+        return null;
+    }
+
+    // Whether `name` is the name `type` is read under here: the walk hands a
+    // record of another module on by the name the identity-keyed field index
+    // reads (TypeNameHere, its module-qualified name where the bare one binds
+    // another type, #1286), and such a read is no misread.
+    private bool NameReadsAs(string name, BoundType type) =>
+        type.Identity is BoundTypeIdentity.Declared declared
+        && string.Equals(name, DeclaredNameHere(declared), StringComparison.Ordinal);
+
+    /// <summary>
+    /// Why an input of <paramref name="type"/> would misread in this module,
+    /// or null when it would not (#1276, review B9). The encoder tags an
+    /// input with the bare name of its bound base, and every read off it
+    /// looks that name up here, so an alias chain that ends at another
+    /// module's record (or union) whose name this module gives to a
+    /// declaration that does not read alike refuses. The input's own type is
+    /// spelled here; the base its chain binds need not be.
+    /// </summary>
+    public string? InputReadRefusal(BoundType type) =>
+        ResolveBaseType(type)?.Base is { } baseType
+            ? ShadowedDeclarationRefusal(baseType, $"`{type.Type.Name}`")
+            : null;
+
+    private string? ShadowedDeclarationRefusal(BoundType baseType, string subject) =>
+        baseType.Identity is BoundTypeIdentity.Declared declared
+        && VariantDomains.TypeDeclaringModule(_module, declared.Name, _moduleLookup) is { } here
+        && !string.Equals(here.Name, declared.ModuleName, StringComparison.Ordinal)
+        && !FieldsReadAlike(DeclarationOf(baseType)?.Declaration, NamedRecord(here, declared.Name))
+            ? $"{subject} is `{declared.ModuleName}`'s `{declared.Name}`, "
+              + $"and `{declared.Name}` here names `{here.Name}`'s"
+            : null;
+
+    private static AstNode? NamedRecord(ModuleDecl module, string name) =>
+        module.Declarations.FirstOrDefault(d =>
+            d is ShapeDecl shape && string.Equals(shape.Name, name, StringComparison.Ordinal)
+            || d is EntityDecl entity && string.Equals(entity.Name, name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether every read off a record of <paramref name="bound"/> by name
+    /// reads what the same read off <paramref name="named"/> does: two
+    /// non-generic records of one kind, with the same fields in the same
+    /// order, each binding the same non-generic base through the same alias
+    /// declarations, and, for two entities, the same identity: the encoder
+    /// reads a record's declared equality by name too (review B10). A record
+    /// check is not a member read: the domains read it off the bound
+    /// declaration (#1241). Anything else is not alike.
+    /// </summary>
+    private bool FieldsReadAlike(AstNode? bound, AstNode? named)
+    {
+        static (IReadOnlyList<FieldDecl>? Fields, int Arity) Shape(AstNode? d) => d switch
+        {
+            ShapeDecl shape => (shape.Fields, shape.TypeParams.Count),
+            EntityDecl entity => (entity.Fields, entity.TypeParams.Count),
+            _ => (null, 0),
+        };
+        if (bound is null || named is null || bound.GetType() != named.GetType()) return false;
+        if (bound is EntityDecl boundEntity && named is EntityDecl namedEntity
+            && !EntityIdentityAnalyzer.ResolveForCodeGen(boundEntity)
+                .SequenceEqual(EntityIdentityAnalyzer.ResolveForCodeGen(namedEntity), StringComparer.Ordinal))
+            return false;
+        var (boundFields, boundArity) = Shape(bound);
+        var (namedFields, namedArity) = Shape(named);
+        if (boundFields is null || namedFields is null || boundArity != 0 || namedArity != 0
+            || boundFields.Count != namedFields.Count)
+            return false;
+        for (var i = 0; i < boundFields.Count; i++)
+        {
+            if (!string.Equals(boundFields[i].Name, namedFields[i].Name, StringComparison.Ordinal)
+                || BindType(boundFields[i].Type) is not { } a
+                || BindType(namedFields[i].Type) is not { } b
+                || ResolveBaseType(a)?.Base is not { TypeArguments.Count: 0 } aBase
+                || ResolveBaseType(b)?.Base is not { TypeArguments.Count: 0 } bBase
+                || !Equals(aBase.Identity, bBase.Identity)
+                || !AliasDeclarationsOf(a).Select(hop => hop.Declaration)
+                    .SequenceEqual(AliasDeclarationsOf(b).Select(hop => hop.Declaration), DeclarationReference.Instance))
+                return false;
+        }
+        return true;
+    }
+
+    private sealed class DeclarationReference : IEqualityComparer<AstNode>
+    {
+        public static readonly DeclarationReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     /// <summary>
@@ -3389,9 +3539,9 @@ internal sealed class ModuleAnalysis
 
     // Resolve an alias by name, preferring the current module's declaration so a
     // local alias always wins a cross-module name clash, then falling back to any
-    // alias imported into scope. Only the module-VC resolution paths use this;
-    // the proof encoder and the sampler read the module-scoped
-    // AliasesByName.
+    // alias imported into scope. A name says nothing about which module wrote
+    // it, so the proof, the reachability domain and a member projection read
+    // the bound chain instead (AliasChecksOf, #1276).
     private TypeAliasDecl? LookupAlias(string name) =>
         AliasesByName.TryGetValue(name, out var local) ? local
         : _allAliasesByName.TryGetValue(name, out var imported) ? imported

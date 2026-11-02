@@ -57,7 +57,7 @@ public sealed class MutationBaselineTests : IDisposable
     public void From_GreenRun_CarriesEffectiveOracle()
     {
         var run = RunSource(GreenSource);
-        var result = MutationBaseline.From(run);
+        var result = MutationBaseline.From(run, config: null);
 
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         var baseline = result.Value;
@@ -85,7 +85,7 @@ public sealed class MutationBaselineTests : IDisposable
               return n + 1;
             }
             """);
-        var result = MutationBaseline.From(run);
+        var result = MutationBaseline.From(run, config: null);
 
         Assert.True(result.IsError);
         Assert.Equal("baseline verify rows are not green", result.Error.Reason);
@@ -119,7 +119,7 @@ public sealed class MutationBaselineTests : IDisposable
             }
             """);
 
-        var result = MutationBaseline.From(run, skipFailedDeclarations: true);
+        var result = MutationBaseline.From(run, skipFailedDeclarations: true, config: null);
 
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         Assert.Equal(new[] { "Probe.MutationBaselineSkip.Red" }, result.Value.SkippedTargets);
@@ -141,7 +141,7 @@ public sealed class MutationBaselineTests : IDisposable
               return ghost + 1;
             }
             """);
-        var result = MutationBaseline.From(run);
+        var result = MutationBaseline.From(run, config: null);
 
         Assert.True(result.IsError);
         Assert.Equal("baseline run has error diagnostics", result.Error.Reason);
@@ -157,7 +157,7 @@ public sealed class MutationBaselineTests : IDisposable
         // exclusion arithmetic is pinned against a hand-built run whose
         // modules still come from a real, analysis-clean baseline.
         var green = RunSource(GreenSource);
-        Assert.True(MutationBaseline.From(green).IsOk);
+        Assert.True(MutationBaseline.From(green, config: null).IsOk);
 
         var verified = green.Results.First(r => r.State == VerificationState.Verified);
         var refused = verified with
@@ -174,7 +174,7 @@ public sealed class MutationBaselineTests : IDisposable
             BranchTables = green.BranchTables,
         };
 
-        var result = MutationBaseline.From(synthetic);
+        var result = MutationBaseline.From(synthetic, config: null);
         Assert.True(result.IsOk);
         Assert.Equal(1, result.Value.EffectiveOracleSize);
         Assert.Equal(1, result.Value.RefusedVerifyRowCount);
@@ -187,7 +187,7 @@ public sealed class MutationBaselineTests : IDisposable
         var empty = new VerifyRun(
             Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(),
             Array.Empty<VerificationResult>());
-        var result = MutationBaseline.From(empty);
+        var result = MutationBaseline.From(empty, config: null);
         Assert.True(result.IsError);
         Assert.Equal("baseline run carries no modules", result.Error.Reason);
     }

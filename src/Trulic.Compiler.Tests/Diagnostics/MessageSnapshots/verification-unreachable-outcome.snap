@@ -1,0 +1,7 @@
+error[TRULIC3022]: Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it.
+  --> verification-unreachable-outcome.trulic:14:12
+   |
+14 |     } else {
+   |            ^
+   |
+help: Z3 proves that no input of `Sign` reaches this code; a verify row cannot take it.

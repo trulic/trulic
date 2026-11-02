@@ -334,13 +334,17 @@ internal sealed class MutationRunner : IMutationRunner
 
         // Analysis gate: a variant the type system rejects is Distinguished
         // (ByAnalysis) WITHOUT ever being compiled or executed — it is
-        // evidence about the type system and leaves the denominator.
+        // evidence about the type system and leaves the denominator. It is
+        // judged as the build judges it, at the severities the system
+        // configures: an error the system lowers is in every variant, and read
+        // raw it rejected them all, so no survivor was ever reported (#1276);
+        // a warning the system raises to an error rejects the variant, as it
+        // fails the build (pass 8, N17).
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var scoped = scope.Substitute(moduleIndex, variant.Module);
         var analysis = SemanticAnalyzer.Analyze(
             scoped, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
-        var analysisRejected = analysis.Diagnostics.Any(
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var analysisRejected = Internal.VerificationPipeline.TheBuildRejects(analysis.Diagnostics, variantConfig);
         // The landing gate (#751) is part of the build: a variant whose target
         // lands a value Z3 cannot prove valid (TRULIC3020) is rejected as an
         // ill-typed one is, judged per variant.

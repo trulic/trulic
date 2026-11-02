@@ -200,4 +200,35 @@ public sealed class MemberSpellingRewriterTests
         Assert.Same(library, results[0].Output);
         Assert.Equal(app.Replace("xs.length", "xs.Length", StringComparison.Ordinal), results[1].Output);
     }
+
+    /// <summary>A pass fixes the first bad hop of a path, which hides the
+    /// next one, so a path of more old hops than any pass count is still
+    /// rewritten whole: the rewrite runs until a pass changes nothing
+    /// (#1276 pass 9b).</summary>
+    [Fact]
+    public void APathOfTwelveOldHops_IsRewrittenWhole()
+    {
+        var old = "return r" + string.Concat(Enumerable.Repeat(".reverse", 11)) + ".length;";
+        var current = "return r" + string.Concat(Enumerable.Repeat(".Reverse", 11)) + ".Length;";
+
+        var result = MemberSpellingRewriter.Rewrite(Module("List<Integer>", old));
+
+        Assert.Equal((Module("List<Integer>", current), 12), (result.Output, result.Applied));
+        Assert.Empty(SpellingReports(result.Output));
+    }
+
+    /// <summary>The premise the rewrite's end rests on: every rename keeps
+    /// the old spelling but for an upper-case first letter, so it keeps the
+    /// source's length and makes it ordinally smaller. A rename that broke
+    /// this would need another measure.</summary>
+    [Fact]
+    public void EveryRename_OnlyUpperCasesTheFirstLetter()
+    {
+        var others = MemberSpellings.All
+            .Where(rename => !char.IsLower(rename.Key[0])
+                || rename.Value != char.ToUpperInvariant(rename.Key[0]) + rename.Key[1..])
+            .Select(rename => $"{rename.Key}->{rename.Value}");
+
+        Assert.Equal("", string.Join(",", others));
+    }
 }

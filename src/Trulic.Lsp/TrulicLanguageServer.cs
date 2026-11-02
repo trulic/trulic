@@ -15,6 +15,7 @@ using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
 namespace Trulic.Lsp;
@@ -111,7 +112,7 @@ public static class TrulicLanguageServer
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
-                        maxParallelSmt,
+                        maxParallelSmt: maxParallelSmt,
                         // When verification results for a file change, re-publish
                         // the file's diagnostics merging the parse diagnostics with
                         // the verification failures so they reach the Problems panel.
@@ -121,7 +122,10 @@ public static class TrulicLanguageServer
                         // <root>/.trulic/proof-cache of the system root, where the
                         // CLI keeps it, so live discharges hit it.
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
-                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false);
+                        collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false,
+                        // The workspace's current trulic.json, so a reload's
+                        // overrides reach the next run (#1276).
+                        configuredSeverities: () => workspace.ProjectConfig);
                     coordinator = created;
 
                     // Seed the coordinator with every parsed module the workspace
@@ -405,20 +409,28 @@ public static class TrulicLanguageServer
     /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
     /// can be asserted directly in a test rather than only the converter in
     /// isolation.
+    /// <para>Every channel's diagnostics pass the project's <c>trulic.json</c>
+    /// <c>diagnostics</c> overrides before conversion, through the loader
+    /// <c>trulic compile</c> applies them with: a silenced code is not
+    /// published and a lowered one is published at its configured severity.</para>
     /// </summary>
     internal static List<LspDiagnostic> BuildMergedDiagnostics(
         TrulicWorkspace workspace,
         LiveVerificationCoordinator? coordinator,
         string uri)
     {
+        var config = workspace.ProjectConfig;
+        IReadOnlyList<CompilerDiagnostic> Configured(IReadOnlyList<CompilerDiagnostic> diagnostics) =>
+            config is null ? diagnostics : TrulicProjectConfigLoader.ApplyOverrides(diagnostics, config);
+
         var parseDiags = workspace.GetDiagnostics(uri);
-        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(parseDiags).ToList();
+        var lspDiags = DiagnosticsPublisher.ConvertDiagnostics(Configured(parseDiags)).ToList();
 
         if (coordinator is not null)
         {
             var verifyDiags = VerifyDiagnosticsConverter.Convert(
                 coordinator.States.SnapshotForFile(uri));
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(verifyDiags)));
             // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
             // that the workspace's static analysis doesn't produce. The
             // resolution closure is the WORKSPACE's parsed file set, not the
@@ -430,15 +442,24 @@ public static class TrulicLanguageServer
             // Passed as a factory: this is the per-publish path, and the
             // coordinator returns without a closure for any file it does not
             // track or has no results for, which is most of them.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
                 coordinator.ExtraDiagnosticsForFile(
                     uri,
-                    () => CollectWorkspaceModules(workspace).Select(m => m.Module).ToList())));
+                    () => CollectWorkspaceModules(workspace).Select(m => m.Module).ToList()))));
             // Tool-internal diagnostics from the discharge (generated-C#
             // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
             // no other channel publishes.
-            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-                coordinator.RunDiagnosticsForFile(uri)));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+                coordinator.RunDiagnosticsForFile(uri))));
+            // Dead outcomes (TRULIC3022, #1276), as the file's DeadOutcomes
+            // entries last found them on the proof lane, greyed over the
+            // whole dead code at the configured severity. A code set to
+            // "none" is silenced here as everywhere: nothing is published.
+            var deadOutcomes = new List<(CompilerDiagnostic, Trulic.Compiler.Ast.SourceLocation?)>();
+            foreach (var finding in coordinator.DeadOutcomeFindingsForFile(uri))
+                if (Configured([finding.Diagnostic]) is [var configured])
+                    deadOutcomes.Add((configured, finding.End));
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertDeadOutcomes(deadOutcomes));
         }
 
         // A written type the compiler would infer is greyed, with no code:
@@ -450,8 +471,8 @@ public static class TrulicLanguageServer
 
         // The survivors the last `trulic compile` reported (#922): the editor
         // runs no mutation, so it shows the build's own TRULIC3017.
-        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-            [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)]));
+        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+            [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)])));
 
         // De-dupe: the same code/range/message can arrive from more than one
         // channel (e.g. a parse error the workspace and a driver run both saw).
@@ -1545,8 +1566,13 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
 
-    public TrulicCodeActionHandler(TrulicWorkspace workspace) => _workspace = workspace;
+    public TrulicCodeActionHandler(TrulicWorkspace workspace, Func<LiveVerificationCoordinator?>? coordinator = null)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator ?? (static () => null);
+    }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override CodeActionRegistrationOptions CreateRegistrationOptions(
@@ -1645,6 +1671,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -1806,6 +1833,109 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             if (HoldsNodeAt(child, line, column))
                 return true;
         return false;
+    }
+
+    /// <summary>
+    /// The DeadOutcomes entry hashes over the import-closure component of
+    /// <paramref name="uri"/> as the workspace holds it now
+    /// (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes"/>),
+    /// the component a live shard verifies it in, by target. The partition
+    /// and the hash map are computed once, on the first target asked, so one
+    /// code-action request pays them once whatever its findings (pass-9
+    /// review N26).
+    /// </summary>
+    private Func<string, ulong?> CurrentDeadOutcomeHashes(string uri)
+    {
+        var hashes = new Lazy<Func<string, ulong?>>(() =>
+        {
+            var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
+                .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
+            return component is null
+                ? static _ => null
+                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module)]);
+        });
+        return target => hashes.Value(target);
+    }
+
+    /// <summary>
+    /// "Remove …": the quick fix on a dead outcome, TRULIC3022 (#1276). It
+    /// removes what <c>trulic compile fix</c> removes, by the same
+    /// <see cref="Trulic.Verification.DeadOutcomeRemoval.Plan"/>, from the
+    /// finding the live run stored for the diagnostic. It is offered only while
+    /// that finding is current and the document's function is the one Z3
+    /// answered for, and only where the result analyses as cleanly as the
+    /// document does, so a removal never breaks the system.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> DeadOutcomeActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        // A project that lowers TRULIC3022 keeps its dead outcomes, as
+        // `trulic compile fix` does.
+        if (diagnostics is null || _coordinator() is not { } coordinator
+            || !Trulic.Verification.DeadOutcomeRemoval.Removes(_workspace.ProjectConfig))
+            yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        var currentHash = CurrentDeadOutcomeHashes(uri);
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
+            var (line, column) = LspPositionConverter.ToTrulic(
+                (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
+            if (coordinator.DeadOutcomeFindingAt(uri, line, column, diagnostic.Message) is not var (report, finding))
+                continue;
+            // By name, as the rule names its function: a name declared twice
+            // is neither one, as the rule leaves both out.
+            var named = module.Declarations.OfType<FunctionDecl>()
+                .Where(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal))
+                .Take(2)
+                .ToList();
+            var function = named.Count == 1 ? named[0] : null;
+            if (function is null || Trulic.Verification.DeadOutcomeRule.Fingerprint(function) != report.FunctionFingerprint)
+                continue;
+            // The finding rests on more than the function: an alias check or a
+            // callee in another file of its import closure may have changed in
+            // the workspace since Z3 answered (Copilot r4439292398). The entry
+            // hash over the closure as the workspace holds it now must be the
+            // one the finding was asked with.
+            if (currentHash(report.TargetFunction) != report.LogicHash)
+                continue;
+            var current = finding with { Function = function };
+            if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
+            var output = Trulic.Verification.DeadOutcomeRemoval.Apply(source, removal);
+            var others = TrulicLanguageServer.CollectWorkspaceModules(_workspace)
+                .Select(m => m.Module)
+                .Where(m => !ReferenceEquals(m, module))
+                .ToList();
+            if (!Trulic.Verification.DeadOutcomeRemoval.KeepsAnalysis(source, output, others, _workspace.ProjectConfig))
+                continue;
+            var (startLine, startCharacter) = LspPositionConverter.ToLsp(removal.Start.Line, removal.Start.Column);
+            var (endLine, endCharacter) = LspPositionConverter.ToLsp(removal.End.Line, removal.End.Column);
+            var what = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, @"^[^:]+: (.+?) is unreachable");
+            var title = what.Success ? $"Remove {what.Groups[1].Value}" : "Remove the dead outcome";
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] =
+                        [
+                            new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    startLine, startCharacter, endLine, endCharacter),
+                                NewText = removal.Text,
+                            },
+                        ],
+                    },
+                },
+            });
+        }
     }
 
     /// <summary>
@@ -2047,6 +2177,9 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 foreach (var uri in after.Except(before, StringComparer.Ordinal))
                     await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
                         _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+                // The new overrides decide which errors stop a run (#1276),
+                // so every entry runs again under them.
+                await coordinator.ReverifyAllAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 

@@ -59,6 +59,10 @@ public sealed class VerificationScheduler : IDisposable
     // coordinator can surface them in the Problems panel instead of dropping
     // them once stuck-entry resolution has read them.
     private readonly Action<string, IReadOnlyList<Diagnostic>> _publishRunDiagnostics;
+    // Fired after each async run with the dead-outcome reports (#1276) of the
+    // run's DeadOutcomes entries, one per entry, so the coordinator can show
+    // TRULIC3022 where `trulic compile` reports it.
+    private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
     // Snapshot of the driver's entries after the most recent edit, captured
     // under _driverLock and exposed without re-locking so the coordinator can
@@ -84,9 +88,11 @@ public sealed class VerificationScheduler : IDisposable
         bool ownsWorkerPool,
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
-        Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics)
+        Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics,
+        Action<IReadOnlyList<DeadOutcomeReport>> publishDeadOutcomes)
     {
         _driver = driver;
+        _publishDeadOutcomes = publishDeadOutcomes;
         _workerPool = workerPool;
         _ownsWorkerPool = ownsWorkerPool;
         _publishDecoration = publishDecoration;
@@ -135,13 +141,19 @@ public sealed class VerificationScheduler : IDisposable
     /// does not dispose it. When null, the scheduler owns a pool sized from
     /// <paramref name="maxParallelSmt"/>.
     /// </param>
+    /// <param name="publishDeadOutcomes">
+    /// Called after each async run with one dead-outcome report (#1276) per
+    /// <see cref="EntryKind.DeadOutcomes"/> entry the run was asked, empty
+    /// when the run found none or stopped before it asked.
+    /// </param>
     public static VerificationScheduler Create(
         IIncrementalDriver driver,
         int? maxParallelSmt = null,
         Action<LiveDecoration>? publishDecoration = null,
         Action<VerificationResult>? publishResult = null,
         Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null,
-        SemaphoreSlim? sharedWorkerPool = null)
+        SemaphoreSlim? sharedWorkerPool = null,
+        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
         SemaphoreSlim workerPool;
@@ -165,7 +177,8 @@ public sealed class VerificationScheduler : IDisposable
             ownsWorkerPool,
             publishDecoration ?? (static _ => { }),
             publishResult ?? (static _ => { }),
-            publishRunDiagnostics ?? (static (_, _) => { }));
+            publishRunDiagnostics ?? (static (_, _) => { }),
+            publishDeadOutcomes ?? (static _ => { }));
     }
 
     /// <summary>
@@ -384,22 +397,45 @@ public sealed class VerificationScheduler : IDisposable
     }
 
     /// <summary>
+    /// One report per dead-outcome entry of <paramref name="batch"/>: the
+    /// run's, or an empty one when the run stopped before it asked (an
+    /// analysis error, which `trulic compile` reports instead).
+    /// </summary>
+    private void PublishDeadOutcomes(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
+    {
+        var asked = batch.Where(d => d.Kind == EntryKind.DeadOutcomes).ToList();
+        if (asked.Count == 0) return;
+        var answered = new Dictionary<(string, string), DeadOutcomeReport>();
+        foreach (var report in run.DeadOutcomes)
+            answered[(report.EntryName, report.TargetFunction)] = report;
+        _publishDeadOutcomes([.. asked.Select(d => answered.TryGetValue((d.Name, d.TargetFunction), out var report)
+            ? report
+            : new DeadOutcomeReport(d.Name, d.TargetFunction, d.SourceFile, d.LogicHash, 0UL, []))]);
+    }
+
+    /// <summary>
     /// When a run aborts on semantic / generated-C# errors it returns
     /// diagnostics but no results, leaving the dispatched entries painted as
     /// <c>running…</c> forever. Resolve each unproduced entry to
     /// <see cref="VerificationState.Unverified"/> (the run completed; it just
-    /// couldn't execute) so the spinner clears; the diagnostics explain why.
+    /// couldn't execute) so the spinner clears. The reason is the error that
+    /// stopped the run (<see cref="DriverRun.StoppedBy"/>), never one the
+    /// project lowered (#1276 pass 8, N19); a run that executed resolves
+    /// nothing here.
     /// </summary>
     private void ResolveStuckEntries(IReadOnlyList<EntryDescriptor> batch, DriverRun run)
     {
-        if (!run.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return;
+        if (run.StoppedBy is not { } stoppedBy) return;
 
         var produced = new HashSet<(string, string)>(
             run.Results.Select(r => (r.EntryName, r.TargetFunction)));
-        var reason = run.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error).Message;
+        var reason = stoppedBy.Message;
 
         foreach (var entry in batch)
         {
+            // A dead-outcome entry has no result to resolve: its findings
+            // clear through the report the run publishes for it.
+            if (entry.Kind == EntryKind.DeadOutcomes) continue;
             if (produced.Contains((entry.Name, entry.TargetFunction))) continue;
             var stuck = new VerificationResult(
                 EntryName: entry.Name,
@@ -424,8 +460,10 @@ public sealed class VerificationScheduler : IDisposable
     {
         if (async.Count == 0) return;
 
+        // A dead-outcome entry is no obligation, so it draws no placeholder.
         foreach (var entry in async)
-            _publishDecoration(LiveDecoration.Running(entry));
+            if (entry.Kind != EntryKind.DeadOutcomes)
+                _publishDecoration(LiveDecoration.Running(entry));
 
         // Linked to the dispose token only — NOT to any per-edit token.
         // Linking to the debounced edit token would let the next edit
@@ -477,6 +515,7 @@ public sealed class VerificationScheduler : IDisposable
                     ResolveStuckEntries(cycle.Descriptors, run);
                     if (cycle.OriginatingFile is not null)
                         _publishRunDiagnostics(cycle.OriginatingFile, run.Diagnostics);
+                    PublishDeadOutcomes(cycle.Descriptors, run);
                 }
             }
             finally

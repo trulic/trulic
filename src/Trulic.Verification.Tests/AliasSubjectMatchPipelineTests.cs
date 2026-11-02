@@ -77,7 +77,6 @@ public class AliasSubjectMatchPipelineTests : IDisposable
               return match s {
                 Draft => 0
                 Active(k) => k
-                _ => -1
               };
             }
 
@@ -133,7 +132,6 @@ public class AliasSubjectMatchPipelineTests : IDisposable
               return match s {
                 Draft => 0
                 Active(k) => k
-                _ => -1
               };
             }
             """);

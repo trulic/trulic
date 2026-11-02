@@ -68,6 +68,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy">Trulic.Verification.VerificationPolicy</a></li>
+<li><a href="#m-Trulic.Verification.CoveragePolicy">Trulic.Verification.CoveragePolicy</a></li>
 <li><a href="#m-Trulic.Verification.MutationPolicy">Trulic.Verification.MutationPolicy</a></li>
 <li><a href="#m-Trulic.Verification.SmtEncodingPolicy">Trulic.Verification.SmtEncodingPolicy</a></li>
 <li><a href="#m-Standard.Digests">Standard.Digests</a></li>
@@ -134,6 +135,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 </ul>
 <h3><code>Trulic.Verification</code></h3>
 <ul>
+<li><a href="#m-Trulic.Verification.CoveragePolicy"><code>CoveragePolicy</code></a> <em>[verified]</em> — Single source of truth for which evidence source coverage credits a decision outcome or a line with (#1276): of what reaches it, the strongest kind wins, in the order by example, by proof only, sampled only, dead, unestablished.</li>
 <li><a href="#m-Trulic.Verification.MutationPolicy"><code>MutationPolicy</code></a> <em>[verified]</em> — Single source of truth for how a mutation variant's run is classified (ADR-0019): fold the (state, reason) evidence of the variant's executed oracle rows into a native outcome — distinguished (by row failure, by defect, by analysis, by a forall claim), indistinguishable, no independent oracle, unassessed, or proved equivalent.</li>
 <li><a href="#m-Trulic.Verification.SmtEncodingPolicy"><code>SmtEncodingPolicy</code></a> <em>[verified]</em> — The #268 proof-encoding contract: which SMT sort family each Trulic type name is discharged under.</li>
 <li><a href="#m-Trulic.Verification.VerificationPolicy"><code>VerificationPolicy</code></a> <em>[verified]</em> — Single source of truth for how the four-state verification outcome model (ADR-0002) is folded, exported, and rendered by the toolchain: TRX and JUnit export outcomes, documentation badges, worst-outcome precedence, proof-engine outcome classification, diagnostic selection, proof-cache eligibility, and the CLI exit-code decision.</li>
@@ -3989,7 +3991,13 @@ gate the language reference states unconditionally — an obligation a
 project config can switch off is a report, not a gate; TRULIC3020 (an
 unproven alias landing, #751) is the gate that keeps a landing from
 throwing at run time, so lowering it brings the throw back; and
-TRULIC3021 (a proven landing that threw) reports a wrong proof.</p>
+TRULIC3021 (a proven landing that threw) reports a wrong proof. Three
+codes mean the program could not be built or run, so nothing is
+verified once one stands, and lowering it would pass a build that ran
+nothing (#1276): TRULIC0001 (the generated C# does not compile),
+TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
+(a rejection outside the declared set, which emits C# that does not
+compile).</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -4017,6 +4025,9 @@ TRULIC3021 (a proven landing that threw) reports a wrong proof.</p>
 <li><code>(3, "TRULIC3011")</code> == false</li>
 <li><code>(3, "TRULIC3020")</code> == false</li>
 <li><code>(3, "TRULIC3021")</code> == false</li>
+<li><code>(0, "TRULIC0001")</code> == false</li>
+<li><code>(3, "TRULIC3004")</code> == false</li>
+<li><code>(3, "TRULIC3012")</code> == false</li>
 <li><code>(3, "TRULIC3001")</code> == true</li>
 <li><code>(3, "TRULIC3019")</code> == true</li>
 <li><code>(3, "TRULIC3005")</code> == true</li>
@@ -4635,6 +4646,66 @@ by the <code>verify.failOn</code> policy occurred.</p>
 <li><code>(0, 0, 0, 3, true, true, false, true)</code> == 1</li>
 <li><code>(0, 1, 0, 0, true, false, false, false)</code> == 0</li>
 <li><code>(0, 1, 0, 0, false, true, false, false)</code> == 1</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Verification.CoveragePolicy" class="page module">
+<h1>Module: Trulic.Verification.CoveragePolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>Single source of truth for which evidence source coverage credits a
+decision outcome or a line with (#1276): of what reaches it, the
+strongest kind wins, in the order by example, by proof only, sampled
+only, dead, unestablished. A row is an executed example; a proven forall claim
+covers every input of its domain; a sampled one held on the cases it
+ran; a dead outcome is one Z3 proves no legal input reaches, which a
+path some evidence reaches cannot be. Source coverage calls the function
+generated from this module; the C# adapter translates vocabulary only.</p>
+</blockquote>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Verification.CoveragePolicy.OutcomeEvidence" data-name="outcomeevidence">
+<h3><code>OutcomeEvidence</code></h3>
+<p>The evidence that establishes a decision outcome or a line, strongest
+first.</p>
+<ul>
+<li><strong><code>ByExample</code></strong> — An executed verify row took it.</li>
+<li><strong><code>ByProofOnly</code></strong> — No row took it; the domain of a proven forall claim reaches it.</li>
+<li><strong><code>SampledOnly</code></strong> — No row took it and no proof reaches it; a sampled claim's run took it.</li>
+<li><strong><code>Dead</code></strong> — Z3 proves that no legal input reaches it, and nothing else does.</li>
+<li><strong><code>Unestablished</code></strong> — Nothing establishes it.</li>
+</ul>
+</div>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Verification.CoveragePolicy.EvidenceOf" data-name="evidenceof">
+<h3><code>pure EvidenceOf(byRow: Boolean, byProof: Boolean, bySample: Boolean, dead: Boolean): OutcomeEvidence</code></h3>
+<p>The strongest evidence of what reaches one outcome or line: a row
+before a proof, a proof before a sample, any of them before a dead
+path, and a dead path before nothing (Unestablished).</p>
+<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Evidence precedence over every combination</strong> <em>[verified]</em>
+<ul>
+<li><code>(true, true, true, true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, true, true, false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, true, false, true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, true, false, false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, false, true, true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, false, true, false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, false, false, true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(true, false, false, false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(false, true, true, true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(false, true, true, false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(false, true, false, true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(false, true, false, false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(false, false, true, true)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(false, false, true, false)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(false, false, false, true)</code> == OutcomeEvidence.Dead</li>
+<li><code>(false, false, false, false)</code> == OutcomeEvidence.Unestablished</li>
 </ul>
 </li>
 </ul>
@@ -6009,6 +6080,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RejectionState"><code>RejectionState</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.FailingCount"><code>FailingCount</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.VerifyExitCode"><code>VerifyExitCode</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Verification.CoveragePolicy</td><td><a href="#d-Trulic.Verification.CoveragePolicy.EvidenceOf"><code>EvidenceOf</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.SignalOf"><code>SignalOf</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.CombineSignals"><code>CombineSignals</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.Classify"><code>Classify</code></a></td><td>Happy paths 2/2</td></tr>

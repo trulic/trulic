@@ -152,7 +152,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
 
         // Errors before any claim ran mean the system did not compile, and
-        // there is nothing to render.
+        // there is nothing to render. A run that stopped before it ran a row
+        // or claim it carries always lands here: what stops a run is an error
+        // the project leaves one, and a code that means nothing could run
+        // cannot be lowered (VerifyRun.StoppedBeforeRunning; #1276 pass 9).
         if (run.Results.Count == 0 && attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error))
         {
             var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
@@ -196,8 +199,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         ResultOutput.WriteResultReports(reports, run.Results);
         if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
         {
-            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
-                run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
             if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
                 Directory.CreateDirectory(coverageDirectory);
             File.WriteAllText(
