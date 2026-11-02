@@ -27,165 +27,53 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// verify entry's run (#1281): what the call was given, how far it got, and
 /// how it left. A row's records say which functions it ran, in call order, so
 /// that the body ran is observed, not inferred from a recorded branch.
-/// <para>The record keeps the values the call was given and left with
-/// (<see cref="ArgumentValues"/>, <see cref="ResultValue"/>) and renders them
-/// only when a reader asks (<see cref="Arguments"/>, <see cref="Result"/>),
-/// once: Trulic values are immutable, so the text does not depend on when it
-/// is made, and a run whose records nobody reads, as a mutation variant's,
-/// renders nothing.</para>
+/// <para>The record holds text only, never a value of the run: a value can be
+/// of a type the run's collectible assembly declares, and a result a caller
+/// keeps (the LSP keeps each entry's latest) would keep that assembly loaded
+/// (review B3). The run's context renders each value once, when it builds the
+/// row's result.</para>
 /// </summary>
-public sealed class CallRecord
-{
-    private readonly IReadOnlyList<string> _capabilityNames;
-    private IReadOnlyList<string>? _arguments;
-    private IReadOnlyList<CallCapability>? _capabilities;
-    private string? _result;
-
-    /// <param name="function">The function called, <c>Module.Function</c>.</param>
-    /// <param name="argumentValues">Each argument, in parameter order.</param>
-    /// <param name="checksReached">How many of the function's <c>check</c>
-    /// clauses the call evaluated: all of them once the body began; the clause
-    /// that rejected or threw, and those before it, otherwise; 0 for a call
-    /// with no exit.</param>
-    /// <param name="bodyEntered">True when every <c>check</c> clause held and
-    /// the body began; false for a call with no exit.</param>
-    /// <param name="lastLine">The source line of the last body statement the
-    /// call began, the one it left from; 0 when the body did not begin, or the
-    /// call has no exit.</param>
-    /// <param name="exit">How the call left, or null when no exit names it:
-    /// the run ended with the call still open, so nothing is known of how far
-    /// it got.</param>
-    /// <param name="resultValue">The value returned, the rejection, or the
-    /// exception; null when <paramref name="exit"/> is.</param>
-    /// <param name="pathFrom">The index in the row's
-    /// <see cref="VerificationResult.BranchPath"/> of the first branch step
-    /// this call recorded, callees' steps included: the path's length when the
-    /// call began.</param>
-    /// <param name="pathTo">The index just past the last step this call
-    /// recorded: the path's length when the call left, or its whole length for
-    /// a call no exit names.</param>
-    /// <param name="capabilityNames">A contextual function's capabilities, in
-    /// declaration order; empty for any other function.</param>
-    /// <param name="capabilityValues">The value of each capability the call
-    /// ran with: <paramref name="capabilityValues"/>[i] is
-    /// <paramref name="capabilityNames"/>[i]'s.</param>
-    public CallRecord(
-        string function,
-        IReadOnlyList<object?> argumentValues,
-        int checksReached,
-        bool bodyEntered,
-        int lastLine,
-        Trulic.Runtime.Verification.CallExit? exit,
-        object? resultValue,
-        int pathFrom,
-        int pathTo,
-        IReadOnlyList<string>? capabilityNames = null,
-        IReadOnlyList<object?>? capabilityValues = null)
-    {
-        _capabilityNames = capabilityNames ?? System.Array.Empty<string>();
-        CapabilityValues = capabilityValues ?? System.Array.Empty<object?>();
-        if (_capabilityNames.Count != CapabilityValues.Count)
-            throw new System.ArgumentException("Each capability needs one value.", nameof(capabilityValues));
-        Function = function;
-        ArgumentValues = argumentValues;
-        ChecksReached = checksReached;
-        BodyEntered = bodyEntered;
-        LastLine = lastLine;
-        Exit = exit;
-        ResultValue = resultValue;
-        PathFrom = pathFrom;
-        PathTo = pathTo;
-    }
-
-    /// <summary>The function called, <c>Module.Function</c>.</summary>
-    public string Function { get; }
-
-    /// <summary>Each argument, in parameter order, as the call was given
-    /// it.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyList<object?> ArgumentValues { get; }
-
-    /// <summary>Each argument, rendered, in parameter order.</summary>
-    public IReadOnlyList<string> Arguments => _arguments ??= RenderArguments();
-
-    /// <summary>The value of each capability the call ran with, in the
-    /// order of <see cref="Capabilities"/>.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyList<object?> CapabilityValues { get; }
-
-    /// <summary>A contextual function's capabilities, in declaration order,
-    /// each with the value the call ran with, rendered; empty for any other
-    /// function. With <see cref="Arguments"/> they are all the call's
-    /// inputs, so a call can be replayed from its record.</summary>
-    public IReadOnlyList<CallCapability> Capabilities => _capabilities ??= RenderCapabilities();
-
-    /// <summary>How many of the function's <c>check</c> clauses the call
-    /// evaluated: all of them once the body began; the clause that rejected or
-    /// threw, and those before it, otherwise; 0 for a call with no
-    /// exit.</summary>
-    public int ChecksReached { get; }
-
-    /// <summary>True when every <c>check</c> clause held and the body began;
-    /// false for a call with no exit.</summary>
-    public bool BodyEntered { get; }
-
-    /// <summary>The source line of the last body statement the call began,
-    /// the one it left from; 0 when the body did not begin, or the call has no
-    /// exit.</summary>
-    public int LastLine { get; }
-
-    /// <summary>How the call left, or null when no exit names it: the run
-    /// ended with the call still open, so nothing is known of how far it
-    /// got.</summary>
-    public Trulic.Runtime.Verification.CallExit? Exit { get; }
-
-    /// <summary>The value returned, the rejection, or the exception; null when
-    /// <see cref="Exit"/> is.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public object? ResultValue { get; }
-
-    /// <summary>The value returned, the rejection, or the exception's message,
-    /// rendered (<see cref="Trulic.Runtime.TrulicRender.Absent"/> for an absent
-    /// value); null when <see cref="Exit"/> is.</summary>
-    public string? Result => Exit is null ? null : (_result ??= RenderResult());
-
-    /// <summary>The index in the row's
-    /// <see cref="VerificationResult.BranchPath"/> of the first branch step
-    /// this call recorded, callees' steps included: the path's length when the
-    /// call began.</summary>
-    public int PathFrom { get; }
-
-    /// <summary>The index just past the last step this call recorded: the
-    /// path's length when the call left, or its whole length for a call no
-    /// exit names. The call's own outcomes are the steps in
-    /// [<see cref="PathFrom"/>, <see cref="PathTo"/>), so a row that calls a
-    /// function twice tells each call's path from the other's.</summary>
-    public int PathTo { get; }
-
-    private string[] RenderArguments()
-    {
-        var rendered = new string[ArgumentValues.Count];
-        for (var i = 0; i < rendered.Length; i++)
-            rendered[i] = Render(ArgumentValues[i]);
-        return rendered;
-    }
-
-    private CallCapability[] RenderCapabilities()
-    {
-        var rendered = new CallCapability[_capabilityNames.Count];
-        for (var i = 0; i < rendered.Length; i++)
-            rendered[i] = new CallCapability(_capabilityNames[i], Render(CapabilityValues[i]));
-        return rendered;
-    }
-
-    private string RenderResult() =>
-        Exit == Trulic.Runtime.Verification.CallExit.Threw && ResultValue is System.Exception thrown
-            ? thrown.Message
-            : Render(ResultValue);
-
-    private static string Render(object? value) =>
-        Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
-}
+/// <param name="Function">The function called, <c>Module.Function</c>.</param>
+/// <param name="Arguments">Each argument, rendered, in parameter order.</param>
+/// <param name="Capabilities">A contextual function's capabilities, in
+/// declaration order, each with the value the call ran with, rendered; empty
+/// for any other function. With <paramref name="Arguments"/> they are all the
+/// call's inputs, so a call can be replayed from its record.</param>
+/// <param name="ChecksReached">How many of the function's <c>check</c>
+/// clauses the call evaluated: all of them once the body began; the clause
+/// that rejected or threw, and those before it, otherwise; 0 for a call with
+/// no exit.</param>
+/// <param name="BodyEntered">True when every <c>check</c> clause held and the
+/// body began; false for a call with no exit.</param>
+/// <param name="LastLine">The source line of the last body statement the call
+/// began, the one it left from; 0 when the body did not begin, or the call has
+/// no exit.</param>
+/// <param name="Exit">How the call left, or null when no exit names it: the
+/// run ended with the call still open, so nothing is known of how far it
+/// got.</param>
+/// <param name="Result">The value returned, the rejection, or the exception's
+/// message, rendered (<see cref="Trulic.Runtime.TrulicRender.Absent"/> for an
+/// absent value); null when <paramref name="Exit"/> is.</param>
+/// <param name="PathFrom">The index in the row's
+/// <see cref="VerificationResult.BranchPath"/> of the first branch step this
+/// call recorded, callees' steps included: the path's length when the call
+/// began.</param>
+/// <param name="PathTo">The index just past the last step this call
+/// recorded: the path's length when the call left, or its whole length for a
+/// call no exit names. The call's own outcomes are the steps in
+/// [<paramref name="PathFrom"/>, <paramref name="PathTo"/>), so a row that
+/// calls a function twice tells each call's path from the other's.</param>
+public sealed record CallRecord(
+    string Function,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyList<CallCapability> Capabilities,
+    int ChecksReached,
+    bool BodyEntered,
+    int LastLine,
+    Trulic.Runtime.Verification.CallExit? Exit,
+    string? Result,
+    int PathFrom,
+    int PathTo);
 
 /// <summary>
 /// One capability a contextual call ran with (#1281): its name, as the

@@ -39,7 +39,9 @@ internal sealed class CapturingRunContext : IVerificationRunContext
     private readonly List<BranchStep> _branchPath = new();
     private readonly List<BindingValue>? _bindings;
 
-    // The body-entry record of each call (#1281), in call order.
+    // The body-entry record of each call (#1281), in call order; none when
+    // the run's records have no reader (_recordCalls false).
+    private readonly bool _recordCalls;
     private readonly List<OpenCall> _calls = new();
 
     public CapturingRunContext(
@@ -48,7 +50,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         ulong seed,
         CancellationToken cancellationToken,
         bool captureBindings = false,
-        Trulic.Runtime.Collation? collation = null)
+        Trulic.Runtime.Collation? collation = null,
+        bool recordCalls = true)
     {
         Now = now;
         CauseId = causeId;
@@ -56,6 +59,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         Seed = seed;
         CancellationToken = cancellationToken;
         _captureBindings = captureBindings;
+        _recordCalls = recordCalls;
         if (captureBindings)
             _bindings = new List<BindingValue>();
     }
@@ -99,8 +103,11 @@ internal sealed class CapturingRunContext : IVerificationRunContext
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
-        // The values are kept, not rendered: the record renders them when
-        // read (CallRecord).
+        // A run whose records nobody reads (a mutation variant's) keeps
+        // none: -1 names no call, and ExitCall ignores it.
+        if (!_recordCalls) return -1;
+        // The values are kept for the run only, and rendered once when the
+        // result is built (ToResult): the record holds no value of the run.
         _calls.Add(new OpenCall(function, checks, arguments, capabilityNames, capabilities, pathFrom: _branchPath.Count));
         return _calls.Count - 1;
     }
@@ -133,34 +140,44 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         public CallExit? Exit { get; set; }
         public object? Result { get; set; }
 
+        /// <summary>The call's record, its values rendered.</summary>
         /// <param name="pathEnd">The row's whole path length, the end of a
         /// call no exit names.</param>
         public CallRecord ToRecord(int pathEnd)
         {
+            var arguments = new string[Arguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+                arguments[i] = Render(Arguments[i]);
+            var capabilities = CapabilityNames.Length == 0
+                ? Array.Empty<CallCapability>()
+                : new CallCapability[CapabilityNames.Length];
+            for (var i = 0; i < capabilities.Length; i++)
+                capabilities[i] = new CallCapability(CapabilityNames[i], Render(Capabilities[i]));
+
             // A call no exit names was seen to begin and nothing more: it
             // reached no clause and no line, and it has no exit or result.
             if (Exit is not { } exit)
             {
                 return new CallRecord(
-                    Function, Arguments,
-                    checksReached: 0, bodyEntered: false, lastLine: 0,
-                    exit: null, resultValue: null,
-                    pathFrom: PathFrom, pathTo: pathEnd,
-                    capabilityNames: CapabilityNames, capabilityValues: Capabilities);
+                    Function, arguments, capabilities,
+                    ChecksReached: 0, BodyEntered: false, LastLine: 0,
+                    Exit: null, Result: null,
+                    PathFrom: PathFrom, PathTo: pathEnd);
             }
             var bodyEntered = Stage >= Checks;
             return new CallRecord(
-                Function, Arguments,
-                checksReached: bodyEntered ? Checks : Stage + 1,
-                bodyEntered: bodyEntered,
-                lastLine: bodyEntered ? Line : 0,
-                exit: exit,
-                resultValue: Result,
-                pathFrom: PathFrom,
-                pathTo: PathTo ?? pathEnd,
-                capabilityNames: CapabilityNames,
-                capabilityValues: Capabilities);
+                Function, arguments, capabilities,
+                ChecksReached: bodyEntered ? Checks : Stage + 1,
+                BodyEntered: bodyEntered,
+                LastLine: bodyEntered ? Line : 0,
+                Exit: exit,
+                Result: exit == CallExit.Threw && Result is Exception thrown ? thrown.Message : Render(Result),
+                PathFrom: PathFrom,
+                PathTo: PathTo ?? pathEnd);
         }
+
+        private static string Render(object? value) =>
+            Trulic.Runtime.TrulicRender.Describe(value) ?? Trulic.Runtime.TrulicRender.Absent;
     }
 
     /// <summary>

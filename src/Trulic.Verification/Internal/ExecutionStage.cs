@@ -161,7 +161,8 @@ internal sealed class ExecutionStage : IDisposable
         MetadataReference[] references,
         Func<VerifyEntry, bool>? entryFilter,
         CancellationToken cancellationToken,
-        Action<AssemblyLoadContext>? loadContextObserver = null)
+        Action<AssemblyLoadContext>? loadContextObserver = null,
+        bool recordCalls = true)
     {
         var load = Load(modules, modulePaths, config, references, cancellationToken);
         if (load.Stage is null)
@@ -176,7 +177,7 @@ internal sealed class ExecutionStage : IDisposable
             // Inside the try: a throwing observer must not skip disposal, or
             // a faulting test hook pins the collectible ALC forever.
             loadContextObserver?.Invoke(load.Stage.LoadContext);
-            results = load.Stage.ExecuteSelected(entryFilter, cancellationToken);
+            results = load.Stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls);
         }
         finally
         {
@@ -210,10 +211,10 @@ internal sealed class ExecutionStage : IDisposable
     /// makes that caller error loud instead.
     /// </summary>
     public IReadOnlyList<VerificationResult> Execute(
-        IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken)
+        IReadOnlyList<VerifyEntry> entries, CancellationToken cancellationToken, bool recordCalls = true)
     {
         _ = LoadedAssembly;
-        return VerificationExecutor.Run(entries, cancellationToken);
+        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
     }
 
     /// <summary>
@@ -225,12 +226,12 @@ internal sealed class ExecutionStage : IDisposable
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<VerificationResult> ExecuteSelected(
-        Func<VerifyEntry, bool>? entryFilter, CancellationToken cancellationToken)
+        Func<VerifyEntry, bool>? entryFilter, CancellationToken cancellationToken, bool recordCalls = true)
     {
         IReadOnlyList<VerifyEntry> entries = ManifestLoader.DiscoverEntries(LoadedAssembly);
         if (entryFilter is not null)
             entries = entries.Where(entryFilter).ToList();
-        return VerificationExecutor.Run(entries, cancellationToken);
+        return VerificationExecutor.Run(entries, recordCalls, cancellationToken);
     }
 
     private Assembly LoadedAssembly =>

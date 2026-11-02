@@ -60,12 +60,9 @@ public class VerificationResultSchemaTests
     private static string ToPascalMembers(IEnumerable<string> names) =>
         string.Join(", ", names.OrderBy(n => n, StringComparer.Ordinal));
 
-    /// <summary>Public instance property names of a record type, as serialized
-    /// (verbatim): a <c>[JsonIgnore]</c> property, such as a call record's
-    /// unrendered values, is no field of the schema.</summary>
+    /// <summary>Public instance property names of a record type, as serialized (verbatim).</summary>
     private static List<string> RecordPropertyNames(Type t) =>
         t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
             .Select(p => p.Name)
             .ToList();
 
@@ -259,9 +256,8 @@ public class VerificationResultSchemaTests
             Tier: VcTier.Fast,
             BranchPath: new[] { new BranchStep(0, 1) },
             Trace: trace,
-            Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom", 1, 3),
-                new CallRecord("Billing.Total", [], 0, false, 0, null, null, 3, 3,
-                    ["Moment"], [System.DateTimeOffset.UnixEpoch])]);
+            Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], [], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom", 1, 3),
+                new CallRecord("Billing.Total", [], [new CallCapability("Moment", "1970-01-01T00:00:00Z")], 0, false, 0, null, null, 3, 3)]);
 
         AssertConformsToSchema(result);
     }

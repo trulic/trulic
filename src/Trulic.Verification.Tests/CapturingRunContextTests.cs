@@ -322,28 +322,50 @@ public class CapturingRunContextTests
     }
 
     [Fact]
-    public void A_Call_Renders_Its_Values_Only_When_The_Record_Is_Read()
+    public void A_Call_Renders_Its_Values_Once_When_The_Result_Is_Built()
     {
-        // Review N5: a run that nobody reads the record of renders nothing;
-        // a reader renders each value once.
+        // Reviews N5 and B3: a call renders nothing while the run goes on; the
+        // result renders each value once and keeps only the text, so a kept
+        // result holds no value of the run.
         var ctx = new Internal.CapturingRunContext(
             DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None);
+        var argument = new CountedRender("arg");
+        var moment = new CountedRender("now");
+        var value = new CountedRender("out");
+        var call = ctx.EnterCall("M.F", 0, [argument], ["Moment"], [moment]);
+        ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.Pass();
+        Assert.Equal((0, 0, 0), (argument.Renders, moment.Renders, value.Renders));
+
+        var record = Assert.Single(ctx.ToResult(CreateEntry("Once", _ => { }), exceptionMessage: null).Calls!);
+
+        Assert.Equal((1, 1, 1), (argument.Renders, moment.Renders, value.Renders));
+        Assert.Equal(["arg"], record.Arguments);
+        Assert.Equal([new CallCapability("Moment", "now")], record.Capabilities);
+        Assert.Equal("out", record.Result);
+        Assert.Equal((1, 1, 1), (argument.Renders, moment.Renders, value.Renders));
+    }
+
+    [Fact]
+    public void A_Run_That_Records_No_Calls_Renders_Nothing()
+    {
+        // Review N5: a run whose records have no reader (a mutation
+        // variant's) keeps no call and renders no value.
+        var ctx = new Internal.CapturingRunContext(
+            DateTimeOffset.UnixEpoch, Guid.Empty, seed: 0, CancellationToken.None, recordCalls: false);
         var argument = new CountedRender("arg");
         var value = new CountedRender("out");
         var call = ctx.EnterCall("M.F", 0, [argument], [], []);
         ctx.ExitCall(call, 0, 3, Trulic.Runtime.Verification.CallExit.Returned, value);
+        ctx.RecordBranch(0, 1);
         ctx.Pass();
 
-        var record = Assert.Single(ctx.ToResult(CreateEntry("Lazy", _ => { }), exceptionMessage: null).Calls!);
+        var result = ctx.ToResult(CreateEntry("Unread", _ => { }), exceptionMessage: null);
 
+        Assert.Equal(-1, call);
+        Assert.Null(result.Calls);
+        Assert.Equal([new BranchStep(0, 1)], result.BranchPath!);
         Assert.Equal((0, 0), (argument.Renders, value.Renders));
-        Assert.Same(argument, Assert.Single(record.ArgumentValues));
-        Assert.Same(value, record.ResultValue);
-        Assert.Equal(["arg"], record.Arguments);
-        Assert.Equal("out", record.Result);
-        Assert.Equal(["arg"], record.Arguments);
-        Assert.Equal("out", record.Result);
-        Assert.Equal((1, 1), (argument.Renders, value.Renders));
     }
 
     /// <summary>A value that counts how often it is rendered.</summary>
