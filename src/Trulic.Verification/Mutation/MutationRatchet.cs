@@ -97,6 +97,23 @@ internal static class MutationRatchet
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>Each position a node of <paramref name="declaration"/>'s
+    /// body begins at, numbered in the order a walk of the body first meets
+    /// it (review N22).</summary>
+    private static Dictionary<(int Line, int Column), int> Places(FunctionDecl declaration)
+    {
+        var places = new Dictionary<(int, int), int>();
+        if (declaration.Body is null) return places;
+        Visit(declaration.Body);
+        return places;
+
+        void Visit(AstNode node)
+        {
+            places.TryAdd((node.Location.Line, node.Location.Column), places.Count);
+            foreach (var child in AstWalk.Children(node)) Visit(child);
+        }
+    }
+
     /// <summary>The current entry of every declaration the Logic Hasher
     /// covers, with no acceptances.
     /// <para>A declaration with outcomes in <paramref name="untakenOutcomes"/>
@@ -105,8 +122,9 @@ internal static class MutationRatchet
     /// them in: when the set changes — a row takes one, or the project
     /// switches TRULIC3005 off — the stored hash no longer matches and the
     /// declaration is measured again (review r4438976672). A key enters by
-    /// its line within the declaration, so an edit above it, which moves the
-    /// keys but not the outcomes, does not (review N18). A declaration with
+    /// its decision's place among the declaration's syntax, so an edit that
+    /// moves the keys but not the outcomes (lines above the declaration, a
+    /// comment inside it) does not (review N18, N22). A declaration with
     /// none keeps its plain rows hash.</para></summary>
     public static IReadOnlyDictionary<string, Entry> Current(
         IReadOnlyList<ModuleDecl> modules,
@@ -116,10 +134,10 @@ internal static class MutationRatchet
         var logic = LogicHasher.ComputeTargetHashes(modules);
         var rows = LogicHasher.ComputeRowHashes(modules);
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var starts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var declarations = new Dictionary<string, FunctionDecl>(StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-                starts.TryAdd($"{module.Name}.{fn.Name}", fn.Location.Line);
+                declarations.TryAdd($"{module.Name}.{fn.Name}", fn);
         foreach (var (target, hash) in logic)
         {
             var rowsHash = rows.TryGetValue(target, out var r) ? r : 0UL;
@@ -127,7 +145,7 @@ internal static class MutationRatchet
                 && untakenOutcomes.TryGetValue(target, out var untaken)
                 && untaken.Count > 0)
             {
-                rowsHash = WithUntaken(rowsHash, untaken, starts.GetValueOrDefault(target));
+                rowsHash = WithUntaken(rowsHash, untaken, declarations.GetValueOrDefault(target));
             }
             current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash));
         }
@@ -136,14 +154,23 @@ internal static class MutationRatchet
 
     // FNV-1a over the rows hash and the untaken outcomes in a fixed order, so
     // the same set gives the same bytes on every run and platform. A key's
-    // line is counted from the declaration's first line, `start`: the
-    // Logic Hash and the rows hash ignore where the declaration sits, and so
-    // does this.
-    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, int start)
+    // decision is named by its place among the positions the declaration's
+    // syntax begins at (Places): the Logic Hash and the rows hash ignore
+    // layout, and so does this. A comment or a blank line adds no node, and
+    // an edit that adds one changes the Logic Hash. A key at no node's
+    // position (none is known) keeps its line from the declaration's first.
+    private static ulong WithUntaken(ulong rowsHash, IReadOnlySet<Coverage.OutcomeKey> untaken, FunctionDecl? declaration)
     {
+        var places = declaration is null ? new Dictionary<(int, int), int>() : Places(declaration);
+        var start = declaration?.Location.Line ?? 0;
         var text = new System.Text.StringBuilder(FormatLogicHash(rowsHash));
         foreach (var key in untaken.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId))
-            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"|{key.Line - start}:{key.Column}:{key.Kind}#{key.OutcomeId}");
+        {
+            var at = places.TryGetValue((key.Line, key.Column), out var place)
+                ? $"@{place}"
+                : $"{key.Line - start}:{key.Column}";
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"|{at}:{key.Kind}#{key.OutcomeId}");
+        }
         var hash = 14695981039346656037UL;
         foreach (var c in text.ToString())
         {

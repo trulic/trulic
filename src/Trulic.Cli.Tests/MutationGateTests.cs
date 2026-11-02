@@ -344,7 +344,7 @@ public sealed class MutationGateTests : IDisposable
             "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
             + "    \"Examples.MutationUntakenArm.Step\": {\n"
             + "      \"Logic\": \"b8e0efcc793c1f00\",\n"
-            + "      \"Rows\": \"be32af2fda373407\"\n"
+            + "      \"Rows\": \"bbfd99d2c9dfa0bc\"\n"
             + "    }\n  }\n}\n",
             File.ReadAllText(BaselinePath));
     }
@@ -404,6 +404,41 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains(
             "  WRN TRULIC3005 Untaken.trulic(13,10): Step: else branch of `if (up)` (line 13) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+        Assert.Equal(stored, File.ReadAllText(BaselinePath));
+    }
+
+    /// <summary>
+    /// A comment line inside a declaration with an untaken outcome does not
+    /// measure it again either (review N22): an untaken key enters its rows
+    /// hash by the decision's place among the declaration's syntax, not by
+    /// its line. Counted from the declaration's first line, a comment in the
+    /// body above the `if`, or in its verify block, moved the key, and Step
+    /// was mutated again.
+    /// </summary>
+    [Theory]
+    [InlineData("{\n  if (up) {", "{\n  // A note.\n  if (up) {", 11)]
+    [InlineData("verify \"step\" {\n    (1, true) == 2", "verify \"step\" {\n    // A note.\n    (1, true) == 2", 11)]
+    public void ACommentInsideADeclarationWithAnUntakenArm_DoesNotMeasureItAgain(string at, string with, int line)
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        var (written, writtenOutput) = Compile("--update-baseline");
+        Assert.True(written == 0, writtenOutput);
+        var stored = File.ReadAllText(BaselinePath);
+
+        var edited = UntakenArmSource.Replace(at, with, StringComparison.Ordinal);
+        Assert.NotEqual(UntakenArmSource, edited);
+        Write("Untaken.trulic", edited);
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            $"  WRN TRULIC3005 Untaken.trulic({line},10): Step: else branch of `if (up)` (line {line}) is reached by no verify row",
             output, StringComparison.Ordinal);
         Assert.Equal(
             "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
