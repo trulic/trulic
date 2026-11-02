@@ -262,8 +262,18 @@ public sealed class MutationBatchTests : IDisposable
         var actual = Render(runner.Run(baseline, Options()));
 
         Assert.Equal(expected, actual);
-        Assert.Contains(expected, line => line.StartsWith("Probe.ScopeLib.Limit|", StringComparison.Ordinal));
-        Assert.Contains(expected, line => line.StartsWith("Probe.ScopeApp.Fee|", StringComparison.Ordinal));
+        // Pinned on its own, not only against the per-variant run, which uses the
+        // same scope: each Limit variant meets its two "limit" rows and App's two
+        // "fee" rows, since Fee calls Limit.
+        Assert.Equal(
+            [
+                "Probe.ScopeLib.Limit|9|3|GuardDeletion|if (n > 10) { … }|(removed)|DistinguishedByRowFailure|4|0|4|True",
+                "Probe.ScopeLib.Limit|9|7|RelationalSwap|>|>=|Indistinguishable|4|0|4|True",
+                "Probe.ScopeApp.Fee|11|10|ArithmeticSwap|+|-|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|9|3|GuardDeletion|if (n < 10) { … }|(removed)|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|9|7|RelationalSwap|<|<=|Indistinguishable|2|0|2|True",
+            ],
+            actual);
         // Lib's variants share App's scope, which holds both; Grade imports neither.
         Assert.Equal(
             ["batch Probe.BatchGrade", "batch Probe.ScopeLib,Probe.ScopeApp"],

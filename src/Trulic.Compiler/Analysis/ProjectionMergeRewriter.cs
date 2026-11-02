@@ -117,9 +117,11 @@ public static class ProjectionMergeRewriter
         var (modules, _) = ModuleIdentityResolver.Resolve(
             parsed.Select(p => p.Module).ToList(), parsedPaths, config, configDirectory);
         var tables = new Dictionary<string, SymbolTable>(StringComparer.Ordinal);
+        var injectedErrors = ExternContracts.InjectedErrors(modules);
         foreach (var module in modules)
         {
             var table = new SymbolTable(module.Name);
+            table.ShareInjectedErrors(injectedErrors);
             table.Register(module);
             tables[module.Name] = table;
         }

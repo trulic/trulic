@@ -153,6 +153,55 @@ public class VariantDomainsTests
             .Single(d => d.Name == "Oops")));
     }
 
+    // Client imports Errors and Middle; only Middle imports Ext, whose extern
+    // gives Errors.E its Unexpected case. Every module sees that one effective
+    // E, whatever order the build lists the modules in.
+    private static readonly string[] InjectionOrderModules =
+    [
+        """
+        module Test.OrderClient
+
+        import Test.OrderErrors
+        import Test.OrderMiddle
+
+        """,
+        """
+        module Test.OrderErrors
+
+        error E {
+          Bad
+        }
+        """,
+        """
+        module Test.OrderMiddle
+
+        import Test.OrderExt
+        """,
+        """
+        extern module Test.OrderExt
+
+        import Test.OrderErrors
+
+        public extern Get(n: Integer): Result<Integer, E>
+          because "a test double"
+        """,
+    ];
+
+    [Theory]
+    [InlineData(new[] { 0, 1, 2, 3 })]
+    [InlineData(new[] { 0, 3, 2, 1 })]
+    [InlineData(new[] { 0, 2, 3, 1 })]
+    public void ASymbolTable_SeesTheUnexpectedAnExternInjects_InEveryModuleOrder(int[] order)
+    {
+        // Client comes first, so the result's table is Client's.
+        var modules = order.Select(i => TrulicParser.Parse(InjectionOrderModules[i])).ToList();
+
+        var symbols = SemanticAnalyzer.Analyze(modules).SymbolTable;
+        var domain = VariantDomains.DomainOf(symbols.ResolveType("E", includeErrorTypes: true), symbols);
+
+        Assert.Equal(["Bad", "Unexpected"], Names(domain!));
+    }
+
     [Fact]
     public void SymbolKeyed_ExternFaultBuiltIn_YieldsUnexpected()
     {
