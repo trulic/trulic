@@ -878,6 +878,51 @@ public class IncrementalDriverTests : IDisposable
         Assert.Empty(run.Results);
     }
 
+    /// <summary>
+    /// A row that calls a helper only from its inputs runs other code once
+    /// the helper changes, so the dead-outcome entry, whose report holds the
+    /// rows the editor's obligation reads, changes with it, as the row's own
+    /// entry does (Codex r4441000745). Its hash folded in the target and the
+    /// rows' text only, so the report stayed current and kept the rows of
+    /// the old helper.
+    /// </summary>
+    [Fact]
+    public void ADeadOutcomeEntry_ChangesWithAHelperItsRowsCall()
+    {
+        const string source = """
+            module Test.RowHelper
+
+            pure Seed(): Integer
+            {
+              return 1;
+            }
+
+            pure Sign(n: Integer): Integer
+              verify "sign" {
+                (Seed()) == 1
+              }
+            {
+              if (n > 0) {
+                return 1;
+              }
+              return 0;
+            }
+            """;
+        (ulong Row, ulong Dead) Hashes(string text)
+        {
+            using var driver = IncrementalDriver.Create(new[] { ("row-helper.trulic", Parse(text)) });
+            var entries = driver.ListEntries().Where(e => e.TargetFunction == "Test.RowHelper.Sign").ToList();
+            return (entries.Single(e => e.Kind == EntryKind.Verify).LogicHash,
+                entries.Single(e => e.Kind == EntryKind.DeadOutcomes).LogicHash);
+        }
+
+        var before = Hashes(source);
+        var after = Hashes(source.Replace("return 1;\n}\n\npure Sign", "return -1;\n}\n\npure Sign", StringComparison.Ordinal));
+
+        Assert.NotEqual(before.Row, after.Row);
+        Assert.NotEqual(before.Dead, after.Dead);
+    }
+
     [Fact]
     public void ExecuteEntries_OnADeadOutcomeEntryWithNothingDead_ReportsNoFinding()
     {

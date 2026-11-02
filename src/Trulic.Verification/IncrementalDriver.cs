@@ -579,8 +579,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// body (#1276), on the Fast tier, so the editor asks Z3 for dead outcomes
     /// of every function <c>trulic compile</c> asks, proofs or not. Its hash
     /// is the target's transitive Logic Hash with the function's rows (they
-    /// decide which outcomes are asked) and <see cref="DeadOutcomeRule.Fingerprint"/>
-    /// (a finding names lines), so any change to the function asks again.
+    /// decide which outcomes are asked), the declarations those rows
+    /// reference (the report carries what the rows ran) and
+    /// <see cref="DeadOutcomeRule.Fingerprint"/> (a finding names lines), so
+    /// any change to the function, or to what its rows call, asks again.
     /// </summary>
     private static void AddDeadOutcomeEntries(
         List<EntryDescriptor> entries,
@@ -615,6 +617,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         targetHashes.TryGetValue(targetFunction, out var hash);
         hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
+        // The declarations the rows reference, as each row's own entry folds
+        // them (AddVerifyEntries): a helper called only from a row's inputs
+        // or expected side is outside the target's Logic Hash, and editing
+        // it changes what the rows run, so the report's rows must run again
+        // (Codex r4441000745).
+        foreach (var block in fn.VerifyBlocks)
+            foreach (var assertion in block.Assertions)
+                hash = LogicHasher.FoldReferencedDependencies(hash, assertion, targetFunction, targetHashes);
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
     }
 
