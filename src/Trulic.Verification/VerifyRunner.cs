@@ -192,6 +192,7 @@ public static class VerifyRunner
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
             {
+                Config = config,
                 StoppedBeforeRunning = StoppedBeforeRunning(
                     execute, parsedModules.Any(ManifestEmitter.EmitsManifest), executed),
                 ModuleDiagnostics = moduleDiagnostics,
@@ -722,7 +723,7 @@ public static class VerifyRunner
 
     private static bool HasErrors(
         IEnumerable<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? config) =>
-        VerificationPipeline.HasEffectiveErrors(diagnostics, config);
+        VerificationPipeline.StopTheRun(diagnostics, config);
 
     private sealed class ObserverScope(Action onDispose) : IDisposable
     {

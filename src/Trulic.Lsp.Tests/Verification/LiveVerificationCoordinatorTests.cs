@@ -1002,6 +1002,50 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "lowered.trulic", stopped));
     }
 
+    // LoweredErrorSource beside `Guard`, which declares a rejection no row
+    // takes: TRULIC3002, an error no trulic.json can lower.
+    private const string LoweredAndLockedErrorSource = LoweredErrorSource + """
+
+
+        error E {
+          Negative
+        }
+
+        pure Guard(n: Integer): Integer
+          rejects E
+          verify "passes" {
+            (1) == 1
+          }
+        {
+          if (n < 0) {
+            reject E.Negative;
+          }
+          return n;
+        }
+        """;
+
+    [Fact]
+    public async Task AnEntryTheRunCouldNotRun_NamesTheErrorThatStoppedIt_NotALoweredOne()
+    {
+        // N19: the reason read the first raw error, which trulic.json lowered
+        // (TRULIC3001), and so named a code that stops nothing.
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), configuredSeverities: LoweringTRULIC3001);
+
+        await coordinator.OnDocumentChangedAsync("stopped.trulic", Parse(LoweredAndLockedErrorSource));
+
+        const string stoppedByTRULIC3002 =
+            "Unverified verification could not run: Rejection 'Negative' is used in function 'Guard' but has no verification";
+        string[] stopped =
+        [
+            $"Guard_passes {stoppedByTRULIC3002}",
+            $"Twice_doubles {stoppedByTRULIC3002}",
+            $"forall_Same_is_itself {stoppedByTRULIC3002}",
+            $"vc.reject.Guard.Negative {stoppedByTRULIC3002}",
+        ];
+        Assert.Equal(stopped, await StatesOnceSettledAsync(coordinator, "stopped.trulic", stopped));
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

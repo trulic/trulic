@@ -286,8 +286,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var severities = _configuredSeverities();
         var analysis = SemanticAnalyzer.Analyze(moduleList);
         diagnostics.AddRange(analysis.Diagnostics);
-        if (VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
-            return new DriverRun(diagnostics, results);
+        if (VerificationPipeline.StopTheRun(diagnostics, severities))
+            return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
 
         // A bound impl `.cs` edited since the last compile invalidates the warm
         // assembly even when no `.trulic` changed — otherwise the purity gate
@@ -304,8 +304,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
             var load = ExecutionStage.Load(
                 moduleList, pathList, config: null, _references, cancellationToken);
             diagnostics.AddRange(load.Diagnostics);
-            if (load.Stage is null || VerificationPipeline.HasEffectiveErrors(diagnostics, severities))
-                return new DriverRun(diagnostics, results);
+            if (load.Stage is null || VerificationPipeline.StopTheRun(diagnostics, severities))
+                return new DriverRun(diagnostics, results) { StoppedBy = StoppedBy(diagnostics, severities) };
             _stage = load.Stage;
             _branchTables = load.BranchTables;
             _stale = false;
@@ -824,6 +824,18 @@ public sealed class IncrementalDriver : IIncrementalDriver
     public void Dispose() => DisposeLoadContext();
 
     private sealed record ModuleSnapshot(string FilePath, ModuleDecl Module);
+
+    /// <summary>
+    /// The error that stopped a run: the first that stops one at the
+    /// severity <paramref name="severities"/> gives it, or, when the stage
+    /// did not load on an error the project lowered, the first raw error
+    /// (#1276 pass 8, N19). A lowered error stops nothing, so it is never
+    /// named while an error that stops the run stands.
+    /// </summary>
+    private static CompilerDiagnostic? StoppedBy(
+        IReadOnlyList<CompilerDiagnostic> diagnostics, Trulic.Compiler.Config.TrulicProjectConfig? severities) =>
+        diagnostics.FirstOrDefault(d => VerificationPipeline.StopsTheRun(d, severities))
+        ?? diagnostics.FirstOrDefault(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
 }
 
 /// <summary>
@@ -840,6 +852,15 @@ public sealed record DriverRun(
     /// <summary>One report per requested <see cref="EntryKind.DeadOutcomes"/>
     /// entry the run answered (#1276).</summary>
     public IReadOnlyList<DeadOutcomeReport> DeadOutcomes { get; init; } = [];
+
+    /// <summary>
+    /// The error that stopped the run before it executed anything, or null
+    /// when the run executed. Under a <c>trulic.json</c> that lowers an
+    /// error, it is the first error the project leaves one, not the first
+    /// raw one (#1276 pass 8, N19), so an entry the run could not run names
+    /// what stopped it.
+    /// </summary>
+    public CompilerDiagnostic? StoppedBy { get; init; }
 }
 
 /// <summary>
