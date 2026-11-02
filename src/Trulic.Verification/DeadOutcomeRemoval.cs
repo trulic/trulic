@@ -48,10 +48,6 @@ namespace Trulic.Verification;
 /// </summary>
 public static class DeadOutcomeRemoval
 {
-    /// <summary>The most passes one rewrite runs. A pass removes at most one
-    /// outcome per source, because a removal moves the lines of the rest.</summary>
-    private const int MaxPasses = 16;
-
     /// <summary>The outcome of one source: the rewritten text, or the input
     /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
@@ -76,7 +72,13 @@ public static class DeadOutcomeRemoval
         var applied = new int[sources.Count];
         // A removal that did not compile is not tried again on a later pass.
         var refused = new HashSet<(int Source, string Text)>();
-        for (var pass = 0; pass < MaxPasses; pass++)
+        // A pass removes at most one outcome per source, because a removal
+        // moves the lines of the rest, so the rewrite runs passes until none
+        // applies. Every applied removal makes its source shorter, so the
+        // passes end: a cap left the outcomes past it in a file `compile fix`
+        // reported fixed, and the next `fix --check` failed (Copilot
+        // r4441173374).
+        while (true)
         {
             // A system that does not analyze is not rewritten: the rule's
             // answer can rest on a declaration the author has not settled (a
@@ -94,7 +96,7 @@ public static class DeadOutcomeRemoval
                 {
                     if (Plan(current[index], finding) is not { } edit) continue;
                     var output = Apply(current[index], edit);
-                    if (!refused.Add((index, output))) continue;
+                    if (output.Length >= current[index].Length || !refused.Add((index, output))) continue;
                     var trial = current.ToList();
                     trial[index] = output;
                     if (Analyze(trial, config, paths, configDirectory) is not { } after

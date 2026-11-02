@@ -22,6 +22,40 @@ public sealed class DeadOutcomeRemovalTests
 
     private static string Formatted(string source) => Formatter.Format(source, FormattingOptions.Default).Output!;
 
+    /// <summary>A module of <paramref name="count"/> functions, each with
+    /// DeadElseSource's dead inner else, or with it already removed.</summary>
+    private static string SignsModule(int count, bool removed) =>
+        "module Test.Dead\n\n" + string.Join("\n", Enumerable.Range(1, count).Select(i => $$"""
+            pure Sign{{i}}(n: Integer): Integer
+              verify "signs" {
+                (-3) == -1
+                (4) == 1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              } else {
+            {{(removed
+                ? "    return 1;"
+                : "    if (n >= 0) {\n      return 1;\n    } else {\n      return 0;\n    }")}}
+              }
+            }
+
+            """));
+
+    [Fact]
+    public void SeventeenDeadOutcomesInOneFile_AreAllRemoved()
+    {
+        // Copilot r4441173374: a pass removes at most one outcome per source,
+        // and the rewrite stopped after 16 passes, so the 17th was left and
+        // the next `compile fix --check` failed after a `compile fix` that
+        // reported success. Each removal shortens the source, so the rewrite
+        // runs until no removal applies.
+        var (output, applied) = Fix(SignsModule(17, removed: false));
+
+        Assert.Equal((17, Formatted(SignsModule(17, removed: true))), (applied, output));
+    }
+
     [Fact]
     public void DeadElseOfTheLastElseIf_TurnsItIntoElse()
     {
