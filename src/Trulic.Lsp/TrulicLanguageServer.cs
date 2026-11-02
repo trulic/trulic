@@ -2023,17 +2023,22 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TextEdit textEdit;
             if (formatted)
             {
-                var originalBlock = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var originalFunction = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
+                var originalBlock = originalFunction.VerifyBlocks.Count > 0 ? originalFunction.VerifyBlocks[0] : null;
                 var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
                 var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
                 var updatedBlock = parsed.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
-                var lines = updated.Split('\n');
+                var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
+                    .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
+                lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
+                lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
+                var start = originalBlock?.Location ?? originalFunction.Body!.Location;
+                var end = originalBlock?.End ?? start;
                 textEdit = new TextEdit
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                        originalBlock.Location.Line - 1, 0, originalBlock.End!.Line, 0),
-                    NewText = string.Join("\n", lines.Skip(updatedBlock.Location.Line - 1)
-                        .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1)) + "\n",
+                        start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
+                    NewText = string.Join("\n", lines) + (originalBlock is null ? "\n" : ""),
                 };
             }
             else

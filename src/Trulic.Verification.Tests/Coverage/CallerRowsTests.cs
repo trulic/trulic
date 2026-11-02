@@ -431,6 +431,25 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(check, run.Modules));
     }
 
+    [Fact]
+    public void TheOriginalQuote_RedactsATaggedLiteralUnderMemberAccess()
+    {
+        var run = Run(UserSource + """
+            pure Check(n: Integer): Integer
+              verify "check" { (5) == 5 }
+            {
+              if (n > 10) { return 10; }
+              return n;
+            }
+            pure Login(n: Integer): Integer
+              verify "login" { (User { Pin: 987654, N: 20 }.N) == 10 }
+            { return Check(n); }
+            """);
+        Assert.Empty(Errors(run));
+        var check = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Check");
+        Assert.Equal(["Check(20) → 10 (via Login \"login\": (User { Pin: [redacted], N: 20 }.N) == 10)"], CallerRows.Quotes(check, run.Modules));
+    }
+
     // A rejection a caller's row produced inside the callee's body, from the
     // callee's own callee: the quote reads by the qualified kind.
     private const string RejectSource = """

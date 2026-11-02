@@ -268,6 +268,47 @@ public class SuggestedRowQuickFixTests
             """.ReplaceLineEndings("\n"), Apply(oneLine, edit));
     }
 
+    [Theory]
+    [InlineData("s", " ")]
+    [InlineData("s } {", " /* outside } { */ ")]
+    public async Task InlineFunctionFix_PreservesAllSyntaxOutsideTheVerifySpan(string title, string trivia)
+    {
+        var header = "pure Sign(n: Integer): Integer ";
+        var block = "verify \"" + title + "\" { (3) == 1 }";
+        var body = "{ if (n < 0) { return -1; } return 1; }";
+        var source = "module M\n" + header + block + trivia + body + "\n";
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Diagnostics);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 9);
+        var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
+        var edit = EditOf(action, workspace);
+        var actual = Apply(source, edit);
+        var expected = "module M\n" + header + "verify \"" + title + "\" {\n        (3) == 1\n        (-1000) == ___\n    }" + trivia + body + "\n";
+        Assert.Equal(expected, actual);
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
+        var compileFix = Assert.Single(Trulic.Verification.RowSuggestion.Rewrite([source]));
+        Assert.Equal(1, compileFix.Applied);
+        var shared = compileFix.Output;
+        static string? Canonical(string text)
+        {
+            var lex = Trulic.Compiler.Syntax.Lexer.Tokenize(text) with { Trivia = [] };
+            return Trulic.Compiler.Formatting.Formatter.FormatParsed(text, lex, Trulic.Compiler.Syntax.TrulicParser.Parse(text)).Output;
+        }
+        Assert.Equal(Canonical(shared), Canonical(actual));
+    }
+
+    [Fact]
+    public async Task InlineFunctionWithoutABlock_GetsALocalizedInsertion()
+    {
+        const string source = "module M\npure Sign(n: Integer): Integer { if (n < 0) { return -1; } return 1; }\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source, version: 3);
+        var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
+        var actual = Apply(source, EditOf(action, workspace));
+        Assert.Equal("module M\npure Sign(n: Integer): Integer verify \"Sign\" {\n        (-1000) == ___\n    }\n{ if (n < 0) { return -1; } return 1; }\n", actual);
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(actual).Diagnostics);
+    }
+
     private static readonly string TwoOneLineBlocks = """
         module M
 
@@ -312,7 +353,7 @@ public class SuggestedRowQuickFixTests
         var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", first.Title);
         var firstEdit = EditOf(first, workspace);
-        Assert.Equal((3, 0, 4, 0), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
+        Assert.Equal((3, 4, 3, 27), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
         workspace.UpdateDocument(Uri, Apply(TwoOneLineBlocks, firstEdit), version: 2);
 
         var second = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace)[1]]));

@@ -1,4 +1,6 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -44,6 +46,16 @@ internal sealed class DocTaggedFields
                     case UnionDecl union:
                         foreach (var variant in union.Variants)
                             fields.Add(variant.Name, variant.Fields, redacting);
+                        break;
+                    case ErrorDecl error:
+                        foreach (var variant in error.Variants)
+                            fields.Add(variant.Name, variant.Fields, redacting);
+                        break;
+                    case TraitDecl trait:
+                        fields.Add(null, trait.Fields, redacting);
+                        break;
+                    case TagDecl tag:
+                        fields.Add(null, tag.Fields, redacting);
                         break;
                 }
             }
@@ -119,8 +131,10 @@ internal sealed class DocTaggedFields
                 EqualityValue = expected.EqualityValue is { } equal ? Redact(equal) : null,
                 RejectsValue = expected.RejectsValue is { } rejects ? Redact(rejects) : null,
                 EmitsValues = expected.EmitsValues is { } emits ? [.. emits.Select(Redact)] : null,
+                TaggedWith = expected.TaggedWith is { } tags ? [.. tags.Select(tag => tag with { Args = [.. tag.Args.Select(RedactField)] })] : null,
                 PatternItems = expected.PatternItems is { } items
-                    ? [.. items.Select(item => item.Field is { } field ? item with { Field = RedactField(field) } : item)]
+                    ? [.. items.Select(item => item.Field is { } field ? item with { Field = RedactField(field) }
+                        : item.Predicate is { } predicate ? item with { Predicate = Redact(predicate) } : item)]
                     : null,
             },
         };
@@ -128,27 +142,34 @@ internal sealed class DocTaggedFields
 
     /// <summary><paramref name="node"/> with every value written at a tagged
     /// field read as <see cref="DocRedaction.Placeholder"/>.</summary>
-    public AstNode Redact(AstNode node) => node switch
+    public AstNode Redact(AstNode node)
     {
-        FieldAssignment field => RedactField(field),
-        ConstructExpr construct => construct with { Assignments = [.. construct.Assignments.Select(RedactField)] },
-        CallExpr call when VariantOf(call.Target) is { } variant && _positions.TryGetValue(variant, out var at) =>
-            call with
-            {
-                Arguments = [.. call.Arguments.Select((argument, i) =>
-                    argument is not FieldAssignment && at.Contains(i) ? Placeholder(argument) : Redact(argument))],
-            },
-        CallExpr call => call with { Arguments = [.. call.Arguments.Select(Redact)] },
-        ListExpr list => list with { Elements = [.. list.Elements.Select(Redact)] },
-        SomeExpr some => some with { Value = Redact(some.Value) },
-        WithExpr update => update with { Base = Redact(update.Base), Assignments = [.. update.Assignments.Select(Redact)] },
-        _ => node,
-    };
+        if (IsEmpty) return node;
+        node = node switch
+        {
+            FieldAssignment field when !field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1]) =>
+                field with { Value = Placeholder(field.Value) },
+            CallExpr call when VariantOf(call.Target) is { } variant && _positions.TryGetValue(variant, out var at) =>
+                call with { Arguments = [.. call.Arguments.Select((argument, i) =>
+                    argument is not FieldAssignment && at.Contains(i) ? Placeholder(argument) : argument)] },
+            _ => node,
+        };
+        foreach (var child in AstWalk.Children(node).ToArray())
+        {
+            var redacted = Redact(child);
+            if (ReferenceEquals(child, redacted)) continue;
+            var updated = MutationRewriter.Replace(node, child, redacted);
+            // An unsupported replacement edge must redact the composite it cannot safely rebuild.
+            if (ReferenceEquals(updated, node))
+                return node is FieldAssignment field
+                    ? field with { Key = field.Key is null ? null : Placeholder(field.Key), Value = Placeholder(field.Value) }
+                    : Placeholder(node);
+            node = updated;
+        }
+        return node;
+    }
 
-    private FieldAssignment RedactField(FieldAssignment field) =>
-        !field.IsMapEntry && field.Path.Count > 0 && _names.Contains(field.Path[^1])
-            ? field with { Value = Placeholder(field.Value) }
-            : field with { Value = Redact(field.Value) };
+    private FieldAssignment RedactField(FieldAssignment field) => (FieldAssignment)Redact(field);
 
     private static IdentifierExpr Placeholder(AstNode at) => new(DocRedaction.Placeholder, at.Location);
 

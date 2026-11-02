@@ -189,14 +189,12 @@ public static class RowSuggestion
     }
 
     /// <summary>
-    /// The plan for one function the editor's quick fix applies (review N16):
-    /// <see cref="Plan"/> on <paramref name="source"/>, or, when it cannot
-    /// insert there (the block's closing brace shares a line), on the text
-    /// formatted as <c>trulic compile fix</c> writes it, as
-    /// <see cref="Rewrite"/> does. Null when neither plans, or the module does
-    /// not declare <paramref name="function"/> exactly once.
-    /// <c>Formatted</c> says the insertion applies to the formatted text,
-    /// <c>Source</c>.
+    /// The editor's insertion plan: <see cref="Plan"/> on the source, or
+    /// on canonical text whose trivia is limited to the target verify block.
+    /// Null when neither plans or the function name is ambiguous.
+    /// <c>Formatted</c> means the insertion applies to the returned planning
+    /// document. The caller replaces only the original verify span, or inserts
+    /// the new block before the original body when no block exists.
     /// </summary>
     public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
         string source, ModuleDecl module, string function, IReadOnlyList<string> rows,
@@ -214,7 +212,16 @@ public static class RowSuggestion
         }
         if (Only(module, function) is not { } fn) return null;
         if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
-        if (Compiler.Formatting.Formatter.Format(source, options ?? Compiler.Formatting.FormattingOptions.Default).Output is { } formatted
+        var lex = Lexer.Tokenize(source);
+        var (parsedModule, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+        if (parsedModule is null || lex.Diagnostics.Count > 0 || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return null;
+        // A local block replacement must not import trivia from outside its source span.
+        var block = fn.VerifyBlocks.Count > 0 ? fn.VerifyBlocks[0] : null;
+        lex = lex with { Trivia = block?.End is { } end
+            ? lex.Trivia.Where(t => (t.Line > block.Location.Line || t.Line == block.Location.Line && t.Column >= block.Location.Column)
+                && (t.Line < end.Line || t.Line == end.Line && t.Column < end.Column)).ToArray()
+            : [] };
+        if (Compiler.Formatting.Formatter.FormatParsed(source, lex, parsedModule, options).Output is { } formatted
             && TrulicParser.TryParse(formatted).Module is { } reformatted
             && Only(reformatted, function) is { } again
             && Plan(formatted, again, rows, options) is { } planned)

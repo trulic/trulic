@@ -80,6 +80,13 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+Direct literals cannot expose redaction gaps under printable wrappers.
+`DocSurfacingAndRedactionTests` and `CallerRowsTests` pin composite rows and their caller quotes.
+The redacting-field census derives its population from field-bearing AST types, including metadata and rejection fields.
+A verify block on a dedicated line cannot expose deletion of a shared header or body;
+`SuggestedRowQuickFixTests` covers shared lines and out-of-span trivia.
+`OutcomeObligationTests.AnOwnFunctionInput_SelectsTheOuterCall_AsTheSubject` distinguishes a nested input call from the row's outer subject.
+
 Fast real-driver runs do not deterministically exercise reversed completion order.
 `ClosedRerunTests` gates injected drivers to hold the older closed-target refresh until the newer refresh finishes.
 `CallerRowGatingTests.AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain` normalizes fixture newlines before its asserted source edit.

@@ -533,6 +533,47 @@ public sealed class OutcomeObligationTests : IDisposable
     /// its subject in its run.
     /// </summary>
     [Fact]
+    public void AnOwnFunctionInput_SelectsTheOuterCall_AsTheSubject()
+    {
+        var source = """
+            module Test.NestedInput
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" { (5) == 5 }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              verify "f" { (F(-1)) == 0 }
+            {
+              return Clamp(n);
+            }
+            """.ReplaceLineEndings("\n");
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        var run = Run(source);
+        Assert.Equal(["Clamp_clamp:Verified", "F_f:Verified"], run.Results.Select(r => r.EntryName + ":" + r.State).ToArray());
+        Assert.Equal([new CallSpan(0, 1), new CallSpan(2, 4)], run.Results.Select(r => r.Subject!).ToArray());
+        Assert.Equal(
+            [
+                "Test.NestedInput.Clamp(5) caps=[] checks=0 body=True line=9 exit=Returned result=5 path=0:1 parent=-1",
+                "Test.NestedInput.F(-1) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=0:1 parent=-1",
+                "Test.NestedInput.Clamp(-1) caps=[] checks=0 body=True line=7 exit=Returned result=0 path=0:1 parent=0",
+                "Test.NestedInput.F(0) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=1:2 parent=-1",
+                "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=9 exit=Returned result=0 path=1:2 parent=2",
+            ],
+            run.Results.SelectMany(r => r.Calls!).Select(c => $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}").ToArray());
+        Assert.Equal(
+            ["TRULIC3005 6:14 Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state"],
+            Errors(run));
+    }
+
+    [Fact]
     public void TheCallsOnARowsInputAndExpectedSides_CreditNothing()
     {
         var run = Run("""
