@@ -332,9 +332,14 @@ public sealed class ListSlotElementGridTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
         var returns = code.Split('\n')
             .Select(line => line.Trim())
-            .Where(line => line.StartsWith("return global::Trulic.Runtime.TrulicList.", StringComparison.Ordinal))
+            .Where(line => line.StartsWith("return ", StringComparison.Ordinal))
             .ToList();
-        Assert.Equal([$"return {expected};"], returns);
+        // The function records its call (#1278 D, #1281), so it returns
+        // through VerificationContext.Exited.
+        Assert.Equal(
+            ["return global::Trulic.Runtime.Verification.VerificationContext.Exited<"
+                + $"global::Trulic.Runtime.TrulicList<global::Trulic.Runtime.Option<long>>>(__call, __stage, __line, {expected});"],
+            returns);
     }
 
     /// <summary>

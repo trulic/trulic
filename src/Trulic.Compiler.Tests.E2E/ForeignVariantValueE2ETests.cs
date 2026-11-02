@@ -22,9 +22,10 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   call-argument and payload positions, which the construct matrix also
 ///   pins as legal cells.</item>
 ///   <item>The <b>offending</b> module — the issue's repro — is refused at
-///   analysis, and the C# it would have emitted is exactly the CS0029 Roslyn
-///   rejects. The diagnostic replaces a host error over generated code the
-///   author never wrote.</item>
+///   analysis, and the C# it would have emitted is exactly the error Roslyn
+///   gives (CS0029, or CS1503 where the value is an argument, as a return
+///   is to the call record). The diagnostic replaces a host error over
+///   generated code the author never wrote.</item>
 /// </list>
 /// </summary>
 public class ForeignVariantValueE2ETests
@@ -339,7 +340,7 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
-    public void OffendingTableRowResult_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    public void OffendingTableRowResult_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
         // Round-2 adversarial sweep: a table row's result flows to the return
         // type through the flow expansion.
@@ -369,11 +370,13 @@ public class ForeignVariantValueE2ETests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Equal(14, diag.Location.Line);
 
-        AssertEmittedCSharpFails(module, "CS0029");
+        // Every function with a body returns through the call record
+        // (#1278 D, #1281), so the value is the frame's argument: CS1503.
+        AssertEmittedCSharpFails(module, "CS1503");
     }
 
     [Fact]
-    public void OffendingIfBranchImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    public void OffendingIfBranchImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
         // An if STATEMENT's branch blocks lower via
         // EmitBlock, so a branch's trailing expression is an early `return`.
@@ -403,7 +406,9 @@ public class ForeignVariantValueE2ETests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Equal(14, diag.Location.Line);
 
-        AssertEmittedCSharpFails(module, "CS0029");
+        // Every function with a body returns through the call record
+        // (#1278 D, #1281), so the value is the frame's argument: CS1503.
+        AssertEmittedCSharpFails(module, "CS1503");
     }
 
     [Fact]
@@ -669,7 +674,7 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
-    public void OffendingAliasTypedTarget_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    public void OffendingAliasTypedTarget_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
     {
         // An alias RENAMES the union, so the position accepts exactly its
         // variants; declining here leaks.
@@ -698,7 +703,9 @@ public class ForeignVariantValueE2ETests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Equal(15, diag.Location.Line);
 
-        AssertEmittedCSharpFails(module, "CS0029");
+        // Every function with a body returns through the call record
+        // (#1278 D, #1281), so the value is the frame's argument: CS1503.
+        AssertEmittedCSharpFails(module, "CS1503");
     }
 
     [Fact]
