@@ -420,10 +420,15 @@ Each layer's PR shows only its own diff against the layer below. CI that runs
 for pull requests to `main` runs on every layer, and `main`'s branch rules apply
 to every layer. So each published layer costs a full CI run on every push.
 
-- Create layers with `gh stack init` and `gh stack add`. Run the local review
-  loop on each layer's own diff. Run the local CI gate on each layer's head.
-- When every layer has passed both, run `gh stack submit --auto`, which opens
-  new PRs as drafts. Request Copilot once per layer.
+- Create layers with `gh stack init` and `gh stack add`. Register only the
+  contiguous lower portion ready for submission; keep unfinished upper work
+  local and outside that registered stack until it passes its review and gate.
+  Run the local review loop on each layer's own diff. Run the local CI gate
+  on each layer's head.
+- When every layer in that lower portion has passed both, run
+  `gh stack submit --auto`, which submits all registered layers as draft PRs.
+  Request Copilot once per submitted layer. Do not wait for unfinished upper
+  work; use the partial-merge rule below when it needs the lower portion merged.
 - After a lower layer changes, run `gh stack rebase --upstack` locally, then one
   `gh stack push`. A clean cascade is a base change, not a new review round,
   and does not re-request Copilot. Review conflict resolutions and changed
@@ -437,7 +442,8 @@ to every layer. So each published layer costs a full CI run on every push.
   published and passes the merge checks; do not hand off layer by layer.
 - Merge a lower part first only when the upper work needs it in `main`, or the
   upper layers cannot be ready in this run. Use `gh stack merge <PR>` for that
-  part, and keep the upper layers as drafts. In drive to ready, the stack
+  part. Keep any submitted upper layers as drafts and unfinished upper work
+  local until its review and gate pass. In drive to ready, the stack
   cannot pass that point without a merge; hand off the lower part as ready and
   name the upper layers as waiting on it. GitHub rebases them after the merge, and
   their later publication is their one full CI run.
