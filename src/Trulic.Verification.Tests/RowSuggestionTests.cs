@@ -153,6 +153,40 @@ public sealed class RowSuggestionTests : IDisposable
         Assert.Equal(["(false) == ___"], run.SuggestedRows.Select(r => r.Row));
     }
 
+    /// <summary>
+    /// The inputs a row is named for reach the outcome without overflowing
+    /// on the way (Copilot r4441051952): `n + 9223372036854775807` overflows
+    /// for every positive `n`, so no row reaches the then branch, and none
+    /// is suggested. The question dropped the body's overflow obligations,
+    /// and Z3's `n = 1` made a row that throws before the `if`.
+    /// </summary>
+    [Fact]
+    public void InputsThatOverflowBeforeTheOutcome_AreNotSuggested()
+    {
+        var run = Run("""
+            module Probe.Suggest
+
+            pure Shift(n: Integer): Integer
+                verify "shift" {
+                    (0) == 9223372036854775807
+                }
+            {
+                let x = n + 9223372036854775807;
+                if (n > 0) {
+                    return x;
+                }
+                return x;
+            }
+
+            """);
+
+        Assert.Equal(
+            "TRULIC3005 9:16 Shift: then branch of `if (n > 0)` (line 9) is reached by no verify row. "
+            + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            Assert.Single(Errors(run)));
+        Assert.Empty(run.SuggestedRows);
+    }
+
     /// <summary>The diagnostic carries the function and the row it
     /// suggests beside its message (review N7), and one that suggests no row
     /// carries none: what the editor's quick fix reads.</summary>

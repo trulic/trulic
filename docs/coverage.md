@@ -415,8 +415,9 @@ once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRows
 
 A `TRULIC3005` names the row that would take it when Z3 finds inputs a row
 can write (the limit is below). Z3 is asked for inputs that reach the
-outcome, small ones (within ±1000) first, and the message names the row
-they make, with `___` as its expected value:
+outcome with no `+`, `-` or `*` overflowing on the way, small ones (within
+±1000) first, and the message names the row they make, with `___` as its
+expected value:
 
 ```
 Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state
@@ -452,15 +453,15 @@ inputs, or not at all, as letters that keep the model's equalities
 When there is no such row, the message says so and suggests none.
 
 **The limit, measured.** Over the root system (34 files, 92 functions with
-decisions, 510 outcomes Z3 does not prove dead), asking `RowSuggestion.Rows`
+decisions, 513 outcomes Z3 does not prove dead), asking `RowSuggestion.Rows`
 for a row for every outcome as if no row took it, 188 outcomes get one: 40
 functions get a row for every outcome, and 41 for none (#1292, measured
-when this rule shipped). What blocks the other 322, the encoder's stops
+when this rule shipped). What blocks the other 325, the encoder's stops
 sorted by what the body holds:
 
 | Cause | Functions | Outcomes |
 |---|---|---|
-| The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 275 |
+| The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 278 |
 | The same, at a `table` with no `String` literal | 4 | 21 |
 | The same, at another form | 4 | 13 |
 | A call to a function whose body the module cannot see | 1 | 6 |
@@ -473,6 +474,8 @@ which matches on `String` names, `TRULIC3005` suggests no row
 (`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`,
 `RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`,
 `RowSuggestionTests.AStringInputTheDecisionReadsOtherwiseThanByEquality_GetsNoRow`).
+An outcome every reaching input overflows on the way to gets no row either
+(`RowSuggestionTests.InputsThatOverflowBeforeTheOutcome_AreNotSuggested`).
 Encoding a `String` literal as a value of its own is the change that would
 reach most of them.
 

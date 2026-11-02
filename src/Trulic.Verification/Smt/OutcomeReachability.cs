@@ -113,7 +113,9 @@ internal static class OutcomeReachability
     /// For each of <paramref name="keys"/>, the value of each parameter
     /// (<see cref="ModelInput"/>) of one call that passes
     /// <paramref name="fn"/>'s checks and reaches the outcome: the inputs of
-    /// the row the suggestion writes (#1276 Q2). A union input is asked to be
+    /// the row the suggestion writes (#1276 Q2), with no <c>+ - *</c> on the
+    /// way to the outcome overflowing, so the row reaches it rather than
+    /// throwing before it (Copilot r4441051952). A union input is asked to be
     /// a payload-free variant first, as a number is asked to be small. An
     /// outcome Z3 finds no such call for (unsatisfiable, undecided, or a
     /// model that leans on the host's rounding) is left out, as is every
@@ -179,7 +181,7 @@ internal static class OutcomeReachability
         foreach (var key in keys.Distinct())
         {
             if (!encoding.Outcomes.Any(o => o.Key == key && encoding.RowChecks[o.Row] is not null)) continue;
-            BoolExpr[] reach = [Reach(ctx, encoding, key)];
+            BoolExpr[] reach = [Reach(ctx, encoding, key, inRange: true)];
             foreach (var assume in attempts)
             {
                 var (solver, answer) = Ask(encoder, encoding, reach, reads, assume);
@@ -262,13 +264,16 @@ internal static class OutcomeReachability
         return all.Length switch { 0 => ctx.MkFalse(), 1 => all[0], _ => ctx.MkOr(all) };
     }
 
-    /// <summary>The condition under which some call reaches <paramref name="key"/>.</summary>
-    private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key) =>
+    /// <summary>The condition under which some call reaches <paramref name="key"/>,
+    /// and, with <paramref name="inRange"/>, overflows nowhere on the way
+    /// (<see cref="SmtEncoder.OutcomeReach.InRange"/>).</summary>
+    private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key, bool inRange = false) =>
         Or(ctx, encoding.Outcomes
             .Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null)
             .Select(o => And(ctx, encoding.RowChecks[o.Row]!.Select(c => c.Term)
                 .Concat(o.Path.Select(p => p.Term))
-                .Concat(o.Facts.Select(f => f.Term)))));
+                .Concat(o.Facts.Select(f => f.Term))
+                .Concat(inRange ? o.InRange : []))));
 
     /// <summary>
     /// Asks whether some input satisfies the domain and one of

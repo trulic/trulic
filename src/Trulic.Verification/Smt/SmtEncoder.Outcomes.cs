@@ -24,7 +24,18 @@ internal sealed partial class SmtEncoder
         int Row,
         IReadOnlyList<(BoolExpr Term, IReadOnlyList<int> Lines)> Path,
         IReadOnlyList<OutcomeFact> Facts,
-        OutcomeKey? Parent);
+        OutcomeKey? Parent)
+    {
+        /// <summary>
+        /// That the <c>+ - *</c> the call evaluated before the outcome (its
+        /// checks, and the body up to it) stayed in its runtime range, each
+        /// under its own path guard: an input it overflows on throws before
+        /// the outcome. The row suggestion asks for inputs that keep them
+        /// (Copilot r4441051952); the other questions read the path as the
+        /// proof does, which proves overflow apart.
+        /// </summary>
+        public IReadOnlyList<BoolExpr> InRange { get; init; } = [];
+    }
 
     /// <summary>
     /// One fact the code before an outcome establishes, with what states it:
@@ -227,7 +238,16 @@ internal sealed partial class SmtEncoder
                             _rejectionArmLines![i].Callee,
                             _rejectionArmLines[i].Line,
                             IsRejection: true));
-                    outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null));
+                    // A Decimal result's exactness is no overflow, and is
+                    // never assumed (SmtExprEncoder.InRange).
+                    var inRange = _exprEncoder.OverflowObligations
+                        .Where(o => !o.Scale)
+                        .Select(_exprEncoder.InRange)
+                        .ToList();
+                    outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null)
+                    {
+                        InRange = inRange,
+                    });
                     open.Add((key, depth));
                 };
                 EncodeFunctionBody(Function, callEnv);
