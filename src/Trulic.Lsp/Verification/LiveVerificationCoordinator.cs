@@ -320,24 +320,30 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     /// <summary>
     /// Called after a <c>trulic.json</c> reload: re-run every entry of every
-    /// module. The configured severities decide which errors stop a run
-    /// (#1276), and a reload changes no Logic Hash, so without this an entry
-    /// that a lowered error used to stop kept its "could not run" state until
-    /// its function was edited.
+    /// live shard, over the modules each holds now
+    /// (<see cref="DriverPool.ExecuteAllAsync"/>). The configured severities
+    /// decide which errors stop a run (#1276), and a reload changes no Logic
+    /// Hash, so without this an entry that a lowered error used to stop kept
+    /// its "could not run" state until its function was edited. An edit or a
+    /// close made meanwhile stands: no module is replayed. The files still
+    /// tracked then publish, so the placeholders of work in flight show.
     /// </summary>
     public async Task ReverifyAllAsync(CancellationToken cancellationToken = default)
     {
         DriverPool? pool;
-        IReadOnlyList<(string, ModuleDecl)> snapshot;
+        lock (_gate)
+            pool = _pool;
+        if (pool is null) return;
+        await pool.ExecuteAllAsync(cancellationToken).ConfigureAwait(false);
+        List<string> running;
         lock (_gate)
         {
-            pool = _pool;
-            snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
+            running = [.. _decorationsByFile
+                .Where(kv => _modules.ContainsKey(kv.Key) && kv.Value.Values.Any(d => d.State == LiveDecorationState.Running))
+                .Select(kv => kv.Key)];
         }
-        if (pool is null) return;
-        pool.RetireAllShards();
-        foreach (var (filePath, module) in snapshot)
-            await RunAndPublishAsync(pool, snapshot, filePath, module, cancellationToken).ConfigureAwait(false);
+        foreach (var filePath in running)
+            PublishFile(filePath);
     }
 
     private async Task RunAndPublishAsync(
@@ -421,6 +427,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         lock (_gate)
         {
+            // A file closed or invalidated while a run that listed it was in
+            // flight shows nothing of that run (pass-8 review B13).
+            if (!_modules.ContainsKey(decoration.SourceFile)) return;
             if (!_decorationsByFile.TryGetValue(decoration.SourceFile, out var map))
                 _decorationsByFile[decoration.SourceFile] = map = new(StringComparer.Ordinal);
             map[decoration.EntryName] = decoration;
@@ -433,8 +442,13 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // The matching FromResult decoration was already recorded by the
         // scheduler's publishDecoration call immediately before this; flush
         // the file so the resolved row (and any async tier's result) reaches
-        // the client, and refresh diagnostics.
-        PublishFile(result.SourceFile);
+        // the client, and refresh diagnostics. A file closed meanwhile is not
+        // published: its close published its empty set (pass-8 review B13).
+        bool tracked;
+        lock (_gate)
+            tracked = _modules.ContainsKey(result.SourceFile);
+        if (tracked)
+            PublishFile(result.SourceFile);
     }
 
     private void PublishFile(string filePath)
@@ -531,10 +545,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// found in <paramref name="filePath"/>, as <c>trulic compile</c> reports
     /// them, for the server to merge into <c>textDocument/publishDiagnostics</c>.
     /// </summary>
-    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath)
+    public IReadOnlyList<CompilerDiagnostic> DeadOutcomeDiagnosticsForFile(string filePath) =>
+        [.. DeadOutcomeFindingsForFile(filePath).Select(f => f.Diagnostic)];
+
+    /// <summary>
+    /// The findings behind <see cref="DeadOutcomeDiagnosticsForFile"/>, each
+    /// with the span of its dead code (<see cref="DeadOutcomeRule.Finding.End"/>),
+    /// which the server greys.
+    /// </summary>
+    public IReadOnlyList<DeadOutcomeRule.Finding> DeadOutcomeFindingsForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings).Select(f => f.Diagnostic)];
+        return [.. CurrentDeadOutcomes(filePath).SelectMany(r => r.Findings)];
     }
 
     /// <summary>

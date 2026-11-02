@@ -581,17 +581,184 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
-            var text = Unwrapped(output);
-            Assert.Contains("WRN TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification", text, StringComparison.Ordinal);
-            Assert.Equal(1, Occurrences(output, "FAIL"));
-            Assert.Contains(
-                "  FAIL Module.trulic(17,5) Twice_doubles\n"
+            Assert.Equal(
+                "  WRN TRULIC3001 Module.trulic(3,1): Function 'Abs' has no happy-path verification\n"
+                + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+                + "  FAIL Module.trulic(17,5) Twice_doubles\n"
                 + "       expected 5\n"
-                + "       actual   4\n",
-                output.ReplaceLineEndings("\n"),
-                StringComparison.Ordinal);
-            Assert.EndsWith("Build failed.\n", output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
-            Assert.DoesNotContain("rows evaluated", output, StringComparison.Ordinal);
+                + "       actual   4\n"
+                + "       values:\n"
+                + "         n = 2\n"
+                + "State|Count\n"
+                + "Verified|1\n"
+                + "Failed|1\n"
+                + "Total|2\n"
+                + "Time|*\n"
+                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + "Docs: 2 file(s) written to DIR/docs/generated.\n"
+                + "Build failed.\n",
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    /// <summary>
+    /// The output with its run table reduced to cells: the border lines go,
+    /// each row becomes its cells joined by `|`, and a time cell becomes `*`.
+    /// What remains is the whole output, free of timing.
+    /// </summary>
+    private static string WithTableCells(string output) => string.Join("\n", output
+        .ReplaceLineEndings("\n")
+        .Split('\n')
+        .Where(line => !line.TrimStart().StartsWith('╭') && !line.TrimStart().StartsWith('├') && !line.TrimStart().StartsWith('╰'))
+        .Select(line => line.TrimStart().StartsWith('│')
+            ? string.Join("|", line.Split('│', StringSplitOptions.RemoveEmptyEntries)
+                .Select(cell => cell.Trim())
+                .Where(cell => cell.Length > 0)
+                .Select(cell => System.Text.RegularExpressions.Regex.IsMatch(cell, @"^\d+ms$") ? "*" : cell))
+            : line));
+
+    // A program whose extern has no implementation file: nothing of it can
+    // be built, so nothing of it can run.
+    private const string MissingImplExtern = """
+        extern module Test.Ext impl "D.impl.cs"
+
+        public extern Run(data: Bytes): Bytes
+          because "x"
+        """;
+
+    private const string WrongRowModule = """
+        module Test.App
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 5
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // A row that names a requirement of a tracker trulic.json does not
+    // configure: TRULIC4007 from the docs emitter, a warning.
+    private const string UnknownTrackerModule = """
+        module Test.App
+
+        pure Twice(n: Integer): Integer
+          verify "doubles" fulfills("ABC-1") {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+
+        """;
+
+    private static string UnknownTrackerLines(string severity) =>
+        $"  {severity} TRULIC4007 Module.trulic(3,1): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n"
+        + $"  {severity} TRULIC4007 Module.trulic(4,3): Fulfills reference 'ABC-1' uses prefix 'ABC' but no tracker is configured for it. "
+        + "Add a 'ABC' entry to the 'trackers' map in trulic.json to enable linking.\n";
+
+    private static string UnknownTrackerOutput(string docsLines, string verdict) =>
+        "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+        + "State|Count\n"
+        + "Verified|1\n"
+        + "Total|1\n"
+        + "Time|*\n"
+        + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+        + docsLines
+        + "Docs: 3 file(s) written to DIR/docs/generated.\n"
+        + verdict;
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonRaises_IsAnErrorThatFailsTheBuild()
+    {
+        // Pass-8 N15: the docs emitter's diagnostics were printed and counted
+        // at their raw severity, so trulic.json could neither raise nor
+        // silence them.
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "error" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                UnknownTrackerOutput(UnknownTrackerLines("ERR"), "Build failed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void ADocsDiagnosticTrulicJsonSilences_IsNotPrinted()
+    {
+        InTempWorkspace(UnknownTrackerModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC4007": "none" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Equal(
+                UnknownTrackerOutput("", "Build passed.\n"),
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Theory]
+    [InlineData("TRULIC0001")]
+    [InlineData("TRULIC3004")]
+    [InlineData("TRULIC3012")]
+    public void ACodeThatMeansNothingCanRun_CannotBeLowered(string code)
+    {
+        // Lowering a code that means the program could not be built or run
+        // made the build pass with nothing run (pass-8 B12). The policy
+        // refuses such an override, so the build fails on the config.
+        InTempWorkspace(WrongRowModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), $$"""{ "diagnostics": { "{{code}}": "warning" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(
+                $"  WRN TRULIC4006: Diagnostic '{code}' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored.\n"
+                + "  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n"
+                + "  FAIL Module.trulic(5,5) Twice_doubles\n"
+                + "       expected 5\n"
+                + "       actual   4\n"
+                + "       values:\n"
+                + "         n = 2\n"
+                + "State|Count\n"
+                + "Verified|0\n"
+                + "Failed|1\n"
+                + "Total|1\n"
+                + "Time|*\n"
+                + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
+                + "Docs: 2 file(s) written to DIR/docs/generated.\n"
+                + "Build failed.\n",
+                WithTableCells(output).Replace(dir, "DIR", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void AMissingExternImpl_WithTRULIC3012Lowered_FailsTheBuild()
+    {
+        // Pass-8 probe p1: the extern's implementation is missing, the code
+        // that says so is lowered, and a wrong row sits beside it. The build
+        // passed with "0 rows evaluated"; it fails now.
+        InTempWorkspace(WrongRowModule, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "D.trulic"), MissingImplExtern);
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), """{ "diagnostics": { "TRULIC3012": "warning", "TRULIC3014": "none" } }""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            // The console wraps the long line where the path ends it, so the
+            // whole output is compared unwrapped.
+            Assert.Equal(
+                "  WRN TRULIC4006: Diagnostic 'TRULIC3012' cannot be overridden (syntax, semantic, and soundness-floor diagnostics are locked). This override is ignored."
+                + "  ERR TRULIC3012 (1,1): extern module 'Test.Ext' binds implementation 'D.impl.cs', but no such file was found (looked in 'DIR'). "
+                + "The 'impl' path is resolved relative to the declaring .trulic file."
+                + "Build aborted due to compilation errors.",
+                Unwrapped(output).Replace(dir, "DIR", StringComparison.Ordinal));
         });
     }
 

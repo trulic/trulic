@@ -43,7 +43,9 @@ public sealed class MutationRunnerTests : IDisposable
     /// <summary>Write sources, run the full baseline pipeline, and assert the
     /// baseline gate accepts it (which subsumes analysis-clean: the gate
     /// refuses on any error diagnostic).</summary>
-    private MutationBaseline Baseline(params string[] sources)
+    private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
+
+    private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
         var paths = new List<string>();
         foreach (var source in sources)
@@ -52,7 +54,7 @@ public sealed class MutationRunnerTests : IDisposable
             File.WriteAllText(path, source);
             paths.Add(path);
         }
-        var result = MutationBaseline.Run(paths);
+        var result = MutationBaseline.Run(paths, config);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
         return result.Value;
     }
@@ -314,14 +316,16 @@ public sealed class MutationRunnerTests : IDisposable
               return lamp.Level;
             }
 
-            pure MakeLamp(level: Integer): Lamp
+            pure MakeLamp(): Lamp
               verify "made" {
-                (10) == Lamp { State: LampState.Off, Level: 10 }
+                () == Lamp { State: LampState.Off, Level: 10 }
               }
             {
-              return Lamp { State: LampState.Off, Level: level };
+              return Lamp { State: LampState.Off, Level: 10 };
             }
             """;
+        // MakeLamp builds a constant Lamp: a level it took unguarded would
+        // owe the landing proof of Lamp's check (#751).
         using var runner = new MutationRunner();
         var report = runner.Run(Baseline(source));
 
@@ -557,6 +561,81 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(0, report.DenominatorSize);
         Assert.Equal(0, report.DistinguishedCount);
         Assert.Equal(0, stage.Invocations);
+    }
+
+    // A variant of WeakGrade's Grade whose match dispatches on comparisons
+    // with no `_` arm: TRULIC2030, a warning a strict project raises to an
+    // error. It computes what Grade computes.
+    private const string GradeWithAnOpenMatch = """
+        module Probe.MutationWeak
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
+        {
+          return match n {
+            < 10 => 0
+            >= 10 => 1
+          };
+        }
+        """;
+
+    private static Trulic.Compiler.Config.TrulicProjectConfig RaisingTRULIC2030() =>
+        Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC2030"] = Trulic.Compiler.Config.ConfigSeverityOverride.Error,
+            },
+        };
+
+    private static MutationVariant OpenMatchVariant()
+    {
+        var (module, parseDiagnostics) = TrulicParser.TryParse(GradeWithAnOpenMatch);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiagnostics);
+        Assert.Equal(
+            ["TRULIC2030 Warning 9:10"],
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module!]).Diagnostics
+                .Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column}"));
+        return new MutationVariant(
+            module!, "Probe.MutationWeak.Grade", MutationOp.RelationalSwap,
+            new SourceLocation(9, 7), null, "if", "match", MutationSubjectKind.Function);
+    }
+
+    [Fact]
+    public void AVariantWithAWarningTheProjectRaisesToAnError_IsDistinguishedByAnalysis_AndNeverCompiled()
+    {
+        // Pass-8 N17: the build fails on a warning trulic.json raises to an
+        // error, so the variant is one the build rejects. The gate asked
+        // whether the diagnostics stop a run, which no raised warning does,
+        // so the variant was compiled and run.
+        var baseline = Baseline(RaisingTRULIC2030(), WeakGrade);
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage, new FixedVariantSource(OpenMatchVariant()));
+
+        var variant = Assert.Single(runner.Run(baseline).Variants);
+
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.Equal(0, stage.Invocations);
+    }
+
+    [Fact]
+    public void AVariantWithAWarningTheProjectLeavesAWarning_GoesToTheStage()
+    {
+        // The twin: at its default severity the warning fails no build, so
+        // the variant passes the analysis gate and goes to the stage.
+        var baseline = Baseline(WeakGrade);
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage, new FixedVariantSource(OpenMatchVariant()));
+
+        var variant = Assert.Single(runner.Run(baseline).Variants);
+
+        Assert.NotEqual(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
+        Assert.Equal(1, stage.Invocations);
     }
 
     // ---- (d) defect introduction ---------------------------------------------

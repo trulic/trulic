@@ -365,20 +365,22 @@ public sealed record Box(
     /// <summary>
     /// Example: BigPayloadSmallField
     /// </summary>
-    public static readonly Box BigPayloadSmallField = new(
+    public static Box BigPayloadSmallField => __example_BigPayloadSmallField ??= new(
         Stage: Phase.Open,
         V: 1,
         Body: Payload.Wrapped(500)
     );
+    private static Box? __example_BigPayloadSmallField;
 
     /// <summary>
     /// Example: SmallPayloadBigField
     /// </summary>
-    public static readonly Box SmallPayloadBigField = new(
+    public static Box SmallPayloadBigField => __example_SmallPayloadBigField ??= new(
         Stage: Phase.Open,
         V: 999,
         Body: Payload.Wrapped(5)
     );
+    private static Box? __example_SmallPayloadBigField;
 
 
     public static global::Trulic.Runtime.ParseResult<Box> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

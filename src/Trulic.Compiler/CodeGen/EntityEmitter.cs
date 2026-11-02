@@ -20,7 +20,7 @@ public static class EntityEmitter
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Validate",
+        "Parse", "ParseDraft", "ParseAt", "Create",
     };
 
     public static string Emit(
@@ -32,7 +32,8 @@ public static class EntityEmitter
         IReadOnlyDictionary<string, string>? docCrefs = null,
         EmitContext? context = null,
         IReadOnlyDictionary<string, string>? genericParameterNames = null,
-        string? nestedMembers = null)
+        string? nestedMembers = null,
+        Func<AstNode, string?>? rejectionIdentity = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -60,6 +61,8 @@ public static class EntityEmitter
 
         // Base types (traits)
         var baseTypes = decl.TraitImpls.Select(t => CommonEmitter.ResolveType(t, context)).ToList();
+        if (ExpressionEmitter.DeclarationVerifies(decl))
+            baseTypes.Add(ExpressionEmitter.RecheckedInterface);
         var baseClause = baseTypes.Count > 0
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
@@ -83,11 +86,15 @@ public static class EntityEmitter
                 field => CommonEmitter.ResolveType(field.Type, context, SubstituteTypeParameter));
         }
 
-        // Validate method
-        if (decl.Checks.Count > 0)
-        {
-            EmitValidateMethod(sb, decl);
-        }
+        // The fail-fast guard, Create, and the rejections the checks name
+        // inline (#751); a generic entity's rejections are on its companion.
+        ShapeEmitter.EmitGuard(
+            sb, name, name + typeParamStr, decl.TypeParams,
+            decl.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter))).ToList(),
+            decl.Checks, rejectionIdentity);
+        // The walk an entry point re-checks a host's value with (Q1 = B).
+        if (ExpressionEmitter.EmittingModuleName is { } module)
+            ExpressionEmitter.EmitDeclarationVerify(sb, module, decl, name + typeParamStr, decl.Checks.Count > 0);
 
         // Example static properties
         if (decl.TypeParams.Count == 0)
@@ -115,6 +122,7 @@ public static class EntityEmitter
 
         sb.AppendLine("}");
         ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        ShapeEmitter.EmitRejectionCompanion(sb, name, decl.TypeParams, decl.Checks, decl.Examples.Count > 0);
         sb.Append(converters.Classes);
         return sb.ToString();
     }
@@ -178,22 +186,6 @@ public static class EntityEmitter
                 sb.AppendLine($"    {csharpType} {traitName}.{mapping.TraitField} => {sourcePath};");
             }
         }
-    }
-
-    private static void EmitValidateMethod(StringBuilder sb, EntityDecl decl)
-    {
-        sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
-        sb.AppendLine("    {");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<string> errors = new {EmittedFrameworkTypeNames.List}<string>();");
-        foreach (var check in decl.Checks)
-        {
-            var condition = ExpressionEmitter.Emit(check.Condition);
-            var message = CommonEmitter.EscapeStringLiteral(check.Because ?? "Validation failed");
-            sb.AppendLine($"        if (!({condition})) errors.Add(\"{message}\");");
-        }
-        sb.AppendLine("        return errors;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
     }
 
 }

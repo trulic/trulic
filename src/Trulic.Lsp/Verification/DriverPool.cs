@@ -138,22 +138,39 @@ internal sealed class DriverPool : IDisposable
     }
 
     /// <summary>
-    /// Retire every shard, so the next edit routed to each component builds
-    /// it afresh and runs all its entries. A <c>trulic.json</c> reload changes
+    /// Run every entry of every live shard again, each through its own
+    /// scheduler (<see cref="VerificationScheduler.ExecuteAllAsync"/>), over
+    /// the modules its driver holds now. A <c>trulic.json</c> reload changes
     /// which errors stop a run (#1276) without changing any Logic Hash, so no
-    /// entry would re-dispatch on its own. The retired schedulers are
-    /// disposed off the lock, as superseded ones are.
+    /// entry would re-dispatch on its own. Nothing is retired and no module
+    /// is replayed (pass-8 review B13): replaying a snapshot taken before the
+    /// run applied an older module over an edit made meanwhile, re-added a
+    /// file closed meanwhile, and retiring disposed shards an edit was using.
+    /// A shard an edit supersedes meanwhile is skipped: its successor ran
+    /// every entry when it was built.
     /// </summary>
-    public void RetireAllShards()
+    public Task ExecuteAllAsync(CancellationToken cancellationToken)
     {
-        List<VerificationScheduler> retired;
+        List<VerificationScheduler> live;
         lock (_poolLock)
+            live = _shards.Values.Select(s => s.Scheduler).ToList();
+        return Task.WhenAll(live.Select(scheduler => ExecuteAllOfAsync(scheduler, cancellationToken)));
+    }
+
+    private static async Task ExecuteAllOfAsync(VerificationScheduler scheduler, CancellationToken cancellationToken)
+    {
+        try
         {
-            retired = _shards.Values.Select(s => s.Scheduler).ToList();
-            _shards.Clear();
-            _fileToShard.Clear();
+            await scheduler.ExecuteAllAsync(cancellationToken).ConfigureAwait(false);
         }
-        DisposeOffLock(retired);
+        catch (ObjectDisposedException)
+        {
+            // Superseded meanwhile; its successor ran every entry.
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Superseded meanwhile: its disposal cancelled the run.
+        }
     }
 
     /// <summary>

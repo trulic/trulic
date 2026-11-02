@@ -285,7 +285,9 @@ public class RefusalReasonTests : IDisposable
             if (!call.Contains("Decline.", StringComparison.Ordinal)) silent.Add(site.Index);
         }
 
-        Assert.Equal(5, sites);
+        // Six: the record binding a field with no generator refuses (#751)
+        // joins the five.
+        Assert.Equal(6, sites);
         Assert.Empty(silent);
     }
 

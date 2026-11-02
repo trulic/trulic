@@ -65,5 +65,9 @@
          baseline (#922): the hover's counts and the quick fix inserting the
          row Z3 found. It renders them; the build decides them. -->
     <InternalsVisibleTo Include="Trulic.Lsp" />
+    <!-- The codegen parity harness gates its CLI-side emit on the runner's
+         own predicate (VerificationPipeline.StopTheRun), so the two paths
+         cannot drift apart through a copy of the rule (#1276). -->
+    <InternalsVisibleTo Include="Trulic.Compiler.Tests.E2E" />
   </ItemGroup>
 </Project>

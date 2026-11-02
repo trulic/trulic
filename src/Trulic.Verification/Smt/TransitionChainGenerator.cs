@@ -421,7 +421,7 @@ internal static class TransitionChainGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
             using var solver = SolverBounds.NewSolver(ctx);
 

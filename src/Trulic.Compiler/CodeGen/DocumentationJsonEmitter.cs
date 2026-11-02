@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.28";
+    internal const string ArtifactVersion = "0.29";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -424,8 +424,9 @@ public static class DocumentationJsonEmitter
         w.WriteString("anchor", CheckAnchor.Fragment(anchorBase, check.Label, index));
         w.WriteString("condition", TrulicExpressionFormatter.Format(check.Condition));
         w.WriteString("rejects", TrulicExpressionFormatter.Format(check.RejectsExpr));
-        // #751: an alias's check names a real rejection, scoped to the alias
-        // when the name is its own, and the text after it is a message.
+        // #751: an alias's, a shape's or an entity's check names a real
+        // rejection, scoped to the type when the name is its own, and the
+        // text after it is a message.
         if (aliasName is not null && RejectionForms.Resolve(check.RejectsExpr) is { } form)
         {
             w.WriteString("rejection", form.Owner is null ? $"{aliasName}.{form.Variant}" : form.Owner + "." + form.Variant);
@@ -720,7 +721,7 @@ public static class DocumentationJsonEmitter
         // `because` rationale — mirrors the type-alias check shape so
         // renderers can treat them uniformly.
         if (shape.Checks.Count > 0)
-            WriteChecksArray(w, shape.Checks, "/shapes/" + shape.Name);
+            WriteChecksArray(w, shape.Checks, "/shapes/" + shape.Name, shape.Name);
 
         // `implement` blocks (#408): the trait-field alias mapping that shows
         // how the shape satisfies a trait's contract.
@@ -784,7 +785,7 @@ public static class DocumentationJsonEmitter
         // Top-level invariants (entity-wide checks). Same shape as type-alias
         // and shape checks so downstream renderers stay uniform.
         if (entity.Checks.Count > 0)
-            WriteChecksArray(w, entity.Checks, "/entities/" + entity.Name);
+            WriteChecksArray(w, entity.Checks, "/entities/" + entity.Name, entity.Name);
 
         // `implement` blocks (#408).
         WriteImplementBlocks(w, entity.ImplementBlocks);

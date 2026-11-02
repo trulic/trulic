@@ -70,7 +70,7 @@ public class TransitionCapabilityThreadingTests
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, host);
         var assembly = System.Reflection.Assembly.Load(pe.ToArray());
-        var start = assembly.GetType("App.Item")!.GetField("Start")!.GetValue(null);
+        var start = assembly.GetType("App.Item")!.GetProperty("Start")!.GetValue(null);
         var go = assembly.GetType("App.ItemTransitions")!.GetMethod("Go")!;
         foreach (var moment in new[] { DateTimeOffset.Parse("2030-02-03T04:05:06Z"), DateTimeOffset.Parse("2040-06-07T08:09:10+02:00") })
         foreach (var cause in new[] { Guid.Parse("22222222-2222-2222-2222-222222222222"), Guid.Parse("33333333-3333-3333-3333-333333333333") })

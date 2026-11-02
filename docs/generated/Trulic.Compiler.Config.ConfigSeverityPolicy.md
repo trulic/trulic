@@ -113,7 +113,13 @@ gate the language reference states unconditionally — an obligation a
 project config can switch off is a report, not a gate; TRULIC3020 (an
 unproven alias landing, #751) is the gate that keeps a landing from
 throwing at run time, so lowering it brings the throw back; and
-TRULIC3021 (a proven landing that threw) reports a wrong proof.
+TRULIC3021 (a proven landing that threw) reports a wrong proof. Three
+codes mean the program could not be built or run, so nothing is
+verified once one stands, and lowering it would pass a build that ran
+nothing (#1276): TRULIC0001 (the generated C# does not compile),
+TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
+(a rejection outside the declared set, which emits C# that does not
+compile).
 
 **Obligations:** Happy paths 2/2
 
@@ -142,6 +148,9 @@ TRULIC3021 (a proven landing that threw) reports a wrong proof.
   - `(3, "TRULIC3011")` == false
   - `(3, "TRULIC3020")` == false
   - `(3, "TRULIC3021")` == false
+  - `(0, "TRULIC0001")` == false
+  - `(3, "TRULIC3004")` == false
+  - `(3, "TRULIC3012")` == false
   - `(3, "TRULIC3001")` == true
   - `(3, "TRULIC3019")` == true
   - `(3, "TRULIC3005")` == true

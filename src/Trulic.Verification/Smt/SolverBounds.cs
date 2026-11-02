@@ -40,6 +40,7 @@ internal static class SolverBounds
     private static readonly AsyncLocal<CancellationToken> ExecutionCancellation = new();
     private static readonly AsyncLocal<TimeSpan?> WatchdogOverride = new();
     private static readonly AsyncLocal<int> WorkerDelayOverride = new();
+    private static readonly AsyncLocal<Action?> WorkerStartObserver = new();
 
     /// <summary>
     /// Work units a single query may consume — a budget, not a conversion from
@@ -146,6 +147,8 @@ internal static class SolverBounds
 
     internal static int WorkerDelayForTests => WorkerDelayOverride.Value;
 
+    internal static Action? WorkerStartObserverForTests => WorkerStartObserver.Value;
+
     internal static IDisposable UseExecutionCancellation(CancellationToken cancellationToken)
     {
         var previous = ExecutionCancellation.Value;
@@ -165,6 +168,17 @@ internal static class SolverBounds
         var previous = WorkerDelayOverride.Value;
         WorkerDelayOverride.Value = checked((int)delay.TotalMilliseconds);
         return new CallbackScope(() => WorkerDelayOverride.Value = previous);
+    }
+
+    /// <summary>
+    /// Inside the returned scope, <paramref name="observer"/> runs when a check
+    /// in this async flow has rented its worker.
+    /// </summary>
+    internal static IDisposable ObserveWorkerStartsForTests(Action observer)
+    {
+        var previous = WorkerStartObserver.Value;
+        WorkerStartObserver.Value = observer;
+        return new CallbackScope(() => WorkerStartObserver.Value = previous);
     }
 
     internal static Solver NewNativeWorkerSolver(Context ctx, uint rlimit, uint timeoutMs)

@@ -10,7 +10,8 @@ namespace Trulic.Compiler.Analysis;
 /// (CS0542), and a member a type inherits from <c>object</c> hides the type
 /// where the generated code names it (CS0119), so a declaration named after
 /// a member of the type it emits as, or a field named after its own shape,
-/// entity or inline case, passed check and failed C#. Each kind's table
+/// entity or inline case, passed check and failed C#; so did a shape's or an
+/// entity's field named after a member of its record. Each kind's table
 /// sits beside its emitter, and <c>HostMemberNameTests</c> compiles every name in it against
 /// that emitter's output, so a member the emitter adds is a test failure
 /// until its table holds it. A <c>transitions</c> block adds members of its
@@ -52,8 +53,22 @@ internal static class HostMemberNameAnalyzer
                     DiagnosticSeverity.Error,
                     declaration.Location);
             foreach (var field in fields ?? [])
+            {
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
                     yield return SelfNamedField(field, $"{kind} `{name}`");
+                // A field is a member of the record too, so it may not take a
+                // name the record declares or inherits (review N2: a field
+                // `Create` beside a check). The table holds `Create` for a
+                // record without a check, so a check added later cannot break
+                // the field.
+                else if (reserved.Contains(field.Name))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.HostMemberName,
+                        $"the field `{field.Name}` of {kind} `{name}` has the name of a member `{field.Name}` the C# "
+                        + $"{form} it emits as declares or inherits, and a type cannot hold both. Rename the field.",
+                        DiagnosticSeverity.Error,
+                        field.Location);
+            }
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
             var cases = declaration switch

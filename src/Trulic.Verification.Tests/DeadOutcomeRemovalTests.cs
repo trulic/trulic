@@ -465,6 +465,55 @@ public sealed class DeadOutcomeRemovalTests
             """), Formatted(result.Output));
     }
 
+    // DeadElseSource beside `Size`, whose match dispatches on comparisons
+    // with no `_` arm: TRULIC2030, a warning.
+    private static readonly string DeadElseAndAnOpenMatch = DeadOutcomeRuleTests.DeadElseSource + """
+
+
+        pure Size(n: Integer): Integer
+          verify "sizes" {
+            (12) == 2
+            (3) == 1
+          }
+        {
+          return match n {
+            >= 10 => 2
+            < 10 => 1
+          };
+        }
+        """;
+
+    [Fact]
+    public void ASystemTheBuildRejectsForARaisedWarning_IsLeftAsWritten()
+    {
+        // Pass-8 N17: `compile` fails on a warning trulic.json raises to an
+        // error, as on any error. The rewrite counted only what stops a run,
+        // which no raised warning does, so it rewrote a system the build
+        // rejects.
+        var config = Configured(Compiler.Config.ConfigSeverityOverride.Error) with
+        {
+            Diagnostics = new System.Collections.Generic.Dictionary<string, Compiler.Config.ConfigSeverityOverride>
+            {
+                ["TRULIC3022"] = Compiler.Config.ConfigSeverityOverride.Error,
+                ["TRULIC2030"] = Compiler.Config.ConfigSeverityOverride.Error,
+            },
+        };
+
+        var result = DeadOutcomeRemoval.Rewrite([DeadElseAndAnOpenMatch], config).Single();
+
+        Assert.Equal(0, result.Applied);
+        Assert.Same(DeadElseAndAnOpenMatch, result.Output);
+    }
+
+    [Fact]
+    public void ASystemWithAWarningTheProjectLeavesAWarning_IsRewritten()
+    {
+        // The twin: the warning at its default severity fails no build.
+        var result = DeadOutcomeRemoval.Rewrite([DeadElseAndAnOpenMatch]).Single();
+
+        Assert.Equal(1, result.Applied);
+    }
+
     [Fact]
     public void ASystemThatDoesNotAnalyze_IsLeftAsWritten()
     {

@@ -5,7 +5,8 @@ namespace Trulic.Lsp.Refactoring;
 
 /// <summary>
 /// The quick fixes on an unproven landing, TRULIC3020 (#751, R2.6), read from
-/// the message the landing gate writes (<c>LandingProofGenerator</c>):
+/// the message the landing gate writes (<c>LandingProofGenerator</c>), at an
+/// alias or at a record (whose landing has no handling form):
 /// <list type="bullet">
 ///   <item>Declare the rejection: add the check's rejection to the function's
 ///   <c>rejects</c> clause and a verify row that witnesses it, from the
@@ -29,13 +30,21 @@ internal static class LandingQuickFixes
 
     private static readonly Regex Counterexample = new(
         @"^`(?<expr>.+?)` may not be a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*): Z3 found "
-        + @"(?:it can be (?<value>.+?)|that for (?<inputs>.+?) it is (?<result>.+?)), which fails `.*?`"
+        + @"(?:(?:it can be (?<value>.+?)|that for (?<inputs>.+?) it is (?<result>.+?)), which fails"
+        // A record's counterexample names the check it fails, not the record.
+        + @"|that for (?<inputs>.+?) it fails) `.*?`"
         + @"(?: \((?<rejection>[A-Za-z_][A-Za-z0-9_.]*)\))?\.$",
         RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
     private static readonly Regex Unprovable = new(
         @"^cannot prove that `(?<expr>.+?)` is a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*): ",
         RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
+    // An arrow's update (S6b) is no value a function lands: its remedies are
+    // the arrow's own `when` or `check … rejects`, which stay with the author.
+    private static readonly Regex Arrow = new(
+        @"^(?:cannot prove that )?`[A-Za-z_][A-Za-z0-9_]*`'s `",
+        RegexOptions.CultureInvariant);
 
     private static readonly Regex Input = new(
         @"(?<name>[A-Za-z_][A-Za-z0-9_]*) = (?<value>[^,]+)",
@@ -50,6 +59,8 @@ internal static class LandingQuickFixes
         var newline = message.IndexOf('\n', StringComparison.Ordinal);
         if (newline >= 0)
             message = message[..newline].TrimEnd('\r');
+        if (Arrow.IsMatch(message))
+            return null;
         if (Counterexample.Match(message) is { Success: true } found)
         {
             var expression = found.Groups["expr"].Value;

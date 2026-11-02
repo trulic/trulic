@@ -67,7 +67,7 @@ public class ExampleDocXmlCompilationTests
             + "    ///   <item><description>two</description></item>\n"
             + "    /// </list>\n"
             + "    /// </summary>\n"
-            + "    public static readonly Sample Standard = new(\n",
+            + "    public static Sample Standard => __example_Standard ??= new(\n",
             code);
     }
 }

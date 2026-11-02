@@ -118,6 +118,9 @@
 + probe:795-zone-bound-name	Error TRULIC2002 46:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
 + doc:docs/language-reference.md#Docs.Tally	Error TRULIC2168 15:18 # D8b (#1241): §3.5.3 demonstrates a value that converts to two type cases
 + doc:docs/language-reference.md#Docs.Loaded	Error TRULIC2167 8:17 # D8b (#1241): §3.5.3 demonstrates a bare type parameter as a case
++ probe:979-a-contextual-call-in-a-shape-check	Error TRULIC2119 20:9 # #979: a declaration's check holds no capability, so a capability call in a shape's check is TRULIC2119
++ probe:979-a-contextual-call-in-an-alias-check	Error TRULIC2119 14:9 # #979: a declaration's check holds no capability, so a capability call in an alias's check is TRULIC2119
++ probe:1149-arithmetic-over-a-type-parameter-entry-field	Error TRULIC2003 12:59 # shape checks: a record's bare rejection name is its own inline rejection (Bag.Bad), and it may not also be a member of a declared error (BagFault.Bad)
 // #1249 renames zero-argument members to PascalCase values. The reference's shipping-table block spells `value.Length`, so
 // its hash-named baseline key (block-99786080) is renamed to the block's new hash; its verdict is unchanged.
 - doc:docs/language-reference.md#Docs.HostMemberPattern	Error TRULIC2123 10:14 # #1249: a pattern over a built-in scalar reads its members, so `String { Length: 4 }` is no longer refused and the block demonstrates a Uuid member the language does not declare

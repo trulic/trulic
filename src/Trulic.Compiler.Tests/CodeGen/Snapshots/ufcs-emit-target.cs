@@ -433,18 +433,20 @@ public sealed record Point(
     /// <summary>
     /// Example: Origin
     /// </summary>
-    public static readonly Point Origin = new(
+    public static Point Origin => __example_Origin ??= new(
         X: 0,
         Y: 0
     );
+    private static Point? __example_Origin;
 
     /// <summary>
     /// Example: Up
     /// </summary>
-    public static readonly Point Up = new(
+    public static Point Up => __example_Up ??= new(
         X: 1,
         Y: 1
     );
+    private static Point? __example_Up;
 
 
     public static global::Trulic.Runtime.ParseResult<Point> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -495,7 +497,7 @@ namespace Test.UfcsEmitTarget;
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Amount(
-    long V) : global::System.IComparable<Amount>
+    long V) : global::System.IComparable<Amount>, global::Trulic.Runtime.IRechecked
 {
     public bool Equals(Amount? other)
     {
@@ -525,19 +527,87 @@ public sealed record Amount(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    public global::System.Collections.Generic.IReadOnlyList<string> Validate()
+
+
+    // The validating constructor (§3.6): the first check the arguments fail throws.
+    private readonly bool __guarded = __Guard(V);
+
+    [global::System.ThreadStatic] private static int __unguarded;
+
+    private static bool __Guard(long V)
     {
-        global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();
-        if (!(UfcsEmitTargetFunctions.Positive(V))) errors.Add("Validation failed");
-        return errors;
+        if (__unguarded > 0) return true;
+        if (!(UfcsEmitTargetFunctions.Positive(V)))
+            throw new global::Trulic.Runtime.RecordValidationException(
+                new global::Trulic.Runtime.ValidationError("Amount", "Custom:Invalid", "must be positive"),
+                "Test.UfcsEmitTarget.CrateError.Invalid", null, null,
+                "Not a valid Amount: must be positive",
+                rejection: CrateError.Invalid("must be positive"));
+        return true;
     }
 
+    /// <summary>The record, or the rejection of the first check its fields fail.</summary>
+    public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
+    {
+        if (!(UfcsEmitTargetFunctions.Positive(V)))
+            return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
+        __unguarded++;
+        try { return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V)); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>This value, after every check has run over it again: Trulic's
+    /// <c>with</c> re-runs them (§3.6), and the first that fails throws.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Amount __Rechecked()
+    {
+        __Guard(this.V);
+        return this;
+    }
+
+    /// <summary>Builds the record where a function's clause carries a rejection its checks name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Amount __Land(long V, global::System.Func<object, bool> __accepts)
+    {
+        try { return new Amount(V); }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>This value after every check, where a function's clause carries a rejection they name.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public Amount __Landed(global::System.Func<object, bool> __accepts)
+    {
+        try { __Guard(this.V); return this; }
+        catch (global::Trulic.Runtime.RecordValidationException __failed) when (__failed.Rejection is { } __kind && __accepts(__kind))
+        { throw new global::Trulic.Runtime.LandingRejectionException(__kind, __failed); }
+    }
+
+    /// <summary>Builds without the guard: a draft may hold a value the checks refuse.</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static Amount __Unguarded(global::System.Func<Amount> build)
+    {
+        __unguarded++;
+        try { return build(); }
+        finally { __unguarded--; }
+    }
+
+    /// <summary>Re-runs every check this value holds, at any depth, fail-fast (§3.6).</summary>
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    internal static void __Verify(Amount value)
+    {
+        if (value is null) return;
+        value.__Rechecked();
+    }
+
+    void global::Trulic.Runtime.IRechecked.Recheck() => __Verify(this);
     /// <summary>
     /// Example: Good
     /// </summary>
-    public static readonly Amount Good = new(
+    public static Amount Good => __example_Good ??= new(
         V: 5
     );
+    private static Amount? __example_Good;
 
 
     public static global::Trulic.Runtime.ParseResult<Amount> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -561,7 +631,7 @@ public sealed record Amount(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
         if (__ok_V && !(UfcsEmitTargetFunctions.Positive(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>(new Amount(V)) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>((draft ? __Unguarded(() => new Amount(V)) : new Amount(V))) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
     }
 }
 
@@ -620,18 +690,20 @@ public sealed record Crate(
     /// <summary>
     /// Example: Big
     /// </summary>
-    public static readonly Crate Big = new(
+    public static Crate Big => __example_Big ??= new(
         Stage: Phase.Open,
         V: 500
     );
+    private static Crate? __example_Big;
 
     /// <summary>
     /// Example: Small
     /// </summary>
-    public static readonly Crate Small = new(
+    public static Crate Small => __example_Small ??= new(
         Stage: Phase.Open,
         V: 5
     );
+    private static Crate? __example_Small;
 
 
     public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

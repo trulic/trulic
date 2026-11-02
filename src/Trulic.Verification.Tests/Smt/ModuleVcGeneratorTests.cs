@@ -1,4 +1,5 @@
 using System.Linq;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -1613,11 +1614,12 @@ entity Account {
     }
 
     [Fact]
-    public void InvariantPreservation_FieldOverlap_StaysUnverified()
+    public void InvariantPreservation_FieldOverlap_IsProvenOrUnproven()
     {
         // The Deposit transformer assigns Balance; the shape's check
-        // references Balance. Non-disjoint → SMT-discharge path; day-1
-        // emits Unverified honestly rather than silently Verified.
+        // references Balance. Non-disjoint → the SMT discharge (#751, S6b):
+        // Z3 finds an amount that breaks the check, so the arrow is
+        // TRULIC3020 at its `with`.
         var output = Run(@"
 module Test.Invariant
 
@@ -1640,15 +1642,13 @@ shape Account {
   check Balance >= 0 rejects InvalidBalance(""negative"")
 }
 ");
-        var overlap = output.Results.Where(r =>
-            r.Claim == ModuleVcClaim.InvariantPreservation
-            && r.State == VerificationState.Unverified).ToList();
-        Assert.NotEmpty(overlap);
-        Assert.All(overlap, vc =>
-        {
-            Assert.Equal(VcTier.Background, vc.Tier);
-            Assert.Equal(VerificationFailureReason.DischargeDeferred, vc.Reason);
-        });
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Failed, vc.State);
+        Assert.Equal(VcTier.Background, vc.Tier);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, vc.Reason);
+        var error = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.UnprovenLanding);
+        Assert.StartsWith("`Deposit`'s `with { Balance: Balance + amount }` may not be a valid Account: Z3 found that for amount = -1, Balance = 0 it fails `Balance >= 0`",
+            error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1683,8 +1683,9 @@ shape Account {
   check IsValidStatus(Status) rejects InvalidStatus(""bad"")
 }
 ");
+        // Not short-circuited: Z3 reads the call over the state the arrow enters.
         var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
-        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VerificationState.Verified, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
     }
 
@@ -1722,8 +1723,9 @@ shape Account {
   }) rejects InvalidBalance(""negative"")
 }
 ");
+        // Not short-circuited: Z3 proves the match over `Balance: 0`.
         var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
-        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VerificationState.Verified, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
     }
 
@@ -1755,9 +1757,14 @@ shape Account {
   check [Balance, 0][0] >= 0 rejects InvalidBalance(""negative"")
 }
 ");
+        // Not short-circuited: the row is Z3's, never an Instant Verified.
+        // Z3 reads no index, so it cannot prove the arrow: TRULIC3020.
         var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
-        Assert.Equal(VerificationState.Unverified, vc.State);
+        Assert.Equal(VerificationState.Refused, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
+        var error = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.UnprovenLanding);
+        Assert.StartsWith("cannot prove that `Activate`'s `with { Balance: 0 }` is a valid Account: Z3 does not read `[Balance, 0][0] >= 0`",
+            error.Message, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------
@@ -1942,7 +1949,7 @@ shape Wallet {
 
         Assert.Equal(
             [
-                ("vc.invariant.Wallet.Ev.Spent.0.0", VerificationState.Unverified, "Test.FactInvariant.Wallet.Ev.Spent"),
+                ("vc.invariant.Wallet.Ev.Spent.0.0", VerificationState.Failed, "Test.FactInvariant.Wallet.Ev.Spent"),
                 ("vc.invariant.Wallet.Ev.Spent.0.1", VerificationState.Verified, "Test.FactInvariant.Wallet.Ev.Spent"),
             ],
             invariantVcs);

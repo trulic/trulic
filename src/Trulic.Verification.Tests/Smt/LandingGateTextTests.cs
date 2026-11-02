@@ -161,7 +161,7 @@ public class LandingGateTextTests
         var alias = new TypeAliasDecl("WireId", new TypeRef("Integer", [], At), [check], null, At);
         var module = new ModuleDecl("Text.Remedies", [], [alias], null, At);
         var value = new BinaryExpr(Name("x"), "-", Whole("1"), At);
-        var landing = new LandingProofGenerator.Owed(value, value, alias, module, [check], InLambda: true, Function: null, Ordinal: 0);
+        var landing = new LandingProofGenerator.Owed(value, value, Trulic.Compiler.Analysis.CheckedType.Of(alias), module, [check], InLambda: true, Function: null, Ordinal: 0);
 
         Assert.Equal(
             "Remedies, in order: 1) take the value as a `WireId` parameter, so the caller lands it; "

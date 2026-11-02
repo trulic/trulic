@@ -360,11 +360,27 @@ internal sealed class DocumentSymbolWalker
                 WalkExpr(field.Default);
         }
 
-        // Shape-level checks see fields as locals of the shape's own type
+        // Shape-level checks see fields as locals of the shape's own type.
+        // An inline rejection name declares a member of the record's own
+        // rejection set (#751), as an alias's does: the first check that
+        // writes it is its definition, and a later one refers to it.
         WithLocals(name, FieldsAsLocals(fields), () =>
         {
+            var declared = new HashSet<string>(StringComparer.Ordinal);
             foreach (var check in checks)
+            {
+                if (InlineRejectionName(check) is { } rejection)
+                {
+                    WalkExpr(check.Condition);
+                    if (declared.Add(rejection))
+                        AddDefinition(SymbolKind.Variant, name, rejection, check, check.RejectsExpr.Location);
+                    else
+                        AddRefAt(new SymbolKey(SymbolKind.Variant, _module.Name, name, rejection),
+                            check.RejectsExpr.Location, rejection, Effective(UsageKind.ValuePosition));
+                    continue;
+                }
                 WalkCheck(check);
+            }
         });
 
         if (transitions is not null)
@@ -990,25 +1006,40 @@ internal sealed class DocumentSymbolWalker
     private static string? InlineRejectionName(CheckClause check) =>
         RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form ? form.Variant : null;
 
-    /// <summary>The inline rejection names an alias declares, in check order.</summary>
-    private static IEnumerable<string> InlineRejectionNames(TypeAliasDecl alias) =>
-        alias.Checks.Select(InlineRejectionName).OfType<string>().Distinct(StringComparer.Ordinal);
+    /// <summary>The inline rejection names a type with checks (an alias, a
+    /// shape or an entity) declares, in check order.</summary>
+    private static IEnumerable<string> InlineRejectionNames(IReadOnlyList<CheckClause> checks) =>
+        checks.Select(InlineRejectionName).OfType<string>().Distinct(StringComparer.Ordinal);
+
+    private static IEnumerable<string> InlineRejectionNames(TypeAliasDecl alias) => InlineRejectionNames(alias.Checks);
+
+    /// <summary>The name and checks of a declaration whose checks may name
+    /// rejections of its own (#751), or null for any other.</summary>
+    private static (string Name, IReadOnlyList<CheckClause> Checks)? CheckedTypeOf(AstNode declaration) => declaration switch
+    {
+        TypeAliasDecl alias => (alias.Name, alias.Checks),
+        ShapeDecl shape => (shape.Name, shape.Checks),
+        EntityDecl entity => (entity.Name, entity.Checks),
+        _ => null,
+    };
 
     /// <summary>
-    /// The alias rejection a bare name denotes: the one visible alias that
-    /// declares it inline, or null when none or several do (#751, TRULIC2170).
+    /// The type rejection a bare name denotes: the one visible alias, shape or
+    /// entity that declares it inline, or null when none or several do (#751,
+    /// TRULIC2170).
     /// </summary>
     private SymbolKey? AliasRejectionKey(string name)
     {
         SymbolKey? found = null;
         foreach (var module in _moduleLookup.Values)
-            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                if (InlineRejectionNames(alias).Contains(name, StringComparer.Ordinal)
-                    && _table.ResolveType(alias.Name) is { ModuleName: var declaring } && declaring == module.Name)
+            foreach (var declaration in module.Declarations)
+                if (CheckedTypeOf(declaration) is { } owner
+                    && InlineRejectionNames(owner.Checks).Contains(name, StringComparer.Ordinal)
+                    && _table.ResolveType(owner.Name) is { ModuleName: var declaring } && declaring == module.Name)
                 {
                     if (found is not null)
                         return null;
-                    found = new SymbolKey(SymbolKind.Variant, module.Name, alias.Name, name);
+                    found = new SymbolKey(SymbolKind.Variant, module.Name, owner.Name, name);
                 }
         return found;
     }
@@ -1572,6 +1603,8 @@ internal sealed class DocumentSymbolWalker
             EnumDecl en when en.Name == union => en.Members.Any(m => m.Name == variant),
             ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
             TypeAliasDecl a when a.Name == union => InlineRejectionNames(a).Contains(variant, StringComparer.Ordinal),
+            ShapeDecl sh when sh.Name == union => InlineRejectionNames(sh.Checks).Contains(variant, StringComparer.Ordinal),
+            EntityDecl en when en.Name == union => InlineRejectionNames(en.Checks).Contains(variant, StringComparer.Ordinal),
             _ => false,
         });
 
@@ -2196,6 +2229,8 @@ internal sealed class DocumentSymbolWalker
             EnumDecl en => en.Variants.Select(v => v.Name),
             ErrorDecl error => error.Variants.Select(v => v.Name),
             TypeAliasDecl alias => InlineRejectionNames(alias),
+            ShapeDecl shape => InlineRejectionNames(shape.Checks),
+            EntityDecl entity => InlineRejectionNames(entity.Checks),
             _ => null,
         };
         if (variants is null || !variants.Contains(variantName, StringComparer.Ordinal))
@@ -2255,6 +2290,8 @@ internal sealed class DocumentSymbolWalker
             EnumDecl en => (en.Name, en.Variants.Select(v => v.Name)),
             ErrorDecl error => (error.Name, error.Variants.Select(v => v.Name)),
             TypeAliasDecl alias => (alias.Name, InlineRejectionNames(alias)),
+            ShapeDecl shape => (shape.Name, InlineRejectionNames(shape.Checks)),
+            EntityDecl entity => (entity.Name, InlineRejectionNames(entity.Checks)),
             _ => ((string?)null, (IEnumerable<string>?)null),
         };
         return name is null || !variants!.Contains(variantName, StringComparer.Ordinal)

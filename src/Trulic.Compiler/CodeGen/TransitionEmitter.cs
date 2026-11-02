@@ -21,11 +21,25 @@ public static class TransitionEmitter
     public static string Emit(ShapeDecl shape, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
-        UnionDecl? stateUnion = null) =>
-        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
-            calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true),
-            stateUnion);
+        UnionDecl? stateUnion = null)
+    {
+        var outer = _ownerChecked;
+        var outerVerifies = _ownerVerifies;
+        _ownerChecked = shape.Checks.Count > 0;
+        _ownerVerifies = OwnerVerifies(shape);
+        try
+        {
+            return EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
+                calleeCapabilities,
+                declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true),
+                stateUnion);
+        }
+        finally
+        {
+            _ownerChecked = outer;
+            _ownerVerifies = outerVerifies;
+        }
+    }
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
@@ -33,22 +47,119 @@ public static class TransitionEmitter
     public static string Emit(EntityDecl entity, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
         IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
-        UnionDecl? stateUnion = null) =>
-        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
-            calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true),
-            stateUnion);
+        UnionDecl? stateUnion = null)
+    {
+        var outer = _ownerChecked;
+        var outerVerifies = _ownerVerifies;
+        _ownerChecked = entity.Checks.Count > 0;
+        _ownerVerifies = OwnerVerifies(entity);
+        try
+        {
+            return EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
+                calleeCapabilities,
+                declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true),
+                stateUnion);
+        }
+        finally
+        {
+            _ownerChecked = outer;
+            _ownerVerifies = outerVerifies;
+        }
+    }
+
+    /// <summary>Whether the type whose block is being emitted carries a
+    /// <c>__Verify</c>: an entry then re-checks the state a host hands it
+    /// (§3.6, Q1 = B).</summary>
+    [ThreadStatic] private static bool _ownerVerifies;
+
+    private static bool OwnerVerifies(AstNode owner) =>
+        ExpressionEmitter.EmittingModuleName is { } module && ExpressionEmitter.DeclarationVerifies(module, owner);
+
+    /// <summary>Whether the record whose block is being emitted has checks:
+    /// its arrows' <c>with</c> then re-runs them (§3.6).</summary>
+    [ThreadStatic] private static bool _ownerChecked;
 
     /// <summary>
     /// Emits transition methods for a union's own block: each entry takes the
     /// union value and returns the next one.
     /// </summary>
     public static string Emit(UnionDecl union, EmitContext? context = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
-        EmitCore(union.Name, union.TypeParams, [], union.Transitions, context,
-            calleeCapabilities,
-            union.TypeParams.ToDictionary(p => p, p => p, StringComparer.Ordinal),
-            union);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
+    {
+        var outerVerifies = _ownerVerifies;
+        _ownerVerifies = OwnerVerifies(union);
+        try
+        {
+            return EmitCore(union.Name, union.TypeParams, [], union.Transitions, context,
+                calleeCapabilities,
+                union.TypeParams.ToDictionary(p => p, p => p, StringComparer.Ordinal),
+                union);
+        }
+        finally
+        {
+            _ownerVerifies = outerVerifies;
+        }
+    }
+
+    /// <summary>
+    /// The entry re-check of a block (§3.6, Q1 = B): the state a host hands
+    /// an entry, <c>Apply</c> or <c>Replay</c> is walked once, and each
+    /// entry's, command's or fact's own arguments once each. Where nothing
+    /// the block reads can hold a record with checks, it is null and the
+    /// block emits as it did.
+    /// </summary>
+    private sealed record EntryChecks(int TypeParameterCount, bool State, bool Commands)
+    {
+        /// <summary>The statement that walks <paramref name="value"/>, a
+        /// state of <paramref name="selfType"/>, or nothing. A generic
+        /// owner's state walks itself, so the records its type argument holds
+        /// are walked as the host's instantiation has them (Codex P2 on
+        /// #1286).</summary>
+        public string StateCheck(string selfType, string value, string indent) =>
+            !State ? ""
+            : TypeParameterCount > 0 ? ExpressionEmitter.RuntimeEntryWalk(value, indent)
+            : $"{indent}{ExpressionEmitter.QualifiedInEmittingModule(selfType)}.__Verify({value});\n";
+    }
+
+    [ThreadStatic] private static EntryChecks? _entryChecks;
+
+    private static EntryChecks? EntryChecksOf(IReadOnlyList<string> typeParams, TransitionsBlock transitions)
+    {
+        var commands = transitions.Entries.Any(entry => CheckedParams(entry.Params).Count > 0);
+        var facts = transitions.Handles.Any(group =>
+            ExpressionEmitter.TypeAnalysis?.BindType(group.Union) is { } union && ExpressionEmitter.CarriesChecks(union));
+        return _ownerVerifies || commands || facts
+            ? new EntryChecks(typeParams.Count, _ownerVerifies, commands)
+            : null;
+    }
+
+    /// <summary>The arguments of an entry whose values can hold a record
+    /// with checks, each with whether its walk is known only at run time: a
+    /// type parameter of the owner (<c>v: T</c>, <c>xs: List&lt;T&gt;</c>)
+    /// is the host's instantiation (Codex P2 on #1286).</summary>
+    private static List<(ParamDecl Param, BoundType Type, bool AtRunTime)> CheckedParams(IReadOnlyList<ParamDecl> parameters)
+    {
+        var found = new List<(ParamDecl, BoundType, bool)>();
+        if (ExpressionEmitter.TypeAnalysis is not { } analysis)
+            return found;
+        foreach (var parameter in parameters)
+        {
+            if (analysis.BindType(parameter.Type) is not { } type)
+                continue;
+            if (ExpressionEmitter.CarriesChecks(type))
+                found.Add((parameter, type, false));
+            else if (ExpressionEmitter.CarriesChecks(type, typeParametersCarry: true))
+                found.Add((parameter, type, true));
+        }
+        return found;
+    }
+
+    /// <summary>The walk of an entry's own arguments.</summary>
+    private static string ParamChecks(IReadOnlyList<ParamDecl> parameters, string indent) =>
+        string.Concat(CheckedParams(parameters).Select(entry =>
+            entry.AtRunTime
+                ? ExpressionEmitter.RuntimeEntryWalk(CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)
+                : ExpressionEmitter.EntryWalk(entry.Type, CommonEmitter.EscapeCSharpIdentifier(entry.Param.Name), indent)));
 
     /// <summary>
     /// The union a shape or entity block governs: the governed field's type,
@@ -108,6 +219,32 @@ public static class TransitionEmitter
         var sb = new StringBuilder();
         var trans = transitions;
         var statusField = trans.TargetField;
+        var outerChecks = _entryChecks;
+        _entryChecks = EntryChecksOf(typeParams, trans);
+        try
+        {
+            EmitBlock(sb, declName, typeParams, fields, trans, context, calleeCapabilities,
+                declarationTypeParameterNames, stateUnion, statusField);
+        }
+        finally
+        {
+            _entryChecks = outerChecks;
+        }
+        return sb.ToString();
+    }
+
+    private static void EmitBlock(
+        StringBuilder sb,
+        string declName,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock trans,
+        EmitContext? context,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames,
+        UnionDecl? stateUnion,
+        string? statusField)
+    {
 
         foreach (var entry in trans.Entries)
         {
@@ -174,7 +311,6 @@ public static class TransitionEmitter
         if (typeParams.Count == 0)
             foreach (var group in trans.Handles)
                 EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion);
-        return sb.ToString();
     }
 
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
@@ -208,7 +344,21 @@ public static class TransitionEmitter
         var errorType = group.Rejects is null ? null : CommonEmitter.ResolveType(group.Rejects);
         var stepType = errorType is null ? selfType : $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
         sb.AppendLine($"    /// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
-        sb.AppendLine($"    public static {stepType} Apply({selfType} self, {eventType} @event)");
+        var checks = _entryChecks;
+        var eventBound = ExpressionEmitter.TypeAnalysis?.BindType(group.Union);
+        string EventCheck(string value, string indent) =>
+            eventBound is null ? "" : ExpressionEmitter.EntryWalk(eventBound, value, indent);
+        if (checks is not null)
+        {
+            sb.AppendLine($"    public static {stepType} Apply({selfType} self, {eventType} @event)");
+            sb.AppendLine("    {");
+            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.Append(EventCheck("@event", "        "));
+            sb.AppendLine("        return Apply__Body(self, @event);");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+        }
+        sb.AppendLine($"    {(checks is null ? "public static" : "internal static")} {stepType} {(checks is null ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event)");
         sb.AppendLine("    {");
         sb.AppendLine("        switch (@event)");
         sb.AppendLine("        {");
@@ -305,18 +455,23 @@ public static class TransitionEmitter
         sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
+        if (checks is not null)
+            sb.Append(checks.StateCheck(selfType, "state", "        "));
         sb.AppendLine($"        {selfType} __state = state;");
         sb.AppendLine($"        foreach ({eventType} __event in events)");
         sb.AppendLine("        {");
+        var step = checks is null ? "Apply" : "Apply__Body";
+        if (checks is not null)
+            sb.Append(EventCheck("__event", "            "));
         if (errorType is null)
         {
-            sb.AppendLine("            __state = Apply(__state, __event);");
+            sb.AppendLine($"            __state = {step}(__state, __event);");
             sb.AppendLine("        }");
             sb.AppendLine("        return __state;");
         }
         else
         {
-            sb.AppendLine($"            {stepType} __step = Apply(__state, __event);");
+            sb.AppendLine($"            {stepType} __step = {step}(__state, __event);");
             sb.AppendLine("            if (!__step.IsOk) return __step;");
             sb.AppendLine("            __state = __step.Value;");
             sb.AppendLine("        }");
@@ -386,6 +541,10 @@ public static class TransitionEmitter
 
     private static string CanName(string entry) => TransitionOwnership.CanName(entry);
 
+    /// <summary>The method that holds an entry's body where the block
+    /// re-checks what a host hands it.</summary>
+    private static string BodyName(string entry) => entry + "__Body";
+
     private const string CommandUnion = TransitionOwnership.CommandUnion;
 
     /// <summary>
@@ -449,7 +608,25 @@ public static class TransitionEmitter
         parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
         var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
         sb.AppendLine("    /// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
-        sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)}) => command switch");
+        var checks = _entryChecks;
+        if (checks is not null)
+        {
+            var applyArgs = new List<string> { "self", "command" };
+            applyArgs.AddRange(capabilityArgs);
+            sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)})");
+            sb.AppendLine("    {");
+            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            if (checks.Commands)
+                sb.AppendLine("        __VerifyCommand(command);");
+            sb.AppendLine($"        return Apply__Body({string.Join(", ", applyArgs)});");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            if (checks.Commands)
+                EmitVerifyCommand(sb, commandType, commands);
+        }
+        var applyName = checks is null ? "public static" : "internal static";
+        var applyMethod = checks is null ? "Apply" : "Apply__Body";
+        sb.AppendLine($"    {applyName} {EmittedTypeNames.Result}<{selfType}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => command switch");
         sb.AppendLine("    {");
         foreach (var entry in commands)
         {
@@ -466,10 +643,34 @@ public static class TransitionEmitter
             args.AddRange(entry.Params.Select(p => $"__command.{CommandField(entry, p)}"));
             args.AddRange(capabilityArgs);
             var binder = entry.Params.Count == 0 ? " _" : " __command";
-            sb.AppendLine($"        {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
+            var target = checks is null ? entry.Name : BodyName(entry.Name);
+            sb.AppendLine($"        {commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
         }
         sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
         sb.AppendLine("    };");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// The walk of a command a host hands <c>Apply</c> or <c>Replay</c>: the
+    /// arguments it carries for its transition (§3.6, Q1 = B).
+    /// </summary>
+    private static void EmitVerifyCommand(StringBuilder sb, string commandType, List<TransitionEntry> commands)
+    {
+        sb.AppendLine($"    private static void __VerifyCommand({commandType} command)");
+        sb.AppendLine("    {");
+        foreach (var entry in commands)
+        {
+            var walks = string.Concat(ExpressionEmitter.EntryCheckedParams(entry.Params).Select(checkedParam =>
+                ExpressionEmitter.EntryWalk(checkedParam.Type, $"__command.{CommandField(entry, checkedParam.Param)}", "            ")));
+            if (walks.Length == 0)
+                continue;
+            sb.AppendLine($"        if (command is {commandType}.{entry.Name} __command)");
+            sb.AppendLine("        {");
+            sb.Append(walks);
+            sb.AppendLine("        }");
+        }
+        sb.AppendLine("    }");
         sb.AppendLine();
     }
 
@@ -491,7 +692,10 @@ public static class TransitionEmitter
         sb.AppendLine($"        {selfType} __state = {seed};");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
         sb.AppendLine("        {");
-        sb.AppendLine($"            {result} __next = Apply({string.Join(", ", applyArgs)});");
+        if (_entryChecks is { Commands: true })
+            sb.AppendLine("            __VerifyCommand(__command);");
+        var apply = _entryChecks is null ? "Apply" : "Apply__Body";
+        sb.AppendLine($"            {result} __next = {apply}({string.Join(", ", applyArgs)});");
         sb.AppendLine("            if (!__next.IsOk) return __next;");
         sb.AppendLine("            __state = __next.Value;");
         sb.AppendLine("        }");
@@ -530,15 +734,19 @@ public static class TransitionEmitter
         sb.AppendLine("        bool __created = false;");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
         sb.AppendLine("        {");
+        if (_entryChecks is { Commands: true })
+            sb.AppendLine("            __VerifyCommand(__command);");
+        var apply = _entryChecks is null ? "Apply" : "Apply__Body";
         sb.AppendLine($"            {result} __next = __created");
-        sb.AppendLine($"                ? Apply({string.Join(", ", applyArgs)})");
+        sb.AppendLine($"                ? {apply}({string.Join(", ", applyArgs)})");
         sb.AppendLine("                : __command switch");
         sb.AppendLine("                {");
         foreach (var entry in commands.Where(e => e.IsCreation))
         {
             var args = entry.Params.Select(p => $"__create.{CommandField(entry, p)}").Concat(capabilityArgs);
             var binder = entry.Params.Count == 0 ? " _" : " __create";
-            sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
+            var target = _entryChecks is null ? entry.Name : BodyName(entry.Name);
+            sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {target}({string.Join(", ", args)}),");
         }
         // A command that does not create meets no state yet: not allowed,
         // under its own name, spelled per command as Apply spells it.
@@ -625,7 +833,18 @@ public static class TransitionEmitter
             ? "false"
             : $"{state.Read} is " + string.Join(" or ",
                 finals.Select(f => StatePattern(state, f, stateUnion)));
-        sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
+        if (_entryChecks is { State: true } checks)
+        {
+            sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self)");
+            sb.AppendLine("    {");
+            sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.AppendLine($"        return {body};");
+            sb.AppendLine("    }");
+        }
+        else
+        {
+            sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
+        }
         sb.AppendLine();
     }
 
@@ -765,7 +984,27 @@ public static class TransitionEmitter
         // A decorated union's entries are internal (#744, Q5): the shape that
         // holds the data produces its states, and the union keeps the
         // questions, which read them, and its own verify rows.
-        sb.AppendLine($"    {(decorated ? "internal" : "public")} static {result} {entry.Name}{typeParamList}({paramStr})");
+        var access = decorated ? "internal" : "public";
+        if (_entryChecks is { } checks)
+        {
+            // The entry re-checks what a host hands it, then runs the body,
+            // which Apply and Replay reach directly (§3.6, Q1 = B).
+            var args = new List<string>();
+            if (!creation) args.Add("self");
+            args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
+            args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+            sb.AppendLine($"    {access} static {result} {entry.Name}{typeParamList}({paramStr})");
+            sb.AppendLine("    {");
+            if (!creation)
+                sb.Append(checks.StateCheck(selfType, "self", "        "));
+            sb.Append(ParamChecks(entry.Params, "        "));
+            sb.AppendLine($"        return {BodyName(entry.Name)}{typeParamList}({string.Join(", ", args)});");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            access = "internal";
+        }
+        var methodName = _entryChecks is null ? entry.Name : BodyName(entry.Name);
+        sb.AppendLine($"    {access} static {result} {methodName}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // The offset comes from the value, never from the machine (#724). An
         // entry method is a generated ingress, so its instant-bearing
@@ -985,7 +1224,11 @@ public static class TransitionEmitter
                 ? $"{update.Path[0]} = {value}"
                 : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
         }
-        return updates.Count == 0 ? "self" : $"self with {{ {string.Join(", ", updates)} }}";
+        if (updates.Count == 0)
+            return "self";
+        // A C# `with` runs no check, so a checked record re-runs them (§3.6).
+        var built = $"self with {{ {string.Join(", ", updates)} }}";
+        return _ownerChecked ? $"({built}).__Rechecked()" : built;
     }
 
     /// <summary>

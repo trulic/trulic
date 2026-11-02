@@ -111,8 +111,8 @@ public class GenericParameterFieldCollisionE2ETests
             .ToList();
 
         Assert.Equal(
-            ["Deconstruct", "EqualityContract", "Equals",
-             "GetHashCode", "Parse", "ParseAt", "ParseDraft", "PrintMembers", "ToString", "Validate"],
+            ["Create", "Deconstruct", "EqualityContract", "Equals",
+             "GetHashCode", "Parse", "ParseAt", "ParseDraft", "PrintMembers", "ToString"],
             generatedNames);
 
         foreach (var generatedName in generatedNames)

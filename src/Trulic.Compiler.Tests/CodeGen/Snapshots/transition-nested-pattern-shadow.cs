@@ -476,20 +476,22 @@ public sealed record Crate(
     /// <summary>
     /// Example: BigPayloadSmallField
     /// </summary>
-    public static readonly Crate BigPayloadSmallField = new(
+    public static Crate BigPayloadSmallField => __example_BigPayloadSmallField ??= new(
         Stage: Phase.Open,
         V: 1,
         Body: Payload.Wrap(Inner.Box(500))
     );
+    private static Crate? __example_BigPayloadSmallField;
 
     /// <summary>
     /// Example: SmallPayloadBigField
     /// </summary>
-    public static readonly Crate SmallPayloadBigField = new(
+    public static Crate SmallPayloadBigField => __example_SmallPayloadBigField ??= new(
         Stage: Phase.Open,
         V: 999,
         Body: Payload.Wrap(Inner.Box(5))
     );
+    private static Crate? __example_SmallPayloadBigField;
 
 
     public static global::Trulic.Runtime.ParseResult<Crate> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);

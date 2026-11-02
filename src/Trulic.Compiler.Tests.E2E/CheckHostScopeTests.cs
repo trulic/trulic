@@ -25,7 +25,7 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <item><b>Enclosing TYPE PARAMETERS</b> of a generic shape / entity.
 ///   C# forbids a local that shares a name with its own METHOD's
 ///   type parameter (CS0412). C# permits one that shadows the enclosing
-///   TYPE's. Which rule applies is per host. <c>Validate()</c> and
+///   TYPE's. Which rule applies is per host. The run-time guard, <c>Create</c> and
 ///   <c>ParseAt(object?, string, bool, Func&lt;…&gt;)</c> are members of the
 ///   generic type and declare no type parameters, so a binder named <c>T</c>
 ///   needs no rename there. A transition entry is emitted as a GENERIC METHOD
@@ -81,7 +81,7 @@ public class CheckHostScopeTests
     [MemberData(nameof(GeneratedLocals))]
     public void ShapeCheck_BinderNamedLikeAGeneratedLocal_Compiles(string local)
     {
-        // Hosts: ShapeEmitter Validate() { var errors; ... }, and
+        // Hosts: RecordGuardEmitter __Guard(fields…) and Create(fields…), and
         // ParserEmitter.EmitShapeLike ParseAt(input, path, draft) { var errors; map; per-field locals }.
         AssertClean($$"""
             module Test.HostShape
@@ -124,8 +124,8 @@ public class CheckHostScopeTests
     public void ShapeCheck_BinderNamedLikeAField_Compiles()
     {
         // The parser's ParseAt declares one local PER FIELD NAME, so a binder
-        // spelled as a field's local collides there even though fields are
-        // properties in Validate(). A binder is lowercase (#1241, D16), and
+        // spelled as a field's local collides there, as it does with the
+        // run-time guard's and Create's parameters, one per field. A binder is lowercase (#1241, D16), and
         // so is the local a field declares there.
         AssertClean("""
             module Test.HostShapeField
@@ -237,8 +237,8 @@ public class CheckHostScopeTests
     [MemberData(nameof(GenericShapeCells))]
     public void GenericShapeCheck_BinderNamedLikeATypeParam_Compiles(string typeParams, string binder)
     {
-        // Hosts: the generic record's `Validate()` and its `ParseAt(...)` —
-        // both MEMBERS of `Card<…>`, neither declaring type parameters of its
+        // Hosts: the generic record's guard, `Create` and `ParseAt(...)` —
+        // all MEMBERS of `Card<…>`, none declaring type parameters of its
         // own, so `var T` legally shadows the enclosing type's parameter.
         AssertClean($$"""
             module Test.HostGenericShape

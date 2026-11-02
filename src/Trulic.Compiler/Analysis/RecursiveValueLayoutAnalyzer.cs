@@ -92,6 +92,55 @@ internal static class RecursiveValueLayoutAnalyzer
         return false;
     }
 
+    /// <summary>
+    /// Whether <paramref name="alias"/> names itself inside an <c>Option</c>, a
+    /// <c>Result</c> or another alias, each of which stores its value inline,
+    /// past a <c>List</c> or a <c>Map</c> boundary:
+    /// <c>type Pile: List&lt;Result&lt;Account, Pile&gt;&gt;</c>, or
+    /// <c>type Stack: List&lt;Layer&gt;</c> over <c>type Layer: Option&lt;Stack&gt;</c>.
+    /// The layout is finite, since the boundary holds its items behind a
+    /// reference, so <see cref="Analyze"/> passes it. The CLR still refuses to
+    /// load a value type whose field is a generic value type over an
+    /// instantiation that holds the type itself inline ("invalid
+    /// self-referential generic field", #751), so the emitter stores such an
+    /// alias's value behind a reference. A self-reference through a boundary
+    /// alone (<c>type Pile: List&lt;Pile&gt;</c>) loads as it is, and a shape,
+    /// an entity or a union in the way is a reference type of its own.
+    /// </summary>
+    internal static bool HoldsItselfInline(TypeAliasDecl alias, ModuleAnalysis analysis)
+    {
+        if (analysis.BindType(TypeRef.Simple(alias.Name, alias.Location)) is not { } head
+            || analysis.BindType(alias.BaseType) is not { } start)
+            return false;
+        return Reaches(start, held: false, new HashSet<BoundTypeIdentity> { head.Identity });
+
+        bool Reaches(BoundType type, bool held, HashSet<BoundTypeIdentity> open)
+        {
+            if (type.Identity == head.Identity)
+                return held;
+            if (type.Identity is BoundTypeIdentity.Declared
+                && analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl next })
+            {
+                if (!open.Add(type.Identity))
+                    return false;
+                try
+                {
+                    return analysis.BindType(next.BaseType) is { } bound && Reaches(bound, held: true, open);
+                }
+                finally
+                {
+                    open.Remove(type.Identity);
+                }
+            }
+            if (type.Identity is BoundTypeIdentity.BuiltIn builtIn)
+            {
+                var holds = held || StoresTypeArgumentsInline(builtIn.Name);
+                return type.TypeArguments.Any(argument => Reaches(argument, holds, open));
+            }
+            return false;
+        }
+    }
+
     internal static bool StoresTypeArgumentsInline(string builtInName) =>
         builtInName is "Option" or "Result";
 }

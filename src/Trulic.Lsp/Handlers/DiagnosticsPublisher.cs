@@ -56,6 +56,32 @@ public static class DiagnosticsPublisher
             Tags = new Container<DiagnosticTag>(DiagnosticTag.Unnecessary),
         })];
 
+    /// <summary>
+    /// Dead outcomes (TRULIC3022, #1276), each over the whole dead code, from
+    /// its diagnostic's location to <c>End</c>, and tagged
+    /// <c>Unnecessary</c> so the editor fades it as it fades other dead
+    /// code. The severity is the one the caller configured, so the squiggle
+    /// stays what <c>trulic compile</c> reports. With no end the range is the
+    /// diagnostic's point, as <see cref="ConvertDiagnostics"/> gives it.
+    /// </summary>
+    public static IReadOnlyList<LspDiagnostic> ConvertDeadOutcomes(
+        IReadOnlyList<(TrulicDiagnostic Diagnostic, Trulic.Compiler.Ast.SourceLocation? End)> deadOutcomes) =>
+        [.. deadOutcomes.Select(dead =>
+        {
+            var start = new Position(Math.Max(0, dead.Diagnostic.Location.Line - 1), Math.Max(0, dead.Diagnostic.Location.Column - 1));
+            return new LspDiagnostic
+            {
+                Range = new LspRange(
+                    start,
+                    dead.End is { } end ? new Position(Math.Max(0, end.Line - 1), Math.Max(0, end.Column - 1)) : start),
+                Severity = MapSeverity(dead.Diagnostic.Severity),
+                Code = dead.Diagnostic.Code,
+                Source = "trulic",
+                Message = dead.Diagnostic.Message,
+                Tags = new Container<DiagnosticTag>(DiagnosticTag.Unnecessary),
+            };
+        })];
+
     private static LspSeverity MapSeverity(TrulicSeverity severity) => severity switch
     {
         TrulicSeverity.Error => LspSeverity.Error,

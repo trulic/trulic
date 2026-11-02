@@ -219,4 +219,98 @@ public class LandingRunFailureTests : IDisposable
 
         Assert.Empty(found);
     }
+    // A record's guard throws RecordValidationException, "Not a valid T: …",
+    // and the run reads it by the same rule (#751, plan step 5).
+
+    [Fact]
+    public void ARecordRowInputThatFailsItsChecks_IsTheRowsOwnSureFailure()
+    {
+        // `Open(-2)` builds an Account its check refuses, before `Show` runs.
+        // `Open`'s own landing is TRULIC3020, which explains its own row.
+        File.WriteAllText(Path.Combine(_tempDir, "Rec.trulic"), """
+            module Rec.Probe
+
+            shape Account {
+              Balance: Integer
+              Limit: Integer
+
+              check Balance >= 0 rejects Negative("a balance is not negative")
+            }
+
+            pure Open(n: Integer): Account
+              verify "o" {
+                (1) == Account { Balance: 1, Limit: 10 }
+              }
+            {
+              return Account { Balance: n, Limit: 10 };
+            }
+
+            pure Show(a: Account): Integer
+              verify "s" {
+                (Open(1)) == 1
+                (Open(-2)) == 1
+              }
+            {
+              return a.Balance;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == SoundnessAlarm);
+        var error = Assert.Single(run.Diagnostics, d => d.Code == SureFailure);
+        Assert.Equal((21, 6), (error.Location.Line, error.Location.Column));
+        Assert.StartsWith(
+            "`Show_s_Case2` passes `Open(-2)` as `a`, which is not a valid Account: Not a valid Account: a balance is not negative.",
+            error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProvenRecordLandingThatThrows_RaisesTheSoundnessAlarm()
+    {
+        const string source = """
+            module Alarm.Records
+
+            shape Account {
+              Balance: Integer
+
+              check Balance >= 0 rejects Negative("a balance is not negative")
+            }
+
+            pure Make(i: Integer): Integer
+              verify "rows" { (1) == 1 }
+            {
+              if (i >= 0) {
+                let a = Account { Balance: i };
+                return a.Balance;
+              }
+              return 0;
+            }
+            """;
+        const string file = "/probe/Records.trulic";
+        var thrown = new VerificationResult(
+            EntryName: "Make_rows",
+            SourceFile: file,
+            Line: 10,
+            Column: 19,
+            State: VerificationState.Unverified,
+            Message: "Not a valid Account: a balance is not negative",
+            TargetFunction: "Alarm.Records.Make");
+        var landing = new VerificationResult(
+            EntryName: "vc.landing.Make.Account.13.17",
+            SourceFile: file,
+            Line: 13,
+            Column: 17,
+            State: VerificationState.Verified,
+            TargetFunction: "Alarm.Records.Make",
+            Claim: ModuleVcClaim.AliasLanding);
+
+        var found = VerifyRunner.LandingRunFailures(
+            [thrown],
+            new ModuleVcGenerator.Output([landing], []),
+            [TrulicParser.Parse(source)],
+            [file]).ToList();
+
+        Assert.Equal(SoundnessAlarm, Assert.Single(found).Diagnostic.Code);
+    }
 }

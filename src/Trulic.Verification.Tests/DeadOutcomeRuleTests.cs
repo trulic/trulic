@@ -296,4 +296,173 @@ public sealed class DeadOutcomeRuleTests : IDisposable
             rendered,
             "Rendered diagnostic drift for case 'verification-unreachable-outcome'.");
     }
+
+    /// <summary>Each finding's span, from its diagnostic's location to the
+    /// end of the dead code, with the text it covers, one per line.</summary>
+    private static string Spans(string source)
+    {
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+        string Text(Compiler.Ast.SourceLocation from, Compiler.Ast.SourceLocation? to)
+        {
+            if (to is null) return "(no end)";
+            var covered = new System.Collections.Generic.List<string>();
+            for (var line = from.Line; line <= to.Line; line++)
+            {
+                var text = lines[line - 1];
+                var start = line == from.Line ? from.Column - 1 : 0;
+                var end = line == to.Line ? to.Column - 1 : text.Length;
+                covered.Add(text[start..end].Trim());
+            }
+            return string.Join(" ", covered.Where(c => c.Length > 0));
+        }
+        return string.Join("\n", DeadOutcomeRule.Run([module]).Findings.Select(f =>
+            $"{f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column}-{f.End?.Line}:{f.End?.Column} "
+            + Text(f.Diagnostic.Location, f.End)));
+    }
+
+    [Fact]
+    public void AFindingSpansTheWholeDeadOutcome_ForEachKindOfOutcome()
+    {
+        // The editor greys this span (#1276): the else body, the then body,
+        // the code after an `if` to the end of its block, the match arm, and
+        // the guard condition.
+        Assert.Equal(
+            Lines(
+                "14:12-16:6 { return 0; }",
+                "12:16-17:6 { if (n > 5) { return 7; } return 0; }",
+                "15:3-16:1 return 0;",
+                "11:12-11:18 n < 10",
+                "12:5-12:11 _ => 0"),
+            string.Join("\n",
+                Spans(DeadElseSource),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      } else {
+                        if (n < 0) {
+                          if (n > 5) {
+                            return 7;
+                          }
+                          return 0;
+                        }
+                        return 1;
+                      }
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Sign(n: Integer): Integer
+                      verify "signs" {
+                        (-3) == -1
+                        (4) == 1
+                      }
+                    {
+                      if (n < 0) {
+                        return -1;
+                      }
+                      if (n >= 0) {
+                        return 1;
+                      }
+                      return 0;
+                    }
+                    """),
+                Spans("""
+                    module Test.Dead
+
+                    pure Size(n: Integer): Integer
+                      verify "sizes" {
+                        (12) == 2
+                        (3) == 1
+                      }
+                    {
+                      return match n {
+                        _ when n >= 10 => 2
+                        _ when n < 10 => 1
+                        _ => 0
+                      };
+                    }
+                    """)));
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task ACancelledRun_StopsTheQueryItHasInFlight()
+    {
+        // Copilot r4439292429: the rule set no execution-cancellation scope,
+        // and a solver reads its token from that scope, so a cancelled run
+        // waited out the query it had in flight. Each query here takes ten
+        // seconds before it starts; the cancelled run ends well before one.
+        using var started = new System.Threading.ManualResetEventSlim();
+        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var observer = Trulic.Verification.Smt.SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        var module = Compiler.Syntax.TrulicParser.Parse(DeadElseSource);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        var run = System.Threading.Tasks.Task.Run(() => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the run took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public void ARecordsScopedRejection_AndItsCheck_RuleOutWhatTheyExclude()
+    {
+        // #1286's scoped error members (`Account.Negative`): a rejection of
+        // one, and the check that declares it, each make an outcome dead, as
+        // a module-level error's do.
+        Assert.Equal(
+            Lines(
+                "Error 19:21 Open: then branch (line 19) is unreachable: the conditions on lines 16 and 19 leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Open` reaches this code; a verify row cannot take it.",
+                "Error 30:22 Held: then branch (line 30) is unreachable: the condition on line 30 and the checks of `Account` leave no input for it. Remove it."
+                + " | Z3 proves that no input of `Held` reaches this code; a verify row cannot take it."),
+            Dead(Run("""
+                module Test.Dead
+
+                shape Account {
+                  Balance: Integer
+
+                  check Balance >= 0 rejects Negative("a balance is never negative")
+                }
+
+                pure Open(balance: Integer): Integer
+                  rejects Account.Negative
+                  verify "opens or rejects" {
+                    (5) == 5
+                    (-1) rejects Account.Negative
+                  }
+                {
+                  if (balance < 0) {
+                    reject Account.Negative;
+                  }
+                  if (balance < -5) {
+                    return 0;
+                  }
+                  return balance;
+                }
+
+                pure Held(a: Account): Integer
+                  verify "holds" {
+                    (Account { Balance: 3 }) == 3
+                  }
+                {
+                  if (a.Balance < 0) {
+                    return 0;
+                  }
+                  return a.Balance;
+                }
+                """)));
+    }
 }

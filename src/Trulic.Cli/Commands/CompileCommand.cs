@@ -167,7 +167,17 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
 
-        var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+        // Fail closed (#1276 pass 8, B12): a program that carries verify rows
+        // or claims, none of which ran, proves nothing, whatever the
+        // diagnostics left after trulic.json say.
+        if (run.StoppedBeforeRunning)
+        {
+            AnsiConsole.MarkupLine(
+                "[red]Build failed[/] (the program carries verify rows or claims, but it stopped before any of them ran).");
+            return 1;
+        }
+
+        var errors =attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
         foreach (var (diag, sourceFile) in formatDiagnostics)
         {
             if (!TrulicProjectConfigLoader.TryApplyOverride(diag, config, out var effective))

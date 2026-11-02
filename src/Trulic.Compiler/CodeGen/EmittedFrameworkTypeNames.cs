@@ -17,6 +17,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
     internal const string Dictionary = "global::System.Collections.Generic.Dictionary";
     internal const string DictionaryEntry = "global::System.Collections.DictionaryEntry";
+    internal const string Action = "global::System.Action";
     internal const string Encoding = "global::System.Text.Encoding";
     internal const string ExcludeFromCodeCoverageAttribute =
         "global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage";
@@ -37,6 +38,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string LinqEnumerable = "global::System.Linq.Enumerable";
     internal const string Math = "global::System.Math";
     internal const string NumberStyles = "global::System.Globalization.NumberStyles";
+    internal const string StrongBox = "global::System.Runtime.CompilerServices.StrongBox";
     internal const string NotSupportedException = "global::System.NotSupportedException";
     internal const string KeyValuePair = "global::System.Collections.Generic.KeyValuePair";
     internal const string List = "global::System.Collections.Generic.List";
@@ -62,6 +64,7 @@ internal static class EmittedFrameworkTypeNames
 
     internal static IReadOnlyCollection<string> Owned =>
     [
+        Action,
         Activator,
         Attribute,
         AttributeTargets,
@@ -99,6 +102,7 @@ internal static class EmittedFrameworkTypeNames
         NumberStyles,
         NotSupportedException,
         OperationCanceledException,
+        StrongBox,
         StringBuilder,
         MemoryStream,
         JsonElement,

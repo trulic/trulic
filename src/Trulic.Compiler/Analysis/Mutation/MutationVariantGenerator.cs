@@ -1045,9 +1045,16 @@ internal static class MutationVariantGenerator
                         => e.Variants,
                     _ => null,
                 };
-                if (decl is TypeAliasDecl alias && domain.IsAliasRejection
-                    && string.Equals(alias.Name, domain.Name, StringComparison.Ordinal))
-                    return [.. alias.Checks
+                // A type's own rejections: an alias's, a shape's or an
+                // entity's (#751).
+                var checks = decl switch
+                {
+                    TypeAliasDecl alias => (alias.Name, alias.Checks),
+                    _ => AliasRejectionKinds.CheckedRecordOf(decl) is { } record ? (record.Name, record.Checks) : default,
+                };
+                if (domain.IsAliasRejection && checks.Checks is not null
+                    && string.Equals(checks.Name, domain.Name, StringComparison.Ordinal))
+                    return [.. checks.Checks
                         .Select(c => RejectionForms.Resolve(c.RejectsExpr))
                         .Where(f => f is { Owner: null })
                         .Select(f => f!.Value.Variant)];

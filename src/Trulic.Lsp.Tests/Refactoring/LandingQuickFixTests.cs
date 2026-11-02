@@ -71,6 +71,36 @@ public class LandingQuickFixTests
     }
 
     [Fact]
+    public void ARecordsCounterexample_IsRead()
+    {
+        // A record's counterexample names the inputs and the check it fails,
+        // not the record Z3 built (#751).
+        var reading = LandingQuickFixes.Read(
+            "`Account { Balance: n, Limit: 10 }` may not be a valid Account: Z3 found that for n = -1 it fails `Balance >= 0` (Account.Negative).");
+
+        Assert.NotNull(reading);
+        Assert.Equal("Account { Balance: n, Limit: 10 }", reading.Expression);
+        Assert.Equal("Account", reading.Alias);
+        Assert.Equal("Account.Negative", reading.Rejection);
+        Assert.Equal("-1", reading.Inputs["n"]);
+    }
+
+    [Theory]
+    // A transition arrow's update owes its record's checks (S6b); the
+    // remedies are the arrow's own `when` or `check … rejects`, so no fix
+    // reads its message as a function's landing.
+    [InlineData("`Deposit`'s `with { Balance: Balance + amount }` may not be a valid Wallet: Z3 found that for amount = -1, Balance = 0 it fails `Balance >= 0` (Wallet.Overdrawn).")]
+    [InlineData("cannot prove that `Deposit`'s `with { Items: Items.map(i => i) }` is a valid Wallet: Z3 does not read `Items`.")]
+    // A record a nested or an indexed path rebuilds keeps its throw (Codex
+    // round 3 on #1286): declaring its rejection does not help, and the value
+    // is no text at the diagnostic to wrap.
+    [InlineData("`p.Home with { Zip: z }`, which the `with` rebuilds, may not be a valid Address: Z3 found that for z = 0 it fails `Zip > 0` (Address.NoZip).")]
+    [InlineData("`Home with { Zip: z }`, which the `with` rebuilds, may not be a valid Address: Z3 found that for z = 0 it fails `Zip > 0` (Address.NoZip).")]
+    [InlineData("cannot prove that `l.Items[0] with { Balance: n }`, which the `with` rebuilds, is a valid Account: Z3 does not read an item of `l.Items`.")]
+    public void AnArrowsMessage_IsNoLandingToFix(string message) =>
+        Assert.Null(LandingQuickFixes.Read(message));
+
+    [Fact]
     public void ALandingZ3CannotRead_HasNoRejectionToDeclare()
     {
         var reading = LandingQuickFixes.Read(

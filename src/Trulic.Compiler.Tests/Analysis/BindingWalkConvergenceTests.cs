@@ -937,7 +937,7 @@ public class BindingWalkConvergenceTests
             {
                 "CSharpEmitter", "CommonEmitter", "EntityEmitter", "EnumEmitter", "ExpressionEmitter",
                 "FacadeEmitter", "FunctionEmitter", "ManifestEmitter", "ParserEmitter",
-                "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
+                "RecordGuardEmitter", "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
                 "UnionEmitter",
             },
             LoweringOwnerNames().OrderBy(n => n, StringComparer.Ordinal).ToArray());
