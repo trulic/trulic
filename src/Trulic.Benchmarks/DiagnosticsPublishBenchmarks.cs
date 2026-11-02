@@ -70,7 +70,7 @@ public class DiagnosticsPublishBenchmarks : IDisposable
         _lookup = lookup;
 
         _publisher = new RecordingPublisher();
-        _coordinator = new LiveVerificationCoordinator(_publisher);
+        _coordinator = new LiveVerificationCoordinator(_publisher, configuredSeverities: null);
         for (var i = 0; i < ModuleCount; i++)
             await _coordinator.OnDocumentChangedAsync($"bench-{i}.trulic", _modules[i]);
         _editedFile = $"bench-{ModuleCount - 1}.trulic";

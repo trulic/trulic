@@ -55,7 +55,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
     {
         _corpus = LoadCorpus();
         _publisher = new RecordingPublisher();
-        _coordinator = new LiveVerificationCoordinator(_publisher);
+        _coordinator = new LiveVerificationCoordinator(_publisher, configuredSeverities: null);
 
         // Pre-build the canonical edit modules.
         _editPair = BuildBodyEditPair();
