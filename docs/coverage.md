@@ -381,9 +381,10 @@ its rows ran, shows no `TRULIC3005` until that file is opened, and
 `trulic compile` is the judge in the meantime. The rows Z3 names are asked
 once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRowsOnce`).
 
-Each `TRULIC3005` names the row that would take it. Z3 is asked for inputs
-that reach the outcome, small ones (within ±1000) first, and the message
-names the row they make, with `___` as its expected value:
+A `TRULIC3005` names the row that would take it when Z3 finds inputs a row
+can write (the limit is below). Z3 is asked for inputs that reach the
+outcome, small ones (within ±1000) first, and the message names the row
+they make, with `___` as its expected value:
 
 ```
 Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state
@@ -400,12 +401,42 @@ row, so CI, which runs `compile fix --check` and then `compile`, runs the
 rows once
 (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`).
 The expected value is never read from the code: `___` is `TRULIC2002` until
-the author states it, so the build stays red. No row is suggested, and the
-message says so, for a `String` input the encoder knows only by equality
-(`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`)
-and for a body that holds a form the encoder does not model yet, such as a
-`table`, a relational match pattern (`< 0`) or a match with no closing arm
-(`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`).
+the author states it, so the build stays red.
+
+A row writes each input as a literal: a number or a `Boolean` as Z3 gives
+it, a union input as the payload-free variant Z3's model picks
+(`(Light.Green) == ___`,
+`RowSuggestionTests.AUnionInput_IsWrittenAsTheVariantThatReachesTheOutcome`),
+and a `String` input the decision reads only by equality with other String
+inputs, or not at all, as letters that keep the model's equalities
+(`RowSuggestionTests.AParameterTheDecisionDoesNotRead_IsWrittenAsAnyValueOfItsType`,
+`RowSuggestionTests.StringInputsComparedWithEachOther_AreWrittenAsLettersThatKeepTheirEquality`).
+When there is no such row, the message says so and suggests none.
+
+**The limit, measured.** Over the root system (34 files, 92 functions with
+decisions, 510 outcomes Z3 does not prove dead), asking `RowSuggestion.Rows`
+for a row for every outcome as if no row took it, 188 outcomes get one: 40
+functions get a row for every outcome, and 41 for none (#1292, measured
+when this rule shipped). What blocks the other 322, the encoder's stops
+sorted by what the body holds:
+
+| Cause | Functions | Outcomes |
+|---|---|---|
+| The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 275 |
+| The same, at a `table` with no `String` literal | 4 | 21 |
+| The same, at another form | 4 | 13 |
+| A call to a function whose body the module cannot see | 1 | 6 |
+| The reaching input is a union variant with a payload | 4 | 5 |
+| The function takes a capability | 1 | 2 |
+
+The functions with a `String` literal include 7 with a `table` too, and
+one function is listed under two causes. So in a typical policy module,
+which matches on `String` names, `TRULIC3005` suggests no row
+(`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`,
+`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`,
+`RowSuggestionTests.AStringInputTheDecisionReadsOtherwiseThanByEquality_GetsNoRow`).
+Encoding a `String` literal as a value of its own is the change that would
+reach most of them.
 
 ## What is outside the report
 
