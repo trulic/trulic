@@ -405,7 +405,7 @@ public static class TrulicLanguageServer
     /// workspace's parse / semantic diagnostics plus everything the live
     /// verification coordinator owns — verify-result projections
     /// (<see cref="VerifyDiagnosticsConverter"/>), the post-execution
-    /// TRULIC3005 distinct-trace check, and tool-internal discharge failures
+    /// TRULIC3005 outcome obligation, and tool-internal discharge failures
     /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
     /// can be asserted directly in a test rather than only the converter in
     /// isolation.
@@ -431,7 +431,7 @@ public static class TrulicLanguageServer
             var verifyDiags = VerifyDiagnosticsConverter.Convert(
                 coordinator.States.SnapshotForFile(uri));
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(verifyDiags)));
-            // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
+            // Post-execution diagnostics (TRULIC3005, the untaken outcomes)
             // that the workspace's static analysis doesn't produce. The
             // resolution closure is the WORKSPACE's parsed file set, not the
             // coordinator's open-document mirror: the mirror drops a file on

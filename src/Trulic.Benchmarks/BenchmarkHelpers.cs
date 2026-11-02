@@ -110,7 +110,7 @@ internal static class BenchmarkHelpers
                 // obligation names the three then branches between them
                 // (TRULIC3005) and has real work to do.
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
-                sb.AppendLine($"  verify \"two distinct traces\" {{");
+                sb.AppendLine($"  verify \"two paths\" {{");
                 sb.AppendLine($"    (50, 1) == 51");
                 sb.AppendLine($"    (1, 2) == 2");
                 sb.AppendLine("  }");

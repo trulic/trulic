@@ -101,7 +101,7 @@
         { "type": "null" },
         { "$ref": "#/$defs/executionTrace" }
       ],
-      "description": "Value-level execution trace (#344) — the branch path taken and the rendered binding values captured during an on-failure re-run. Null on normal runs (capture is paid only when re-running a failed entry). Diagnostic-only: excluded from record equality so a captured trace never perturbs the #42 distinct-trace dedup or #207's cache identity."
+      "description": "Value-level execution trace (#344) — the branch path taken and the rendered binding values captured during an on-failure re-run. Null on normal runs (capture is paid only when re-running a failed entry). Diagnostic-only: excluded from record equality so a captured trace never perturbs a result's equality or #207's cache identity."
     },
     "SampledCases": {
       "type": ["integer", "null"],

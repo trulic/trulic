@@ -525,8 +525,8 @@ public static class ManifestEmitter
                     // failing row point at the row, not the block header.
                     assertion.Location.Line,
                     assertion.Location.Column,
-                    // TargetFunction groups sibling rows for the runtime
-                    // distinct-trace aggregator. Use the fully-qualified
+                    // TargetFunction groups a function's rows for coverage
+                    // and the outcome obligation. Use the fully-qualified
                     // name (module.Function) so two functions named the
                     // same in different modules don't collide.
                     targetFunction,

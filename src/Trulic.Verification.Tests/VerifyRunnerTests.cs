@@ -738,8 +738,8 @@ public class VerifyRunnerTests : IDisposable
     {
         // Table-only branching: a decision table has one branch ID, with
         // outcome = row index. Four verify rows hitting the four distinct
-        // RHS values must produce four distinct trace hashes — the table
-        // complexity axis requires one row per distinct RHS.
+        // RHS values must produce four distinct trace hashes: each row takes
+        // its own table row.
         WriteSource("table.trulic", """
             module Test.T
 

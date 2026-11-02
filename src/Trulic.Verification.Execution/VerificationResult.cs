@@ -130,8 +130,8 @@ public sealed record ProofEvidenceReport(
 /// rendered binding values captured during an on-failure re-run. Null on
 /// normal runs (capture is paid only when re-running a failed entry).
 /// Diagnostic-only: deliberately excluded from <see cref="Equals(VerificationResult?)"/>
-/// and <see cref="GetHashCode"/> so a captured trace never perturbs the
-/// #42 distinct-trace dedup or #207's cache identity.
+/// and <see cref="GetHashCode"/> so a captured trace never perturbs a
+/// result's equality or #207's cache identity.
 /// </param>
 /// <param name="Calls">
 /// The body-entry record of every call of an instrumented function the

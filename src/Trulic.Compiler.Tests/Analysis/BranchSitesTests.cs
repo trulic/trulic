@@ -403,8 +403,8 @@ public class BranchSitesTests
     {
         // Invariant: the equality `cc == branchSites + 1` must hold even
         // after extending traversal to container expressions. If either
-        // walker drifts (one walks a node the other doesn't), the runtime
-        // can never satisfy the analyzer's required-distinct-traces count.
+        // walker drifts (one walks a node the other doesn't), the report's
+        // decisions stop matching the branch ids the runtime records.
         var func = ParseFunction("""
             module Test.B
             pure Mix(a: Integer, b: Integer): Option<Integer>

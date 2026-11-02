@@ -88,7 +88,7 @@ public class LiveVerificationCoordinatorTests
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher);
 
-        // V1: two arms, two rows, two distinct traces — no shortfall.
+        // V1: two arms, two rows, each arm taken — no untaken outcome.
         var v1 = Parse("""
             module Coord.Pairing
 
@@ -629,12 +629,12 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
-    public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
+    public async Task ExtraDiagnosticsForFile_WhenVerifyRowsLeaveOutcomesUntaken_ReturnsATrulic3005ForEach()
     {
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher);
-        // Two passing verify rows that exercise the same execution trace fall
-        // short of the function's distinct-trace requirement (TRULIC3005). The
+        // Two passing verify rows that take the same path leave four outcomes
+        // untaken: each is a TRULIC3005 that names the row that takes it. The
         // coordinator recomputes this from stored results + the module AST.
         var module = Parse("""
             module Coord.Trace
