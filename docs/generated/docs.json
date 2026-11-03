@@ -7157,6 +7157,1500 @@
       ]
     },
     {
+      "name": "Trulic.BuildTools.MutationReportPolicy",
+      "isExtern": false,
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Detected",
+          "docs": "Whether a status contributes to the detected count.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "status",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Detection vocabulary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Killed\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Timeout\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Survived\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"NoCoverage\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CompileError\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Ignored\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Pending\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Scored",
+          "docs": "Whether a status contributes to the score denominator.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "status",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Score vocabulary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Killed\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Timeout\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Survived\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"NoCoverage\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CompileError\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Ignored\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Pending\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MatrixComplete",
+          "docs": "The matrix result must positively establish success.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "result",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Matrix vocabulary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"success\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"failure\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"cancelled\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"skipped\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FloorFault",
+          "docs": "The floor applies only after all completeness faults have been collected.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "faults",
+              "type": "Integer"
+            },
+            {
+              "name": "score",
+              "type": "Decimal"
+            },
+            {
+              "name": "floor",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Floor precedence",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "64.0",
+                    "65.0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "65.0",
+                    "65.0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "66.0",
+                    "65.0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "64.0",
+                    "65.0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MayWrite",
+          "docs": "Only an aggregate without faults may rewrite the publication surface.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "faults",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Publication permission",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "4"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Complete",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "status",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Completed vocabulary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Killed\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Timeout\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Survived\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"NoCoverage\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CompileError\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Ignored\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Pending\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Future\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ReportFault",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "known",
+              "type": "Boolean"
+            },
+            {
+              "name": "mutants",
+              "type": "Integer"
+            },
+            {
+              "name": "scored",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Report precedence",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "0",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"empty\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "1",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"incomplete\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "2",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"incomplete\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "1",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unscored\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "1",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ReportComplete",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "known",
+              "type": "Boolean"
+            },
+            {
+              "name": "scored",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Shared completeness",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MarkerValid",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "matched",
+              "type": "Boolean"
+            },
+            {
+              "name": "starts",
+              "type": "Integer"
+            },
+            {
+              "name": "ends",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Marker halves",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "1",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "1",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "2",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "1",
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ShardsComplete",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "actual",
+              "type": "Integer"
+            },
+            {
+              "name": "expected",
+              "type": "Integer"
+            },
+            {
+              "name": "reports",
+              "type": "Integer"
+            },
+            {
+              "name": "namesMatch",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Shard population",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "20",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "20",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "19",
+                    "20",
+                    "20",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "21",
+                    "20",
+                    "21",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "21",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20",
+                    "20",
+                    "19",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "HasScore",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "scored",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Score population",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MarkersComplete",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "absent",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Marker population",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Badge",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "score",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Badge boundaries",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "49.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"red\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "50.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"orange\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "60.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"yellow\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "70.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"yellowgreen\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "80.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"brightgreen\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Overlaps",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "start",
+              "type": "Integer"
+            },
+            {
+              "name": "end",
+              "type": "Integer"
+            },
+            {
+              "name": "otherStart",
+              "type": "Integer"
+            },
+            {
+              "name": "otherEnd",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Marker overlap",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "1",
+                    "0",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "4",
+                    "3",
+                    "7"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "4",
+                    "4",
+                    "7"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "4",
+                    "7",
+                    "0",
+                    "3"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "7",
+                    "2",
+                    "4"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TargetMet",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "score",
+              "type": "Decimal"
+            },
+            {
+              "name": "target",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Shard target",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "89.0",
+                    "90.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "90.0",
+                    "90.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "91.0",
+                    "90.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal",
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": []
+    },
+    {
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",

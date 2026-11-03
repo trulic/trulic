@@ -23,7 +23,7 @@ public class MermaidEmitterTests
         return (entity, union);
     }
 
-    private static string Diagram(MermaidResult result) => result.Diagram.ReplaceLineEndings("\n");
+    private static string Diagram(MermaidResult result) => result.Diagram;
 
     // =========================================================================
     // Basic Mermaid output: a flowchart (#790), pinned whole
@@ -152,6 +152,40 @@ public class MermaidEmitterTests
             "    __start -->|\"Build\"| Closed\n" +
             "    Closed -->|\"Toggle\"| Open\n",
             Diagram(MermaidEmitter.Emit(union)));
+    }
+
+    [Fact]
+    public void FactTransition_EmitsFlowchartWithLfLineEndings()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Event { Toggle }
+
+            union Light {
+              Off
+              On
+
+              transitions {
+                init Off
+                Event {
+                  Toggle: Off => On
+                }
+              }
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Light");
+        var result = MermaidEmitter.Emit(union);
+
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Off\n" +
+            "    On\n" +
+            "    __start((\" \"))\n" +
+            "    __start --> Off\n" +
+            "    Off -->|\"Toggle\"| On\n",
+            result.Diagram);
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]

@@ -534,6 +534,66 @@
       "Logic": "19e96e6f6b9950ca",
       "Rows": "f20b1d09b67c8f47"
     },
+    "Trulic.BuildTools.MutationReportPolicy.Badge": {
+      "Logic": "aa8216f371e89756",
+      "Rows": "97e5336d1ee9e289"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Complete": {
+      "Logic": "74f08df45dac84d9",
+      "Rows": "e3debe96cbb25cf8"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Detected": {
+      "Logic": "1d27b4e671f055c0",
+      "Rows": "4edfbf69a89b450a"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.FloorFault": {
+      "Logic": "6ec112bce603dba4",
+      "Rows": "6c60c2a126759a1a"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.HasScore": {
+      "Logic": "8da202a2a95bd2e5",
+      "Rows": "95a8328abd6e42a0"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MarkerValid": {
+      "Logic": "07f1d35e06018822",
+      "Rows": "8eab31998c3c3736"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MarkersComplete": {
+      "Logic": "b1f893f4d5281761",
+      "Rows": "77ca2bac08c00e81"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MatrixComplete": {
+      "Logic": "c8d170a83da0c9f9",
+      "Rows": "254497ea998695fd"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MayWrite": {
+      "Logic": "d10418be1772e31e",
+      "Rows": "6706f5f04edb027f"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Overlaps": {
+      "Logic": "dfe4a0ef220e999f",
+      "Rows": "a3f4a8520406a407"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ReportComplete": {
+      "Logic": "fbc1a1a4ee5a068b",
+      "Rows": "5c32e0a8b35b257e"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ReportFault": {
+      "Logic": "3842a5ecb20c948e",
+      "Rows": "cb204ec970d46154"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Scored": {
+      "Logic": "d9a0f041dc090ccf",
+      "Rows": "8818211cba1f8f56"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ShardsComplete": {
+      "Logic": "210d866f1b3dd131",
+      "Rows": "8056422c3e39cada"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.TargetMet": {
+      "Logic": "b39cc15c841e974e",
+      "Rows": "7825aa90782c4cde"
+    },
     "Trulic.Cli.CliPolicy.ProofArtifactIsChecked": {
       "Logic": "a33ac7ad9f5284fd",
       "Rows": "36c1add4eb80d77a"

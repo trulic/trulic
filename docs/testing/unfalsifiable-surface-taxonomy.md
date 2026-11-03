@@ -24,6 +24,15 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Line-ending normalization can hide platform-dependent output in a whole-string
+comparison. `MermaidEmitterTests` compares diagrams directly, and
+`LifecycleAcceptanceTests` rejects carriage returns in the composed page.
+
+`WorkflowMutationHonestyTests.AggregateCommand_MatchesAdapterWithSummaryAppendAndRefusal`
+compares unmodified process output and file bytes. Contract fixtures change
+only expected platform line endings; actual output remains untouched.
+
+
 The decision is an **accepted limit**, and the audit is the acceptance. What a
 new output surface must do instead of a substring assertion is the whole-output
 rule in AGENTS.md § Testing guidelines; the inventory is the classification of
@@ -101,6 +110,10 @@ Text edits can leave a fixture unchanged when its newline convention differs
 from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
 checks both newline conventions against the gate's exact refusal.
+
+`TransitionHandlesExecutionTests.AFieldMachineWithAStateSeed_HasNoReplay`
+exercises LF and CRLF fixtures so its source edit cannot depend on checkout
+line endings.
 
 A probe classification can also absorb a regression when the expected manifest
 changes with the implementation. The four #795 weekday collision probes became
@@ -417,6 +430,8 @@ score only after all shards produced scored reports.
 argument. `WorkflowMutationHonestyTests` executes the aggregate over incomplete,
 below-floor, at-floor, and above-floor reports. The derived refusal modes live in
 the blind-spot map. Runtime keeps a zero floor and only validates its report.
+
+Counts alone cannot establish shard identity: an unexpected report can replace a missing shard without changing either count. `WorkflowMutationHonestyTests.ReplacementReports_RefuseWithTheEntireOutputContract` checks this refusal and the unchanged README. `WorkflowMutationHonestyTests.TheExpectedShardCount_IsTheMatrixLength` compares the complete publication population with the independently parsed workflow matrix.
 
 The floor is scoped to `Trulic.Compiler` judged by `Trulic.Compiler.Tests`. It
 does not measure the repository, absent behavior, prose, or mutation operators
