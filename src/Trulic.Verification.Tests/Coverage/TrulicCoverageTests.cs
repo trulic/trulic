@@ -2055,7 +2055,9 @@ public class TrulicCoverageTests : IDisposable
         // on line 14, and Route(7), which takes the else side and returns on
         // line 22. Line 20 (`return 2`) is on Route(1)'s side of the `if`,
         // after the statement it returned from, and Route(7) never took
-        // that side, so no call ran it.
+        // that side, so no call ran it. Route(7) is the row's expected side,
+        // which credits nothing (review B6): line 22 counts the second row
+        // only.
         var run = RunSource("TwoCalls.trulic", """
             module Test.CoverageTwoCalls
 
@@ -2100,7 +2102,7 @@ public class TrulicCoverageTests : IDisposable
                 (16, 0, 0, 0, 0, CoverageEvidence.None, ""),
                 (17, 0, 0, 0, 0, CoverageEvidence.None, ""),
                 (20, 0, 0, 0, 0, CoverageEvidence.None, ""),
-                (22, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (22, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
     }

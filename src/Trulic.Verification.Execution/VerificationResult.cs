@@ -141,6 +141,15 @@ public sealed record ProofEvidenceReport(
 /// far. Excluded from equality for the same reason as
 /// <paramref name="BranchPath"/>.
 /// </param>
+/// <param name="Subject">
+/// Which of <paramref name="Calls"/> the row's subject made, as its run
+/// marked them (review B6): the function row's call of its function and the
+/// calls inside it, or the calls a transition row's guards and updates made.
+/// Null when the run marked no subject: an alias row, a row whose input
+/// threw before its subject began, or a run that never executed. Coverage
+/// credits a function only with the calls inside it. Excluded from equality
+/// with <paramref name="Calls"/>.
+/// </param>
 /// <param name="SampledCases">
 /// The cases the sampler ran for a forall claim Z3 refused; null when Z3
 /// answered the claim, and on every other row. Its presence is what makes a
@@ -167,7 +176,8 @@ public sealed record VerificationResult(
     IReadOnlyList<BranchStep>? BranchPath = null,
     ExecutionTrace? Trace = null,
     int? SampledCases = null,
-    IReadOnlyList<CallRecord>? Calls = null)
+    IReadOnlyList<CallRecord>? Calls = null,
+    CallSpan? Subject = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of

@@ -144,6 +144,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(ProofEvidenceReport), "proofEvidenceReport")]
     [InlineData(typeof(CallRecord), "callRecord")]
     [InlineData(typeof(CallCapability), "callCapability")]
+    [InlineData(typeof(CallSpan), "callSpan")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -257,7 +258,8 @@ public class VerificationResultSchemaTests
             BranchPath: new[] { new BranchStep(0, 1) },
             Trace: trace,
             Calls: [new CallRecord("Billing.Confirm", ["-1.00", "Draft"], [], 2, true, 44, Trulic.Runtime.Verification.CallExit.Threw, "boom", 1, 3),
-                new CallRecord("Billing.Total", [], [new CallCapability("Moment", "1970-01-01T00:00:00Z")], 0, false, 0, null, null, 3, 3)]);
+                new CallRecord("Billing.Total", [], [new CallCapability("Moment", "1970-01-01T00:00:00Z")], 0, false, 0, null, null, 3, 3, Parent: 0)],
+            Subject: new CallSpan(0, 2));
 
         AssertConformsToSchema(result);
     }

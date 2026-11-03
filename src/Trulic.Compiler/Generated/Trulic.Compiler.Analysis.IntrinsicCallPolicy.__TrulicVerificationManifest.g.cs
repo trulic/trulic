@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("startsWith");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("startsWith"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("endsWith")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("endsWith");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("endsWith"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("startsWith")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("slice");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("slice"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Last");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Last"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithHead));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Head");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Head"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("Last")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("FirstOrNone");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("FirstOrNone"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("Last")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Distinct");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Distinct"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Flatten");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Flatten"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReverseResult));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("remove");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("remove"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("sort");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("sort"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("set");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("set"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("filter");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("filter"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sort");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sort"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("take");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("take"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("drop");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("drop"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Reverse");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Reverse"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Distinct");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Distinct"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("map");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("map"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.LambdaList(0), AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -597,7 +597,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("split");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("split"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.StringReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.StringList, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -627,7 +627,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Keys");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Keys"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.MapReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.MapKeys, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -657,7 +657,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Values");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Values"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.MapReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.MapValues, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -687,7 +687,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("fold");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("fold"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Fold(0, 1), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.FoldSeed(0), AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -717,7 +717,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("reduce");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("reduce"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Reduce(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReduceElement, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -747,7 +747,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("any");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("any"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -777,7 +777,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("exists");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("exists"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -807,7 +807,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("some");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("some"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -837,7 +837,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("all");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("all"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -867,7 +867,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("forall");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("forall"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -897,7 +897,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("every");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("every"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -927,7 +927,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sum");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sum"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.NumericSelector(0), AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -957,7 +957,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("count");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("count"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.IntegerResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -987,7 +987,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("min");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("min"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ElementOption, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1017,7 +1017,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("max");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("max"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ElementOption, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1047,7 +1047,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Last");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("Last"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1077,7 +1077,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("sort", 2);
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("sort", 2));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1107,7 +1107,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("sort", 1);
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("sort", 1));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1137,7 +1137,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("map", 2);
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.IsCollatedSort("map", 2));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1167,7 +1167,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1197,7 +1197,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "startsWith");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "startsWith"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1227,7 +1227,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "endsWith");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "endsWith"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1257,7 +1257,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "slice");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "slice"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1287,7 +1287,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "split");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "split"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1317,7 +1317,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "take");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "take"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1347,7 +1347,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "drop");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "drop"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1377,7 +1377,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toLower");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toLower"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Locale")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1407,7 +1407,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toUpper");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toUpper"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Locale")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1437,7 +1437,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1467,7 +1467,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1497,7 +1497,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "get");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "get"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1527,7 +1527,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "set");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "set"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1557,7 +1557,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "take");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "take"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1587,7 +1587,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "drop");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "drop"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1617,7 +1617,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "containsKey");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "containsKey"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1647,7 +1647,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "get");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "get"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1677,7 +1677,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "set");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "set"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapValue));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1707,7 +1707,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "remove");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "remove"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1737,7 +1737,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "take");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "take"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1767,7 +1767,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "drop");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "drop"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1797,7 +1797,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Instant", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Instant", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1827,7 +1827,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("LocalDateTime", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("LocalDateTime", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1857,7 +1857,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Time", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Time", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1887,7 +1887,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Duration", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Duration", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1917,7 +1917,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1947,7 +1947,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "map");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "map"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1977,7 +1977,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Bytes", "take");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Bytes", "take"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2007,7 +2007,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2037,7 +2037,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toLower");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toLower"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2067,7 +2067,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toUpper");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toUpper"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2097,7 +2097,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2127,7 +2127,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "get");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "get"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2157,7 +2157,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "containsKey");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "containsKey"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2187,7 +2187,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "get");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "get"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfMapValue);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2217,7 +2217,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Instant", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Instant", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Instant"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2247,7 +2247,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("LocalDateTime", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("LocalDateTime", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("LocalDateTime"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2277,7 +2277,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Time", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Time", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Time"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2307,7 +2307,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Duration", "add");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Duration", "add"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Duration"));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2337,7 +2337,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "contains");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "contains"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2367,7 +2367,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "get");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "get"));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

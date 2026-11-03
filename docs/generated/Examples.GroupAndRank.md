@@ -34,8 +34,6 @@ One media channel's measured traffic.
 The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **the placeholder key** _[verified]_
@@ -45,8 +43,6 @@ attribute. It is not a media channel, so it never ranks.
 
 A row, built from the two fields the ranking reads. Keeps the verify rows
 below short enough to read as claims rather than as construction.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -61,8 +57,6 @@ two spellings of one channel merge.
 The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **two spellings of one channel share a key** _[verified]_
@@ -73,8 +67,6 @@ it without already knowing how the rule groups.
 
 Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -91,8 +83,6 @@ A key's running total, or zero when the key is not yet present.
 
 `get` returns an `Option`, consumed by `match` (§3.9.6).
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **an absent key totals zero** _[verified]_
@@ -103,8 +93,6 @@ A key's running total, or zero when the key is not yet present.
 ### `pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer>`
 
 One row folded into the running totals.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -119,8 +107,6 @@ The fold seeds an empty map and reads it back through `keys`. `entries` is
 absent because an entry is a key beside a value and Trulic has no tuple
 type, so the two projections are read separately and stay aligned by
 sharing one key order.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -139,8 +125,6 @@ flag — a negated key would only work for a numeric one. The key here is
 ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. `take` is total, so a request for more
 than there are yields everything rather than a defect.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

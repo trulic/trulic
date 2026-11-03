@@ -244,6 +244,212 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(hash, run.Modules));
     }
 
+    // A helper that branches on a public argument: a caller's row takes
+    // its then side.
+    private const string HashSource = """
+        pure Hash(s: Integer, n: Integer): Integer
+          verify "hash" {
+            (1, 5) == 5
+          }
+        {
+          if (n > 10) {
+            return 10;
+          }
+          return n;
+        }
+
+        """;
+
+    // A helper whose return carries @Secret.
+    private const string TokenSource = """
+        module Probe
+
+        tag Secret propagates blocks [Logging]
+
+        pure Token(n: Integer): @Secret Integer
+          verify "token" {
+            (1) == 7919
+          }
+        {
+          return n * 7919;
+        }
+
+        """;
+
+    /// <summary>
+    /// A tagged return reaches no quote through a call written by its
+    /// qualified name or receiver-style (review B7): `Token(20)` is the
+    /// secret, and the argument that holds it reads `[redacted]`. Only a bare
+    /// `Token(n)` was read as a tagged return, so these quoted
+    /// `Hash(158380, 20)`.
+    /// </summary>
+    [Theory]
+    [InlineData("let t = Probe.Token(n);\n  return Hash(t, n);")]
+    [InlineData("return Hash(n.Token(), n);")]
+    public void TheQuotes_RedactATaggedReturn_HoweverTheCallIsWritten(string body)
+    {
+        var run = Run(TokenSource + HashSource + $$"""
+            pure Login(n: Integer): Integer
+              verify "login" {
+                (20) == 10
+              }
+            {
+              {{body}}
+            }
+            """);
+        var hash = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Hash");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            ["Hash([redacted], 20) → 10 (via Login \"login\": (20) == 10)"],
+            CallerRows.Quotes(hash, run.Modules));
+    }
+
+    /// <summary>
+    /// A call in a <c>check</c> clause is a call site too (review B7):
+    /// `Valid(Token(n))` passes the secret to Valid. The clauses were not
+    /// read, so the site could not be found, and with no secret parameter in
+    /// Login nothing was redacted: `Valid(158380) → True`.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_RedactATaggedReturn_PassedInACheckClause()
+    {
+        var run = Run(TokenSource + """
+            error GateError {
+              Bad
+            }
+
+            pure Valid(v: Integer): Boolean
+              verify "valid" {
+                (1) == true
+                (-1) == false
+              }
+            {
+              if (v > 1000) {
+                return true;
+              }
+              return v > 0;
+            }
+
+            pure Login(n: Integer): Integer
+              rejects GateError
+              check Valid(Token(n)) rejects GateError.Bad
+              verify "login" {
+                (20) == 20
+                (-1) rejects GateError.Bad
+              }
+            {
+              return n;
+            }
+            """);
+        var valid = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Valid");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            ["Valid([redacted]) → True (via Login \"login\": (20) == 20)"],
+            CallerRows.Quotes(valid, run.Modules));
+    }
+
+    // A shape with a @Secret field.
+    private const string UserSource = """
+        module Probe
+
+        tag Secret propagates blocks [Logging]
+
+        shape User {
+          @Secret
+          Pin: Integer
+          N: Integer
+        }
+
+        """;
+
+    /// <summary>
+    /// A value bound from a tagged field by a pattern holds the secret
+    /// (review N20): `p` is bound at `Pin`, so the argument reads
+    /// `[redacted]`, and the caller's row reads its tagged field as its own
+    /// page does. A pattern's names were bound from the subject only, so the
+    /// quote read `Hash(987654, 20)`, and the row its literal whole.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_RedactAValueAPatternBindsFromATaggedField()
+    {
+        var run = Run(UserSource + HashSource + """
+            pure Login(u: User): Integer
+              verify "login" {
+                (User { Pin: 987654, N: 20 }) == 10
+              }
+            {
+              return match u {
+                User { Pin: p, N: n } => Hash(p, n)
+              };
+            }
+            """);
+        var hash = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Hash");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            ["Hash([redacted], 20) → 10 (via Login \"login\": (User { Pin: [redacted], N: 20 }) == 10)"],
+            CallerRows.Quotes(hash, run.Modules));
+    }
+
+    /// <summary>
+    /// A record passed whole reaches no quote with its tagged field (review
+    /// N20): the run renders the record as text, where a field's value has
+    /// no delimiter a string value cannot also hold, so an argument whose
+    /// rendering holds a tagged field reads `[redacted]` whole. It was quoted
+    /// as `Check(User { Pin = 987654, N = 20 })`.
+    /// </summary>
+    [Fact]
+    public void TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField()
+    {
+        var run = Run(UserSource + """
+            pure Check(u: User): Integer
+              verify "check" {
+                (User { Pin: 1, N: 5 }) == 5
+              }
+            {
+              if (u.N > 10) {
+                return 10;
+              }
+              return u.N;
+            }
+
+            pure Login(u: User): Integer
+              verify "login" {
+                (User { Pin: 987654, N: 20 }) == 10
+              }
+            {
+              return Check(u);
+            }
+            """);
+        var check = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Check");
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            ["Check([redacted]) → 10 (via Login \"login\": (User { Pin: [redacted], N: 20 }) == 10)"],
+            CallerRows.Quotes(check, run.Modules));
+    }
+
+    [Fact]
+    public void TheOriginalQuote_RedactsATaggedLiteralUnderMemberAccess()
+    {
+        var run = Run(UserSource + """
+            pure Check(n: Integer): Integer
+              verify "check" { (5) == 5 }
+            {
+              if (n > 10) { return 10; }
+              return n;
+            }
+            pure Login(n: Integer): Integer
+              verify "login" { (User { Pin: 987654, N: 20 }.N) == 10 }
+            { return Check(n); }
+            """);
+        Assert.Empty(Errors(run));
+        var check = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Check");
+        Assert.Equal(["Check(20) → 10 (via Login \"login\": (User { Pin: [redacted], N: 20 }.N) == 10)"], CallerRows.Quotes(check, run.Modules));
+    }
+
     // A rejection a caller's row produced inside the callee's body, from the
     // callee's own callee: the quote reads by the qualified kind.
     private const string RejectSource = """

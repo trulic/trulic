@@ -13,7 +13,7 @@ namespace Trulic.Verification.Internal;
 /// outcome as a <see cref="VerificationResult"/>. Single-use; the
 /// executor creates one per entry.
 /// </summary>
-internal sealed class CapturingRunContext : IVerificationRunContext
+internal sealed class CapturingRunContext : IVerificationRunContext, IVerificationSubjectRecorder
 {
     /// <summary>
     /// Message stamped on an Unverified result whose Run delegate neither
@@ -43,6 +43,22 @@ internal sealed class CapturingRunContext : IVerificationRunContext
     // the run's records have no reader (_recordCalls false).
     private readonly bool _recordCalls;
     private readonly List<OpenCall> _calls = new();
+
+    // The calls open now, innermost last: a call's parent is the one open
+    // when it begins (review B6, B7).
+    private readonly List<int> _open = new();
+
+    // The row's subject (review B6), as the row marks it: between
+    // BeginSubject and EndSubject, the last call of the subject's function
+    // the row makes itself, or the last transition that begins outside any
+    // call, is the subject; the row's inputs are built before it begins.
+    // Its span runs from that call, or from the transition's first call, to
+    // the calls begun when it returned. A Replay pins the span it opens.
+    private bool _subjectOpen;
+    private string? _subjectFunction;
+    private bool _subjectPinned;
+    private int _subjectFrom = -1;
+    private int _subjectTo = -1;
 
     public CapturingRunContext(
         DateTimeOffset now,
@@ -116,13 +132,28 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         if (!_recordCalls) return -1;
         // The values are kept for the run only, and rendered once when the
         // result is built (ToResult): the record holds no value of the run.
-        _calls.Add(new OpenCall(function, checks, arguments, capabilityNames, capabilities, pathFrom: _branchPath.Count));
-        return _calls.Count - 1;
+        var parent = _open.Count > 0 ? _open[_open.Count - 1] : -1;
+        var call = _calls.Count;
+        _calls.Add(new OpenCall(function, checks, arguments, capabilityNames, capabilities, pathFrom: _branchPath.Count, parent));
+        _open.Add(call);
+        if (_subjectOpen && parent < 0 && _subjectFunction is not null
+            && string.Equals(function, _subjectFunction, StringComparison.Ordinal))
+        {
+            _subjectFrom = call;
+            _subjectTo = -1;
+        }
+        return call;
     }
 
     public void ExitCall(int call, int stage, int line, CallExit exit, object? value)
     {
         if (call < 0 || call >= _calls.Count || _calls[call].Exit is not null) return;
+        // A call leaves after every call it made: one still open above it
+        // left without an exit.
+        var at = _open.LastIndexOf(call);
+        if (at >= 0) _open.RemoveRange(at, _open.Count - at);
+        if (_subjectOpen && call == _subjectFrom && _subjectFunction is not null)
+            _subjectTo = _calls.Count;
         var open = _calls[call];
         open.Stage = stage;
         open.Line = line;
@@ -131,10 +162,51 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         open.Result = value;
     }
 
+    public void BeginSubject(string? function)
+    {
+        if (!_recordCalls) return;
+        _subjectOpen = true;
+        _subjectFunction = function;
+        _subjectPinned = false;
+        _subjectFrom = -1;
+        _subjectTo = -1;
+    }
+
+    public void EndSubject()
+    {
+        if (!_subjectOpen) return;
+        _subjectOpen = false;
+        // A transition's span ends when the row's call of it returns.
+        if (_subjectFrom >= 0 && _subjectTo < 0)
+            _subjectTo = _calls.Count;
+    }
+
+    public void TransitionBegins(bool pins)
+    {
+        // Only a transition the row calls itself, outside any call: one a
+        // guard's function runs is part of that call. The last such is the
+        // subject (an earlier one built an input), unless a Replay pinned
+        // the span, whose transitions are its own.
+        if (!_subjectOpen || _subjectFunction is not null || _subjectPinned || _open.Count > 0) return;
+        _subjectFrom = _calls.Count;
+        _subjectTo = -1;
+        _subjectPinned = pins;
+    }
+
+    /// <summary>The span the row marked, or null when none began
+    /// (<see cref="VerificationResult.Subject"/>).</summary>
+    private CallSpan? Subject()
+    {
+        if (_subjectFrom < 0) return null;
+        var to = _subjectTo >= 0 ? _subjectTo : _calls.Count;
+        return new CallSpan(_subjectFrom, to);
+    }
+
     /// <summary>A call <see cref="EnterCall"/> opened; its exit fields stay
     /// null until <see cref="ExitCall"/> names it.</summary>
     private sealed class OpenCall(
-        string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities, int pathFrom)
+        string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities, int pathFrom,
+        int parent)
     {
         public string Function { get; } = function;
         public int Checks { get; } = checks;
@@ -142,6 +214,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         public string[] CapabilityNames { get; } = capabilityNames;
         public object?[] Capabilities { get; } = capabilities;
         public int PathFrom { get; } = pathFrom;
+        public int Parent { get; } = parent;
         public int? PathTo { get; set; }
         public int Stage { get; set; }
         public int Line { get; set; }
@@ -170,7 +243,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                     Function, arguments, capabilities,
                     ChecksReached: 0, BodyEntered: false, LastLine: 0,
                     Exit: null, Result: null,
-                    PathFrom: PathFrom, PathTo: pathEnd);
+                    PathFrom: PathFrom, PathTo: pathEnd, Parent: Parent);
             }
             var bodyEntered = Stage >= Checks;
             return new CallRecord(
@@ -181,7 +254,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext
                 Exit: exit,
                 Result: exit == CallExit.Threw && Result is Exception thrown ? MessageOf(thrown) : Render(Result),
                 PathFrom: PathFrom,
-                PathTo: PathTo ?? pathEnd);
+                PathTo: PathTo ?? pathEnd,
+                Parent: Parent);
         }
 
         // A host value's formatting, or an exception's message, may throw;
@@ -255,6 +329,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
             TargetFunction: entry.TargetFunction,
             BranchPath: _branchPath.Count > 0 ? _branchPath : null,
             Trace: trace,
-            Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord(_branchPath.Count)) : null);
+            Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord(_branchPath.Count)) : null,
+            Subject: Subject());
     }
 }

@@ -359,6 +359,9 @@ public static class DocumentationMarkdownEmitter
         // always redacted, collected over the visible module set so an imported
         // `@Secret` still redacts.
         var redactingTagNames = DocRedaction.CollectRedactingTagNames(visibleModules);
+        // ADR-0017, review N20: a row's literal reads its tagged fields as the
+        // placeholder, in every section that writes a row.
+        using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(visibleModules, redactingTagNames));
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
@@ -421,8 +424,7 @@ public static class DocumentationMarkdownEmitter
 
             var errors = Shown<ErrorDecl>();
             if (errors.Count > 0)
-                WriteErrorsSection(sb, headings, errors,
-                    visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
+                WriteErrorsSection(sb, headings, errors, module.Name, ExternContracts.InjectedErrors(visibleModules));
 
             var shapes = Shown<ShapeDecl>();
             if (shapes.Count > 0)
@@ -631,8 +633,8 @@ public static class DocumentationMarkdownEmitter
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
     private static void WriteErrorsSection(
-        StringBuilder sb, DeclarationHeadings headings, List<ErrorDecl> errors,
-        IReadOnlyList<FunctionDecl> functions)
+        StringBuilder sb, DeclarationHeadings headings, List<ErrorDecl> errors, string declaringModule,
+        HashSet<(string Module, string Name)> injected)
     {
         headings.Section(sb, "Errors");
         foreach (var e in errors)
@@ -645,7 +647,7 @@ public static class DocumentationMarkdownEmitter
             var declaredNames = new HashSet<string>(
                 e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
             var effective = ExternContracts.GetEffectiveErrorVariants(
-                e.Name, e.Variants, functions);
+                declaringModule, e.Name, e.Variants, injected);
             var injectedNames = new HashSet<string>(
                 effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
                 System.StringComparer.Ordinal);
@@ -834,9 +836,9 @@ public static class DocumentationMarkdownEmitter
             if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
-            // #204: the obligation map, one line per function with a body.
-            if (obligations.TryGetValue(f.Name, out var obligation))
-                sb.Append("**Obligations:** ").Append(obligation.Summary).Append("\n\n");
+            // #204: omit an empty documentation summary.
+            if (obligations.TryGetValue(f.Name, out var obligation) && obligation.DocumentationSummary.Length > 0)
+                sb.Append("**Obligations:** ").Append(obligation.DocumentationSummary).Append("\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
@@ -1804,6 +1806,9 @@ public static class DocumentationMarkdownEmitter
         Func<AstNode, string?> inferredOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
+        // A value written at a tagged field reads as the placeholder (N20).
+        if (DocTaggedFields.Current is { } tagged)
+            assertion = tagged.Redact(assertion);
         var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
                 ? DocRedaction.Placeholder

@@ -109,17 +109,39 @@ travel together.
   a parameter that holds one, a local bound from one, a tagged field or a
   tagged return, through any untagged function between
   (`CallerRowsTests.TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite`).
+  A tagged return counts however the call is written, bare, by its
+  qualified name or receiver-style
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_HoweverTheCallIsWritten`),
+  and a `check` clause's calls are call sites too
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_PassedInACheckClause`).
+  A name a pattern binds at a tagged field holds the secret
+  (`CallerRowsTests.TheQuotes_RedactAValueAPatternBindsFromATaggedField`),
+  and a value whose rendering shows a tagged field reads `[redacted]`
+  whole: a string member renders unquoted, so the end of a field's value
+  cannot be told in the text
+  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`).
+  A row's literal reads each value it writes at a tagged field as
+  `[redacted]`, on the caller's page and in the quote alike
+  (`DocSurfacingAndRedactionTests.ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder`).
   Where the call site cannot be read, every argument is redacted.
-  A row credits another function only with what its subject ran: a call
-  credits when it runs inside the subject call's span of the row's path. A
-  call on the row's input or expected side (`(2) == Clamp(-1) + 42`) credits
-  nothing (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`),
-  while the subject's own call of the same function still does
-  (`OutcomeObligationTests.TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo`),
-  and a field label that shares a function's name is no call
-  (`OutcomeObligationTests.AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited`).
-  A transition records no call of its own, so every call a transition's row
-  makes is read as the transition's.
+  **A row credits only what its subject ran.** The subject of a function's
+  row is its call of the function; the subject of a transition's row is the
+  transition, whose guards and updates make the calls it credits. The row's
+  run marks where its subject begins and ends, so nothing is inferred from
+  names: the subject's calls, and the calls they make, credit, and a call on
+  the row's input or expected side credits nothing, whatever function it
+  calls, the row's own included
+  (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`,
+  `OutcomeObligationTests.TheCallsOnARowsInputAndExpectedSides_CreditNothing`).
+  The subject's own call of a function the expected side also calls still
+  credits
+  (`OutcomeObligationTests.TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo`,
+  `OutcomeObligationTests.ATransitionRowsGuardCall_CreditsTheHelper`), a
+  field label or a function that shares a name changes nothing
+  (`OutcomeObligationTests.AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited`,
+  `OutcomeObligationTests.AFunctionNamedAsAUnion_LeavesItsTransitionRowsCredit`),
+  and a call on the expected side runs no line of the row
+  (`OutcomeObligationTests.AStepLessCallOnTheExpectedSide_RunsNoLineOfTheRow`).
   A row counts wherever it runs; a claim does not. A proven or sampled
   `verify … forall` credits only the function it is declared on: a proof
   on `Price` whose domain reaches `Clamp`'s then branch leaves that outcome

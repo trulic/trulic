@@ -556,6 +556,7 @@ public static class CrateTransitions
 {
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Stage switch
         {
             Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
@@ -577,6 +578,7 @@ public static class CrateTransitions
 
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Stage switch
         {
             Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),

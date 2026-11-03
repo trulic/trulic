@@ -13,7 +13,7 @@
 
 Restricts a raw integer to a valid range using UFCS syntax.
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `ClampError`
 
@@ -38,7 +38,7 @@ Restricts a raw integer to a valid range using UFCS syntax.
 
 Same semantics using the qualified call form (module alias prefix).
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `ClampError`
 

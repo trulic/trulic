@@ -19,7 +19,13 @@ namespace Trulic.Compiler.Analysis;
 /// a shape declares, a function a call reaches and a case of a union keep
 /// their spelling. A pass can hide a later site behind an earlier one
 /// (<c>xs.Reverse.Head</c> reports its first bad hop), so the rewrite runs
-/// again until a pass changes nothing.
+/// again until a pass changes nothing. That ends: an edit either drops an
+/// empty argument list, which shortens the source, or renames an old
+/// spelling to its current one, which differs only in an upper-case first
+/// letter (pinned over the whole table by a test), so it keeps the length
+/// and makes the source ordinally smaller. Every pass that applies an edit
+/// thus makes each source it changes shorter, or as long and smaller, and
+/// no source can do that forever.
 /// </para>
 /// <para>
 /// The edit is surgical over the original text: the name is renamed where
@@ -31,11 +37,6 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class MemberSpellingRewriter
 {
-    /// <summary>The most passes one rewrite runs. Each pass fixes the first
-    /// bad hop of a path, and no path in practice chains more renamed members
-    /// than this.</summary>
-    private const int MaxPasses = 8;
-
     /// <summary>The outcome of one source: the rewritten text, or the input
     /// unchanged when nothing applied.</summary>
     public sealed record RewriteResult(string Output, int Applied);
@@ -58,7 +59,7 @@ public static class MemberSpellingRewriter
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var current = sources.ToList();
         var applied = new int[sources.Count];
-        for (var pass = 0; pass < MaxPasses; pass++)
+        while (true)
         {
             var results = Pass(current, config, paths, configDirectory);
             if (results.All(result => result.Applied == 0))

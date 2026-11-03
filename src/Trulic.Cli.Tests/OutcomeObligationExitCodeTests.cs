@@ -26,7 +26,7 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
 
     /// <summary>One row, which takes the false side of the `if` and leaves its
     /// then branch untaken. Formatted, so the outcome is the only diagnostic.</summary>
-    private const string Untaken = """
+    private static readonly string Untaken = """
         module Test.Sign
 
         pure Sign(n: Integer): Integer
@@ -39,7 +39,7 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
             }
             return 1;
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     private string Workspace(string source, string config)
     {

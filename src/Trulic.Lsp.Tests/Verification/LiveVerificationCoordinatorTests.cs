@@ -20,7 +20,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_PublishesNotification_ForChangedFile()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Basic
 
@@ -44,7 +44,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_StoresVerificationResults_InStateStore()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Store
 
@@ -86,7 +86,7 @@ public class LiveVerificationCoordinatorTests
     public async Task ExtraDiagnosticsForFile_UsesTheModuleItsTracesCameFrom_NotTheClosuresCopy()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         // V1: two arms, two rows, each arm taken — no untaken outcome.
         var v1 = Parse("""
@@ -146,7 +146,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChangedAsync_PublishesFailedDecoration_OnBrokenVerify()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var failing = Parse("""
             module Coord.Fail
 
@@ -169,7 +169,7 @@ public class LiveVerificationCoordinatorTests
     public async Task Initialize_SeedsWorkspace_BeforeFirstEdit()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module Coord.Seed
@@ -200,7 +200,7 @@ public class LiveVerificationCoordinatorTests
         var publisher = new RecordingPublisher();
         var changed = new ConcurrentQueue<string>();
         using var coordinator = new LiveVerificationCoordinator(
-            publisher, onResultsChanged: changed.Enqueue);
+            publisher, onResultsChanged: changed.Enqueue, configuredSeverities: null);
         var module = Parse("""
             module Coord.Diag
 
@@ -225,7 +225,7 @@ public class LiveVerificationCoordinatorTests
         // the coordinator reconciles per-file state against the obligations
         // that still exist after the edit.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var withVerify = Parse("""
             module Coord.Del
@@ -260,7 +260,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentClosed_DropsModule_SoLaterEditsIgnoreIt()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var module = Parse("""
             module Coord.Close
@@ -301,7 +301,7 @@ public class LiveVerificationCoordinatorTests
     public async Task InvalidateFile_ClearsStaleResultsAndPublishesEmpty()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Invalid
 
@@ -326,7 +326,7 @@ public class LiveVerificationCoordinatorTests
     public async Task InvalidateFile_DropsModuleFromMirror_SoLaterEditsIgnoreIt()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.Invalidated
 
@@ -370,7 +370,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentChanged_LocationOnlyEdit_RepositionsStoredResult()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         const string body = """
             pure F(n: Integer): Integer
@@ -401,7 +401,7 @@ public class LiveVerificationCoordinatorTests
     public async Task OnDocumentClosed_AfterDecorationsPublished_PublishesEmptySet()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.CloseEmpty
 
@@ -429,7 +429,7 @@ public class LiveVerificationCoordinatorTests
     public async Task RunDiagnosticsForFile_AfterCleanRun_IsEmpty()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.RunDiag
 
@@ -458,7 +458,7 @@ public class LiveVerificationCoordinatorTests
         // arms codegen drops. The guard must decline for the whole chain, not
         // just the first link.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         // Coord.Mid imports Coord.Deep, which is never opened.
         await coordinator.OnDocumentChangedAsync("mid.trulic", Parse(
@@ -511,7 +511,7 @@ public class LiveVerificationCoordinatorTests
         // "declined" — the StillReportsARealShortfall test below is the half
         // that fails when the closure does not reach the checker.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
             "module Coord.Lib\n\ntype Flag: Boolean\n"));
@@ -553,7 +553,7 @@ public class LiveVerificationCoordinatorTests
         // a checker that resolved the import MUST report the shortfall. One
         // handed a single document declines, reports nothing, and this goes red.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
             "module Coord.Lib\n\ntype Flag: Boolean\n"));
@@ -599,7 +599,7 @@ public class LiveVerificationCoordinatorTests
         // factory is what makes "not needed" observable; an eager caller cannot
         // pass this whatever the timings say.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var calls = 0;
         IReadOnlyList<ModuleDecl> Closure()
@@ -632,7 +632,7 @@ public class LiveVerificationCoordinatorTests
     public async Task ExtraDiagnosticsForFile_WhenVerifyRowsLeaveOutcomesUntaken_ReturnsATrulic3005ForEach()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         // Two passing verify rows that take the same path leave four outcomes
         // untaken: each is a TRULIC3005 that names the row that takes it. The
         // coordinator recomputes this from stored results + the module AST.
@@ -677,7 +677,7 @@ public class LiveVerificationCoordinatorTests
         // shards. Both must still verify and publish — proving the multi-driver
         // split is behaviour-preserving across components.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var a = Parse("""
             module Multi.A
@@ -714,7 +714,7 @@ public class LiveVerificationCoordinatorTests
         // App imports Lib; they share a shard (one driver compiles both, as
         // required for cross-module import soundness). Both verify.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var lib = Parse("""
             module Lib
@@ -753,7 +753,7 @@ public class LiveVerificationCoordinatorTests
         // App, merging their import closures into one component — the pool must
         // rebuild the merged shard and App must still verify against Lib.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var lib = Parse("""
             module Lib
@@ -804,7 +804,7 @@ public class LiveVerificationCoordinatorTests
     {
         // Two disjoint shards; closing one must not disturb the other.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         var a = Parse("""
             module Close.A
@@ -850,7 +850,7 @@ public class LiveVerificationCoordinatorTests
         // shared an EntryName, and RepositionDecorationsLocked's
         // ToDictionary(e => e.Name) threw the moment this file was reconciled.
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var module = Parse("""
             module Coord.MultiArrow
 
@@ -910,7 +910,7 @@ public class LiveVerificationCoordinatorTests
               return 0;
             }
             """);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         coordinator.Initialize([(file, module)]);
         coordinator.States.Update(new VerificationResult(
             EntryName: "Make_rows", SourceFile: file, Line: 7, Column: 19,

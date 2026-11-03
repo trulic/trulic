@@ -99,9 +99,14 @@ public static class CallerRows
                 if (call.Exit is null || !took.Overlaps(keys)) continue;
                 var at = IndexOf(recorded, call);
                 var secretArguments = at < 0 ? null : held[at];
+                // A record whose rendering shows a tagged field reads as the
+                // placeholder whole (review N20, DocTaggedFields.Renders).
                 var arguments = call.Arguments.Select((argument, i) =>
-                    secretArguments is null || secretArguments.Contains(i) ? DocRedaction.Placeholder : argument);
+                    secretArguments is null || secretArguments.Contains(i) || secrets.TaggedFields.Renders(argument)
+                        ? DocRedaction.Placeholder
+                        : argument);
                 var gave = secretResult && call.Exit == CallExit.Returned
+                    || call.Result is { } result && secrets.TaggedFields.Renders(result)
                     ? DocRedaction.Placeholder
                     : Gave(call, decl, owner, modules);
                 var quote = $"{name}({string.Join(", ", arguments)}) → {gave} ({via})";
@@ -140,8 +145,9 @@ public static class CallerRows
     }
 
     /// <summary>The caller's row as written, with each input bound to a
-    /// redacting parameter of the caller read as the placeholder, as the
-    /// caller's own page shows it.</summary>
+    /// redacting parameter of the caller, and each value written at a tagged
+    /// field (review N20), read as the placeholder, as the caller's own page
+    /// shows it.</summary>
     private static string? RowText(IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
@@ -153,7 +159,7 @@ public static class CallerRows
                 Inputs = [.. at.Row.Inputs.Select((input, i) =>
                     secret.Contains(i) ? new IdentifierExpr(DocRedaction.Placeholder, input.Location) : input)],
             };
-        return Formatter.FormatVerifyRow(assertion, at.Function);
+        return Formatter.FormatVerifyRow(secrets.TaggedFields.Redact(assertion), at.Function);
     }
 
     /// <summary>The position of <paramref name="call"/> in the row's

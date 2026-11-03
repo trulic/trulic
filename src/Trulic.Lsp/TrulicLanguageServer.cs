@@ -112,7 +112,7 @@ public static class TrulicLanguageServer
                     LiveVerificationCoordinator created = null!;
                     created = new LiveVerificationCoordinator(
                         new LanguageServerLiveDecorationPublisher(server),
-                        maxParallelSmt,
+                        maxParallelSmt: maxParallelSmt,
                         // When verification results for a file change, re-publish
                         // the file's diagnostics merging the parse diagnostics with
                         // the verification failures so they reach the Problems panel.
@@ -1837,18 +1837,25 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     }
 
     /// <summary>
-    /// The DeadOutcomes entry hash of <paramref name="targetFunction"/> over
-    /// the import-closure component of <paramref name="uri"/> as the workspace
-    /// holds it now (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash"/>),
-    /// the component a live shard verifies it in.
+    /// The DeadOutcomes entry hashes over the import-closure component of
+    /// <paramref name="uri"/> as the workspace holds it now
+    /// (<see cref="Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes"/>),
+    /// the component a live shard verifies it in, by target. The partition
+    /// and the hash map are computed once, on the first target asked, so one
+    /// code-action request pays them once whatever its findings (pass-9
+    /// review N26).
     /// </summary>
-    private ulong? CurrentDeadOutcomeHash(string uri, string targetFunction)
+    private Func<string, ulong?> CurrentDeadOutcomeHashes(string uri)
     {
-        var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
-            .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
-        return component is null
-            ? null
-            : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash([.. component.Members.Select(m => m.Module)], targetFunction);
+        var hashes = new Lazy<Func<string, ulong?>>(() =>
+        {
+            var component = ImportGraphPartitioner.Partition(TrulicLanguageServer.CollectWorkspaceModules(_workspace))
+                .FirstOrDefault(c => c.Members.Any(m => string.Equals(m.FilePath, uri, StringComparison.Ordinal)));
+            return component is null
+                ? static _ => null
+                : Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHashes([.. component.Members.Select(m => m.Module)]);
+        });
+        return target => hashes.Value(target);
     }
 
     /// <summary>
@@ -1870,6 +1877,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        var currentHash = CurrentDeadOutcomeHashes(uri);
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UnreachableOutcome) continue;
@@ -1891,7 +1899,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             // the workspace since Z3 answered (Copilot r4439292398). The entry
             // hash over the closure as the workspace holds it now must be the
             // one the finding was asked with.
-            if (CurrentDeadOutcomeHash(uri, report.TargetFunction) != report.LogicHash)
+            if (currentHash(report.TargetFunction) != report.LogicHash)
                 continue;
             var current = finding with { Function = function };
             if (Trulic.Verification.DeadOutcomeRemoval.Plan(source, current) is not { } removal) continue;
@@ -1982,9 +1990,13 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     /// carries), as the dead-outcome fix checks its finding's: a request can
     /// carry a diagnostic published for older text (Copilot r4441051896). A block whose closing
     /// brace shares a line is planned on the formatted text, which
-    /// <c>compile fix</c> writes too, so the edit replaces the document with
-    /// it (review N16). A project that lowers TRULIC3005 gets no row, as
-    /// <c>trulic compile fix</c> adds none.
+    /// <c>compile fix</c> writes too (review N16), so the edit replaces the
+    /// lines from the first that formatting and the row change to the last
+    /// (review N23). The edit is a document change at the version it was
+    /// planned for, so a client refuses it after a keystroke, and a response
+    /// offers one such fix: a second, planned on the same text, would not
+    /// compose with the first. A project that lowers TRULIC3005 gets no row,
+    /// as <c>trulic compile fix</c> adds none.
     /// </summary>
     private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
@@ -1993,12 +2005,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
+        var version = _workspace.GetDocumentVersion(uri);
+        // Hashed once per request, as the dead-outcome fix does (N26).
+        var currentHash = CurrentDeadOutcomeHashes(uri);
         foreach (var diagnostic in diagnostics)
         {
             if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
             if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row, hash)
                 || hash is null
-                || CurrentDeadOutcomeHash(uri, $"{module.Name}.{name}") != hash)
+                || currentHash($"{module.Name}.{name}") != hash)
                 continue;
             // By name, as the rule names its function: a name declared twice
             // is neither one.
@@ -2008,10 +2023,22 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TextEdit textEdit;
             if (formatted)
             {
+                var originalFunction = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
+                var originalBlock = originalFunction.VerifyBlocks.Count > 0 ? originalFunction.VerifyBlocks[0] : null;
+                var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
+                var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
+                var updatedBlock = parsed.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
+                    .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
+                lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
+                lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
+                var start = originalBlock?.Location ?? originalFunction.Body!.Location;
+                var end = originalBlock?.End ?? start;
                 textEdit = new TextEdit
                 {
-                    Range = TrulicRefactorCommandHandler.WholeDocumentRange(source),
-                    NewText = Trulic.Verification.RowSuggestion.Apply(planned, insertion),
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
+                    NewText = string.Join("\n", lines) + (originalBlock is null ? "\n" : ""),
                 };
             }
             else
@@ -2031,12 +2058,19 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit
                 {
-                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
                     {
-                        [DocumentUri.From(uri)] = [textEdit],
-                    },
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier
+                        {
+                            Uri = DocumentUri.From(uri),
+                            Version = version,
+                        },
+                        Edits = new TextEditContainer(textEdit),
+                    })),
                 },
             });
+            // One per response (review N23): each is planned on this text.
+            yield break;
         }
     }
 

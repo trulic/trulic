@@ -139,8 +139,12 @@ public sealed class MutationBatchTests : IDisposable
     private sealed class CountingStage(bool dispatch = true) : IVariantExecutionStage, IVariantBatchStage
     {
         private readonly ExecutionStageAdapter _inner = new();
+        private readonly System.Collections.Concurrent.ConcurrentBag<string> _moduleSets = [];
         private int _perVariant;
         private int _batched;
+
+        /// <summary>The module names of each per-variant run and each batch, joined.</summary>
+        public IReadOnlyList<string> ModuleSets => _moduleSets.Order(StringComparer.Ordinal).ToList();
 
         public int PerVariantRuns => Volatile.Read(ref _perVariant);
 
@@ -157,20 +161,24 @@ public sealed class MutationBatchTests : IDisposable
             CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _perVariant);
+            _moduleSets.Add("run " + string.Join(",", modules.Select(m => m.Name)));
             return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
         }
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
             ParallelOptions parallelOptions,
-            CancellationToken cancellationToken) =>
-            new CountingBatch(
+            CancellationToken cancellationToken)
+        {
+            _moduleSets.Add("batch " + string.Join(",", scope.Modules.Select(m => m.Name)));
+            return new CountingBatch(
                 MutationSchemaStage.Prepare(
-                    baseline, config, references, requests, parallelOptions, cancellationToken, dispatch),
+                    scope, config, references, requests, parallelOptions, cancellationToken, dispatch),
                 this);
+        }
 
         private sealed class CountingBatch(IVariantBatch inner, CountingStage owner) : IVariantBatch
         {
@@ -231,13 +239,13 @@ public sealed class MutationBatchTests : IDisposable
         }
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
             ParallelOptions parallelOptions,
             CancellationToken cancellationToken) =>
-            new KeepingBatch(_inner.Prepare(baseline, config, references, requests, parallelOptions, cancellationToken), this);
+            new KeepingBatch(_inner.Prepare(scope, config, references, requests, parallelOptions, cancellationToken), this);
 
         private sealed class KeepingBatch(IVariantBatch inner, BatchRowKeepingStage owner) : IVariantBatch
         {
@@ -304,8 +312,261 @@ public sealed class MutationBatchTests : IDisposable
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
     }
 
+    private const string Lib = """
+        module Probe.ScopeLib
+
+        pure Limit(n: Integer): Integer
+          verify "limit" {
+            (5) == 5
+            (20) == 10
+          }
+        {
+          if (n > 10) {
+            return 10;
+          }
+          return n;
+        }
+        """;
+
+    private const string App = """
+        module Probe.ScopeApp
+
+        import Probe.ScopeLib
+
+        pure Fee(n: Integer): Integer
+          verify "fee" {
+            (5) == 6
+            (20) == 11
+          }
+        {
+          return Limit(n) + 1;
+        }
+        """;
+
     [Fact]
-    public void AProjectWithHostCode_RunsEveryVariantOnItsOwn_AndIsNotCached()
+    public void AVariant_IsAnalyzedAndRunOverTheModulesThatImportItsModule_AndTheirImports()
+    {
+        var baseline = Baseline(Lib, App, Grade);
+        using var perVariant = new MutationRunner(new PerVariantStage());
+        var expected = Render(perVariant.Run(baseline, Options()));
+
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var actual = Render(runner.Run(baseline, Options()));
+
+        Assert.Equal(expected, actual);
+        // Pinned on its own, not only against the per-variant run, which uses the
+        // same scope: each Limit variant meets its two "limit" rows and App's two
+        // "fee" rows, since Fee calls Limit.
+        Assert.Equal(
+            [
+                "Probe.ScopeLib.Limit|9|3|GuardDeletion|if (n > 10) { … }|(removed)|DistinguishedByRowFailure|4|0|4|True",
+                "Probe.ScopeLib.Limit|9|7|RelationalSwap|>|>=|Indistinguishable|4|0|4|True",
+                "Probe.ScopeApp.Fee|11|10|ArithmeticSwap|+|-|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|9|3|GuardDeletion|if (n < 10) { … }|(removed)|DistinguishedByRowFailure|2|0|2|True",
+                "Probe.BatchGrade.Grade|9|7|RelationalSwap|<|<=|Indistinguishable|2|0|2|True",
+            ],
+            actual);
+        // Lib's variants share App's scope, which holds both; Grade imports neither.
+        Assert.Equal(
+            ["batch Probe.BatchGrade", "batch Probe.ScopeLib,Probe.ScopeApp"],
+            stage.ModuleSets);
+    }
+
+    [Fact]
+    public void AScopeOf_TakesTheImportersOfTheModule_AndEverythingTheyImport()
+    {
+        static ModuleDecl M(string name, params string[] imports) =>
+            new(name, [.. imports.Select(i => new ImportDecl(i, null, [], new SourceLocation(1, 1)))], [], null, new SourceLocation(1, 1));
+        // A <- B <- C -> F, A <- D, E alone.
+        List<ModuleDecl> modules = [M("A"), M("B", "A"), M("C", "B", "F"), M("D", "A"), M("E"), M("F")];
+
+        Assert.Equal([0, 1, 2, 5], MutationScope.IndicesOf(modules, 1));
+        Assert.Equal([0, 1, 2, 3, 5], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([4], MutationScope.IndicesOf(modules, 4));
+        Assert.Equal([0, 1, 2, 5], MutationScope.IndicesOf(modules, 5));
+    }
+
+    [Fact]
+    public void AScopeOf_TakesTheModuleOfAnExternThatGivesAnErrorOfTheScopeUnexpected()
+    {
+        // App imports Lib. Ext imports Lib too, and its Result<Integer, Oops> gives
+        // Lib's Oops its Unexpected case, so analysis of App needs Ext although App
+        // does not import it. Other declares its own Oops, which no extern reaches.
+        List<ModuleDecl> modules =
+        [
+            Parse("""
+                module Probe.CoupledApp
+
+                import Probe.CoupledLib
+                """),
+            Parse("""
+                module Probe.CoupledLib
+
+                error Oops {
+                  Bad
+                }
+                """),
+            Parse("""
+                extern module Probe.CoupledExt
+
+                import Probe.CoupledLib
+
+                public extern Get(n: Integer): Result<Integer, Oops>
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.CoupledOther
+
+                error Oops {
+                  Bad
+                }
+                """),
+        ];
+
+        Assert.Equal([0, 1, 2], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([3], MutationScope.IndicesOf(modules, 3));
+    }
+
+    [Fact]
+    public void AScopeWithHostCode_RunsOverTheWholeSystem()
+    {
+        // Host C# can name any emitted module, so the run set cannot follow imports alone.
+        List<ModuleDecl> modules =
+        [
+            Parse("""
+                extern module Probe.HostWide impl "HostWide.impl.cs"
+
+                public extern Offset(n: Integer): Integer
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.HostWideUser
+
+                import Probe.HostWide
+
+                pure Shift(n: Integer): Integer {
+                  return n;
+                }
+                """),
+            Parse("""
+                module Probe.HostWideOther
+
+                pure Same(n: Integer): Integer {
+                  return n;
+                }
+                """),
+        ];
+
+        Assert.Equal([0, 1], MutationScope.IndicesOf(modules, 1));
+        Assert.Equal([0, 1, 2], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 1)));
+        Assert.Equal([2], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 2)));
+    }
+
+    [Fact]
+    public void ARowOutsideTheScope_DoesNotJudgeTheVariant_ThoughItsSubjectCallsAFunctionOfTheSameName()
+    {
+        // Twin does not import Lib; its Cap calls its own Limit.
+        const string twin = """
+            module Probe.ScopeTwin
+
+            pure Limit(n: Integer): Integer
+              verify "same" {
+                (3) == 3
+              }
+            {
+              return n;
+            }
+
+            pure Cap(n: Integer): Integer
+              verify "cap" {
+                (5) == 5
+                (20) == 20
+              }
+            {
+              return Limit(n);
+            }
+            """;
+        var baseline = Baseline(Lib, twin);
+        using var runner = new MutationRunner(new CountingStage());
+
+        var lib = runner.Run(baseline, Options()).Variants
+            .Where(v => v.Variant.TargetFqn == "Probe.ScopeLib.Limit")
+            .ToList();
+
+        Assert.NotEmpty(lib);
+        // Lib's own two rows are the only judges; Twin's rows counted among Lib's oracle rows before (#1014).
+        Assert.All(lib, v => Assert.Equal(2, v.OracleRowCount + v.DisqualifiedRowCount));
+    }
+
+    [Fact]
+    public void AScopeOf_TakesHostCodeThatNamesTheModule_AsAnImporter()
+    {
+        // Caller's C# calls ScopeLib with no Trulic import; Client reaches ScopeLib through Caller.
+        var directory = Path.Combine(_tempDir, "host-names");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "Caller.impl.cs"), """
+            using Probe.ScopeLib;
+
+            namespace Probe.HostCaller;
+
+            public static partial class HostCallerFunctions
+            {
+                private static partial long Get__Impl(long n) => ScopeLibFunctions.Limit(n);
+            }
+            """);
+        List<ModuleDecl> modules =
+        [
+            Parse("module Probe.ScopeLib"),
+            Parse("""
+                extern module Probe.HostCaller impl "Caller.impl.cs"
+
+                public extern Get(n: Integer): Integer
+                  because "a test double"
+                """),
+            Parse("""
+                module Probe.HostClient
+
+                import Probe.HostCaller
+                """),
+            Parse("module Probe.HostOther"),
+        ];
+        var paths = modules.Select(m => Path.Combine(directory, m.Name + ".trulic")).ToList();
+
+        var hostNames = MutationScope.HostNamesOf(modules, paths);
+
+        Assert.Equal([0], hostNames[1]);
+        Assert.Equal([0], MutationScope.IndicesOf(modules, 0));
+        Assert.Equal([0, 1, 2], MutationScope.IndicesOf(modules, 0, hostNames));
+        Assert.Equal([0, 1, 2, 3], MutationScope.RunIndicesOf(modules, MutationScope.IndicesOf(modules, 0, hostNames)));
+        Assert.Equal([3], MutationScope.IndicesOf(modules, 3, hostNames));
+    }
+
+    [Fact]
+    public void AScope_HoldsADeclaration_ByTheLongestModuleNameThatPrefixesIt()
+    {
+        var scope = new MutationScope(
+            [0], [Parse("module A.B")], ["b.trulic"], ["/b.trulic"], null, [0], ["b.trulic"],
+            new HashSet<string>(StringComparer.Ordinal) { "A.B" },
+            new HashSet<string>(StringComparer.Ordinal) { "A", "A.B.C" });
+
+        Assert.True(scope.Holds("A.B.F"));
+        Assert.True(scope.Holds("A.B.Transitions.Ship"));
+        Assert.False(scope.Holds("A.G"));
+        Assert.False(scope.Holds("A.B.C.F"));
+        Assert.True(scope.Holds("Unknown.F"));
+        Assert.True(scope.Holds(""));
+    }
+
+    private static ModuleDecl Parse(string source)
+    {
+        var (module, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(source);
+        Assert.True(module is not null, string.Join("\n", diagnostics.Select(d => d.Message)));
+        return module!;
+    }
+
+    [Fact]
+    public void AScopeWithHostCode_RunsEachVariantOnItsOwn_AndIsNotCached_AndAnotherScopeIs()
     {
         var directory = Path.Combine(_tempDir, "host");
         Directory.CreateDirectory(directory);
@@ -322,9 +583,28 @@ public sealed class MutationBatchTests : IDisposable
                 private static partial long Offset__Impl(long n) => n + 1;
             }
             """);
+        File.WriteAllText(Path.Combine(directory, "Uses.trulic"), """
+            module Probe.UsesExt
+
+            import Probe.Ext
+
+            pure Shift(n: Integer): Integer
+              rejects ExternFault
+              verify "shift" {
+                (5) == 6
+                (-5) == 0
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return Offset(n);
+            }
+            """);
         var gradePath = Path.Combine(directory, "Grade.trulic");
         File.WriteAllText(gradePath, Grade);
-        var result = MutationBaseline.Run([Path.Combine(directory, "Ext.trulic"), gradePath]);
+        var result = MutationBaseline.Run(
+            [Path.Combine(directory, "Ext.trulic"), Path.Combine(directory, "Uses.trulic"), gradePath]);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
 
         // Host code can keep state across rows, so an outcome can depend on their order.
@@ -336,10 +616,16 @@ public sealed class MutationBatchTests : IDisposable
         using (var runner = new MutationRunner(again))
             runner.Run(result.Value, Options(cacheRoot));
 
-        Assert.True(stage.PerVariantRuns > 0);
-        Assert.Equal(0, stage.BatchRuns);
-        Assert.Equal(stage.Executions, again.Executions);
-        Assert.False(Directory.Exists(Path.Combine(cacheRoot, ".trulic", "mutation-cache")));
+        // A scope with host code runs over the whole system.
+        var hostRuns = stage.ModuleSets.Count(set => set == "run Probe.Ext,Probe.UsesExt,Probe.BatchGrade");
+        Assert.True(hostRuns > 0);
+        Assert.Equal(stage.PerVariantRuns, hostRuns);
+        Assert.True(stage.BatchRuns > 0);
+        Assert.Equal(hostRuns, again.Executions);
+        Assert.Equal(0, again.BatchRuns);
+        Assert.Equal(
+            stage.BatchRuns,
+            Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json").Length);
     }
 
     /// <summary>A batch that holds every variant run until released.</summary>
@@ -359,7 +645,7 @@ public sealed class MutationBatchTests : IDisposable
             throw new InvalidOperationException("Every variant belongs to the batch.");
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,
@@ -474,12 +760,12 @@ public sealed class MutationBatchTests : IDisposable
         // Invariant mode cannot be switched inside one process; the identity stands for it.
         var modules = Baseline(Grade).Modules;
         (string, string)[] selected = [("Probe.BatchGrade.Grade", "graded")];
-        var icu = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!;
-        var invariant = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "i")!;
+        var icu = MutationOutcomeCache.ForRoot(_tempDir, "\u0131");
+        var invariant = MutationOutcomeCache.ForRoot(_tempDir, "i");
 
         Assert.Equal(
             icu.Key(modules, "Probe.BatchGrade.Grade", selected),
-            MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!.Key(modules, "Probe.BatchGrade.Grade", selected));
+            MutationOutcomeCache.ForRoot(_tempDir, "\u0131").Key(modules, "Probe.BatchGrade.Grade", selected));
         Assert.NotEqual(
             icu.Key(modules, "Probe.BatchGrade.Grade", selected),
             invariant.Key(modules, "Probe.BatchGrade.Grade", selected));
@@ -490,7 +776,7 @@ public sealed class MutationBatchTests : IDisposable
     public void AMissingTarget_HasNoOutcomeCacheKey()
     {
         var baseline = Baseline(Grade);
-        var cache = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false)!;
+        var cache = MutationOutcomeCache.ForRoot(_tempDir);
 
         Assert.Null(cache.Key(baseline.Modules, "Probe.BatchGrade.Unknown", []));
     }
@@ -622,7 +908,7 @@ public sealed class MutationBatchTests : IDisposable
             throw new InvalidOperationException("Every variant belongs to the batch.");
 
         public IVariantBatch Prepare(
-            MutationBaseline baseline,
+            MutationScope scope,
             Trulic.Compiler.Config.TrulicProjectConfig? config,
             MetadataReference[] references,
             IReadOnlyList<VariantBatchRequest> requests,

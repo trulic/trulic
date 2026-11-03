@@ -22,9 +22,9 @@ namespace Trulic.Verification.Mutation;
 /// builds, the process's globalization (<see cref="GlobalizationIdentity"/>),
 /// the transitive Logic Hash of the mutated declaration, the selected
 /// rows, and <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's
-/// subject. A project with extern host C# is not cached: host code can keep
-/// state across rows, so an outcome can depend on what no key holds, such as
-/// the order the rows run in. It inherits every limit of the Logic Hash name
+/// subject. The runner keys no variant whose <see cref="MutationScope"/> holds
+/// extern host C#: host code can keep state across rows, so an outcome can
+/// depend on what no key holds, such as the order the rows run in. It inherits every limit of the Logic Hash name
 /// closure the proof cache (ADR-0002) also relies on.
 /// </summary>
 internal sealed class MutationOutcomeCache
@@ -49,20 +49,16 @@ internal sealed class MutationOutcomeCache
     /// <summary>The directory entries live in.</summary>
     public string CacheDirectory => _directory;
 
-    /// <summary>
-    /// Open the cache under <paramref name="rootDir"/> for one run, or null
-    /// when the project has extern host C# (<paramref name="hasHostCode"/>).
-    /// </summary>
-    public static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode) =>
-        ForRoot(rootDir, hasHostCode, GlobalizationIdentity());
+    /// <summary>Open the cache under <paramref name="rootDir"/> for one run.</summary>
+    public static MutationOutcomeCache ForRoot(string rootDir) =>
+        ForRoot(rootDir, GlobalizationIdentity());
 
-    /// <summary>As <see cref="ForRoot(string, bool)"/>, with the globalization
+    /// <summary>As <see cref="ForRoot(string)"/>, with the globalization
     /// identity given, so a test can stand for another process.</summary>
-    internal static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode, string globalization)
+    internal static MutationOutcomeCache ForRoot(string rootDir, string globalization)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(globalization);
-        if (hasHostCode) return null;
         var environment = new StringBuilder()
             .Append(Version).Append('\0')
             .Append(TrulicVersion.ProofCacheKey).Append('\0')

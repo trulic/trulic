@@ -101,7 +101,7 @@ public class CallerRowGatingTests
     public async Task AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneRunsAgain()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var lib = Parse(Lib);
         var app = Parse(App);
         coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
@@ -137,7 +137,7 @@ public class CallerRowGatingTests
     public async Task AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var lib = Parse(Lib);
         var app = Parse(App);
         coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
@@ -146,8 +146,9 @@ public class CallerRowGatingTests
         await WaitUntilAsync(() => Owed(coordinator).Length == 2);
         await coordinator.OnDocumentClosedAsync("app.trulic");
 
-        var editedText = Lib.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
-        Assert.NotEqual(Lib, editedText);
+        var originalText = Lib.ReplaceLineEndings("\n");
+        var editedText = originalText.Replace("return n;\n}\n\npure Other", "return n + 0;\n}\n\npure Other", System.StringComparison.Ordinal);
+        Assert.NotEqual(originalText, editedText);
         var edited = Parse(editedText);
         await coordinator.OnDocumentChangedAsync("lib.trulic", edited);
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [edited, app];
@@ -161,7 +162,7 @@ public class CallerRowGatingTests
     {
         var publisher = new RecordingPublisher();
         var refreshed = new ConcurrentQueue<string>();
-        using var coordinator = new LiveVerificationCoordinator(publisher, onResultsChanged: refreshed.Enqueue);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null, onResultsChanged: refreshed.Enqueue);
         var lib = Parse(Lib);
         var app = Parse(App);
         coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
@@ -187,7 +188,7 @@ public class CallerRowGatingTests
     public async Task ThePublishesOverTheSameText_AskZ3ForTheRowsOnce()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var lib = Parse(Lib);
         var app = Parse(App);
         coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
@@ -250,7 +251,7 @@ public class CallerRowGatingTests
     public async Task ATransitionsRow_CreditsTheHelperItsGuardCalls()
     {
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
         var door = Parse(Guarded);
         coordinator.Initialize([("lib.trulic", door)]);
         await coordinator.OnDocumentChangedAsync("lib.trulic", door);

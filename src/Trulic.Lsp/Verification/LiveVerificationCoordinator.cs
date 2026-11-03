@@ -70,12 +70,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private readonly Dictionary<string, (ulong Hash, Dictionary<OutcomeKey, RowSuggestion.Suggested?> Rows)> _suggestions =
         new(StringComparer.Ordinal);
     private int _suggestionSolves;
-    // The (target, hash) pairs of closed files' stale reports already run
-    // again over the workspace text (review N15), so each runs once per text.
-    private readonly HashSet<(string Target, ulong Hash)> _closedRuns = [];
-    // Cancels those runs when the coordinator is disposed.
-    private readonly CancellationTokenSource _shutdown = new();
+    private sealed class ClosedRun(ulong hash)
+    {
+        internal ulong Hash { get; } = hash;
+        internal CancellationTokenSource Cancellation { get; } = new();
+        internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+    private readonly Dictionary<string, ClosedRun> _closedRuns = new(StringComparer.Ordinal);
+    private readonly HashSet<ClosedRun> _pendingClosedRuns = [];
+    private List<ModuleDecl> _closedClosure = [];
+    private IReadOnlyDictionary<string, ulong> _closedHashes = new Dictionary<string, ulong>();
+    internal Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? ClosedDriverFactory { get; set; }
     private int _disposed;
+
+    internal Task ClosedRunsIdle
+    {
+        get { lock (_gate) return Task.WhenAll(_pendingClosedRuns.Select(r => r.Completion.Task)); }
+    }
 
     /// <summary>How many times the obligation asked Z3 for rows: once per
     /// text whose untaken outcomes it had not asked about.</summary>
@@ -111,11 +122,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// </param>
     public LiveVerificationCoordinator(
         ILiveDecorationPublisher publisher,
+        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities,
         int? maxParallelSmt = null,
         Action<string>? onResultsChanged = null,
         string? cacheRoot = null,
-        bool collectProofEvidence = false,
-        Func<Trulic.Compiler.Config.TrulicProjectConfig?>? configuredSeverities = null)
+        bool collectProofEvidence = false)
     {
         _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _maxParallelSmt = maxParallelSmt;
@@ -236,6 +247,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(modules);
         lock (_gate)
         {
+            CancelClosedRunsLocked();
             foreach (var (filePath, module) in modules)
                 _modules[filePath] = module;
             EnsurePoolLocked();
@@ -259,6 +271,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         IReadOnlyList<(string, ModuleDecl)> snapshot;
         lock (_gate)
         {
+            CancelClosedRunsLocked();
             _modules[filePath] = module;
             pool = EnsurePoolLocked();
             snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -292,6 +305,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
             _deadOutcomesByFile.Remove(filePath);
+            CancelClosedRunsLocked();
             _modules.Remove(filePath);
             pool = _pool;
             remaining = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -400,6 +414,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool decorationsPruned;
         bool repositioned;
         bool runningPending;
+        bool deadOutcomesPruned;
         lock (_gate)
         {
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
@@ -411,10 +426,37 @@ public sealed class LiveVerificationCoordinator : IDisposable
             repositioned = RepositionDecorationsLocked(filePath, currentEntries);
             runningPending = _decorationsByFile.TryGetValue(filePath, out var map)
                 && map.Values.Any(d => d.State == LiveDecorationState.Running);
+            deadOutcomesPruned = PruneDeadOutcomesLocked(filePath, currentEntries);
         }
 
-        if (resultsPruned || decorationsPruned || repositioned || runningPending)
+        // A dead-outcome report whose entry is gone or was re-hashed is
+        // dropped here, and the file is republished: a function whose only
+        // entry was its DeadOutcomes one prunes no result and no decoration,
+        // and the publish on the edit ran before the driver dropped the
+        // entry, so it kept the TRULIC3022 (Copilot r4441173439).
+        if (resultsPruned || decorationsPruned || repositioned || runningPending || deadOutcomesPruned)
             PublishFile(filePath);
+    }
+
+    /// <summary>Drops the reports of <paramref name="filePath"/> that
+    /// <see cref="CurrentDeadOutcomes"/> no longer shows: their entry is gone
+    /// or carries another hash. True when one was dropped.</summary>
+    private bool PruneDeadOutcomesLocked(string filePath, IReadOnlyList<EntryDescriptor> currentEntries)
+    {
+        if (!_deadOutcomesByFile.TryGetValue(filePath, out var byTarget)) return false;
+        var current = currentEntries
+            .Where(e => e.Kind == EntryKind.DeadOutcomes && string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
+            .Select(e => (e.Name, e.TargetFunction, e.LogicHash))
+            .ToHashSet();
+        var stale = byTarget
+            .Where(kv => !current.Contains((kv.Value.EntryName, kv.Value.TargetFunction, kv.Value.LogicHash)))
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var target in stale)
+            byTarget.Remove(target);
+        if (byTarget.Count == 0)
+            _deadOutcomesByFile.Remove(filePath);
+        return stale.Count > 0;
     }
 
     private bool RepositionDecorationsLocked(
@@ -555,7 +597,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
             {
                 var tokens = new HashSet<string>(StringComparer.Ordinal);
                 Trulic.Compiler.Analysis.LogicHasher.CollectNameTokens(block, tokens);
-                starts.TryAdd($"{module.Name}.{name}", [.. tokens.SelectMany(t => bySimpleName[t])]);
+                // A function of the same name is one entry with the block
+                // (review B8): its rows' target is theirs too.
+                var key = $"{module.Name}.{name}";
+                IEnumerable<string> names = [.. tokens.SelectMany(t => bySimpleName[t])];
+                starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
             }
         }
         var callers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -703,71 +749,83 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 : f.Diagnostic)];
     }
 
-    /// <summary>
-    /// Run again, over the workspace text in <paramref name="closure"/>, the
-    /// dead-outcome entries of the closed files' reports in
-    /// <paramref name="stale"/> (review N15). A closed file's entries leave
-    /// the driver, so once its text or what it calls changes, its report is
-    /// never answered again there, and every function its rows can run
-    /// waited for it for the rest of the session. Each (target, hash) runs
-    /// once, on a driver of its own off the publish path; the reports it
-    /// answers are recorded as a closed file's, and the files whose
-    /// functions they credit publish again. An open file's stale report is
-    /// the driver's to answer, and a target the closure no longer has is gone.
-    /// </summary>
+    /// <summary>Refresh closed reports with one current run per target.</summary>
     private void RunClosedAgain(
         List<ModuleDecl> closure, List<DeadOutcomeReport> stale, IReadOnlyDictionary<string, ulong> hashes)
     {
-        if (stale.Count == 0) return;
-        var wanted = new HashSet<(string Target, ulong Hash, string File)>();
-        var paths = new Dictionary<string, string>(StringComparer.Ordinal);
-        CancellationToken token;
         lock (_gate)
         {
             if (_disposed != 0) return;
-            token = _shutdown.Token;
+            _closedClosure = closure;
+            _closedHashes = hashes;
+            foreach (var (target, active) in _closedRuns.ToArray())
+                if (!hashes.TryGetValue(target, out var hash) || hash != active.Hash)
+                {
+                    active.Cancellation.Cancel();
+                    _closedRuns.Remove(target);
+                }
+            var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var report in stale)
+            {
+                var dot = report.TargetFunction.LastIndexOf('.');
+                if (dot > 0) paths.TryAdd(report.TargetFunction[..dot], report.SourceFile);
+            }
+            foreach (var (file, module) in _modules) paths[module.Name] = file;
+            var modules = closure.Select((m, i) => (paths.GetValueOrDefault(m.Name) ?? $"closure-{i}.trulic", m)).ToList();
             foreach (var report in stale)
             {
                 if (_modules.ContainsKey(report.SourceFile)
                     || !hashes.TryGetValue(report.TargetFunction, out var hash)
-                    || !_closedRuns.Add((report.TargetFunction, hash)))
-                    continue;
-                wanted.Add((report.TargetFunction, hash, report.SourceFile));
-                var dot = report.TargetFunction.LastIndexOf('.');
-                if (dot > 0) paths.TryAdd(report.TargetFunction[..dot], report.SourceFile);
+                    || _closedRuns.ContainsKey(report.TargetFunction)) continue;
+                var active = new ClosedRun(hash);
+                _closedRuns[report.TargetFunction] = active;
+                _pendingClosedRuns.Add(active);
+                _ = Task.Run(() => ExecuteClosed(modules, report, active));
             }
-            foreach (var (file, module) in _modules)
-                paths.TryAdd(module.Name, file);
         }
-        if (wanted.Count == 0) return;
-        // Every module at its own path, so each entry names the file its
-        // report belongs to; one no report or tab names gets a path of its own.
-        var modules = closure
-            .Select((module, i) => (paths.GetValueOrDefault(module.Name) ?? $"closure-{i}.trulic", module))
-            .ToList();
-        _ = Task.Run(() =>
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The using declaration disposes the injected or default driver after execution.")]
+    private void ExecuteClosed(List<(string, ModuleDecl)> modules, DeadOutcomeReport requested, ClosedRun active)
+    {
+        try
         {
-            try
-            {
-                using var driver = IncrementalDriver.Create(
-                    modules, cacheRoot: _cacheRoot, configuredSeverities: _configuredSeverities);
-                var entries = driver.ListEntries()
-                    .Where(e => e.Kind == EntryKind.DeadOutcomes && wanted.Contains((e.TargetFunction, e.LogicHash, e.SourceFile)))
-                    .ToList();
-                if (entries.Count == 0) return;
-                var run = driver.ExecuteEntries(entries, token);
-                RecordDeadOutcomes(run.DeadOutcomes, open: false);
-            }
-            catch (OperationCanceledException)
-            {
-                // Disposed meanwhile.
-            }
-#pragma warning disable CA1031 // A run that fails leaves the callee waiting, as before; `trulic compile` judges it.
-            catch (Exception)
-            {
-            }
+            var token = active.Cancellation.Token;
+            token.ThrowIfCancellationRequested();
+            using var driver = ClosedDriverFactory?.Invoke(modules) ?? IncrementalDriver.Create(
+                modules, cacheRoot: _cacheRoot, configuredSeverities: _configuredSeverities);
+            token.ThrowIfCancellationRequested();
+            var entries = driver.ListEntries().Where(e => e.Kind == EntryKind.DeadOutcomes
+                && e.TargetFunction == requested.TargetFunction && e.LogicHash == active.Hash
+                && e.SourceFile == requested.SourceFile).ToList();
+            if (entries.Count == 0) return;
+            var run = driver.ExecuteEntries(entries, token);
+            RecordDeadOutcomes(run.DeadOutcomes.Where(r => r.TargetFunction == requested.TargetFunction).ToList(),
+                open: false, owner: active);
+        }
+        catch (OperationCanceledException) { }
+#pragma warning disable CA1031 // Failed background refreshes remain eligible on the next diagnostics request.
+        catch (Exception) { }
 #pragma warning restore CA1031
-        }, token);
+        finally
+        {
+            lock (_gate)
+            {
+                if (_closedRuns.GetValueOrDefault(requested.TargetFunction) == active)
+                    _closedRuns.Remove(requested.TargetFunction);
+                active.Cancellation.Dispose();
+                _pendingClosedRuns.Remove(active);
+                active.Completion.TrySetResult();
+            }
+        }
+    }
+
+    private void CancelClosedRunsLocked()
+    {
+        foreach (var active in _closedRuns.Values) active.Cancellation.Cancel();
+        _closedRuns.Clear();
+        _closedClosure = [];
+        _closedHashes = new Dictionary<string, ulong>();
     }
 
     /// <summary>The rows for <paramref name="asked"/>: those named before for
@@ -840,7 +898,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// workspace text (<see cref="RunClosedAgain"/>): each is kept only while
     /// its file is still open, or still closed, as it was run.
     /// </summary>
-    private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open)
+    private void RecordDeadOutcomes(IReadOnlyList<DeadOutcomeReport> reports, bool open, ClosedRun? owner = null)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
         lock (_gate)
@@ -853,6 +911,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 // its shard, and one opened meanwhile nothing from a run
                 // over the workspace text.
                 if (_modules.ContainsKey(report.SourceFile) != open) continue;
+                if (!open)
+                {
+                    if (owner is null || owner.Cancellation.IsCancellationRequested
+                        || _closedRuns.GetValueOrDefault(report.TargetFunction) != owner) continue;
+                    var currentModules = _closedClosure.ToDictionary(m => m.Name, StringComparer.Ordinal);
+                    foreach (var module in _modules.Values) currentModules[module.Name] = module;
+                    var currentHashes = IncrementalDriver.DeadOutcomeHashes(currentModules.Values.ToList());
+                    if (!_closedHashes.TryGetValue(report.TargetFunction, out var expected)
+                        || expected != report.LogicHash
+                        || !currentHashes.TryGetValue(report.TargetFunction, out var hash)
+                        || hash != report.LogicHash) continue;
+                }
                 if (!_deadOutcomesByFile.TryGetValue(report.SourceFile, out var byTarget))
                     _deadOutcomesByFile[report.SourceFile] = byTarget = new(StringComparer.Ordinal);
                 if (byTarget.TryGetValue(report.TargetFunction, out var previous))
@@ -983,12 +1053,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _shutdown.Cancel();
+        DriverPool? pool;
+        Task[] pending;
         lock (_gate)
         {
-            _pool?.Dispose();
+            CancelClosedRunsLocked();
+            pending = _pendingClosedRuns.Select(r => r.Completion.Task).ToArray();
+            pool = _pool;
             _pool = null;
-            _shutdown.Dispose();
         }
+        pool?.Dispose();
+#pragma warning disable VSTHRD002 // Synchronous IDisposable drains outside the coordinator lock.
+        Task.WaitAll(pending);
+#pragma warning restore VSTHRD002
     }
 }

@@ -340,6 +340,7 @@ public static class LedgerTransitions
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>; the first rejection is the result.</summary>
     public static global::Trulic.Runtime.Result<Ledger, LedgerError> Replay(Ledger state, global::System.Collections.Generic.IEnumerable<global::Snapshot.RejectingReadModels.LedgerEvent> events)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.ReplayBegins();
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         Ledger __state = state;
         foreach (global::Snapshot.RejectingReadModels.LedgerEvent __event in events)

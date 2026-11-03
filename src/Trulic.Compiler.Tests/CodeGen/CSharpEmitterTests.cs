@@ -1360,6 +1360,42 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void AnExtern_InjectsUnexpected_IntoNoErrorThatOnlySharesItsName()
+    {
+        // #1014: Lib.Ext's Result<_, SharedError> resolves to Lib.Errors.SharedError.
+        // App declares an error of the same name and imports neither module, so its
+        // SharedError must not gain the variant.
+        var errors = TrulicParser.Parse("""
+            module Lib.Errors
+
+            error SharedError {
+              Bad(Reason: String)
+            }
+            """);
+        var ext = TrulicParser.Parse("""
+            extern module Lib.Ext impl "Ext.impl.cs"
+
+            import Lib.Errors
+
+            public extern Decode(text: String): Result<Bytes, SharedError>
+            """);
+        var app = TrulicParser.Parse("""
+            module App.Errors
+
+            error SharedError {
+              Other
+            }
+            """);
+
+        var output = string.Join("\n",
+            CSharpEmitter.Emit(app, allModules: [errors, ext, app]).Select(o => o.SourceText));
+
+        Assert.DoesNotContain("Unexpected", output);
+        Assert.Contains("public static SharedError Unexpected(", string.Join("\n",
+            CSharpEmitter.Emit(errors, allModules: [errors, ext, app]).Select(o => o.SourceText)));
+    }
+
+    [Fact]
     public void TransitionRejection_InjectsNothingIntoTheRejectedUnion()
     {
         // #744: a block's refusal lives in its own channel. The union a

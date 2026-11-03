@@ -58,7 +58,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
         var publisher = new RecordingPublisher();
-        using var coordinator = new LiveVerificationCoordinator(publisher);
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
@@ -82,7 +82,7 @@ public class DeadOutcomeLiveTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
@@ -115,7 +115,7 @@ public class DeadOutcomeLiveTests
         // nothing is published for it, greyed or not.
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
@@ -145,7 +145,7 @@ public class DeadOutcomeLiveTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
@@ -158,12 +158,68 @@ public class DeadOutcomeLiveTests
             d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
     }
 
+    // DeadElse with no rows: the function's only entry is its DeadOutcomes
+    // one, under a project that lowers TRULIC3001.
+    private const string RowlessDeadElse = """
+        module M
+
+        pure Sign(n: Integer): Integer {
+            if (n < 0) {
+                return -1;
+            } else {
+                if (n >= 0) {
+                    return 1;
+                } else {
+                    return 0;
+                }
+            }
+        }
+
+        """;
+
+    [Fact]
+    public async Task DeletingAFunctionWhoseOnlyEntryIsItsDeadOutcomes_RepublishesTheFileWithoutIt()
+    {
+        // Copilot r4441173439: deleting `Sign` left the file no entry, so the
+        // reconcile pruned no result and no decoration, and nothing
+        // republished. The server's publish on the edit runs before the
+        // driver drops the entry, so the editor kept the TRULIC3022 the file
+        // no longer holds. Each publish here is what the server sends: the
+        // merged set as of that moment.
+        var workspace = new TrulicWorkspace();
+        var lowered = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+            {
+                [DiagnosticCodes.MissingHappyPathVerification] = Trulic.Compiler.Config.ConfigSeverityOverride.Warning,
+            },
+        };
+        workspace.ProjectConfig = lowered;
+        workspace.OpenDocument(Uri, RowlessDeadElse);
+        var published = new ConcurrentQueue<string>();
+        LiveVerificationCoordinator? live = null;
+        void Publish() => published.Enqueue(string.Join(",",
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, live, Uri).Select(d => $"{d.Code?.String} {d.Severity}")));
+        using var coordinator = new LiveVerificationCoordinator(
+            new RecordingPublisher(), onResultsChanged: _ => Publish(), configuredSeverities: () => lowered);
+        live = coordinator;
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
+
+        workspace.UpdateDocument(Uri, "module M\n");
+        Publish(); // the server's publish on the edit, before the driver hears of it
+        Assert.Equal("TRULIC3022 Error", published.Last());
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
+
+        Assert.Equal("", published.Last());
+    }
+
     [Fact]
     public async Task QuickFix_RemovesTheDeadElse_AsCompileFixDoes()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
@@ -198,7 +254,7 @@ public class DeadOutcomeLiveTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
 
@@ -214,7 +270,7 @@ public class DeadOutcomeLiveTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
@@ -234,7 +290,7 @@ public class DeadOutcomeLiveTests
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, DeadElse);
-        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentModule(Uri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(Uri).Count > 0);
         Assert.Single(await DeadOutcomeActionsAsync(workspace, coordinator));
@@ -285,7 +341,7 @@ public class DeadOutcomeLiveTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(LibUri, Lib);
         workspace.OpenDocument(AppUri, App);
-        var coordinator = new LiveVerificationCoordinator(new RecordingPublisher());
+        var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
         await coordinator.OnDocumentChangedAsync(LibUri, workspace.GetDocumentModule(LibUri)!);
         await coordinator.OnDocumentChangedAsync(AppUri, workspace.GetDocumentModule(AppUri)!);
         await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(AppUri).Count > 0);

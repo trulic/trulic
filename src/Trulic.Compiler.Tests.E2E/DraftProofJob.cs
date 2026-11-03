@@ -281,6 +281,8 @@ internal static class DraftProofJob
                 "packaging metadata; it reaches no runner"),
             ["RootNamespace"] = Dismissed(
                 "the default namespace for new files; it renames no compiled type"),
+            ["ServerGarbageCollection"] = Dismissed(
+                "which garbage collector the runtime uses; it selects no test and stops no runner"),
             ["SymbolPackageFormat"] = Dismissed(
                 "the symbol package's format"),
             ["TargetFramework"] = Dismissed(

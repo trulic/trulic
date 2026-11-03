@@ -370,6 +370,7 @@ public class UnionTransitionsExecutionTests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.Empty(HostInference.Violations(compilation));
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "union transitions");
         return Assembly.Load(pe.ToArray());

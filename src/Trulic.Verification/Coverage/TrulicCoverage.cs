@@ -418,17 +418,13 @@ public static class TrulicCoverage
         // counted per row rather than smeared across the function. A row runs
         // its own target and every function its subject called, and credits
         // each (#1278 D): a row counts wherever its subject runs. The records
-        // cover the row's input and expected side too, so only the calls
-        // inside the subject call's span of the path credit (review B2, B4).
-        var functions = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var module in modules)
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-                functions.Add($"{module.Name}.{fn.Name}");
+        // cover the row's input and expected side too, so only the calls the
+        // row's run marked as its subject's credit (review B2, B4, B6).
         var rowsByTarget = new Dictionary<string, List<(RowOutcomes Row, bool[] Credited)>>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
             if (!RowOutcomes.Ran(row.Row)) continue;
-            var credited = SubjectCalls(row.Row, functions.Contains(row.Row.TargetFunction));
+            var credited = SubjectCalls(row.Row);
             var ran = new HashSet<string>(StringComparer.Ordinal) { row.Row.TargetFunction };
             var calls = row.Row.Calls ?? [];
             for (var i = 0; i < calls.Count; i++)
@@ -513,55 +509,23 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// Which of <paramref name="row"/>'s recorded calls its subject made
-    /// (review B4): a call of the row's function that no earlier call holds
-    /// (the call the row makes; one its expected side makes runs the subject
-    /// too), and every call inside such a call's span of the path. A call
-    /// the input or expected side makes runs outside it and credits nothing.
-    /// Calls are recorded in the order they began, so a later call is inside
-    /// an earlier one when it began before that one's span ended and ended
-    /// within it. A call with no steps that begins where the subject's span
-    /// ends is read as inside: it took no outcome, only lines. A row whose
-    /// subject is no function (a transition's) records no call of it, so
-    /// every call it made is read as the subject's.
+    /// Which of <paramref name="row"/>'s recorded calls its subject made: those
+    /// inside the span its run marked (<see cref="VerificationResult.Subject"/>,
+    /// review B6). A function row's span is its call of the function and the
+    /// calls that call made; a transition row's is the calls the transition's
+    /// guards and updates made. A call the row's input or expected side makes
+    /// lies outside, and credits nothing, whatever function it calls. A row
+    /// whose run marked no span credits no call.
     /// </summary>
-    internal static bool[] SubjectCalls(VerificationResult row, bool subjectIsFunction)
+    internal static bool[] SubjectCalls(VerificationResult row)
     {
         var calls = row.Calls ?? [];
         var credited = new bool[calls.Count];
-        if (!subjectIsFunction)
-        {
-            Array.Fill(credited, true);
-            return credited;
-        }
-        var subjects = new List<CallRecord>();
-        for (var j = 0; j < calls.Count; j++)
-        {
-            var call = calls[j];
-            var heldByEarlier = false;
-            for (var i = 0; i < j && !heldByEarlier; i++)
-                heldByEarlier = Holds(calls[i], call, strict: true);
-            if (!heldByEarlier && string.Equals(call.Function, row.TargetFunction, StringComparison.Ordinal))
-            {
-                subjects.Add(call);
-                credited[j] = true;
-            }
-            else if (subjects.Exists(subject => Holds(subject, call, strict: false)))
-            {
-                credited[j] = true;
-            }
-        }
+        if (row.Subject is { } span)
+            for (var i = Math.Max(span.From, 0); i < Math.Min(span.To, calls.Count); i++)
+                credited[i] = true;
         return credited;
     }
-
-    /// <summary>Whether <paramref name="inner"/>, recorded after
-    /// <paramref name="outer"/>, ran inside it: it began before
-    /// <paramref name="outer"/>'s span of the path ended and ended within it.
-    /// Strict reads a step-less call at the end of the span as outside.</summary>
-    internal static bool Holds(CallRecord outer, CallRecord inner, bool strict) =>
-        outer.PathFrom <= inner.PathFrom
-        && inner.PathTo <= outer.PathTo
-        && (inner.PathFrom < outer.PathTo || (!strict && inner.PathFrom == inner.PathTo));
 
     /// <summary>
     /// What one verify row ran of its target, read from its body-entry

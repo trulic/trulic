@@ -31,32 +31,106 @@ internal static class ExternContracts
         return func.ReturnType;
     }
 
-    internal static bool InjectsUnexpectedVariant(FunctionDecl func, string errorTypeName) =>
-        func.Kind == FunctionKind.Extern
-        && TryGetExternResultErrorType(func, out var errorType)
-        && string.Equals(errorType.Name, errorTypeName, StringComparison.Ordinal);
+    /// <summary>
+    /// The error declaration, as (declaring module, name), that the
+    /// <c>Result&lt;T, E&gt;</c> of the extern <paramref name="func"/> in
+    /// <paramref name="externModule"/> names, resolved from that module as its
+    /// own code resolves <c>E</c>: its own error of that name first, then an
+    /// error of an import that the import reaches (its type list, when it has
+    /// one), and a qualified <c>Q.E</c> through the import that
+    /// <c>Q</c> names (<see cref="ImportBindings.QualifiersOf"/>). Null when
+    /// <paramref name="func"/> is no extern with a <c>Result</c>, or when
+    /// <c>E</c> names no error the module reaches. The extern injects
+    /// <c>Unexpected</c> into that one declaration and into no other error
+    /// that shares its name (#1014).
+    /// </summary>
+    internal static (string Module, string Name)? InjectedError(
+        ModuleDecl externModule, FunctionDecl func, Func<string, ModuleDecl?> moduleByName)
+    {
+        if (externModule is null) throw new ArgumentNullException(nameof(externModule));
+        if (func is null) throw new ArgumentNullException(nameof(func));
+        if (moduleByName is null) throw new ArgumentNullException(nameof(moduleByName));
+        if (func.Kind != FunctionKind.Extern || !TryGetExternResultTypeArgs(func, out _, out var errorType))
+            return null;
 
+        var spelling = errorType.Name;
+        var split = spelling.LastIndexOf('.');
+        var name = split < 0 ? spelling : spelling[(split + 1)..];
+        var qualifier = split < 0 ? null : spelling[..split];
+        static bool DeclaresError(ModuleDecl module, string name) =>
+            module.Declarations.Any(d => d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal));
+
+        if (qualifier is null && DeclaresError(externModule, name))
+            return (externModule.Name, name);
+        foreach (var import in externModule.Imports)
+        {
+            if (qualifier is null
+                ? import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal)
+                : !ImportBindings.QualifiersOf(import).Contains(qualifier, StringComparer.Ordinal))
+                continue;
+            if (moduleByName(import.ModulePath) is { } source && DeclaresError(source, name))
+                return (source.Name, name);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every error declaration some extern of <paramref name="modules"/>
+    /// injects <c>Unexpected</c> into (<see cref="InjectedError"/>), with
+    /// imports resolved within <paramref name="modules"/>.
+    /// </summary>
+    internal static HashSet<(string Module, string Name)> InjectedErrors(IEnumerable<ModuleDecl> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var list = modules as IReadOnlyList<ModuleDecl> ?? modules.ToList();
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var module in list)
+            if (!byName.ContainsKey(module.Name))
+                byName[module.Name] = module;
+        var injected = new HashSet<(string, string)>();
+        foreach (var module in list)
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+                if (InjectedError(module, func, n => byName.TryGetValue(n, out var found) ? found : null) is { } target)
+                    injected.Add(target);
+        return injected;
+    }
+
+    /// <summary>
+    /// The variants of the error <paramref name="errorTypeName"/> declared in
+    /// <paramref name="declaringModule"/>: its <paramref name="declaredVariants"/>,
+    /// plus <c>Unexpected</c> when an extern injects it
+    /// (<paramref name="injected"/>, from <see cref="InjectedErrors"/>).
+    /// </summary>
     internal static IReadOnlyList<UnionVariant> GetEffectiveErrorVariants(
+        string declaringModule,
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
-        IEnumerable<FunctionDecl> functions)
+        HashSet<(string Module, string Name)> injected)
     {
         var variants = declaredVariants.ToList();
-        if (HasUnexpectedVariant(errorTypeName, functions)
+        if (HasUnexpectedVariant(declaringModule, errorTypeName, injected)
             && !variants.Any(v => string.Equals(v.Name, "Unexpected", StringComparison.Ordinal)))
             variants.Add(BuildUnexpectedVariant());
         return variants;
     }
 
     internal static HashSet<string> GetEffectiveErrorVariantNames(
+        string declaringModule,
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
-        IEnumerable<FunctionDecl> functions) =>
-        [.. GetEffectiveErrorVariants(errorTypeName, declaredVariants, functions).Select(v => v.Name)];
+        HashSet<(string Module, string Name)> injected) =>
+        [.. GetEffectiveErrorVariants(declaringModule, errorTypeName, declaredVariants, injected).Select(v => v.Name)];
 
-    internal static bool HasUnexpectedVariant(string errorTypeName, IEnumerable<FunctionDecl> functions) =>
-        string.Equals(errorTypeName, ExternFaultType.Name, StringComparison.Ordinal)
-        || functions.Any(func => InjectsUnexpectedVariant(func, errorTypeName));
+    /// <summary>Whether the error <paramref name="errorTypeName"/> of
+    /// <paramref name="declaringModule"/> carries <c>Unexpected</c>: the
+    /// built-in <c>ExternFault</c> always does.</summary>
+    internal static bool HasUnexpectedVariant(
+        string declaringModule, string errorTypeName, HashSet<(string Module, string Name)> injected)
+    {
+        if (injected is null) throw new ArgumentNullException(nameof(injected));
+        return string.Equals(errorTypeName, ExternFaultType.Name, StringComparison.Ordinal)
+            || injected.Contains((declaringModule, errorTypeName));
+    }
 
     internal static bool TryGetExternResultErrorType(FunctionDecl func, out TypeRef errorType)
     {

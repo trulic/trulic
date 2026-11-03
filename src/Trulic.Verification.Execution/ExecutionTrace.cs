@@ -63,6 +63,10 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// call no exit names. The call's own outcomes are the steps in
 /// [<paramref name="PathFrom"/>, <paramref name="PathTo"/>), so a row that
 /// calls a function twice tells each call's path from the other's.</param>
+/// <param name="Parent">The index in the row's
+/// <see cref="VerificationResult.Calls"/> of the call that was open when this
+/// one began, the call that made it; -1 for a call the row made itself
+/// (review B6, B7).</param>
 public sealed record CallRecord(
     string Function,
     IReadOnlyList<string> Arguments,
@@ -73,7 +77,19 @@ public sealed record CallRecord(
     Trulic.Runtime.Verification.CallExit? Exit,
     string? Result,
     int PathFrom,
-    int PathTo);
+    int PathTo,
+    int Parent = -1);
+
+/// <summary>
+/// The calls a verify row's subject made (review B6): the indices
+/// [<paramref name="From"/>, <paramref name="To"/>) of the row's
+/// <see cref="VerificationResult.Calls"/>. A function row's span begins with
+/// its call of the function and holds the calls that call made; a transition
+/// row's holds the calls the transition's guards and updates made, and is
+/// empty when they made none. The calls the row's input and expected sides
+/// make lie outside it. The row's run records the span; nothing infers it.
+/// </summary>
+public sealed record CallSpan(int From, int To);
 
 /// <summary>
 /// One capability a contextual call ran with (#1281): its name, as the

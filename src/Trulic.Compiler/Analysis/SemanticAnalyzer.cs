@@ -191,9 +191,11 @@ public sealed class SemanticAnalyzer
 
         // Phase 1: build a symbol table per module
         var tables = new Dictionary<string, SymbolTable>();
+        var injectedErrors = ExternContracts.InjectedErrors(modules);
         foreach (var module in modules)
         {
             var table = new SymbolTable(module.Name);
+            table.ShareInjectedErrors(injectedErrors);
             table.Register(module);
             tables[module.Name] = table;
             AddModuleDiagnostics(module.Name, table.Diagnostics);

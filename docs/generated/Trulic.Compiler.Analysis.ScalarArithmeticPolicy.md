@@ -38,8 +38,6 @@ statement that no value of any type is denoted, not "unknown".
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **numeric widths** _[verified]_
@@ -52,8 +50,6 @@ are numbers.
 
 Whether the name is one of the numeric scalars.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **numeric names** _[verified]_
@@ -65,8 +61,6 @@ Whether the name is one of the numeric scalars.
 
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -86,8 +80,6 @@ beside a Decimal and section 3.1 says the same. / is real division and
 denotes a Decimal whatever the operands (section 4.8). A sum, difference
 or product over a Decimal is a Decimal, and otherwise an Integer.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **numeric arithmetic** _[verified]_
@@ -106,8 +98,6 @@ or product over a Decimal is a Decimal, and otherwise an Integer.
 
 The type a sum, difference or product over two numbers denotes.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **sum result** _[verified]_
@@ -119,8 +109,6 @@ The type a sum, difference or product over two numbers denotes.
 
 Boolean for an ordering, refused for every other operator.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **ordering result** _[verified]_
@@ -131,8 +119,6 @@ Boolean for an ordering, refused for every other operator.
 
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -149,8 +135,6 @@ Whether two values of the name order against each other on the timeline.
 Instant and Duration do, and so do two values of ONE civil name
 (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 no date (#798).
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -171,8 +155,6 @@ subtract to a Duration, a Duration scales by a whole number on either
 side, and two values of one timeline name order. Everything else with a
 temporal operand is refused: Duration + Instant has no meaning, and
 Duration / Integer would round with no rounding mode named.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -205,8 +187,6 @@ operator, so the table's last row is the only way here. The table does not
 sit under `if (IsOrderingOperator(op))`: a table below a guard the
 decision-table encoder cannot read refuses its reachability claims (#751).
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **timeline order result** _[verified]_
@@ -219,8 +199,6 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

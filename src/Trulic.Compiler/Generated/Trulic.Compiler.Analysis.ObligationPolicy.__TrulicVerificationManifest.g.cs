@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(true);
+                    long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(true));
                     long __actual = __result;
                     long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(false);
+                    long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(false));
                     long __actual = __result;
                     long __expected = 0;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 1);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 1));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 3);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 3));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 2));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 2));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 2));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(2);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 3);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 3));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(3);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 0);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 0));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 1);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 1));
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
                     global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(1);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

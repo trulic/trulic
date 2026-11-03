@@ -19,8 +19,6 @@
 Every capability a `using [...]` clause may declare, in declaration order —
 which is the order a row's positional capability inputs pair against.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **the closed set** _[verified]_
@@ -29,8 +27,6 @@ which is the order a row's positional capability inputs pair against.
 ### `pure DeclaredCapability(spelling: String): String`
 
 The declared capability a written spelling names, or "" when it names none.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -51,8 +47,6 @@ The Trulic type a capability's slot holds, or "" when the spelling names no
 capability. `Instant` is a zoned point in time, which is what the emitted
 parameter's host type is the mapping of.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **a capability's slot type** _[verified]_
@@ -65,8 +59,6 @@ parameter's host type is the mapping of.
 ### `pure IsCapabilityOnlyType(typeName: String): Boolean`
 
 Whether a built-in type exists only as a synthesized capability slot.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

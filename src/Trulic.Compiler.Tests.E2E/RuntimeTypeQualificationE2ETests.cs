@@ -21,6 +21,7 @@ public class RuntimeTypeQualificationE2ETests
     private static readonly IReadOnlyDictionary<string, string> NotEmittedRuntimeTypes =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["IVerificationSubjectRecorder"] = "the verification host records subject spans; generated code calls VerificationContext",
             ["CallExit"] = "the verification host reads how a call left; generated code reports it through VerificationContext",
             ["CanonicalCapabilityDefaults"] = "the verification host supplies defaults; generated domain code does not name this type",
             ["TrulicAggregate"] = "the runtime extension is reached through method syntax",

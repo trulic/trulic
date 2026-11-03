@@ -256,6 +256,7 @@ public class TransitionEmitterTests
 """
     public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Publish(Doc self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Status switch
         {
             DocStatus.Variants.Draft =>
@@ -322,6 +323,7 @@ public class TransitionEmitterTests
 """
     public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Publish(Doc self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Status switch
         {
             DocStatus.Variants.Draft =>
@@ -417,6 +419,7 @@ public class TransitionEmitterTests
 """
     public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Complete(Outer self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Status switch
         {
             Status.Variants.Draft => global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(self with { Status = Status.Active, Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = "done" } } }),

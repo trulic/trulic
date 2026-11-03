@@ -42,7 +42,7 @@ public sealed class RowSuggestionTests : IDisposable
     ];
 
     // Line numbers are load-bearing.
-    private const string Sign = """
+    private static readonly string Sign = """
         module Probe.Suggest
 
         pure Sign(n: Integer): Integer
@@ -56,7 +56,7 @@ public sealed class RowSuggestionTests : IDisposable
             return 1;
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue()
@@ -241,7 +241,7 @@ public sealed class RowSuggestionTests : IDisposable
                 return 1;
             }
 
-            """, RowSuggestion.Apply(Sign, plan));
+            """.ReplaceLineEndings("\n"), RowSuggestion.Apply(Sign, plan));
     }
 
     /// <summary>A function with no verify block (a private helper, once #1247
@@ -249,7 +249,7 @@ public sealed class RowSuggestionTests : IDisposable
     [Fact]
     public void Plan_ForAFunctionWithNoVerifyBlock_AddsABlockNamedForIt()
     {
-        const string source = """
+        var source = """
             module Probe.Suggest
 
             pure Clamp(n: Integer): Integer
@@ -260,7 +260,7 @@ public sealed class RowSuggestionTests : IDisposable
                 return n;
             }
 
-            """;
+            """.ReplaceLineEndings("\n");
 
         var plan = RowSuggestion.Plan(source, Function(source, "Clamp"), ["(-1000) == ___"]);
 
@@ -279,7 +279,7 @@ public sealed class RowSuggestionTests : IDisposable
                 return n;
             }
 
-            """, RowSuggestion.Apply(source, plan));
+            """.ReplaceLineEndings("\n"), RowSuggestion.Apply(source, plan));
     }
 
     [Fact]
@@ -320,7 +320,7 @@ public sealed class RowSuggestionTests : IDisposable
                 return 1;
             }
 
-            """, output.Output);
+            """.ReplaceLineEndings("\n"), output.Output);
         // The blank is the author's to fill: until then the build is red.
         Assert.Equal(
             ["TRULIC2002 6:20 '___' is the blank of a suggested row: state the value this row expects"],
@@ -345,10 +345,12 @@ public sealed class RowSuggestionTests : IDisposable
 
     /// <summary>
     /// A warning the project raises to an error stops the row, as it fails
-    /// the build (#1276, PR 2's TheBuildRejects): `Open` is never entered
-    /// (TRULIC2021, a warning), raised to an error here, so the build has an
-    /// error besides the untaken outcome and nothing is written. The gate
-    /// asked what stops a run, which leaves a raised warning out.
+    /// the build (#1276, PR 2's TheBuildRejects): Name's second `Open` arm
+    /// is redundant (TRULIC2086, a warning), raised to an error here, so the
+    /// build has an error besides the untaken outcome and nothing is written.
+    /// The gate asked what stops a run, which leaves a raised warning out.
+    /// A locked code keeps its severity whatever trulic.json says (#1276
+    /// pass 9, N23), so the warning raised is one a project may raise.
     /// </summary>
     [Fact]
     public void Rewrite_AddsNoRow_WhenTrulicJsonRaisesAWarningToAnError()
@@ -370,17 +372,19 @@ public sealed class RowSuggestionTests : IDisposable
             union Door {
                 Open
                 Closed
-                Locked
+            }
 
-                transitions {
-                    Lock(turns: Integer) {
-                        Closed => Locked
-                    }
-
-                    verify "locking" {
-                        Lock(Closed, 1) == Door.Locked
-                    }
+            pure Name(d: Door): Integer
+                verify "name" {
+                    (Door.Open) == 1
+                    (Door.Closed) == 2
                 }
+            {
+                return match d {
+                    Open => 1
+                    Closed => 2
+                    Open => 3
+                };
             }
 
             """;
@@ -388,7 +392,7 @@ public sealed class RowSuggestionTests : IDisposable
         {
             Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
             {
-                ["TRULIC2021"] = Trulic.Compiler.Config.ConfigSeverityOverride.Error,
+                [DiagnosticCodes.RedundantVariantMatchArm] = Trulic.Compiler.Config.ConfigSeverityOverride.Error,
             },
         };
 
@@ -406,7 +410,7 @@ public sealed class RowSuggestionTests : IDisposable
     [Fact]
     public void Rewrite_AddsTheRow_WhenTheOtherErrorIsOneTrulicJsonLowers()
     {
-        const string source = """
+        var source = """
             module Probe.Suggest
 
             pure Sign(n: Integer): Integer
@@ -423,7 +427,7 @@ public sealed class RowSuggestionTests : IDisposable
                 return 1;
             }
 
-            """;
+            """.ReplaceLineEndings("\n");
         var lowered = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
         {
             Diagnostics = new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
@@ -453,7 +457,7 @@ public sealed class RowSuggestionTests : IDisposable
                     return 1;
                 }
 
-                """),
+                """.ReplaceLineEndings("\n")),
             (output.Applied, output.Output));
     }
 

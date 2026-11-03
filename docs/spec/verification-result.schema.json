@@ -112,6 +112,13 @@
       "type": ["array", "null"],
       "items": { "$ref": "#/$defs/callRecord" },
       "description": "The body-entry record (#1281): one entry per call of an instrumented function (one that declares verify blocks) the entry's run made, in call order. Null when the run called none (a row whose input fails its alias before the call) or never executed. Source coverage reads it: a check line is credited by the rows whose calls reached it, and a body line by the rows whose calls ran through it. Diagnostic-only: excluded from record equality, like `Trace`."
+    },
+    "Subject": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/callSpan" }
+      ],
+      "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Null when the run marked no subject: an alias row, a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
     }
   },
   "$defs": {
@@ -316,7 +323,7 @@
     },
     "callRecord": {
       "type": "object",
-      "required": ["Function", "Arguments", "Capabilities", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo"],
+      "required": ["Function", "Arguments", "Capabilities", "ChecksReached", "BodyEntered", "LastLine", "PathFrom", "PathTo", "Parent"],
       "additionalProperties": false,
       "properties": {
         "Function": {
@@ -367,9 +374,32 @@
           "type": "integer",
           "minimum": 0,
           "description": "The index just past the last step this call recorded: the path's length when the call left, or the whole path's length for a call no exit names. The call's own outcomes are the steps in [`PathFrom`, `PathTo`)."
+        },
+        "Parent": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "The index in the row's `Calls` of the call that was open when this one began, the call that made it; -1 for a call the row made itself."
         }
       },
       "description": "One call's body-entry record (#1281)."
+    },
+    "callSpan": {
+      "type": "object",
+      "required": ["From", "To"],
+      "additionalProperties": false,
+      "properties": {
+        "From": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index in the row's `Calls` of the subject's first call."
+        },
+        "To": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The index just past the subject's last call: the calls begun when the subject returned."
+        }
+      },
+      "description": "The calls a verify row's subject made (review B6): the indices [`From`, `To`) of the row's `Calls`."
     },
     "callCapability": {
       "type": "object",

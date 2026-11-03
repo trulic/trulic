@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -93,77 +96,6 @@ public class MutationBlindSpotMapTests
     private static readonly Regex MutateGlob = new(@"--mutate\s+""([^""]+)""", RegexOptions.Compiled);
 
     /// <summary>
-    /// Every mention of the fault set, anywhere on a line. This is the
-    /// POPULATION the derived fault modes are taken over, and each occurrence
-    /// must match one of the permitted forms below or the line is refused.
-    /// </summary>
-    /// <remarks>
-    /// The fallthrough is refusal, for the reason AGENTS.md § Testing gives for
-    /// deriving a gate's axis rather than enumerating it: what is permitted
-    /// here is a handful of forms and can be listed, what is refused is the
-    /// rest of Python and cannot.
-    /// </remarks>
-    private static readonly Regex FaultToken = new(@"\bfaults\b", RegexOptions.Compiled);
-
-    /// <summary>
-    /// The canonical raise: a whole statement, keyed by the mode its annotation
-    /// names. Anchored deliberately — a raise sharing its line with anything
-    /// else is not this form, so <c>if cond: faults["mode"] = …</c> is refused
-    /// rather than read, and the guard this gate states stays the guard the
-    /// script enforces.
-    /// </summary>
-    private static readonly Regex FaultMode = new(@"^faults\[""(?<mode>[^""]+)""\] = ", RegexOptions.Compiled);
-
-    /// <summary>The condition a fault is raised under, at the script's top level.</summary>
-    private static readonly Regex FaultGuard = new(@"^if (?<condition>.+):$", RegexOptions.Compiled);
-
-    /// <summary>The one line that may create the fault set.</summary>
-    private static readonly Regex FaultInit = new(@"^faults = \{\}$", RegexOptions.Compiled);
-
-    /// <summary>
-    /// The permitted READS. The accessor forms are suffixes of the token, since
-    /// the summary line carries prose around its join and prose is free to move;
-    /// the truth test starts a whole <c>if</c> condition, because <c>faults:</c>
-    /// is also how Python spells an annotated assignment and a walrus.
-    /// </summary>
-    private static readonly Regex FaultRead = new(
-        @"\bfaults(\.values\(\)|\.items\(\)|\.keys\(\)|\.get\(""[^""]+""\))|^(if|elif) (not )?faults(?::| and .+:)$",
-        RegexOptions.Compiled);
-
-    /// <summary>
-    /// A binding of the name past its single creation — plain, augmented,
-    /// annotated, walrus. The read allowlist below refuses every one of these on
-    /// its own, so this adds NO refusal power: it exists for the message, since
-    /// "not a permitted read" is a poor description of a rebind that replaces the
-    /// set with whatever an expression produced. Deleting it changes no verdict.
-    /// </summary>
-    private static readonly Regex FaultRebind = new(
-        @"\bfaults\s*(:\s*[^=]*)?[-+*/|&^%@]?(?<![=!<>])=(?!=)", RegexOptions.Compiled);
-
-    /// <summary>
-    /// The spellings of stopping early that the publishing job's scripts use.
-    /// A refusal reached without the fault set declines publication with no mode
-    /// to state, so the job gets one exit and it is held to the faults it
-    /// reports — in the shell steps as much as in the Python, since both run
-    /// before the commit.
-    /// </summary>
-    /// <remarks>
-    /// <b>This is an enumeration and cannot be total.</b> A language offers
-    /// unbounded ways to stop — a call, an uncaught raise, a failing builtin —
-    /// so no pattern over the text closes the set, and a new spelling passes.
-    /// The property is held behaviourally instead, by the grid in
-    /// <see cref="WorkflowMutationHonestyTests"/> — but only over the AGGREGATE
-    /// step, which is the step that grid runs: a run whose aggregate does not
-    /// publish must annotate and fail, whatever it stopped with. A later step
-    /// stopping early is outside both, and is named in "What it cannot reach"
-    /// below. This scan earns its place by firing at the edit rather than at the
-    /// hosted run, and is worth extending when a new spelling appears — but it
-    /// is a helper, and over the step it covers the grid is the gate.
-    /// </remarks>
-    private static readonly Regex ScriptExit = new(
-        @"\b(sys\.exit|os\._exit|SystemExit|exit|quit)\b", RegexOptions.Compiled);
-
-    /// <summary>
     /// A <c>trulic compile</c> invocation: the build whose mutation step
     /// ratchets against the root <c>mutation-baseline.json</c> (#922).
     /// <c>compile fix</c> runs no mutation.
@@ -174,8 +106,6 @@ public class MutationBlindSpotMapTests
     private static readonly Regex ModuleDeclaration = new(
         @"^module\s+(?<name>[\w.]+)", RegexOptions.Compiled | RegexOptions.Multiline);
 
-    /// <summary>One name of the aggregate's <c>MARKERS</c> tuple.</summary>
-    private static readonly Regex MarkerName = new(@"""([\w-]+)""", RegexOptions.Compiled);
 
     /// <summary>A Markdown link whose target is a path in this repository.</summary>
     private static readonly Regex RelativeMarkdownLink = new(
@@ -404,7 +334,7 @@ public class MutationBlindSpotMapTests
     /// green, and from the next manually dispatched run onward the aggregate refuses to
     /// publish — correctly — so the badge freezes at its last value with nothing
     /// but an annotation in a run summary to say why. This fires at the edit
-    /// instead, which is the argument <see cref="ScriptExit"/> already makes for
+    /// instead, which is the argument <see cref="StrykerFailModes"/> already makes for
     /// the scan beside it.</para>
     ///
     /// <para>Counted by DELIMITER, not by matched pair: the aggregate's pattern
@@ -562,167 +492,50 @@ public class MutationBlindSpotMapTests
         return new SortedDictionary<string, List<string>>(StringComparer.Ordinal) { ["on"] = triggers };
     }
 
-    /// <summary>
-    /// Every way the hosted run can refuse to publish: the mode the aggregate
-    /// keys its fault under, and the condition that raises it.
-    ///
-    /// <para>Reading the guard rather than the message is deliberate: a message
-    /// carries interpolated run values and would compare a different string on
-    /// every run, and it is the CONDITION that says when the run refuses.</para>
-    ///
-    /// <para><b>The population is every line of the publishing job's scripts
-    /// that names the set.</b> Each must match a permitted form — the one
-    /// creation, a whole-statement raise under a top-level <c>if</c>, or one of
-    /// the reads — and an unrecognised one fails by name. A rebind is refused
-    /// before that only to name what it is; the reads would refuse it anyway.</para>
-    ///
-    /// <para><b>What it cannot reach</b>, and none of it is inside that
-    /// population. A write through a name never spelled literally,
-    /// <c>globals()["fau" + "lts"]</c>. A step that is an action rather than a
-    /// <c>run</c> script, which is not read. A step's own <c>if:</c>, which can
-    /// skip the commit with every line here intact. A later step replacing its
-    /// own shell — <c>exec /bin/true</c> as the commit step's first line — which
-    /// this scan admits and the grid does not run. And the exit spellings above,
-    /// which are an enumeration rather than a closed set. Inside the
-    /// population every shape probed refuses; the probes are listed in the pull
-    /// request, since a list of shapes here could not fail when the forms
-    /// move.</para>
-    /// </summary>
+    /// <summary>Derive every direct fault assignment and its complete guard from the adapter syntax tree.</summary>
     private static SortedDictionary<string, List<string>> StrykerFailModes()
     {
-        var lines = string.Join("\n", PublishingJobScripts()).Split('\n');
-        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        var created = 0;
-        var exits = 0;
+        return StrykerFailModes(File.ReadAllText(RepoFile("src/Trulic.BuildTools/MutationReportAdapter.cs")));
+    }
 
-        for (var index = 0; index < lines.Length; index++)
+    private static SortedDictionary<string, List<string>> StrykerFailModes(string source)
+    {
+        var tree = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var writes = tree.DescendantNodes().OfType<AssignmentExpressionSyntax>()
+            .Where(n => n.Left.ToString().StartsWith("faults", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(5, writes.Length);
+        foreach (var reference in tree.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => n.Identifier.ValueText == "faults"))
         {
-            var line = lines[index].Trim();
-
-            // A comment cannot write, and prose about the fault set is allowed
-            // to name it.
-            if (line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            if (ScriptExit.IsMatch(line))
-            {
-                exits++;
-                Assert.True(
-                    line == "sys.exit(1)" && (index > 0 ? lines[index - 1].Trim() : "") == "if faults:",
-                    "A step of the publishing job stops at '" + line + "', under '"
-                    + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
-                    + "'. The job gets one exit, `sys.exit(1)` under `if faults:`, because a refusal "
-                    + "reached any other way — a shell `exit`, a raised SystemExit — declines "
-                    + "publication with no mode for the map to state.");
-            }
-
-            if (!FaultToken.IsMatch(line))
-            {
-                continue;
-            }
-
-            if (FaultInit.IsMatch(line))
-            {
-                created++;
-                continue;
-            }
-
-            var fault = FaultMode.Match(line);
-            if (!fault.Success)
-            {
-                Assert.False(
-                    FaultRebind.IsMatch(line),
-                    "The aggregate binds the fault set again at '" + line
-                    + "'. It is created once and added to under a guard; a rebind replaces it with "
-                    + "whatever an expression produced, so the modes the run can annotate stop being "
-                    + "the modes this gate derives — and the expression need not name the set.");
-            }
-
-            if (fault.Success)
-            {
-                var mode = fault.Groups["mode"].Value;
-                Assert.False(
-                    FaultToken.IsMatch(line[fault.Length..]),
-                    "The aggregate raises '" + mode + "' on a line that names the fault set again: '"
-                    + line + "'. A raise is a whole statement here, so this gate reads no further.");
-
-                var guard = FaultGuard.Match(index > 0 ? lines[index - 1].Trim() : "");
-                Assert.True(
-                    guard.Success,
-                    "The aggregate raises '" + mode + "' on a line whose predecessor is '"
-                    + (index > 0 ? lines[index - 1].Trim() : "<nothing>")
-                    + "', not a single `if <condition>:`. This gate reads the guard directly above "
-                    + "each raise, and states that guard in the map.");
-
-                Assert.True(
-                    IndentOf(lines[index - 1]) == 0,
-                    "The aggregate raises '" + mode + "' under a guard nested at column "
-                    + IndentOf(lines[index - 1])
-                    + ". The map would then state the inner condition alone, which is strictly weaker "
-                    + "than what the script enforces, so this gate refuses rather than deriving half a "
-                    + "guard. Raise the mode at the script's top level, or teach this to compose the "
-                    + "enclosing conditions.");
-
-                Assert.False(
-                    modes.ContainsKey(mode),
-                    "The aggregate raises '" + mode + "' from two places, so one condition cannot describe it.");
-
-                modes[mode] = [guard.Groups["condition"].Value];
-                continue;
-            }
-
-            // Every remaining mention must be one of the permitted reads. This
-            // is the inverted fallthrough: an unrecognised neighbourhood is
-            // refused, not passed over, so a mode raised in a shape nobody
-            // predicted fails here instead of going unstated in the map.
-            Assert.True(
-                FaultRead.Count(line) == FaultToken.Count(line),
-                "The aggregate mentions the fault set at '" + line
-                + "' in a form this gate does not recognise. The permitted forms are its one "
-                + "creation, a whole-statement `faults[\"<mode>\"] = ` raise under a top-level `if`, "
-                + "and the reads `faults.Values`, `faults.items()`, `faults.Keys`, `faults.get()` anywhere on "
-                + "a line, or a top-level `if`/`elif` condition that starts with a truth test of `faults`. "
-                + "Anything else could raise a mode the map would not state, so it is refused rather "
-                + "than read: add the raise in the canonical form, or teach this gate the new form "
-                + "and say in the map what it means.");
+            Assert.True(reference.Parent is ElementAccessExpressionSyntax or ForEachVariableStatementSyntax
+                || reference.Parent is MemberAccessExpressionSyntax member && member.Name.Identifier.ValueText is "Count" or "Values" or "TryGetValue",
+                "Unrecognised use of the fault set: " + reference.Parent);
         }
-
-        // A second creation would silently discard every mode raised before it.
-        // The SIZE of the set is held by the comparison against the map: a mode
-        // dropped from the script leaves the block stating one the script cannot
-        // raise, and the exact-set comparison fails on it.
-        Assert.True(
-            created == 1 && exits == 1 && modes.Count > 0,
-            "The publishing job creates its fault set " + created + " times, stops early " + exits
-            + " times and raises " + modes.Count + " modes. It creates the set once, stops once, and "
-            + "a run with no way to refuse publication would leave the map's derived block with "
-            + "nothing to compare.");
-
+        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var write in writes)
+        {
+            var key = Assert.IsType<ElementAccessExpressionSyntax>(write.Left);
+            Assert.Equal("faults", key.Expression.ToString());
+            var literal = Assert.IsType<LiteralExpressionSyntax>(Assert.Single(key.ArgumentList.Arguments).Expression);
+            var guard = Assert.IsType<IfStatementSyntax>(write.Parent!.Parent);
+            Assert.IsType<MethodDeclarationSyntax>(guard.Parent!.Parent);
+            modes.Add(literal.Token.ValueText, [guard.Condition.ToString()]);
+        }
+        Assert.Equal(1, tree.DescendantNodes().OfType<VariableDeclaratorSyntax>().Count(n => n.Identifier.ValueText == "faults"));
         return modes;
     }
 
-    private static int IndentOf(string line) => line.Length - line.TrimStart().Length;
-
-    /// <summary>
-    /// Every <c>run:</c> script of the job that writes to <c>main</c>. Scoped to
-    /// that job because it is the one whose early exit costs a publication;
-    /// a shard stopping early is what the matrix verdict already reports.
-    /// </summary>
-    private static List<string> PublishingJobScripts()
+    [Theory]
+    [InlineData("faults.Clear();")]
+    [InlineData("faults.Remove(\"matrix-result\");")]
+    [InlineData("faults.Add(\"new-fault\", \"detail\");")]
+    [InlineData("var alias = faults;")]
+    [InlineData("faults = new();")]
+    [InlineData("faults[unknown] = \"detail\";")]
+    public void FaultModeDerivation_RejectsUnfamiliarUses(string statement)
     {
-        var job = Child(Child(WorkflowRoot(MutationWorkflowPath), "jobs"), "mutation-aggregate");
-        Assert.True(job is not null, MutationWorkflowPath + " has no mutation-aggregate job to read.");
-
-        var scripts = (Child(job, "steps") as YamlSequenceNode)?.Children
-            .OfType<YamlMappingNode>()
-            .Select(step => Scalar(step, "run"))
-            .OfType<string>()
-            .ToList() ?? [];
-
-        Assert.NotEmpty(scripts);
-        return scripts;
+        var source = File.ReadAllText(RepoFile("src/Trulic.BuildTools/MutationReportAdapter.cs"));
+        source = source.Replace("return faults.Count > 0 ? 1 : 0;", statement + " return faults.Count > 0 ? 1 : 0;", StringComparison.Ordinal);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => StrykerFailModes(source));
     }
 
     /// <summary>
@@ -1061,25 +874,16 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// The marker pairs the aggregate rewrites, read from the tuple its own
-    /// script declares. A pair of names written here would outlive the
+    /// The marker pairs the aggregate rewrites, read from its C# initializer. A pair of names written here would outlive the
     /// markers the aggregate writes.
     /// </summary>
     private static List<string> AggregateMarkers()
     {
-        var declaration = string.Join("\n", PublishingJobScripts())
-            .Split('\n')
-            .Select(line => line.Trim())
-            .FirstOrDefault(line => line.StartsWith("MARKERS = (", StringComparison.Ordinal));
-
-        Assert.True(
-            declaration is not null,
-            MutationWorkflowPath + "'s aggregate declares no `MARKERS = (…)` tuple, so nothing here "
-            + "knows which blocks of the README it writes.");
-
-        var markers = MarkerName.Matches(declaration!).Select(match => match.Groups[1].Value).ToList();
-        Assert.NotEmpty(markers);
-        return markers;
+        var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(RepoFile("src/Trulic.BuildTools/MutationReportAdapter.cs"))).GetRoot();
+        var declaration = Assert.Single(tree.DescendantNodes().OfType<VariableDeclaratorSyntax>(), n => n.Identifier.ValueText == "Markers");
+        var values = declaration.Initializer!.Value.DescendantNodes().OfType<LiteralExpressionSyntax>().Select(n => n.Token.ValueText).ToList();
+        Assert.Equal(2, values.Count);
+        return values;
     }
 
     /// <summary>Every index at which one string occurs in another.</summary>

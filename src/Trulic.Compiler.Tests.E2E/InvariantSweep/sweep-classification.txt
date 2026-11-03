@@ -682,6 +682,7 @@ runtime/IDomainIntent | clean
 runtime/IRechecked | clean
 runtime/IRejectionUnion | clean
 runtime/IVerificationRunContext | clean
+runtime/IVerificationSubjectRecorder | clean
 runtime/Landing | clean
 runtime/LandingRejectionException | clean
 runtime/Locale | rejected [TRULIC2003]

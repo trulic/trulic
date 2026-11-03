@@ -1225,7 +1225,7 @@ internal static class GateProvenanceAudit
                 Closed, "MapsOperatorCatalog_IsExactlyTheMutationOpMembers",
                 "the map's covered blocks are kept in its document, and each is compared as an "
                 + "exact set against its owner — the operator catalog by reflection, the scope "
-                + "from the config, the triggers and matrix from the workflows",
+                + "from the config, the triggers and matrix from the workflows, and fault guards from the C# adapter syntax",
                 Owner.Resolving("Trulic.Compiler.Analysis.Mutation.MutationOp", "ToString")),
             ["MutationCatalogReachTests"] = new(
                 Closed, "TheCatalogDerivesMatchArmStepsFromSmtEncodingPolicy",
@@ -1675,7 +1675,7 @@ internal static class GateProvenanceAudit
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.DraftProofJob", "SelectedTypes")),
             ["WorkflowMutationHonestyTests"] = new(
                 StatedUnowned, "TheCross_CoversEveryCombinationOfItsAxes",
-                "the fault-mode axes are enums this assembly declares, each carrying the reason "
+                "the report and marker axes are enums this assembly declares, each carrying the reason "
                 + "nothing outside answers for its members, and the cross's exact size is "
                 + "asserted so a value arriving cannot be absorbed"),
             ["WorkflowMutationThresholdTests"] = new(

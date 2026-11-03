@@ -67,6 +67,7 @@ public class LifecycleAcceptanceTests
 
         var page = DocumentationMarkdownEmitter.Emit(module);
 
+        Assert.DoesNotContain('\r', page);
         Assert.Contains("```mermaid\nflowchart LR\n", page);
         Assert.Contains("    __start --> NotAttempted\n", page);
         Assert.Contains("**Starts as:** `NotAttempted`", page);

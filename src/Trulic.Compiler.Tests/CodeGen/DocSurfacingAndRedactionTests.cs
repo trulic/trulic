@@ -425,6 +425,225 @@ public class DocSurfacingAndRedactionTests
         Assert.DoesNotContain("leak-me-not", EmitJson(source), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A verify row's literal reads its tagged fields as the placeholder, in
+    /// the Markdown and the JSON alike (ADR-0017, review N20): the row's
+    /// input builds a `User` whose `Pin` carries `@Secret`, and a variant
+    /// built by position puts the secret at its tagged field. The pages
+    /// redacted an input by the parameter it binds only, so `987654` and
+    /// `4111` were printed in the rows.
+    /// </summary>
+    [Fact]
+    public void ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder()
+    {
+        var source = """
+            module Test.Fields
+
+            tag Secret propagates blocks [Logging]
+
+            shape User {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+
+            union Payment {
+              Card(@Secret Number: Integer)
+              Cash
+            }
+
+            pure Login(u: User): Integer
+              verify "login" {
+                (User { Pin: 987654, N: 20 }) == 20
+              }
+            {
+              return u.N;
+            }
+
+            pure Paid(p: Payment): Boolean
+              verify "paid" {
+                (Payment.Card(4111)) == true
+              }
+            {
+              return true;
+            }
+            """;
+        var md = EmitMarkdown(source);
+        var json = EmitJson(source);
+
+        Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", json, StringComparison.Ordinal);
+        Assert.Contains("`User { Pin: [redacted], N: 20 }` == 20", md, StringComparison.Ordinal);
+        Assert.Contains("`Payment.Card([redacted])` == true", md, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("User { Pin: 987654, N: 20 }.N", "User { Pin: [redacted], N: 20 }.N", 20)]
+    [InlineData("User { Pin: 987654, N: 20 }.N + 1", "User { Pin: [redacted], N: 20 }.N + 1", 21)]
+    [InlineData("1 + User { Pin: 987654, N: 20 }.N", "1 + User { Pin: [redacted], N: 20 }.N", 21)]
+    [InlineData("-User { Pin: 987654, N: 20 }.N", "-User { Pin: [redacted], N: 20 }.N", -20)]
+    [InlineData("User { Pin: 987654, N: 20 }.Read()", "User { Pin: [redacted], N: 20 }.Read()", 20)]
+    [InlineData("[User { Pin: 987654, N: 20 }][0].N", "[User { Pin: [redacted], N: 20 }][0].N", 20)]
+    public void CompositeRows_RedactTaggedFields_InBothDocFormats(string input, string redacted, int expected)
+    {
+        var source = $$"""
+            module Test.Fields
+            tag Secret propagates blocks [Logging]
+            shape User {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+            pure Read(u: User): Integer
+              verify "read" { (User { Pin: 1, N: 20 }) == 20 }
+            { return u.N; }
+            pure Login(n: Integer): Integer
+              verify "login" { ({{input}}) == {{expected}} }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var md = EmitMarkdown(source).ReplaceLineEndings("\n");
+        Assert.Equal(["  - `User { Pin: [redacted], N: 20 }` == 20", "  - `" + redacted + "` == " + expected], md.Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        using var doc = JsonDocument.Parse(EmitJson(source));
+        var login = doc.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "Login");
+        var row = login.GetProperty("verifications")[0].GetProperty("assertions")[0];
+        Assert.Equal(JsonSerializer.Serialize(new
+        {
+            inputs = new[] { redacted }, inputTypes = new[] { "Integer" },
+            expected = new { kind = "equality", value = expected.ToString(System.Globalization.CultureInfo.InvariantCulture), valueType = "Integer" },
+        }), JsonSerializer.Serialize(row));
+        Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", doc.RootElement.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExpectationSidecars_RedactTaggedComposites(bool tagged)
+    {
+        const string literal = "User { Pin: 987654, N: 20 }.N";
+        const string redacted = "User { Pin: [redacted], N: 20 }.N";
+        var expectation = tagged ? "is 20 tagged [@Mark(N: " + literal + ")]" : "is { " + literal + " == 20 }";
+        var source = $$"""
+            module Test.Fields
+            tag Secret propagates blocks [Logging]
+            tag Mark { N: Integer }
+            shape User {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+            pure Login(n: Integer): Integer
+              verify "login" { (20) {{expectation}} }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var rowText = tagged ? "is 20 tagged [@Mark(N: " + redacted + ")]" : "is { " + redacted + " == 20 }";
+        Assert.Equal(["  - `20` " + rowText], EmitMarkdown(source).ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        var expectedPayload = tagged
+            ? "{\"kind\":\"equality\",\"value\":\"20\",\"valueType\":\"Integer\",\"taggedWith\":[\"@Mark(N: " + redacted + ")\"]}"
+            : "{\"kind\":\"pattern\",\"fields\":[{\"predicate\":\"" + redacted + " == 20\"}]}";
+        using var expected = JsonDocument.Parse("{\"inputs\":[\"20\"],\"inputTypes\":[\"Integer\"],\"expected\":" + expectedPayload + "}");
+        using var actual = JsonDocument.Parse(EmitJson(source));
+        var row = actual.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
+        Assert.Equal(JsonSerializer.Serialize(expected.RootElement), JsonSerializer.Serialize(row));
+        Assert.DoesNotContain("987654", actual.RootElement.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CompositeJsonRow_RedactsItsCompletePayload()
+    {
+        const string source = """
+            module Test.Fields
+            tag Secret propagates blocks [Logging]
+            shape User {
+              @Secret
+              Pin: Integer
+              N: Integer
+            }
+            pure Login(n: Integer): Integer
+              verify "login" { (User { Pin: 987654, N: 20 }.N) == 20 }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var doc = JsonDocument.Parse(EmitJson(source));
+        var row = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions")[0];
+        Assert.Equal(JsonSerializer.Serialize(new
+        {
+            inputs = new[] { "User { Pin: [redacted], N: 20 }.N" }, inputTypes = new[] { "Integer" },
+            expected = new { kind = "equality", value = "20", valueType = "Integer" },
+        }), JsonSerializer.Serialize(row));
+    }
+
+    [Fact]
+    public void ErrorVariantFields_ArePartOfTheRedactingFieldPopulation()
+    {
+        const string source = """
+            module Test.ErrorFields
+            tag Secret propagates blocks [Logging]
+            error SecretError { Denied(@Secret Pin: Integer) }
+            pure Login(n: @Secret Integer): Integer
+              rejects SecretError
+              verify "login" {
+                (987654) rejects SecretError.Denied(987654)
+                (0) == 0
+              }
+            {
+              if (n > 0) { reject SecretError.Denied(n); }
+              return 0;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(
+            ["  - `[redacted]` rejects SecretError.Denied([redacted])", "  - `[redacted]` == 0"],
+            EmitMarkdown(source).ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        using var doc = JsonDocument.Parse(EmitJson(source));
+        var rows = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions");
+        using var expected = JsonDocument.Parse("""
+            [{"inputs":["[redacted]"],"inputTypes":["Integer"],"expected":{"kind":"rejects","value":"SecretError.Denied([redacted])","valueType":"SecretError"}},
+             {"inputs":["[redacted]"],"inputTypes":["Integer"],"expected":{"kind":"equality","value":"0","valueType":"Integer"}}]
+            """);
+        Assert.Equal(JsonSerializer.Serialize(expected.RootElement), JsonSerializer.Serialize(rows));
+    }
+
+    [Fact]
+    public void RedactingFieldCensus_CoversEveryFieldBearingAstKind()
+    {
+        var kinds = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
+            .Where(t => typeof(Trulic.Compiler.Ast.AstNode).IsAssignableFrom(t)
+                && t.GetProperty("Fields") is not null)
+            .OrderBy(t => t.Name, StringComparer.Ordinal).ToArray();
+        Assert.Equal(5, kinds.Length);
+        var routes = 0;
+        foreach (var kind in kinds)
+        {
+            Assert.Equal(typeof(IReadOnlyList<Trulic.Compiler.Ast.FieldDecl>), kind.GetProperty("Fields")!.PropertyType);
+            var declarations = kind.Name switch
+            {
+                "ShapeDecl" => new[] { "shape Owner { @Secret Pin: Integer }" },
+                "EntityDecl" => ["entity Owner { Id: Integer, @Secret Pin: Integer }"],
+                "TraitDecl" => ["trait Owner { @Secret Pin: Integer }"],
+                "TagDecl" => ["tag Owner { @Secret Pin: Integer }"],
+                "UnionVariant" => ["union Owner { Value(@Secret Pin: Integer) }", "error Owner { Value(@Secret Pin: Integer) }"],
+                _ => throw new InvalidOperationException("Unclassified field-bearing AST kind: " + kind.Name),
+            };
+            foreach (var declaration in declarations)
+            {
+                var module = TrulicParser.Parse("module Test.Census\ntag Secret propagates blocks [Logging]\n" + declaration);
+                Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+                Assert.True(DocTaggedFields.Of([module], ["Secret"]).Contains("Pin"), kind.Name);
+                routes++;
+            }
+        }
+        Assert.Equal(6, routes);
+    }
+
     [Fact]
     public void PiiWithoutBlocks_IsNotRedacted()
     {

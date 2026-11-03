@@ -108,7 +108,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Clamp(n: Integer): Integer`
 
-            **Obligations:** Happy paths 1/1 · Rejections 1/1
+            **Obligations:** Rejections 1/1
 
             **Rejects:** `GateError`
 
@@ -125,7 +125,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Price "Price")
 
             - `Clamp(3) → 3 (via Price "Price": (3) == 30)`
-            """,
+            """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Clamp(").TrimEnd('\n'));
         Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price("), StringComparison.Ordinal);
     }
@@ -152,8 +152,6 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
 
-            **Obligations:** Happy paths 1/1
-
             **Verified behaviors:**
 
             - **mask** _[verified]_
@@ -162,7 +160,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
 
             - `Mask([redacted], 20) → 10 (via Login "login": ([redacted], 20) == 10)`
-            """,
+            """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Mask(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);
     }

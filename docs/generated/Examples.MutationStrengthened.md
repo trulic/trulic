@@ -15,8 +15,6 @@
 
 Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Bulk and standard rates** _[verified]_
