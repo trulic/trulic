@@ -936,6 +936,7 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
     public override Task<CodeLensContainer?> Handle(
         CodeLensParams request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var uri = request.TextDocument.Uri.ToString();
         var module = _workspace.GetDocumentModule(uri);
         if (module is null)
@@ -950,7 +951,8 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
         }
 
         var lspLenses = new List<CodeLens>();
-        if (_coordinator() is { } coordinator)
+        var coordinator = _coordinator();
+        if (coordinator is not null)
         {
             lspLenses.AddRange(VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States).Select(l => new CodeLens
             {
@@ -966,11 +968,12 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
             }));
         }
 
-        // #204: the obligation map, which needs no verification run.
+        // #204: static obligations until current measured reports arrive.
         if (_workspace.GetDocumentContent(uri) is { } source)
         {
             lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
-                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri)).Select(l => new CodeLens
+                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri),
+                coordinator?.MeasuredObligationsForFile(uri, module, _workspace.GetAllModules)).Select(l => new CodeLens
             {
                 Range = At(l.Line, l.Column),
                 Command = new Command

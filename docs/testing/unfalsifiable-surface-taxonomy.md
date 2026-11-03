@@ -24,6 +24,15 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
+observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
+identity, exit, verification state and own rows.
+`ObligationCodeLensProviderTests` exercises the live handler after measured
+reports arrive and after a newer workspace edit makes those reports stale.
+`PrivateRejectionEvidenceTests.ModuleAnalysisReads_DoNotScaleWithTheNumberOfPrivateRejecters`
+counts analysis input reads for one and twelve helpers; it does not measure
+other work or wall-clock performance.
+
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
 pins the full E2E solution build so `DocCommentOwnershipTests` retains its population

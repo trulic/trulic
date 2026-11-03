@@ -129,3 +129,11 @@
 + probe:1247-private-transition-surface	Error TRULIC2177 10:20 # #1247: transition parameters cannot expose a private type
 + probe:1247-private-landing-channel	Error TRULIC2177 4:41 # #1247: a function rejection channel cannot expose a private landing owner
 + probe:1247-private-check-channel	Error TRULIC2177 4:27 # #1247: a public alias Create channel cannot expose a private error
++ probe:1304-private-foreign-alias-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-alias-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-entity-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-entity-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-error-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-error-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-shape-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
++ probe:1304-private-foreign-shape-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible

@@ -801,6 +801,26 @@ public class RefusalCensusTests
     }
 
     [Fact]
+    public void CopilotChannelFixtures_AddThreeVerifiedCheckObligations()
+    {
+        var count = 0;
+        foreach (var kind in new[] { "error", "alias", "shape", "entity" })
+        {
+            var path = Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Compiler.Tests.E2E",
+                "probes", $"1304-private-foreign-{kind}-channel", "Lib.trulic");
+            var run = VerifyRunner.RunFiles([path]);
+            Assert.NotNull(run.Analysis);
+            Assert.DoesNotContain(run.Analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            var actual = run.Results.Where(result => result.Claim != ModuleVcClaim.None)
+                .Select(result => (result.EntryName, result.Claim, result.State)).ToArray();
+            Assert.Equal(kind == "error" ? []
+                : new[] { ("vc.check.Fault", ModuleVcClaim.CheckSatisfiability, VerificationState.Verified) }, actual);
+            count += actual.Length;
+        }
+        Assert.Equal(3, count);
+    }
+
+    [Fact]
     public void PrivateModifierFixtures_AddThreeVerifiedCheckObligations()
     {
         string[] fixtures =
@@ -847,7 +867,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 207),
+                ("Verified", 210),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

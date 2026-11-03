@@ -1,0 +1,6 @@
+module Probe.Channels
+private entity Fault {
+  Id: Uuid
+  N: Integer
+  check N > 0 rejects Bad("bad")
+}

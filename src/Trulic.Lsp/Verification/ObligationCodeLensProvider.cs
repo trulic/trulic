@@ -25,8 +25,10 @@ public sealed record ObligationCodeLens(
 
 /// <summary>
 /// Puts each function's obligation map above it as a CodeLens (#204), counted
-/// by <see cref="ContractValidator.ObligationsOf"/> exactly as the docs line
-/// is. A click goes to the first row that covers the function when every
+/// by <see cref="ContractValidator.ObligationsOf"/>, with current measured
+/// private rejections supplied by the coordinator. A private function with
+/// no own rows navigates to its declaration. Otherwise a click goes to the
+/// first row that covers the function when every
 /// obligation has one, and otherwise to where the next row goes: the end of
 /// its last verify block, or a new block before its body
 /// (<see cref="VerifyRowInsertion"/>).
@@ -40,7 +42,8 @@ public static class ObligationCodeLensProvider
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> allModules,
         string source,
-        IReadOnlyList<Token> tokens)
+        IReadOnlyList<Token> tokens,
+        IReadOnlyDictionary<string, FunctionObligations>? measured = null)
     {
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(allModules);
@@ -54,9 +57,11 @@ public static class ObligationCodeLensProvider
         foreach (var (function, obligations) in functions.Zip(
             ContractValidator.ObligationsOf(module, allModules.Count > 0 ? allModules : [module])))
         {
-            var (line, character) = Target(function, obligations, source, tokens);
+            var current = measured is not null && measured.TryGetValue($"{module.Name}.{function.Name}", out var observed)
+                ? observed : obligations;
+            var (line, character) = Target(function, current, source, tokens);
             lenses.Add(new ObligationCodeLens(
-                function.Name, function.Location.Line, function.Location.Column, obligations.Summary, line, character));
+                function.Name, function.Location.Line, function.Location.Column, current.Summary, line, character));
         }
         return lenses;
     }
@@ -67,6 +72,8 @@ public static class ObligationCodeLensProvider
         if (obligations.IsMet
             && function.VerifyBlocks.SelectMany(b => b.Assertions).FirstOrDefault() is { } row)
             return LspPositionConverter.ToLsp(row.Location.Line, row.Location.Column);
+        if (function.Visibility == Visibility.Private && !function.VerifyBlocks.Any(b => b.Assertions.Count > 0))
+            return LspPositionConverter.ToLsp(function.Location.Line, function.Location.Column);
         if (VerifyRowInsertion.For(source, tokens, function, "") is { } insertion)
             return (insertion.StartLine, insertion.StartCharacter);
         return LspPositionConverter.ToLsp(function.Location.Line, function.Location.Column);

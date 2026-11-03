@@ -1,0 +1,5 @@
+module Probe.Channels
+private shape Fault {
+  N: Integer
+  check N > 0 rejects Bad("bad")
+}

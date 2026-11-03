@@ -65,6 +65,7 @@ public static class OutcomeObligationRule
         foreach (var fn in coverage)
             byTarget.TryAdd(fn.Target, fn);
 
+        var rejections = PrivateRejectionObligations(modules, coverage, config);
         var findings = new List<Finding>();
         for (var i = 0; i < modules.Count; i++)
         {
@@ -78,7 +79,7 @@ public static class OutcomeObligationRule
             {
                 var target = $"{module.Name}.{fn.Name}";
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
-                if (PrivateRejectionObligations(module, fn, modules, covered, config) is { } rejectionObligations)
+                if (rejections.TryGetValue(target, out var rejectionObligations))
                     foreach (var missing in rejectionObligations.Missing)
                         findings.Add(new Finding(i, target, null, new CompilerDiagnostic(
                             DiagnosticCodes.MissingRejectionVerification,
@@ -131,25 +132,56 @@ public static class OutcomeObligationRule
         })];
     }
 
-    internal static FunctionObligations? PrivateRejectionObligations(
-        ModuleDecl module, FunctionDecl function, IReadOnlyList<ModuleDecl> modules,
-        FunctionCoverage covered, Trulic.Compiler.Config.TrulicProjectConfig? config)
+    /// <summary>Measured private rejection obligations, sharing the semantic
+    /// analysis, conversion sites and static obligation map once per module.</summary>
+    internal static IReadOnlyDictionary<string, FunctionObligations> PrivateRejectionObligations(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
-        if (function.Visibility != Visibility.Private || function.Rejects is null) return null;
-        var analysis = ModuleAnalysis.Build(module, modules);
-        var required = ContractValidator.RejectionsRequiringEvidence(function, analysis)
-            .OrderBy(kind => kind.Spelling, StringComparer.Ordinal).ToList();
-        var missing = new List<string>();
-        foreach (var kind in required)
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(coverage);
+        var byTarget = coverage.GroupBy(f => f.Target, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var measured = new Dictionary<string, FunctionObligations>(StringComparer.Ordinal);
+        foreach (var module in modules)
         {
-            var declaring = modules.FirstOrDefault(m => m.Name == kind.Group.DeclaringModule);
-            var ns = declaring is null ? "Trulic.Runtime" : EmitNamespaceResolver.Resolve(declaring, config);
-            var runtimeType = $"{ns}.{kind.Group.Name}+Variants+{kind.Variant.Name}";
-            if (!covered.Runs.Any(run => HasRejectionEvidence(run.Row, covered.Target, runtimeType)))
-                missing.Add(kind.Spelling);
+            var functions = module.Declarations.OfType<FunctionDecl>()
+                .GroupBy(f => f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
+                .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects is not null
+                    && byTarget.ContainsKey($"{module.Name}.{f.Name}")).ToList();
+            if (functions.Count == 0) continue;
+            var analysis = ModuleAnalysis.Build(module, modules);
+            var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
+            var own = ContractValidator.ObligationsOf(module, analysis, conversions)
+                .GroupBy(o => o.Function, StringComparer.Ordinal).Where(g => g.Count() == 1)
+                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+            foreach (var function in functions)
+            {
+                var covered = byTarget[$"{module.Name}.{function.Name}"];
+                var required = ContractValidator.RejectionsRequiringEvidence(function, analysis, conversions)
+                    .OrderBy(kind => kind.Spelling, StringComparer.Ordinal).ToList();
+                var missing = new List<string>();
+                foreach (var kind in required)
+                {
+                    var runtimeType = RuntimeRejectionType(kind, modules, config);
+                    if (!covered.Runs.Any(run => HasRejectionEvidence(run.Row, covered.Target, runtimeType)))
+                        missing.Add(kind.Spelling);
+                }
+                measured[covered.Target] = own[function.Name] with
+                {
+                    Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing,
+                };
+            }
         }
-        var own = ContractValidator.ObligationsOf(module, modules).Single(o => o.Function == function.Name);
-        return own with { Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing };
+        return measured;
+    }
+
+    internal static string RuntimeRejectionType(RejectionKind kind, IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config)
+    {
+        var declaring = modules.FirstOrDefault(m => m.Name == kind.Group.DeclaringModule);
+        var ns = declaring is null ? "Trulic.Runtime" : EmitNamespaceResolver.Resolve(declaring, config);
+        return $"{ns}.{kind.Group.Name}+Variants+{kind.Variant.Name}";
     }
 
     internal static bool HasRejectionEvidence(VerificationResult row, string target, string runtimeType)

@@ -101,7 +101,9 @@ travel together.
   (`CallerRowsTests.TheMix_NamesTheCallerCredit_AsASubCountOfByExample`), and
   the function's doc page quotes the calls that took them, under "Verified
   through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
-  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A quote
+  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A private helper
+  with no outcomes or own rows also quotes its callers' verified subject calls
+  that returned or rejected (`CallerRowsTests.StraightLineQuotes_RequireVerifiedSubjectIdentityAndAnExit_AndRespectOwnRows`). A quote
   redacts as each page redacts its own rows (ADR-0017): an argument at the
   callee's `@Secret` parameter and an input at the caller's read `[redacted]`
   (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`),

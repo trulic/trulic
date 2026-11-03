@@ -5,6 +5,55 @@ namespace Trulic.Verification.Tests;
 
 public sealed class PrivateRejectionEvidenceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModuleAnalysisReads_DoNotScaleWithTheNumberOfPrivateRejecters(bool docs)
+    {
+        (int Reads, int Count) Measure(int count)
+        {
+            var source = "module Perf.Private\nerror Fault { Bad }\n" + string.Join("\n", Enumerable.Range(0, count).Select(i =>
+                $"private pure H{i}(n: Integer): Integer rejects Fault check n > 0 rejects Fault.Bad {{ return n; }}"));
+            var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+            Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics);
+            var modules = new AnalysisReadCounter(module);
+            var coverage = Enumerable.Range(0, count).Select(i => new Trulic.Verification.Coverage.FunctionCoverage($"Perf.Private.H{i}", "Perf.Private", "perf.trulic", [])).ToArray();
+            int result;
+            if (docs)
+            {
+                var run = new VerifyRun([], []) { Modules = modules, ModulePaths = ["perf.trulic"] };
+                result = Trulic.Verification.Coverage.CallerRows.DocCredit(run).Count;
+            }
+            else
+            {
+                var findings = OutcomeObligationRule.Check(modules, coverage);
+                Assert.Equal(Enumerable.Range(0, count).Select(i => $"Perf.Private.H{i}"), findings.Select(f => f.Target));
+                result = findings.Count;
+            }
+            return (modules.Reads, result);
+        }
+        var one = Measure(1);
+        var many = Measure(12);
+        Assert.Equal(1, one.Count);
+        Assert.Equal(12, many.Count);
+        Assert.True(one.Reads > 0);
+        Assert.Equal(one.Reads, many.Reads);
+    }
+
+    private sealed class AnalysisReadCounter(Trulic.Compiler.Ast.ModuleDecl module) : IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl>
+    {
+        public int Reads { get; private set; }
+        public int Count => 1;
+        public Trulic.Compiler.Ast.ModuleDecl this[int index] => index == 0 ? module : throw new ArgumentOutOfRangeException(nameof(index));
+        public IEnumerator<Trulic.Compiler.Ast.ModuleDecl> GetEnumerator()
+        {
+            if (new System.Diagnostics.StackTrace().GetFrames().Any(frame => frame.GetMethod()?.DeclaringType == typeof(Trulic.Compiler.Analysis.ModuleAnalysis)
+                && frame.GetMethod()?.Name == "Build")) Reads++;
+            return ((IEnumerable<Trulic.Compiler.Ast.ModuleDecl>)new[] { module }).GetEnumerator();
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact]
     public void Evidence_RequiresVerifiedSubjectCallOfExactFunctionKindAndRejectedExit()
     {

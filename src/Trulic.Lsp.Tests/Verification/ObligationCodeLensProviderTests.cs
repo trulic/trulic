@@ -9,6 +9,53 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class ObligationCodeLensProviderTests
 {
+    [Fact]
+    public async Task LiveCodeLens_UsesVerifiedCallerRejections_AndDoesNotSuggestAHelperRow()
+    {
+        var source = "module Lens.Private\n\nerror Fault { Bad }\n\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n{ return n; }\n\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n); }\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new LiveVerificationCoordinator(new QuietPublisher(), configuredSeverities: null);
+        var module = workspace.GetDocumentModule(Uri)!;
+        var handler = new TrulicCodeLensHandler(workspace, () => coordinator);
+        var request = new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams
+        {
+            TextDocument = new OmniSharp.Extensions.LanguageServer.Protocol.Models.TextDocumentIdentifier
+            { Uri = OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(Uri) },
+        };
+        var pending = await handler.Handle(request, CancellationToken.None);
+        Assert.Equal("Happy paths 0/0 · Rejections 0/1 (missing: Bad)",
+            Assert.Single(pending!, l => l.Range.Start.Line == 4 && l.Command?.Name == ObligationCodeLensProvider.GoToCommand).Command!.Title);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.Handle(request, new CancellationToken(canceled: true)));
+        await coordinator.OnDocumentChangedAsync(Uri, module);
+        await coordinator.ReverifyAllAsync();
+        var rows = coordinator.States.SnapshotForFile(Uri).Where(r => r.EntryName.StartsWith("Caller_", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.All(rows, r => Assert.Equal(Trulic.Verification.VerificationState.Verified, r.State));
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        var observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);
+        while (observed.Count == 0 && wait.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            await Task.Delay(20);
+            observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);
+        }
+        Assert.Equal(new[] { "Lens.Private.Helper" }, observed.Keys);
+        Assert.Equal("Happy paths 0/0 · Rejections 1/1", observed["Lens.Private.Helper"].Summary);
+        var lenses = await handler.Handle(request, CancellationToken.None);
+        var lens = Assert.Single(lenses!, l => l.Range.Start.Line == 4 && l.Command?.Name == ObligationCodeLensProvider.GoToCommand);
+        Assert.Equal("Happy paths 0/0 · Rejections 1/1", lens.Command!.Title);
+        Assert.Equal(new Newtonsoft.Json.Linq.JArray { Uri, 4, 0 }.ToString(), lens.Command.Arguments!.ToString());
+        workspace.OpenDocument(Uri, source.Replace("Bad", "Other", StringComparison.Ordinal));
+        var stale = await handler.Handle(request, CancellationToken.None);
+        Assert.Equal("Happy paths 0/0 · Rejections 0/1 (missing: Other)",
+            Assert.Single(stale!, l => l.Range.Start.Line == 4 && l.Command?.Name == ObligationCodeLensProvider.GoToCommand).Command!.Title);
+    }
+
+    private sealed class QuietPublisher : ILiveDecorationPublisher
+    {
+        public void Publish(LiveDecorationsParams payload) { }
+    }
+
     private const string Uri = "file:///obligations.trulic";
 
     private static IReadOnlyList<ObligationCodeLens> Lenses(string source)

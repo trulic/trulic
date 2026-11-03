@@ -752,10 +752,15 @@ public sealed class ContractValidator
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
-        var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null).ToList();
-        if (functions.Count == 0) return [];
+        if (!module.Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null)) return [];
         var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
-        var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
+        return ObligationsOf(module, analysis, TemporalRejectionSites.Collect(module, analysis).ByNode);
+    }
+
+    internal static IReadOnlyList<FunctionObligations> ObligationsOf(
+        ModuleDecl module, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null);
         return functions.Select(func =>
         {
             var (happyPathCount, verifiedRejections) = TallyRows(func);
@@ -1002,9 +1007,8 @@ public sealed class ContractValidator
     }
 
     internal static IReadOnlyList<RejectionKind> RejectionsRequiringEvidence(
-        FunctionDecl function, ModuleAnalysis analysis)
+        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        var conversions = TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
         var judged = ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true);
         return judged is null ? [] : judged.Raised.Concat(judged.HandedOn)
             .GroupBy(kind => kind.Identity, StringComparer.Ordinal)

@@ -17,9 +17,42 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class PrivateDeclarationTests
 {
-    /// <summary>One private declaration of each kind, and a public function
-    /// that uses one: the module itself reaches its private declarations, and
-    /// a private function owes no verify row of its own (#1278 D).</summary>
+    /// <summary>Supported channel routes: whole error, member and bare inline.
+    /// Module qualifiers are refused by the channel owner (TRULIC2171); ordinary
+    /// declarations have no internal source modifier.</summary>
+    public static TheoryData<string, string, string, string> ForeignChannels()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var kind in new[] { "error", "alias", "shape", "entity" })
+        foreach (var visibility in new[] { "private ", "" })
+        foreach (var consumer in new[] { "private ", "" })
+        foreach (var spelling in new[] { "member", "bare" })
+            data.Add(kind, visibility, consumer, spelling);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignChannels))]
+    public void ForeignRejectionChannels_RespectTheirSemanticOwners(string kind, string visibility, string consumer, string spelling)
+    {
+        var declaration = kind switch
+        {
+            "error" => "error Fault { Bad }",
+            "alias" => "type Fault: Integer\n  check value > 0 rejects Bad(\"bad\")",
+            "shape" => "shape Fault {\n  N: Integer\n  check N > 0 rejects Bad(\"bad\")\n}",
+            _ => "entity Fault {\n  Id: Uuid\n  N: Integer\n  check N > 0 rejects Bad(\"bad\")\n}",
+        };
+        var lib = TrulicParser.Parse("module Probe.Channels\n" + visibility + declaration + "\n");
+        var channel = spelling == "member" ? "Fault.Bad" : kind == "error" ? "Fault" : "Bad";
+        var prefix = consumer + "pure F(n: Integer): Integer rejects ";
+        var user = TrulicParser.Parse("module Probe.User\nimport Probe.Channels\n\n" + prefix + channel
+            + " verify \"f\" { (1) == 1 } { return n; }\n");
+        var expected = visibility == "private " ? new[] { $"TRULIC2176 4:{prefix.Length + 1} 'Fault' is private to module 'Probe.Channels': another module cannot use it" } : [];
+        var diagnostics = SemanticAnalyzer.Analyze([lib, user]).Diagnostics;
+        Assert.Equal(expected, diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(Render));
+        Assert.All(diagnostics.Where(d => d.Severity != DiagnosticSeverity.Error), d => Assert.Equal("TRULIC3003", d.Code));
+    }
+
     private const string Lib = """
         module Probe.Lib
 
