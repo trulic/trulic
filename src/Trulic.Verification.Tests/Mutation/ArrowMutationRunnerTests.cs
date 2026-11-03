@@ -136,7 +136,7 @@ public sealed class ArrowMutationRunnerTests : IDisposable
         // Failed row, and the unguarded last arrow already pays it, so no row
         // takes the new arrow: its reorder and its target swap survive, and
         // the gate reports them (in run order, by where the edit starts).
-        var weak = Source.Replace(
+        var weak = Source.ReplaceLineEndings("\n").Replace(
             "      Candidate => Manual when reason == Permanent || attempts >= 3\n",
             "      Candidate => Failed when attempts == 0\n"
                 + "      Candidate => Manual when reason == Permanent || attempts >= 3\n",

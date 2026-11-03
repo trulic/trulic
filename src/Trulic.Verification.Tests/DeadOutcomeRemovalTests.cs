@@ -140,7 +140,7 @@ public sealed class DeadOutcomeRemovalTests
         // The editor's quick fix applies Plan's text as written, with no
         // formatter after it, so the lifted lines must already sit where
         // `compile fix` puts them: four columns out, at the `if`'s indent.
-        const string source = """
+        var source = """
             module Test.Dead
 
             pure Sign(n: Integer): Integer
@@ -161,7 +161,7 @@ public sealed class DeadOutcomeRemovalTests
                 }
             }
 
-            """;
+            """.ReplaceLineEndings("\n");
         var finding = Assert.Single(DeadOutcomeRule.Run([Compiler.Syntax.TrulicParser.Parse(source)]).Findings);
 
         var removal = DeadOutcomeRemoval.Plan(source, finding);

@@ -293,7 +293,7 @@ public class OutcomeReachabilityTests
     [Fact]
     public void ClaimWhoseWhereCallsAFunctionWithNoCheck_IsCreditedWithBothSides()
     {
-        var source = WhereThroughACheckedCallSource
+        var source = WhereThroughACheckedCallSource.ReplaceLineEndings("\n")
             .Replace("  check n >= 0 rejects E.Negative\n", "", System.StringComparison.Ordinal)
             .Replace("    (-1) rejects E.Negative\n", "    (-1) == -1\n", System.StringComparison.Ordinal);
         var (module, fn, analysis) = Parse(source);

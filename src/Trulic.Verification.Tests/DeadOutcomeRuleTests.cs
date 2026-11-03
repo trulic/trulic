@@ -76,7 +76,7 @@ public sealed class DeadOutcomeRuleTests : IDisposable
         // A module mid-edit can declare a name twice. A finding names its
         // function by name, so neither `Sign` can be told apart: both are
         // left out, and `Other` is still asked.
-        var sign = DeadElseSource["module Test.Dead\n".Length..];
+        var sign = DeadElseSource.ReplaceLineEndings("\n")["module Test.Dead\n".Length..];
         var module = Compiler.Syntax.TrulicParser.Parse(
             "module Test.Dead\n" + sign + "\n" + sign + "\n" + sign.Replace("Sign", "Other", StringComparison.Ordinal));
 
