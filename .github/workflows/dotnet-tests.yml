@@ -55,12 +55,7 @@ env:
   TRULIC_GRIDS: ${{ github.event_name == 'pull_request' && 'sampled' || 'full' }}
 
 jobs:
-  # Fast suites (unit, LSP, E2E, CLI, testing framework). Runs in parallel
-  # with `trulic` and `verification` below; all three publish their
-  # cobertura reports as artifacts that the `test` gate job merges. The
-  # verification suite — ~80% of the old single job's wall-clock, and entirely
-  # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
-  # this job's critical path.
+  # Independent lanes publish reports for the final coverage gate.
   suites:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
@@ -92,11 +87,12 @@ jobs:
         # target directory to exist before a native test-host fault (#524).
         run: mkdir -p dumps
 
-      - name: Restore dependencies
-        run: dotnet restore src/Trulic.sln
-
-      - name: Build
-        run: dotnet build src/Trulic.sln --no-restore -c Release
+      - name: Build suite closures
+        run: |
+          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
+          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
+          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
+          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
 
       - name: Unit Tests
         run: |
@@ -107,18 +103,6 @@ jobs:
         run: |
           dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
             "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release"
-
-      - name: E2E Tests
-        # The UTC control of the `timezone` matrix below, pinned rather than
-        # inherited from the runner image. This run also carries the
-        # docs-snippets gate (ADR-0017): DocSnippetGateTests and
-        # DocsSnippetsCompilationTests live in this project, so no other job
-        # repeats them.
-        env:
-          TZ: UTC
-        run: |
-          dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
-            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
@@ -162,7 +146,79 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: coverage-suites
-          path: coverage/*.xml
+          path: |
+            coverage/unit.xml
+            coverage/lsp.xml
+          retention-days: 1
+
+  e2e:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install dotnet-coverage
+        run: dotnet tool install --global dotnet-coverage
+
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Create coverage directory
+        run: mkdir -p coverage
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+
+      - name: Build
+        run: dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
+
+      - name: E2E Tests
+        # The UTC control of the `timezone` matrix below, pinned rather than
+        # inherited from the runner image. This run also carries the
+        # docs-snippets gate (ADR-0017): DocSnippetGateTests and
+        # DocsSnippetsCompilationTests live in this project, so no other job
+        # repeats them.
+        env:
+          TZ: UTC
+        run: |
+          dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
+            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
+
+      - name: Upload crash dumps
+        # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
+        # yields a stack instead of a bare non-zero exit. Runs on failure
+        # only; ignored when the run was clean.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-e2e
+          path: coverage/e2e.xml
           retention-days: 1
 
   # The Trulic gate (#922): the one job that runs the trulic CLI over the whole
@@ -318,15 +374,15 @@ jobs:
   # System.DateTime.MinValue, which is the crash in #724; -11 is the deep negative
   # side, where the same conversion moves an instant the other way and no
   # underflow hides the defect. UTC is the control: a cell that passes only
-  # there is a cell that reads the machine. The control is the `suites` job's
-  # E2E step, which runs the same suite with `TZ: UTC`, so this matrix holds
+  # there is a cell that reads the machine. The control is the `e2e` job's
+  # test step, which runs the same suite with `TZ: UTC`, so this matrix holds
   # only the two extremes rather than a third copy of that run.
   #
-  # No coverage is collected. These are the same tests the `suites` job already
+  # No coverage is collected. These are the same tests the `e2e` job already
   # measured, so a second copy would only duplicate rows in the merged report.
   timezone:
     # Runs on main pushes and manual dispatch, never on a pull-request push:
-    # every cell repeats a suite `suites` already ran, so the matrix was the
+    # every cell repeats a suite `e2e` already ran, so the matrix was the
     # single largest cost of a fix push. The machine-zone read it hunts (#724)
     # surfaces on the merge's own main run instead of blocking the PR.
     if: github.event_name != 'pull_request'
@@ -467,7 +523,7 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
+  # `suites`, `e2e`, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
   # and the unioned coverage clears the line and branch thresholds. `timezone` is
   # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
@@ -478,7 +534,7 @@ jobs:
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
-    needs: [suites, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
+    needs: [suites, e2e, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
 
     steps:
       - name: Every job this one waits on must have succeeded
@@ -516,6 +572,23 @@ jobs:
           pattern: coverage-*
           path: coverage
           merge-multiple: true
+
+      - name: Require complete coverage inputs
+        env:
+          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/trulic.xml coverage/verification-smt.xml coverage/verification-rest.xml
+        run: |
+          printf '%s\n' $EXPECTED | sort > expected-inputs.txt
+          find coverage -type f -print | sort > actual-inputs.txt
+          if ! diff -u expected-inputs.txt actual-inputs.txt; then
+            echo "::error::coverage inputs differ from the required reports"
+            exit 1
+          fi
+          for report in $EXPECTED; do
+            if [ ! -s "$report" ]; then
+              echo "::error::empty coverage input: $report"
+              exit 1
+            fi
+          done
 
       - name: Merge coverage reports twice
         # The second merge is the measurement, not a spare. A gate that takes
@@ -764,7 +837,7 @@ jobs:
   # class's, entire — a method can no longer enter without its siblings, which
   # is the rename that used to take a claim out of this job while every suite
   # stayed green. A class renamed out of the convention still leaves whole, and
-  # is caught in `suites` rather than here.
+  # is caught in `e2e` rather than here.
   #
   # It is a namespace PREFIX, not a class-name match: a class under a nested
   # namespace carrying the term is selected too, whatever it is called. That

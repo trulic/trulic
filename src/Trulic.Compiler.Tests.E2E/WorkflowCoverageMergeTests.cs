@@ -39,6 +39,92 @@ public class WorkflowCoverageMergeTests
 {
     private const string WorkflowPath = ".github/workflows/dotnet-tests.yml";
 
+    [Fact]
+    public void SuiteLanes_RunCompleteProjectsWithOriginalCoverage()
+    {
+        var jobs = WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "jobs")!;
+        var e2e = WorkflowYaml.Child(jobs, "e2e");
+        Assert.NotNull(e2e);
+        var suites = WorkflowYaml.Child(jobs, "suites")!;
+        foreach (var lane in new[] { suites, e2e })
+        {
+            Assert.Equal("github.event.pull_request.draft == false", WorkflowYaml.Scalar(lane, "if"));
+            Assert.Null(WorkflowYaml.Child(lane, "needs"));
+            Assert.Null(WorkflowYaml.Child(lane, "strategy"));
+        }
+
+        var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
+        Assert.Equal("UTC", WorkflowYaml.Scalar(WorkflowYaml.Child(e2eStep, "env"), "TZ"));
+        Assert.Equal(
+            "dotnet-coverage collect -f cobertura -o coverage/e2e.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release\"",
+            WorkflowYaml.Scalar(e2eStep, "run")!.Trim());
+        var commands = Steps(suites).Select(step => WorkflowYaml.Scalar(step, "run"))
+            .Where(script => script?.Contains("dotnet test ", StringComparison.Ordinal) == true)
+            .Select(script => script!.Trim()).ToArray();
+        Assert.Equal(new[]
+        {
+            "dotnet-coverage collect -f cobertura -o coverage/unit.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release\"",
+            "dotnet-coverage collect -f cobertura -o coverage/lsp.xml \\\n  \"dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release\"",
+            "dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release",
+            "dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release",
+        }, commands);
+        var gate = WorkflowYaml.Child(jobs, "test")!;
+        var needs = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(gate, "needs"));
+        Assert.Equal(new[] { "e2e", "no-solver-probe", "suites", "trulic", "verification", "windows-collation", "workflow-gates" },
+            needs.Children.Select(node => ((YamlScalarNode)node).Value!).Order(StringComparer.Ordinal));
+        Assert.Equal("${{ !cancelled() && github.event.pull_request.draft == false }}", WorkflowYaml.Scalar(gate, "if"));
+        Assert.Equal("contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')",
+            WorkflowYaml.Scalar(Steps(gate).First(), "if"));
+        Assert.Equal("echo \"::error::a job this gate waits on did not succeed\"\nprintf '%s\\n' \"$NEEDS\"\nexit 1",
+            WorkflowYaml.Scalar(Steps(gate).First(), "run")!.Trim());
+    }
+
+    [Fact]
+    public void CoverageInputs_RequireEveryProducerReportAndRejectExtras()
+    {
+        var jobs = Assert.IsType<YamlMappingNode>(WorkflowYaml.Child(WorkflowYaml.Root(WorkflowPath), "jobs"));
+        var expected = new List<string>();
+        foreach (var (_, job) in jobs.Children)
+        foreach (var step in Steps(job))
+        {
+            if (WorkflowYaml.Scalar(step, "uses") != "actions/upload-artifact@v4") continue;
+            var options = WorkflowYaml.Child(step, "with");
+            if (WorkflowYaml.Scalar(options, "name")?.StartsWith("coverage-", StringComparison.Ordinal) != true) continue;
+            var path = WorkflowYaml.Scalar(options, "path")!;
+            Assert.DoesNotContain('*', path);
+            if (path.Contains("${{ matrix.name }}", StringComparison.Ordinal))
+            {
+                var matrix = WorkflowYaml.Child(WorkflowYaml.Child(job, "strategy"), "matrix");
+                foreach (var row in Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(matrix, "include")).Children)
+                    expected.Add(path.Replace("${{ matrix.name }}", WorkflowYaml.Scalar(row, "name"), StringComparison.Ordinal));
+            }
+            else expected.AddRange(path.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+        Assert.Equal(6, expected.Count);
+        var gate = WorkflowYaml.Child(jobs, "test")!;
+        var steps = Steps(gate).ToList();
+        var check = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "name") == "Require complete coverage inputs");
+        Assert.Null(WorkflowYaml.Child(check, "if"));
+        Assert.True(steps.IndexOf(check) > steps.FindIndex(step => WorkflowYaml.Scalar(step, "uses") == "actions/download-artifact@v4"));
+        Assert.True(steps.IndexOf(check) < steps.FindIndex(step => WorkflowYaml.Scalar(step, "name") == "Merge coverage reports twice"));
+        Assert.Equal(0, RunComparison(Gate(), check, expected, _ => "report").Exit);
+        foreach (var missing in expected)
+        {
+            var run = RunComparison(Gate(), check, expected.Where(path => path != missing), _ => "report");
+            Assert.NotEqual(0, run.Exit);
+            Assert.Contains("coverage inputs differ", run.Output);
+        }
+        var extra = RunComparison(Gate(), check, expected.Append("coverage/unexpected.xml"), _ => "report");
+        Assert.NotEqual(0, extra.Exit);
+        Assert.Contains("coverage inputs differ", extra.Output);
+        var empty = RunComparison(Gate(), check, expected, _ => "");
+        Assert.NotEqual(0, empty.Exit);
+        Assert.Contains("empty coverage input", empty.Output);
+    }
+
+    private static IEnumerable<YamlMappingNode> Steps(YamlNode job) =>
+        Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(job, "steps")).Children.Cast<YamlMappingNode>();
+
     private const string ContributorGuidePath = "CONTRIBUTING.md";
 
     /// <summary>The report file the merge tool writes for <c>-reporttypes:Cobertura</c>.</summary>

@@ -24,6 +24,11 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+A coverage merge can pass thresholds over an incomplete set of downloaded reports.
+`WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
+derives the required files from all coverage uploads and runs the input check
+with each file missing, an extra file, and empty reports.
+
 Line-ending normalization can hide platform-dependent output in a whole-string
 comparison. `MermaidEmitterTests` compares diagrams directly, and
 `LifecycleAcceptanceTests` rejects carriage returns in the composed page.

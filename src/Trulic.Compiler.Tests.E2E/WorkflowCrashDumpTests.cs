@@ -581,6 +581,7 @@ public class WorkflowCrashDumpTests
         [
             "analyzer.yml job 'analyzer'",
             "dotnet-tests.yml job 'suites'",
+            "dotnet-tests.yml job 'e2e'",
             "dotnet-tests.yml job 'windows-collation'",
             "dotnet-tests.yml job 'timezone'",
             "dotnet-tests.yml job 'verification'",
@@ -631,7 +632,7 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "suites", "trulic", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
+            "suites", "e2e", "trulic", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
             "no-solver-probe", "workflow-gates",
         ];
 
