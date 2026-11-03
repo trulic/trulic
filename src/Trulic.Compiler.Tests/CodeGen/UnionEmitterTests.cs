@@ -140,7 +140,7 @@ public class UnionEmitterTests
               Paid
               Cancelled(Reason: String)
             }
-            """);
+            """).ReplaceLineEndings("\n");
 
         Assert.Contains("/// <summary>\n/// Possible lifecycle states of an order.\n/// </summary>\n", code);
         Assert.DoesNotContain("<remarks>", code);

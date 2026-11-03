@@ -286,7 +286,7 @@ public class ShapeEmitterTests
                 Quantity: 2
               }
             }
-            """);
+            """).ReplaceLineEndings("\n");
 
         Assert.Contains("/// <summary>\n/// A line item in a cart.\n/// </summary>\n", code);
         Assert.DoesNotContain("/// <remarks>", code);
@@ -315,7 +315,7 @@ public class ShapeEmitterTests
             """);
         var decl = module.Declarations.OfType<ShapeDecl>().First();
 
-        var code = ShapeEmitter.Emit(decl);
+        var code = ShapeEmitter.Emit(decl).ReplaceLineEndings("\n");
 
         Assert.Contains(
             "    /// <summary>\n    /// Example: Standard - cheap &amp; cheerful &lt;sample&gt;\n    /// </summary>\n",

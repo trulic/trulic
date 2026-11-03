@@ -268,7 +268,7 @@ public class TrustReportTests
                         "missing": []
                       }
             """.ReplaceLineEndings("\n"),
-            domain.GetProperty("functions")[3].GetProperty("obligations").GetRawText());
+            domain.GetProperty("functions")[3].GetProperty("obligations").GetRawText().ReplaceLineEndings("\n"));
         Assert.Equal(
             """
             [
@@ -326,6 +326,6 @@ public class TrustReportTests
                     }
                   ]
             """.ReplaceLineEndings("\n"),
-            domain.GetProperty("trust").GetRawText());
+            domain.GetProperty("trust").GetRawText().ReplaceLineEndings("\n"));
     }
 }

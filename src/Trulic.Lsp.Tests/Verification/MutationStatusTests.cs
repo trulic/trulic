@@ -75,8 +75,7 @@ public sealed class MutationStatusTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, ".trulic"));
         File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
         var path = Path.Combine(_root, "Weak.trulic");
-        File.WriteAllText(path, WeakSource);
-        _uri = TrulicWorkspace.PathToUri(path);
+        _uri = DocumentUri.From(path).ToString();
     }
 
     public void Dispose()
@@ -91,6 +90,7 @@ public sealed class MutationStatusTests : IDisposable
             File.WriteAllText(Path.Combine(_root, ".trulic", "mutation-results.json"), results);
         var workspace = new TrulicWorkspace();
         workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        workspace.OpenDocument(_uri, WeakSource);
         return workspace;
     }
 

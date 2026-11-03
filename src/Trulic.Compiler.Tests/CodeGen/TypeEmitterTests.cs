@@ -192,7 +192,7 @@ public class TypeEmitterTests
             /// Non-negative monetary amount.
             type Money: Decimal
               check value >= 0.0 rejects InvalidMoney("must be non-negative") because "orders can't be negative"
-            """);
+            """).ReplaceLineEndings("\n");
 
         var docStart = code.IndexOf("/// <summary>", StringComparison.Ordinal);
         Assert.StartsWith(

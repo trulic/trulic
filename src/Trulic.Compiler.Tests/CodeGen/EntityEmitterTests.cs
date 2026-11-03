@@ -386,7 +386,7 @@ public class EntityEmitterTests
             """);
         var decl = module.Declarations.OfType<EntityDecl>().First();
 
-        var code = EntityEmitter.Emit(decl, ["Id"]);
+        var code = EntityEmitter.Emit(decl, ["Id"]).ReplaceLineEndings("\n");
 
         Assert.Contains(
             "    /// <summary>\n    /// Example: Standard - a &lt; b &amp; c\n    /// </summary>\n",
