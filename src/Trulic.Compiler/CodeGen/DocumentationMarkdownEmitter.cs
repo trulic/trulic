@@ -401,38 +401,37 @@ public static class DocumentationMarkdownEmitter
         var obligations = DocCallerCredit.ObligationsOf(module, visibleModules, callerCredit);
         void WriteDeclarations(DeclarationHeadings headings)
         {
-            List<T> Shown<T>() where T : AstNode =>
-                module.Declarations.OfType<T>().Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
+            var declarations = module.Declarations.Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
 
-            var types = Shown<TypeAliasDecl>();
+            var types = declarations.OfType<TypeAliasDecl>().ToList();
             if (types.Count > 0)
                 WriteTypesSection(sb, headings, module.Name, types, config, verificationStatus, inferredOf);
 
-            var traits = Shown<TraitDecl>();
+            var traits = declarations.OfType<TraitDecl>().ToList();
             if (traits.Count > 0)
                 WriteTraitsSection(sb, headings, traits);
 
-            var unions = Shown<UnionDecl>();
+            var unions = declarations.OfType<UnionDecl>().ToList();
             if (unions.Count > 0)
                 WriteUnionsSection(sb, headings, unions, diagnostics, config, module.Name, verificationStatus, inferredOf);
 
-            var enums = Shown<EnumDecl>();
+            var enums = declarations.OfType<EnumDecl>().ToList();
             if (enums.Count > 0)
                 WriteEnumsSection(sb, headings, enums);
 
-            var errors = Shown<ErrorDecl>();
+            var errors = declarations.OfType<ErrorDecl>().ToList();
             if (errors.Count > 0)
                 WriteErrorsSection(sb, headings, errors, module.Name, ExternContracts.InjectedErrors(visibleModules));
 
-            var shapes = Shown<ShapeDecl>();
+            var shapes = declarations.OfType<ShapeDecl>().ToList();
             if (shapes.Count > 0)
                 WriteShapesSection(sb, headings, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
 
-            var entities = Shown<EntityDecl>();
+            var entities = declarations.OfType<EntityDecl>().ToList();
             if (entities.Count > 0)
                 WriteEntitiesSection(sb, headings, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
 
-            var functions = Shown<FunctionDecl>();
+            var functions = declarations.OfType<FunctionDecl>().ToList();
             if (functions.Count > 0)
                 WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, callerCredit);
         }

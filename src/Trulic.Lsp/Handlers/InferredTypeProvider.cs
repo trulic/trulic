@@ -26,12 +26,12 @@ public static class InferredTypeProvider
             var typed = analysis.Typed;
             AstNode? found = null;
             foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-                found = Innermost(root.Node, line, column) ?? found;
+                found = Innermost(root.Node, typed, line, column) ?? found;
             // A fact's head and an arrow's source are patterns (#744 with
             // #1241, D16): a name one binds is typed where it is bound, as a
             // match arm's binder is.
             foreach (var pattern in module.Declarations.SelectMany(TransitionPatterns.AllPatterns))
-                found = Innermost(pattern, line, column) ?? found;
+                found = Innermost(pattern, typed, line, column) ?? found;
             if (found is null || typed.TypeOf(found) is not { } type) return null;
             var text = InferredTypes.Spell(type);
             return new HoverResult(found switch
@@ -77,14 +77,16 @@ public static class InferredTypeProvider
             return spans;
         }) ?? [];
 
-    private static AstNode? Innermost(AstNode node, int line, int column)
+    private static AstNode? Innermost(AstNode node, TypedModule typed, int line, int column)
     {
         var contains = Contains(node, line, column);
         if (node.End is not null && !contains) return null;
         foreach (var child in AstWalk.Children(node))
-            if (Innermost(child, line, column) is { } inner)
+            if (Innermost(child, typed, line, column) is { } inner)
                 return inner;
-        return contains ? node : null;
+        // A call head can have no type entry; its missing answer must not inherit the call's type.
+        return contains && (typed.TryGetType(node, out _) || node is IdentifierExpr or QualifiedIdentifierExpr)
+            ? node : null;
     }
 
     private static bool Contains(AstNode node, int line, int column)

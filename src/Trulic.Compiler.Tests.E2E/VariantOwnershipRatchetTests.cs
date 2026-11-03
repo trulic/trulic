@@ -118,6 +118,12 @@ public class VariantOwnershipRatchetTests
             // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
+            ["src/Trulic.Compiler/Analysis/SymbolTable.cs"] =
+                (2, "raw is right: remembers the author-declared cases of a hidden private declaration "
+                    + "to report its visibility diagnostic; injected extern faults have no private source declaration"),
+            ["src/Trulic.Compiler/Analysis/VisibilityAnalyzer.cs"] =
+                (2, "raw is right: checks author-declared union and error payload field signatures "
+                    + "for private types; injected extern faults declare no source payload fields"),
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs"] =
