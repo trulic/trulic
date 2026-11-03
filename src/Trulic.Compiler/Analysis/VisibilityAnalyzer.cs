@@ -77,12 +77,12 @@ internal static class VisibilityAnalyzer
     public static IReadOnlyList<Diagnostic> InconsistentVisibility(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
-        void Check(AstNode declaration, string name, string position, TypeRef? type)
+        var scope = RejectionScope.For(module, analysis.VisibleModules.ToList());
+        void Report(AstNode declaration, string name, string position, string named, SourceLocation at)
         {
-            if (type is null || VisibilityRules.Of(declaration) is not { } visibility || !visibility.IsImportable())
+            if (VisibilityRules.Of(declaration) is not { } visibility || !visibility.IsImportable())
                 return;
-            foreach (var (named, at) in OwnPrivateTypes(module, analysis, type))
-                diagnostics.Add(new Diagnostic(
+            diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InconsistentVisibility,
                     $"'{name}' is {visibility.DocName()}, but its {position} names the private type '{named}': "
                     + $"a module that reaches '{name}' cannot name '{named}'",
@@ -91,6 +91,44 @@ internal static class VisibilityAnalyzer
                 {
                     Help = $"write `private` on '{name}' too, or drop `private` from '{named}'",
                 });
+        }
+        void Check(AstNode declaration, string name, string position, TypeRef? type)
+        {
+            if (type is not null)
+                foreach (var (named, at) in OwnPrivateTypes(module, analysis, type))
+                    Report(declaration, name, position, named, at);
+        }
+        void CheckDomain(AstNode declaration, string name, string position, VariantDomain? domain, SourceLocation at)
+        {
+            if (domain?.DeclaringModule == module.Name && IsPrivate(module, domain.Name))
+                Report(declaration, name, position, domain.Name, at);
+        }
+        void CheckChecks(AstNode declaration, string name, CheckedType type)
+        {
+            foreach (var check in type.Checks)
+                CheckDomain(declaration, name, "check rejection",
+                    AliasRejectionKinds.KindOf(check, module.Name, type, scope)?.Group, check.RejectsExpr.Location);
+        }
+        void CheckTransitions(AstNode declaration, string name, TransitionsBlock? block)
+        {
+            if (block is null) return;
+            foreach (var entry in block.Entries)
+                foreach (var parameter in entry.Params)
+                    Check(declaration, name, $"transition '{entry.Name}' parameter '{parameter.Name}'", parameter.Type);
+            foreach (var payload in TransitionRejections.RejectionPayloads(block))
+                CheckDomain(declaration, name, "transition rejection",
+                    RejectionForms.ResolveTarget(payload, TransitionRejections.BlockErrorType(block), scope).Domain,
+                    payload.Location);
+            if (block.LentErrorUnion is { } lent)
+                CheckDomain(declaration, name, "transition rejection",
+                    RejectionForms.ErrorDomainFor(lent, scope.Domains), block.Location);
+            foreach (var group in block.Handles)
+            {
+                Check(declaration, name, "fact parameter", group.Union);
+                if (group.Rejects is { } rejects)
+                    CheckDomain(declaration, name, "fact rejection",
+                        RejectionChannels.Resolve(rejects, scope.Domains).Group, rejects.Location);
+            }
         }
         void CheckFields(AstNode declaration, string name, IReadOnlyList<FieldDecl> fields, string? variant = null)
         {
@@ -108,17 +146,26 @@ internal static class VisibilityAnalyzer
                     foreach (var parameter in f.Params)
                         Check(f, f.Name, $"parameter '{parameter.Name}'", parameter.Type);
                     Check(f, f.Name, "return type", f.ReturnType);
-                    foreach (var channel in f.RejectsChannels)
-                        Check(f, f.Name, "rejects clause", channel);
+                    foreach (var channel in RejectionChannels.Of(f, scope.Domains).Entries)
+                    {
+                        CheckDomain(f, f.Name, "rejects clause", channel.Group, channel.Written.Location);
+                        foreach (var argument in channel.Written.TypeArgs)
+                            Check(f, f.Name, "rejects clause", argument);
+                    }
                     break;
                 case TypeAliasDecl t:
                     Check(t, t.Name, "base type", t.BaseType);
+                    CheckChecks(t, t.Name, CheckedType.Of(t));
                     break;
                 case ShapeDecl s:
                     CheckFields(s, s.Name, s.Fields);
+                    if (CheckedType.OfRecord(s) is { } checkedShape) CheckChecks(s, s.Name, checkedShape);
+                    CheckTransitions(s, s.Name, s.Transitions);
                     break;
                 case EntityDecl e:
                     CheckFields(e, e.Name, e.Fields);
+                    if (CheckedType.OfRecord(e) is { } checkedEntity) CheckChecks(e, e.Name, checkedEntity);
+                    CheckTransitions(e, e.Name, e.Transitions);
                     break;
                 case TraitDecl tr:
                     CheckFields(tr, tr.Name, tr.Fields);
@@ -128,6 +175,7 @@ internal static class VisibilityAnalyzer
                         Check(u, u.Name, "type case", typeCase);
                     foreach (var variant in u.Variants)
                         CheckFields(u, u.Name, variant.Fields, variant.Name);
+                    CheckTransitions(u, u.Name, u.Transitions);
                     break;
                 case ErrorDecl er:
                     foreach (var variant in er.Variants)
