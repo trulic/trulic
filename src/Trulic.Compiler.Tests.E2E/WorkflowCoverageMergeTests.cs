@@ -74,7 +74,7 @@ public class WorkflowCoverageMergeTests
             step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
         Assert.Null(WorkflowYaml.Child(helperStep, "if"));
         Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
-        Assert.Equal("bash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh",
+        Assert.Equal("bash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
             WorkflowYaml.Scalar(helperStep, "run")!.Trim());
 
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");

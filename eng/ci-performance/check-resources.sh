@@ -4,7 +4,7 @@ proc=${1:-/proc/self/cgroup}
 root=${2:-/sys/fs/cgroup}
 cpu_path='' memory_path='' version=v1
 while IFS=: read -r id controllers path; do
-    if [[ $id == 0 && -z $controllers && -r $root$path/cpu.max ]]; then
+    if [[ $id == 0 && -z $controllers ]]; then
         cpu_path=$path memory_path=$path version=v2
         break
     fi
@@ -16,6 +16,8 @@ cpu_bound=0
 path=$cpu_path
 while :; do
     if [[ $version == v2 ]]; then
+        [[ $path != / || -e $root/cpu.max ]] || break
+        [[ -r $root$path/cpu.max ]] || { echo 'CPU limit unknown' >&2; exit 1; }
         read -r quota period < "$root$path/cpu.max"
     else
         [[ -r $root/cpu$path/cpu.cfs_quota_us && -r $root/cpu$path/cpu.cfs_period_us ]] || { echo 'CPU limit unknown' >&2; exit 1; }
@@ -36,6 +38,7 @@ path=$memory_path
 while :; do
     file="$root$path/memory.max"
     [[ $version != v1 ]] || file="$root/memory$path/memory.limit_in_bytes"
+    [[ $version != v2 || $path != / || -e $file ]] || break
     [[ -r $file ]] || { echo 'Memory limit unknown' >&2; exit 1; }
     memory=$(cat "$file")
     if [[ $memory != max ]]; then

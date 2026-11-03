@@ -28,6 +28,19 @@ check() {
     cmp expected.err actual.err
 }
 check 37
+printf 'printf "%%s\\n" "$CI_PERF_TEST_ARGS" "$CI_PERF_BUILD_ARGS"\n' > flags.sh
+for invocation in 1 2; do
+    export CI_PERF_ROOT="$tmp/flags-$invocation"
+    bash "$helper" flags.sh > actual.flags
+    mapfile -t probes < <(find "$CI_PERF_ROOT" -maxdepth 1 -type f -name 'step.*')
+    [[ ${#probes[@]} == 1 ]]
+    probe=$(basename "${probes[0]}")
+    [[ $probe != "${previous_probe:-}" ]]
+    previous_probe=$probe
+    printf '%s\n' "--logger trx --results-directory $CI_PERF_ROOT/trx/$probe" "-bl:$CI_PERF_ROOT/$probe.binlog;ProjectImports=None -p:ReportAnalyzer=true" > expected.flags
+    cmp expected.flags actual.flags
+done
+export CI_PERF_ROOT="$tmp/results"
 export TEST_NOW=1793692800
 check 37
 export TEST_NOW=1793700000

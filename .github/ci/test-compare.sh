@@ -19,7 +19,7 @@ for change in id identity outcome empty count counters executed aborted missing-
     case $change in
         id) sed -i -e 's/ id="1"/ id="2"/' -e 's/testId="1"/testId="2"/' "$tmp/b/tests.trx";;
         identity) sed -i 's/testName="one"/testName="two"/' "$tmp/b/tests.trx";;
-        outcome) sed -i 's/outcome="Passed"/outcome="Failed"/' "$tmp/b/tests.trx";;
+        outcome) sed -i -e 's/outcome="Passed"/outcome="Failed"/' -e 's/outcome="Completed"/outcome="Failed"/' -e 's/passed="1"/passed="0"/' -e 's/failed="0"/failed="1"/' "$tmp/b/tests.trx";;
         empty) rm "$tmp/b/tests.trx";;
         count) sed -i 's/total="1"/total="2"/' "$tmp/b/tests.trx";;
         counters) sed -i -e 's/passed="1"/passed="0"/' -e 's/failed="0"/failed="1"/' "$tmp/b/tests.trx";;

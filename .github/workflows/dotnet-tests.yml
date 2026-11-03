@@ -935,6 +935,7 @@ jobs:
           bash .github/ci/test-measure.sh
           bash .github/ci/test-compare.sh
           bash .github/ci/test-resources.sh
+          bash .github/ci/test-abba.sh
 
       - name: Clear any earlier gate results
         # The proof below is that a result file EXISTS after the run. That says
