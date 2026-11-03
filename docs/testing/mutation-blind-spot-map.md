@@ -161,6 +161,64 @@ unpaired high surrogate. Advancing then returns to the known different UTF-16
 units, so the decoded points cannot be equal. These remain reported survivors;
 the comparison contract belongs to [ADR-0032](../adr/0032-string-orders-by-code-point.md).
 
+### Focused binder investigation, 2026-11-03
+
+The local Windows investigation selected `Analysis/Binding/WholeNumberConstants.cs`
+and `Analysis/Binding/ResultFlow.cs` at source
+`49c778a4862b6f46fba1bb7a68b7c937fe5427be`, with SDK 10.0.400 and four workers.
+Stock Stryker.NET 5.0.0 and 4.14.2 generated mutations across the compiler and
+entered slow compilation rollback. Both attempts were interrupted, not proven
+unable to finish. [PR #1017](https://github.com/trulic/trulic/pull/1017) records
+successful 5.0.0 runs with this SDK on the earlier compiler source; the first
+commit that worsened rollback was not isolated.
+
+The pinned upstream `CsharpMutationProcess` instruments and compiles before
+applying its file filter. A local patch skips fully unselected files before
+instrumentation, retains their original code for compilation, and preserves
+partial-file selection. Three regression cases fail without the patch;
+65 adjacent upstream tests pass with it. The patch is a local artifact, not a
+released tool or a change to the repository's tool manifest.
+
+The patched runner completed the two-file sweep against the compiler unit
+suite: 20 killed, seven timed out, 19 survived, 15 lacked coverage, 53 failed
+compilation, and 11 were ignored. Its unmutated baseline had 74 failures,
+which Stryker excluded from mutation judgments. These are scoped findings,
+not a new project score or a clean-suite claim.
+
+`WholeNumberConstantsTests` pins exact integer values, arithmetic classification,
+and the requirement that every result path be constant. The sweep's surviving
+`All`-to-`Any` edit was applied directly to demonstrate those assertions red;
+the source was restored before the passing regression run.
+A repeat using those tests killed all 16 valid constant-folding mutants; six
+mutations failed compilation.
+
+`ResultFlowTests` checks complete result metadata and reconstructed types across
+five builders and three outer container arrangements. It also checks callback
+selection and the distinction between result branches and predicate branches.
+`ResultFlowE2ETests` compiles and executes both paths through six list builders
+and two outer container arrangements, and checks the complete nested-type
+disagreement diagnostic. Removing a wrapping layer made both owner and
+diagnostic assertions fail before the passing run with restored source.
+The owner-only repeat killed 42 mutants, timed out on two, and left one
+survivor; 47 mutations failed compilation and 11 were ignored. The expanded
+metadata and callback cases killed all six corresponding surviving edits.
+
+The reserved-name guard's `&&`-to-`||` mutant is equivalent under the current
+catalog: only `map` has a `LambdaList` result in `IntrinsicCallPolicy.trulic`,
+and `IntrinsicMemberCalls` reserves `map`. The remaining checks therefore
+reject every newly admitted name. This is source inspection, not a permanent
+equivalence gate; the mutant remains in the score.
+
+Logs, configs, reports, the upstream patch, and TRX evidence remain under the
+ignored local directories `StrykerOutput/binder-focused-20261103/` and
+`StrykerOutput/early-file-filter-fix/` in the original checkout, and
+`StrykerOutput/result-flow-expanded/` and `artifacts/mutation-investigation/`
+in the temporary worktree. The sweeps and upstream checks are one-off evidence;
+the regressions belong to the compiler tests, and CI does not run the local
+tool patch. These checks exposed coverage gaps, not a confirmed compiler bug.
+
+### Hosted fallback
+
 The hosted fallback runs only by manual dispatch:
 
 <!-- derived:stryker-triggers begin -->

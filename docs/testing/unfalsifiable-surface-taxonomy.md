@@ -53,6 +53,14 @@ surface" has no owner to ask. What no gate re-takes is the row's own claim: that
 its stated strategy is the strategy its named test uses. The inventory's
 § "What holds this file" states both halves.
 
+Whole-number constant classification can drift while compiler tests still
+accept the emitted text. `WholeNumberConstantsTests` asserts exact folded
+values and distinguishes all-constant branches from mixed branches.
+Likewise, successful generated code does not pin the binder's result metadata.
+`ResultFlowTests` checks container order, depth below the outermost branch,
+and callback selection; `ResultFlowE2ETests` checks executed values and the
+complete nested-type disagreement diagnostic.
+
 The runtime `PublicAPI` baseline has a narrower accepted limit: its analyzer
 format records generic parameters but omits their constraints. A constraint
 can therefore disappear while the baseline stays green. The binary reflection
