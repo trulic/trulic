@@ -1406,6 +1406,10 @@ internal static class GateProvenanceAudit
                 + "expression forms and nothing enumerates them. The class says so beside the "
                 + "grid, and says what another spelling costs — RejectionForms declines it, "
                 + "so the row reports Unverified rather than a pass"),
+            ["ResultFlowE2ETests"] = new(
+                NoClaim, "",
+                "selected builder and container regressions with exact values and diagnostics; "
+                + "no claim to enumerate every result-flow form"),
             ["RoundedResultSlotGridTests"] = new(
                 StatedUnowned, "ARoundedOrDividedValue_FitsASlotExactlyWhereTheHostAccepts",
                 "the slot axis is ConversionLattice.ScalarNames, but the value and position axes "

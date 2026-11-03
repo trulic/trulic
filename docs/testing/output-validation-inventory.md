@@ -32,6 +32,7 @@ beyond the one fragment named — treat it as unpinned.
 
 | Output surface | Producer | Strategy | Pinned by |
 |---|---|---|---|
+| CI telemetry command output, resource limits and population comparison JSON | `.github/ci/measure.sh`, `eng/ci-performance/check-resources.sh`, `eng/ci-performance/compare.cs`, `eng/ci-performance/abba.sh` | Exact stdout/stderr and exit preservation; whole comparison JSON and resource contracts; population/count rejection; ABBA order and failure propagation | `.github/ci/test-measure.sh`, `.github/ci/test-compare.sh`, `.github/ci/test-resources.sh`, `.github/ci/test-abba.sh` in the workflow-gates job |
 | Mutation report commands and publication files | `MutationReportAdapter` | Whole contract tuples, exact replacement-artifact refusals, exact Runtime errors, fresh-process stdout/stderr and file bytes | `WorkflowMutationHonestyTests` |
 | Trulic Markdown preview HTML and editor tokens | `vscode-extension/src/markdown.ts` and the Markdown injection grammar | Whole-output HTML assertions, escaped-source round-trip for the README example, and token assertions against a pinned Markdown host grammar | `vscode-extension/test/markdown.test.ts`, `vscode-extension/test/markdownGrammar.test.ts` |
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
@@ -174,9 +175,9 @@ Every row has to name at least one pin, so a surface cannot be listed as
 validated by nothing, and no row may be shorter than the header, because every
 cell here is read by position. Every test type named anywhere in this file,
 outside a link to another repository, resolves to a type the projects compile
-(`CitationIntegrityTests.EveryCitedTestTypeExists`). Extension test-file references
+(`CitationIntegrityTests.EveryCitedTestTypeExists`). Extension and CI shell file references
 resolve through `OutputValidationInventoryTests.EveryRow_NamesAPinThatResolves`;
-`OutputValidationInventoryTests.PinResolution_RequiresEveryExtensionReferenceToNameAKnownTest`
+`OutputValidationInventoryTests.PinResolution_RequiresEveryFileReferenceToNameAKnownTest`
 checks accepted and rejected reference forms.
 
 **Cited, not gated.** The strategies table and the golden-size rule point at
@@ -192,8 +193,8 @@ the first is the largest.
   assertion's strength from its source, which is the paraphrase problem in a
   second dialect.
 - *The completeness of a row's pin list.* A row must name at least one test
-  type or extension test file. C# references resolve to types, not methods;
-  extension references resolve to files, not Vitest declarations or execution.
+  type, extension test file or CI shell contract file. C# references resolve to
+  types, not methods; file references resolve to files, not declarations or execution.
   Nothing asks whether a row names every test that pins its surface. A row
   naming half of a class's gates reads exactly like one naming all of them.
 - *"Output surface" as a population.* That suffix list is the one

@@ -60,6 +60,10 @@ jobs:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    env:
+      CI_PERF_DISABLED: '0'
+      CI_PERF_BUILD_ARGS: ''
+      CI_PERF_TEST_ARGS: ''
 
     steps:
       - uses: actions/checkout@v4
@@ -87,29 +91,46 @@ jobs:
         # target directory to exist before a native test-host fault (#524).
         run: mkdir -p dumps
 
-      - name: Build suite closures
+      - name: Build Trulic.Compiler.Tests
         run: |
-          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release
-          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release
-          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
-          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release
+          source .github/ci/measure.sh
+          dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
+
+      - name: Build Trulic.Lsp.Tests
+        run: |
+          source .github/ci/measure.sh
+          dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
+
+      - name: Build Trulic.Cli.Tests
+        run: |
+          source .github/ci/measure.sh
+          dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
+
+      - name: Build Trulic.Testing.Tests
+        run: |
+          source .github/ci/measure.sh
+          dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
 
       - name: Unit Tests
         run: |
+          source .github/ci/measure.sh
           dotnet-coverage collect -f cobertura -o coverage/unit.xml \
-            "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release"
+            "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: LSP Tests
         run: |
+          source .github/ci/measure.sh
           dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
-            "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release"
+            "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
         # command body (most untested) into the merged denominator and sink
         # the line/branch thresholds. This gate exists so the CLI's own
         # behavior — the non-TTY plain-output fallback (#325) — is exercised.
-        run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
+        run: |
+          source .github/ci/measure.sh
+          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
 
       - name: Testing framework Tests (dogfood gate)
         # The Microsoft.Testing.Platform test framework (ADR-0025) and the
@@ -126,8 +147,19 @@ jobs:
         # thresholds — the same reason the CLI suite above is uncollected. The
         # framework's own no-solver property is gated by the `no-solver-probe`
         # job below, which reads a real adopter's output directory.
-        run: dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release
+        run: |
+          source .github/ci/measure.sh
+          dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
 
+      - name: Upload temporary performance evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-performance-telemetry/
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Upload crash dumps
         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure
@@ -155,6 +187,10 @@ jobs:
     # Skips drafts; see the `types` note above.
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    env:
+      CI_PERF_DISABLED: '0'
+      CI_PERF_BUILD_ARGS: ''
+      CI_PERF_TEST_ARGS: ''
 
     steps:
       - uses: actions/checkout@v4
@@ -184,10 +220,14 @@ jobs:
 
       # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
-        run: dotnet restore src/Trulic.sln
+        run: |
+          source .github/ci/measure.sh
+          dotnet restore src/Trulic.sln
 
       - name: Build
-        run: dotnet build src/Trulic.sln --no-restore -c Release
+        run: |
+          source .github/ci/measure.sh
+          dotnet build src/Trulic.sln --no-restore -c Release $CI_PERF_BUILD_ARGS
 
       - name: E2E Tests
         # The UTC control of the `timezone` matrix below, pinned rather than
@@ -198,9 +238,19 @@ jobs:
         env:
           TZ: UTC
         run: |
+          source .github/ci/measure.sh
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
-            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
+            "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
+      - name: Upload temporary performance evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/ci-performance-telemetry/
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Upload crash dumps
         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure
@@ -355,7 +405,7 @@ jobs:
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
 
       - name: Windows hover tests
-        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests"
+        run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
 
       - name: Counterexample culture tests
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
@@ -879,6 +929,13 @@ jobs:
         # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
         # target directory to exist before a native test-host fault (#524).
         run: mkdir -p dumps
+
+      - name: Telemetry helper contracts
+        run: |
+          bash .github/ci/test-measure.sh
+          bash .github/ci/test-compare.sh
+          bash .github/ci/test-resources.sh
+          bash .github/ci/test-abba.sh
 
       - name: Clear any earlier gate results
         # The proof below is that a result file EXISTS after the run. That says

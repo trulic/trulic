@@ -177,23 +177,24 @@ public class OutputValidationInventoryTests
     ///
     /// <para>C# test types resolve through
     /// <see cref="CitationIntegrityTests.EveryCitedTestTypeExists"/>.
-    /// Extension pins use repository-relative paths to independently discovered
-    /// <c>*.test.ts</c> files under <c>vscode-extension/test</c>; this checks file
-    /// existence, not Vitest declarations or execution.</para>
+    /// File pins use repository-relative paths to independently discovered
+    /// extension tests and CI shell contracts. This checks file existence,
+    /// not declarations or execution.</para>
     /// </summary>
     [Fact]
     public void EveryRow_NamesAPinThatResolves()
     {
-        var extensionTests = Directory
+        var fileTests = Directory
             .EnumerateFiles(TestingDocuments.PathOf("vscode-extension/test"), "*.test.ts", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(TestingDocuments.PathOf(".github/ci"), "test-*.sh"))
             .Select(path => Path.GetRelativePath(GoldenFile.RepoRoot(), path).Replace('\\', '/'))
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var cells in Rows())
         {
             Assert.True(
-                HasResolvablePins(cells[PinColumn], extensionTests),
-                "This row has no supported test pin or cites a missing extension test file: "
+                HasResolvablePins(cells[PinColumn], fileTests),
+                "This row has no supported test pin or cites a missing test file: "
                 + string.Join(" | ", cells));
         }
     }
@@ -211,27 +212,38 @@ public class OutputValidationInventoryTests
     [InlineData("`TODO`", false)]
     [InlineData("`OutputValidationInventoryTests`, `vscode-extension/test/missing.test.ts`", false)]
     [InlineData("`vscode-extension/test/present.test.ts`, `vscode-extension/test/missing.test.ts`", false)]
-    public void PinResolution_RequiresEveryExtensionReferenceToNameAKnownTest(string cell, bool expected)
+    [InlineData("`.github/ci/test-present.sh`", true)]
+    [InlineData("`.github/ci/test-missing.sh`", false)]
+    [InlineData("`test-present.sh`", false)]
+    [InlineData("`.github/ci/TEST-present.sh`", false)]
+    [InlineData("`.github/ci/../ci/test-present.sh`", false)]
+    [InlineData("`.github/ci/measure.sh`", false)]
+    [InlineData("`OutputValidationInventoryTests`, `.github/ci/test-missing.sh`", false)]
+    [InlineData("`.github/ci/test-present.sh`, `vscode-extension/test/missing.test.ts`", false)]
+    public void PinResolution_RequiresEveryFileReferenceToNameAKnownTest(string cell, bool expected)
     {
         HashSet<string> extensionTests = new(StringComparer.Ordinal)
         {
             "vscode-extension/test/present.test.ts",
             "vscode-extension/test/nested/present.test.ts",
+            ".github/ci/test-present.sh",
         };
         Assert.Equal(expected, HasResolvablePins(cell, extensionTests));
     }
 
-    private static bool HasResolvablePins(string cell, HashSet<string> extensionTests)
+    private static bool HasResolvablePins(string cell, HashSet<string> fileTests)
     {
         var tokens = TestingDocuments.BacktickToken.Matches(cell)
             .Select(match => match.Groups[1].Value)
             .ToArray();
-        var extensionPins = tokens.Where(token =>
+        var filePins = tokens.Where(token =>
             token.StartsWith("vscode-extension/", StringComparison.Ordinal)
-            || token.EndsWith(".test.ts", StringComparison.Ordinal)).ToArray();
+            || token.EndsWith(".test.ts", StringComparison.Ordinal)
+            || token.StartsWith(".github/ci/", StringComparison.Ordinal)
+            || token.EndsWith(".sh", StringComparison.Ordinal)).ToArray();
 
-        return (tokens.Any(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b")) || extensionPins.Length > 0)
-            && extensionPins.All(extensionTests.Contains);
+        return (tokens.Any(token => Regex.IsMatch(token, @"^[A-Z]\w*Tests\b")) || filePins.Length > 0)
+            && filePins.All(fileTests.Contains);
     }
 
     [Fact]

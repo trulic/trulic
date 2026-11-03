@@ -149,7 +149,7 @@ public class CSharpEmitterTests
             pure Refund(amount: Decimal): Decimal {
               return amount;
             }
-            """).Single(r => r.HintName == "PayFunctions.g.cs").SourceText;
+            """).Single(r => r.HintName == "PayFunctions.g.cs").SourceText.ReplaceLineEndings("\n");
 
         Assert.Contains(
             """
@@ -194,7 +194,7 @@ public class CSharpEmitterTests
             {
               return true;
             }
-            """).Single(r => r.HintName == "CheckFunctions.g.cs").SourceText;
+            """).Single(r => r.HintName == "CheckFunctions.g.cs").SourceText.ReplaceLineEndings("\n");
 
         var doc = string.Join("\n", source.Split('\n')
             .SkipWhile(l => !l.Contains("/// <summary>", StringComparison.Ordinal))
@@ -233,7 +233,7 @@ public class CSharpEmitterTests
                 Name: "pen"
               }
             }
-            """).Single(r => r.HintName == "Item.g.cs").SourceText;
+            """).Single(r => r.HintName == "Item.g.cs").SourceText.ReplaceLineEndings("\n");
 
         Assert.Contains(
             """
@@ -272,7 +272,7 @@ public class CSharpEmitterTests
             }
             """);
 
-        var source = Assert.Single(results).SourceText;
+        var source = Assert.Single(results).SourceText.ReplaceLineEndings("\n");
         var expected = """
             /// <remarks>
             /// <para><strong>Rationale:</strong></para>

@@ -46,31 +46,51 @@ public class WorkflowCoverageMergeTests
         var e2e = WorkflowYaml.Child(jobs, "e2e");
         Assert.NotNull(e2e);
         var suites = WorkflowYaml.Child(jobs, "suites")!;
-        Assert.Equal("dotnet restore src/Trulic.sln", WorkflowYaml.Scalar(
-            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Restore dependencies"), "run"));
-        Assert.Equal("dotnet build src/Trulic.sln --no-restore -c Release", WorkflowYaml.Scalar(
-            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Build"), "run"));
+        Assert.Equal("source .github/ci/measure.sh\ndotnet restore src/Trulic.sln", WorkflowYaml.Scalar(
+            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Restore dependencies"), "run")!.Trim());
+        Assert.Equal("source .github/ci/measure.sh\ndotnet build src/Trulic.sln --no-restore -c Release $CI_PERF_BUILD_ARGS", WorkflowYaml.Scalar(
+            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Build"), "run")!.Trim());
         foreach (var lane in new[] { suites, e2e })
         {
             Assert.Equal("github.event.pull_request.draft == false", WorkflowYaml.Scalar(lane, "if"));
             Assert.Null(WorkflowYaml.Child(lane, "needs"));
             Assert.Null(WorkflowYaml.Child(lane, "strategy"));
+            var environment = Assert.IsType<YamlMappingNode>(WorkflowYaml.Child(lane, "env"));
+            Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_TEST_ARGS" },
+                environment.Children.Keys.Cast<YamlScalarNode>().Select(key => key.Value).Order(StringComparer.Ordinal));
+            Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_BUILD_ARGS"));
+            Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_TEST_ARGS"));
+            Assert.Contains(WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"), new[] { "0", "1" });
+            var upload = Assert.Single(Steps(lane), step => WorkflowYaml.Scalar(step, "name") == "Upload temporary performance evidence");
+            Assert.Equal("always()", WorkflowYaml.Scalar(upload, "if"));
+            Assert.Equal("true", WorkflowYaml.Scalar(upload, "continue-on-error"));
+            Assert.Equal("3", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
         }
+        Assert.Equal(new[] { "Trulic.Compiler.Tests", "Trulic.Lsp.Tests", "Trulic.Cli.Tests", "Trulic.Testing.Tests" }
+            .Select(project => $"source .github/ci/measure.sh\ndotnet build src/{project}/{project}.csproj -c Release $CI_PERF_BUILD_ARGS"),
+            Steps(suites).Select(step => WorkflowYaml.Scalar(step, "run"))
+                .Where(script => script?.Contains("dotnet build ", StringComparison.Ordinal) == true).Select(script => script!.Trim()));
+        var helperStep = Assert.Single(Steps(WorkflowYaml.Child(jobs, "workflow-gates")!),
+            step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
+        Assert.Null(WorkflowYaml.Child(helperStep, "if"));
+        Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
+        Assert.Equal("bash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
+            WorkflowYaml.Scalar(helperStep, "run")!.Trim());
 
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
         Assert.Equal("UTC", WorkflowYaml.Scalar(WorkflowYaml.Child(e2eStep, "env"), "TZ"));
         Assert.Equal(
-            "dotnet-coverage collect -f cobertura -o coverage/e2e.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release\"",
+            "source .github/ci/measure.sh\ndotnet-coverage collect -f cobertura -o coverage/e2e.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS\"",
             WorkflowYaml.Scalar(e2eStep, "run")!.Trim());
         var commands = Steps(suites).Select(step => WorkflowYaml.Scalar(step, "run"))
             .Where(script => script?.Contains("dotnet test ", StringComparison.Ordinal) == true)
             .Select(script => script!.Trim()).ToArray();
         Assert.Equal(new[]
         {
-            "dotnet-coverage collect -f cobertura -o coverage/unit.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release\"",
-            "dotnet-coverage collect -f cobertura -o coverage/lsp.xml \\\n  \"dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release\"",
-            "dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release",
-            "dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release",
+            "source .github/ci/measure.sh\ndotnet-coverage collect -f cobertura -o coverage/unit.xml \\\n  \"dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS\"",
+            "source .github/ci/measure.sh\ndotnet-coverage collect -f cobertura -o coverage/lsp.xml \\\n  \"dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS\"",
+            "source .github/ci/measure.sh\ndotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS",
+            "source .github/ci/measure.sh\ndotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS",
         }, commands);
         var gate = WorkflowYaml.Child(jobs, "test")!;
         var needs = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(gate, "needs"));
