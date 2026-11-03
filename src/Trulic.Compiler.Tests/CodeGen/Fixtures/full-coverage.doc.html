@@ -263,7 +263,6 @@ flowchart LR
 <div class="decl" id="d-Test.FullCoverage.CanCancel" data-name="cancancel" data-reqs="spec-cancel-001 spec-cancel-002">
 <h3><code>pure CanCancel(status: OrderStatus): Boolean</code></h3>
 <p>Returns whether an order can still be cancelled.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -288,7 +287,6 @@ governed by the transitions block.</p>
 <div class="decl" id="d-Test.FullCoverage.AnonymizeEmail" data-name="anonymizeemail" data-tags="pii public">
 <h3><code>pure AnonymizeEmail(email: @PII String): @Public String</code></h3>
 <p>Strips personal data; the return contract proves the output is clean.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>declassified output</strong>
@@ -318,15 +316,13 @@ governed by the transitions block.</p>
 </section>
 <section id="obligation-map" class="page">
 <h1>Obligation map</h1>
-<p>Every function with a body: its happy-path rows against the paths it owes, and the rejection kinds it can produce against those a row demonstrates.</p>
+<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>
 <table>
 <thead>
 <tr><th>Module</th><th>Function</th><th>Obligations</th></tr>
 </thead>
 <tbody>
-<tr><td>Test.FullCoverage</td><td><a href="#d-Test.FullCoverage.CanCancel"><code>CanCancel</code></a></td><td>Happy paths 1/1</td></tr>
 <tr class="unmet"><td>Test.FullCoverage</td><td><a href="#d-Test.FullCoverage.SubmitOrder"><code>SubmitOrder</code></a></td><td>Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)</td></tr>
-<tr><td>Test.FullCoverage</td><td><a href="#d-Test.FullCoverage.AnonymizeEmail"><code>AnonymizeEmail</code></a></td><td>Happy paths 1/1</td></tr>
 </tbody>
 </table>
 </section>

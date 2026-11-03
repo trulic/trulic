@@ -192,8 +192,6 @@ flowchart LR
 
 Returns whether an order can still be cancelled.
 
-**Obligations:** Happy paths 1/1
-
 **Fulfills:** `SPEC-CANCEL-001`, `SPEC-CANCEL-002`
 
 **Verified behaviors:**
@@ -218,8 +216,6 @@ governed by the transitions block.
 ### `pure AnonymizeEmail(email: @PII String): @Public String`
 
 Strips personal data; the return contract proves the output is clean.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

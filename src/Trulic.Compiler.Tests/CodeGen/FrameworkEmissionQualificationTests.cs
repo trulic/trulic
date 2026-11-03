@@ -35,6 +35,7 @@ public class FrameworkEmissionQualificationTests
         new("CommonEmitter.cs", "ResolveType", "List", 1),
         new("DocumentationHtmlEmitter.cs", "WriteAcceptedDebt", "Module", 1),
         new("DocumentationHtmlEmitter.cs", "WriteExternJustifications", "Module", 1),
+        new("DocumentationHtmlEmitter.cs", "WriteObligationMap", "Missing", 1),
         new("DocumentationHtmlEmitter.cs", "WriteObligationMap", "Module", 1),
         new("DocumentationHtmlEmitter.cs", "WriteTrustReport", "Module", 1),
         new("DocumentationMarkdownEmitter.cs", "EmitCore", "Module", 1),
