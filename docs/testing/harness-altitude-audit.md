@@ -122,7 +122,7 @@ remediation guidance below is where it is named.
 | `TableSiteCoverageConvergenceTests` | 4 | none | low | Same |
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |
 | `IncrementalDriverTests` | 1 | named | low | Exercises `IncrementalDriver`, which analyses before it verifies |
-| `MutationRatchetTests` | 1 | named | low | Gates its fixture with `SemanticAnalyzer.Analyze` before building a baseline |
+| `MutationRatchetTests` | 2 | named | low | Checks fixture analysis before baseline and visibility measurements |
 | `ModuleAnalysisTests` | 59 | none | low | `ModuleAnalysis` *is* the resolution layer, so the parsed shape is its subject |
 | `ClaimEntryNamingOwnershipTests` | 1 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` before the assertion |
 | `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |
