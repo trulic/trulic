@@ -21,7 +21,7 @@ public sealed class MutationStatusTests : IDisposable
 {
     // MutationGateTests' WeakSource: the build finds `>` -> `>=` at (10,14)
     // surviving, and Z3 the input weightKg = 20.
-    private const string WeakSource = """
+    private static readonly string WeakSource = """
         module Examples.MutationUnderConstrained
 
         /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
@@ -33,7 +33,7 @@ public sealed class MutationStatusTests : IDisposable
         {
           return if (weightKg > 20) { 12 } else { 5 };
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     // The hashes MutationGateTests pins for the build of WeakSource.
     private const string WeakLogic = "1ffe730ce36fea5c";
@@ -305,7 +305,7 @@ public sealed class MutationStatusTests : IDisposable
             {
               return if (weightKg > 20) { 12 } else { 5 };
             }
-            """,
+            """.ReplaceLineEndings("\n"),
             Apply(WeakSource, edit));
     }
 
@@ -356,7 +356,7 @@ public sealed class MutationStatusTests : IDisposable
             {
                 return n / 2;
             }
-            """,
+            """.ReplaceLineEndings("\n"),
             Insert(
                 """
                 module Test.Insert
@@ -366,7 +366,7 @@ public sealed class MutationStatusTests : IDisposable
                 {
                     return n / 2;
                 }
-                """,
+                """.ReplaceLineEndings("\n"),
                 "(0) == 0"));
     }
 
@@ -384,7 +384,7 @@ public sealed class MutationStatusTests : IDisposable
             {
               return n / 2;
             }
-            """,
+            """.ReplaceLineEndings("\n"),
             Insert(
                 """
                 module Test.Insert
@@ -392,7 +392,7 @@ public sealed class MutationStatusTests : IDisposable
                 pure Halve(n: Integer): Integer {
                   return n / 2;
                 }
-                """,
+                """.ReplaceLineEndings("\n"),
                 "(0) == 0"));
     }
 
@@ -410,7 +410,7 @@ public sealed class MutationStatusTests : IDisposable
             {
               return n / 2;
             }
-            """,
+            """.ReplaceLineEndings("\n"),
             Insert(
                 """
                 module Test.Insert
@@ -420,7 +420,7 @@ public sealed class MutationStatusTests : IDisposable
                 {
                   return n / 2;
                 }
-                """,
+                """.ReplaceLineEndings("\n"),
                 "(0) == 0"));
     }
 }
