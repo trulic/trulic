@@ -1,3 +1,6 @@
+.github/ci/*.sh text eol=lf
+eng/ci-performance/*.sh text eol=lf
+
 # Generated artifacts.
 #
 # GitHub collapses these in diffs. It also drops them from language statistics.
