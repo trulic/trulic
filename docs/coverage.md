@@ -361,6 +361,13 @@ Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 repository's own CI does exactly this: the dogfooded
 `VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
 same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
+The independent `suites` and `e2e` lanes retain their complete test projects.
+E2E restores and builds the full solution so
+`DocCommentOwnershipTests.EveryDocumentedMember_HasExactlyOneSummary` reads
+every project's generated documentation. The other lane builds its project closures.
+`WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
+checks that the merge requires every report from these lanes, Trulic, and each
+verification shard.
 
 ### Do not merge with `dotnet-coverage merge`
 
