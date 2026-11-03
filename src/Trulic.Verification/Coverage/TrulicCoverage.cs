@@ -194,8 +194,7 @@ public sealed record FunctionCoverage(
     public EvidenceMix Mix => EvidenceMix.Of(Outcomes);
 
     /// <summary>How many rows began the body, its own and its callers'
-    /// (#1278 D): what the obligation of a function no row of its own guards
-    /// reads (<c>ObligationPolicy.JudgeRun</c>).</summary>
+    /// (#1278 D), retained as report metadata.</summary>
     public int RowsThatRanBody { get; init; }
 
     /// <summary>Every row that ran the body, by the row and the calls of this

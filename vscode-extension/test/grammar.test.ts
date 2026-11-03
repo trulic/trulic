@@ -286,13 +286,29 @@ describe("grammar coverage (drift regression)", () => {
     expect(ops).toContain("or");
   });
 
+  it.each([
+    "shape Broken {\n Value: Integer\n",
+    "entity Broken {\n Id: Uuid\n",
+    "trait Broken {\n Value: Integer\n",
+    "union Broken {\n First\n",
+    "error Broken {\n Bad\n",
+    "enum Broken {\n First\n",
+    "pure Broken(n: Integer,\n",
+    "pure Broken(n: Integer): Integer\n verify \"row\" {\n (1) == 1\n",
+    "pure Broken(n: Integer): Integer {\n return n;\n",
+    "pure Broken(n: Integer): Integer {\n let values = [\n",
+  ])("recovers at a private declaration after %s", prefix => {
+    const declaration = "private pure Hidden(n: Integer): Integer { return n; }";
+    expect(tokenize(prefix + declaration).at(-1)).toEqual(tokenize(declaration)[0]);
+  });
+
   it("highlights the 'private' modifier", () => {
-    const lines = tokenize("private extern Hash(x: String): Bytes");
+    const lines = tokenize("private pure Hash(x: Bytes): Bytes { return x; }");
     const mods = lines
       .flat()
       .filter((t) => t.scopes.some((s) => s.startsWith("storage.modifier")))
       .map((t) => t.text.trim());
-    expect(mods).toContain("private");
+    expect(mods).toEqual(["private"]);
   });
 });
 

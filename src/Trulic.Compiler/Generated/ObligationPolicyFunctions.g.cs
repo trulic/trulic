@@ -11,8 +11,7 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// (#302, #1278): every outcome of every recorded decision in its body has
 /// evidence that meets the obligation, whoever&apos;s row took it, and a public
 /// function also owes one verify row of its own, because it is API surface
-/// and its page needs a worked example. A private function owes none when
-/// rows that run it take its outcomes. ContractValidator asks the judgement
+/// and its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement
 /// before any row runs, and the outcome-obligation rule after the rows ran,
 /// through the functions generated from this module and compiled into
 /// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
@@ -38,8 +37,8 @@ public static class ObligationPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isPublic", isPublic);
             #line default
-            __line = 35;
-            #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 34;
+            #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (isPublic ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 1) ? 1 : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 0) ? 0 : default!)));
             #line default
         }
@@ -67,15 +66,15 @@ public static class ObligationPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "ownHappyPaths", ownHappyPaths);
             #line default
-            __line = 49;
-            #line 49 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 48;
+            #line 48 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             if ((ownHappyPaths < OwnRowsOwed(isPublic)))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 1);
                 #line default
-                __line = 50;
-                #line 50 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                __line = 49;
+                #line 49 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.MissingHappyPath);
             }
             else
@@ -84,8 +83,8 @@ public static class ObligationPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(27, 0);
             }
             #line default
-            __line = 52;
-            #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 51;
+            #line 51 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.Satisfied);
             #line default
         }
@@ -96,38 +95,31 @@ public static class ObligationPolicyFunctions
     }
 
     /// <summary>
-    /// The judgement after the rows ran, over the rows that ran the body,
-    /// its own and its callers&apos;, and the outcomes whose evidence does not meet
-    /// the obligation. A private function no row ran owes one report, not one
-    /// per outcome. A public function&apos;s missing row of its own is judged
-    /// before the run.
+    /// The judgement after the rows ran: every outcome requires evidence,
+    /// regardless of visibility or the number of rows that ran the body.
     /// </summary>
-    public static HappyPathObligation JudgeRun(bool isPublic, long rowsThatRanIt, long untakenOutcomes)
+    public static HappyPathObligation JudgeRun(long untakenOutcomes)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun", 0, new object?[] { isPublic, rowsThatRanIt, untakenOutcomes }) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun", 0, new object?[] { untakenOutcomes }) : -1;
         long __stage = 0;
         long __line = 0;
         try
         {
             #line default
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "isPublic", isPublic);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "untakenOutcomes", untakenOutcomes);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "rowsThatRanIt", rowsThatRanIt);
-            #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "untakenOutcomes", untakenOutcomes);
-            #line default
-            __line = 76;
-            #line 76 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            if ((!(isPublic) && (rowsThatRanIt < 1)))
+            __line = 63;
+            #line 63 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            if ((untakenOutcomes > 0))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 1);
                 #line default
-                __line = 77;
-                #line 77 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.MissingHappyPath);
+                __line = 64;
+                #line 64 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.UntakenOutcomes(untakenOutcomes));
             }
             else
             {
@@ -135,25 +127,8 @@ public static class ObligationPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 0);
             }
             #line default
-            __line = 79;
-            #line 79 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            if ((untakenOutcomes > 0))
-            {
-                #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 1);
-                #line default
-                __line = 80;
-                #line 80 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-                return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.UntakenOutcomes(untakenOutcomes));
-            }
-            else
-            {
-                #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(29, 0);
-            }
-            #line default
-            __line = 82;
-            #line 82 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
+            __line = 66;
+            #line 66 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<HappyPathObligation>(__call, __stage, __line, HappyPathObligation.Satisfied);
             #line default
         }

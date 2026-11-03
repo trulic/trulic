@@ -20,6 +20,13 @@ _Avoid_: impure function, effectful function.
 A signature-only declaration of a **domain primitive** — conceptually pure but with a body that cannot be expressed in Trulic (e.g. cryptographic hash). Permitted only inside an `extern module`. Marked with `extern`. The body is **host-implemented but not host-callable**: the library that declares the extern bundles a C# implementation (bound by the module's `impl "…"` clause), and the verify pipeline **purity-checks** that implementation (TRULIC3011) so the trusted-pure contract is enforced, not merely assumed. A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. See [ADR-0001](docs/adr/0001-extern-restricted-to-extern-modules.md) and [ADR-0005](docs/adr/0005-extern-host-implemented-not-host-callable.md).
 _Avoid_: FFI, intrinsic, native function. _Note_: an extern is host-**implemented**, not host-**invoked** — the host provides the body, the domain calls it.
 
+**Visibility**:
+Who can reach a declaration. Public, library-internal extern and private have
+separate import and host-access rules; see [§2](docs/language-reference.md#2-file-structure--modules).
+Visibility changes evidence measurements without changing executable logic.
+`MutationRatchetTests.VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash`
+checks the public/private function toggle.
+
 **Purity gate**:
 The verify-time check (ADR-0005, TRULIC3011) that an extern's host C# implementation contains no impure construct — no banned BCL API (filesystem, network, console, ambient clock/locale, randomness, sync-over-async, reflection, interop), no `unsafe`/pointer/`stackalloc`, no mutable static state. A soundness floor: fixed `error` severity, not overridable via `trulic.json`. Impurity must be modelled as a **capability**, never laundered through an extern.
 _Avoid_: linter, style check.
@@ -130,7 +137,7 @@ The `verify "Name" { ... }` construct attached to a function, alias, or `transit
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
-A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least one happy-path verification of its own, (b) at least one verification per declared rejection kind, and (c) evidence for every outcome of its body (the **outcome obligation**). Unmet obligations fail the build — the rule; `docs/language-reference.md` §6.6.1 says what the toolchain reports today.
+The rule assigning own-row, rejection and outcome evidence obligations to functions. Visibility changes the own-row obligation; the canonical requirements and caller-evidence boundaries are in [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
 _Avoid_: coverage requirement, test obligation.
 
 **Obligation map**:
@@ -203,7 +210,7 @@ A variant proved — over the declared input domain, including defect-freedom si
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
-The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
+The semantic identity of a named top-level declaration (function, shape, entity, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition rows and rows of facts — which group under their owning shape / entity / union — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — executable changes use this hash; evidence measurements also track visibility and row dependencies.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).
 
 **Consumed-symbol set** (also **consumed-proof set**):

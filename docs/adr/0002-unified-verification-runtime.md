@@ -6,6 +6,11 @@ amended: 2026-11-02
 
 # Unified verification runtime
 
+> **Amendment 2026-11-03 (#1247).** Private declarations use the evidence
+> obligations in language-reference §6.6.1. A private helper has no own-row
+> requirement. Valid caller records can demonstrate its qualified rejection
+> kinds; `PrivateRejectionEvidenceTests` checks the recording boundary.
+
 > **Amendment 2026-11-02 (#302, #1273).** The runtime judges the outcome
 > obligation after the rows ran: every outcome of every decision in a body (an
 > `if`'s sides, a `match` arm, a `when` guard's sides, a `table` row) is taken

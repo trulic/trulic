@@ -1,5 +1,5 @@
 {
-  "version": "0.29",
+  "version": "0.30",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -14,6 +14,7 @@
       "types": [
         {
           "name": "UserId",
+          "visibility": "public",
           "baseType": "String",
           "checks": [
             {
@@ -67,6 +68,7 @@
       "shapes": [
         {
           "name": "Page",
+          "visibility": "public",
           "typeParams": [
             "T"
           ],
@@ -93,6 +95,7 @@
         },
         {
           "name": "ApiResult",
+          "visibility": "public",
           "typeParams": [
             "T"
           ],
@@ -111,6 +114,7 @@
         },
         {
           "name": "Attachment",
+          "visibility": "public",
           "fields": [
             {
               "name": "Name",
@@ -144,6 +148,7 @@
       "entities": [
         {
           "name": "Product",
+          "visibility": "public",
           "identityFields": [
             "ProductId"
           ],
@@ -178,6 +183,7 @@
         },
         {
           "name": "Customer",
+          "visibility": "public",
           "identityFields": [
             "Email"
           ],
@@ -196,6 +202,7 @@
         },
         {
           "name": "Enrollment",
+          "visibility": "public",
           "identityFields": [
             "StudentId",
             "CourseId"
@@ -222,6 +229,7 @@
         {
           "name": "AttachmentSize",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -261,6 +269,7 @@
         {
           "name": "DiscountTier",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -326,6 +335,7 @@
         {
           "name": "CreateAuditStamp",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -373,6 +383,7 @@
         {
           "name": "FirstPage",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Page<Product>",
           "obligations": {
             "summary": "",
@@ -432,6 +443,7 @@
       "types": [
         {
           "name": "RadiusKm",
+          "visibility": "public",
           "baseType": "Integer",
           "checks": [
             {
@@ -486,6 +498,7 @@
       "errors": [
         {
           "name": "RadiusError",
+          "visibility": "public",
           "variants": [
             {
               "name": "NotPositive"
@@ -516,6 +529,7 @@
           "name": "IsInternalSwedish",
           "docs": "Whether a code belongs to the internal Swedish dispatch channel.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -575,6 +589,7 @@
           "name": "CountryField",
           "docs": "The two-code-point country field at the start of a dispatch code.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -615,6 +630,7 @@
           "name": "FinalTag",
           "docs": "The final tag, when the route has any tags.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Option<String>",
           "obligations": {
             "summary": "",
@@ -674,6 +690,7 @@
           "name": "UniqueTags",
           "docs": "The first occurrence of each tag, in the author's order.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
@@ -714,6 +731,7 @@
           "name": "AllTags",
           "docs": "All tags from ordered batches, with one list level removed.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
@@ -754,6 +772,7 @@
           "name": "WithoutDestination",
           "docs": "Routing overrides without one destination.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Map<String, Integer>",
           "obligations": {
             "summary": "",
@@ -838,6 +857,7 @@
           "name": "SortNames",
           "docs": "Sorts names through the order supplied for this invocation.",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
@@ -938,6 +958,7 @@
       "traits": [
         {
           "name": "Billable",
+          "visibility": "public",
           "docs": "Any entity with a monetary total that can be priced.",
           "fields": [
             {
@@ -950,6 +971,7 @@
       "unions": [
         {
           "name": "OrderStatus",
+          "visibility": "public",
           "variants": [
             {
               "name": "Draft"
@@ -1004,6 +1026,7 @@
         },
         {
           "name": "FailureReason",
+          "visibility": "public",
           "docs": "Why a deletion attempt failed.",
           "variants": [
             {
@@ -1026,6 +1049,7 @@
         },
         {
           "name": "DeletionStatus",
+          "visibility": "public",
           "docs": "Where the deletion of a stored record stands. The host keeps the status\ncolumn; the union decides where an attempt goes next. The arrows of one\ntransition are read top down, and a listed state whose guards all fail\ntakes `otherwise`, so `NotAllowed` is only for a state a transition does\nnot list.",
           "variants": [
             {
@@ -1458,6 +1482,7 @@
       "enums": [
         {
           "name": "Channel",
+          "visibility": "public",
           "docs": "Where an order was placed. No member carries data, so this is an enum\nrather than a union: it compiles to a C# enum with a `ChannelBoundary`\nparser that accepts member names, aliases and the declared integers.",
           "members": [
             {
@@ -1482,6 +1507,7 @@
       "errors": [
         {
           "name": "OrderError",
+          "visibility": "public",
           "docs": "Rejections produced by the Order state machine.",
           "variants": [
             {
@@ -1514,6 +1540,7 @@
         },
         {
           "name": "ItemLimitError",
+          "visibility": "public",
           "docs": "Rejections produced by item-level operations. Kept separate from\nOrderError so each function declares exactly the rejections it can\nproduce — whole-module verification checks this (rejection completeness).",
           "variants": [
             {
@@ -1533,6 +1560,7 @@
         },
         {
           "name": "MathError",
+          "visibility": "public",
           "docs": "The rejection a divisor guard carries. Division by zero is a defect\n(ADR-0009) — an unguarded divisor is a compile error — so the guard rejects\nthe author's own domain error rather than a built-in.",
           "variants": [
             {
@@ -1542,6 +1570,7 @@
         },
         {
           "name": "DeletionError",
+          "visibility": "public",
           "docs": "The rejection of a retry that has run out of attempts.",
           "variants": [
             {
@@ -1553,6 +1582,7 @@
       "shapes": [
         {
           "name": "Flags",
+          "visibility": "public",
           "fields": [
             {
               "name": "Priority",
@@ -1584,6 +1614,7 @@
         },
         {
           "name": "Audit",
+          "visibility": "public",
           "fields": [
             {
               "name": "CreatedAt",
@@ -1615,6 +1646,7 @@
         },
         {
           "name": "LineItem",
+          "visibility": "public",
           "fields": [
             {
               "name": "Sku",
@@ -1657,6 +1689,7 @@
       "entities": [
         {
           "name": "Order",
+          "visibility": "public",
           "traits": [
             "Billable"
           ],
@@ -2119,6 +2152,7 @@
           "name": "ChannelLabel",
           "docs": "A label per channel. `.Text` renders the alias where one is declared.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -2184,6 +2218,7 @@
         {
           "name": "AddItem",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Order",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -2273,6 +2308,7 @@
         {
           "name": "MarkPriority",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Order",
           "obligations": {
             "summary": "",
@@ -2320,6 +2356,7 @@
         {
           "name": "ApplyDiscount",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -2366,6 +2403,7 @@
           "name": "SplitEvenly",
           "docs": "`parts` is a `Quantity`, so it is positive: the quotient of a `Money`\nand a positive count is never negative, and Z3 proves that it lands as\n`Money`. With an `Integer`, `parts = -1` makes it negative.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -2427,6 +2465,7 @@
           "name": "CompletionRatio",
           "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).\nA divisor must be guarded against zero (`check planned != 0`); the rejection\ncarries the author's chosen error.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Decimal",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -2500,6 +2539,7 @@
         {
           "name": "PageCount",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -2588,6 +2628,7 @@
         {
           "name": "SplitBill",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -2648,6 +2689,7 @@
         {
           "name": "ShippingFee",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -2775,6 +2817,7 @@
       "unions": [
         {
           "name": "OrderStatus",
+          "visibility": "public",
           "variants": [
             {
               "name": "Draft"
@@ -2803,6 +2846,7 @@
         },
         {
           "name": "OrderEvent",
+          "visibility": "public",
           "variants": [
             {
               "name": "OrderSubmitted",
@@ -2910,6 +2954,7 @@
       "errors": [
         {
           "name": "OrderError",
+          "visibility": "public",
           "variants": [
             {
               "name": "InvalidStateTransition",
@@ -2928,6 +2973,7 @@
         },
         {
           "name": "LedgerError",
+          "visibility": "public",
           "variants": [
             {
               "name": "PaymentBeforeSubmission",
@@ -2944,6 +2990,7 @@
       "shapes": [
         {
           "name": "Order",
+          "visibility": "public",
           "traits": [
             "Billable"
           ],
@@ -3021,6 +3068,7 @@
         },
         {
           "name": "CustomerDashboard",
+          "visibility": "public",
           "fields": [
             {
               "name": "CustomerId",
@@ -3167,6 +3215,7 @@
         },
         {
           "name": "PaymentLedger",
+          "visibility": "public",
           "fields": [
             {
               "name": "Submitted",
@@ -3312,6 +3361,7 @@
           "name": "DiscountedTotal",
           "docs": "Cross-module trait polymorphism: Order satisfies Billable (declared in\nExamples.Core), so Core's ApplyDiscount accepts it as-is.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -3357,6 +3407,7 @@
         {
           "name": "SubmitOrder",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "Order",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -3458,6 +3509,7 @@
           "name": "BoundedValue",
           "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -3615,6 +3667,7 @@
           "name": "BoundedValueQualified",
           "docs": "Same semantics using the qualified call form (module alias prefix).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -3783,6 +3836,7 @@
       "errors": [
         {
           "name": "SecurityError",
+          "visibility": "public",
           "variants": [
             {
               "name": "InvalidOperation",
@@ -3799,6 +3853,7 @@
       "shapes": [
         {
           "name": "User",
+          "visibility": "public",
           "tags": [
             "@DataOwner(Team: \"Compliance\", Contact: \"dpo@example.com\")"
           ],
@@ -3859,6 +3914,7 @@
         },
         {
           "name": "PublicProfile",
+          "visibility": "public",
           "fields": [
             {
               "name": "Id",
@@ -3888,6 +3944,7 @@
         {
           "name": "ExtractEmailDomain",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -3933,6 +3990,7 @@
         {
           "name": "RedactEmail",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -3988,6 +4046,7 @@
         {
           "name": "RedactName",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -4037,6 +4096,7 @@
         {
           "name": "SanitizeForPublic",
           "kind": "pure",
+          "visibility": "public",
           "returns": "PublicProfile",
           "obligations": {
             "summary": "",
@@ -4101,6 +4161,7 @@
       "shapes": [
         {
           "name": "MediaImpression",
+          "visibility": "public",
           "docs": "One media channel's measured traffic.",
           "fields": [
             {
@@ -4126,6 +4187,7 @@
           "name": "Placeholder",
           "docs": "The placeholder row a reporting feed uses for everything it could not\nattribute. It is not a media channel, so it never ranks.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -4157,6 +4219,7 @@
           "name": "Row",
           "docs": "A row, built from the two fields the ranking reads. Keeps the verify rows\nbelow short enough to read as claims rather than as construction.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MediaImpression",
           "obligations": {
             "summary": "",
@@ -4203,6 +4266,7 @@
           "name": "GroupingKey",
           "docs": "The grouping key: the media name, case-folded under an explicit locale so\ntwo spellings of one channel merge.\n\nThe fold is INSIDE the rule because it IS the key. A host cannot pre-fold\nit without already knowing how the rule groups.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -4256,6 +4320,7 @@
           "name": "Counts",
           "docs": "Whether a row counts toward the ranking: it must carry impressions, and it\nmust not be the placeholder.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -4334,6 +4399,7 @@
           "name": "TotalFor",
           "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, consumed by `match` (§3.9.6).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -4401,6 +4467,7 @@
           "name": "Accumulate",
           "docs": "One row folded into the running totals.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Map<String, Integer>",
           "obligations": {
             "summary": "",
@@ -4447,6 +4514,7 @@
           "name": "Totals",
           "docs": "Impressions summed per grouping key.\n\nThe fold seeds an empty map and reads it back through `keys`. `entries` is\nabsent because an entry is a key beside a value and Trulic has no tuple\ntype, so the two projections are read separately and stay aligned by\nsharing one key order.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Map<String, Integer>",
           "obligations": {
             "summary": "",
@@ -4506,6 +4574,7 @@
           "name": "TopMedia",
           "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending, and `reverse` exists because there is no descending\nflag — a negated key would only work for a numeric one. The key here is\n`TotalFor`, an Integer. Text order enters through `keys` alone, which is\nascending by code point (§3.1.2) and is what makes a tie between two media\ndeterministic rather than arbitrary. `take` is total, so a request for more\nthan there are yields everything rather than a defect.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
@@ -4611,6 +4680,7 @@
           "name": "ParcelFee",
           "docs": "Flat shipping fee: parcels over 20 kg pay the bulk rate.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -4684,6 +4754,7 @@
       "types": [
         {
           "name": "Money",
+          "visibility": "public",
           "baseType": "Decimal",
           "checks": [
             {
@@ -4730,6 +4801,7 @@
         },
         {
           "name": "Rate",
+          "visibility": "public",
           "baseType": "Decimal",
           "checks": [
             {
@@ -4779,6 +4851,7 @@
       "unions": [
         {
           "name": "OrderStatus",
+          "visibility": "public",
           "variants": [
             {
               "name": "Draft"
@@ -4829,6 +4902,7 @@
       "errors": [
         {
           "name": "OrderError",
+          "visibility": "public",
           "variants": [
             {
               "name": "InvalidMoney"
@@ -4856,6 +4930,7 @@
       "entities": [
         {
           "name": "Order",
+          "visibility": "public",
           "identityFields": [
             "Id"
           ],
@@ -5103,6 +5178,7 @@
         {
           "name": "AmountDue",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Money",
           "obligations": {
             "summary": "",
@@ -5191,6 +5267,7 @@
         {
           "name": "IsOverdue",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -5289,6 +5366,7 @@
       "types": [
         {
           "name": "Amount",
+          "visibility": "public",
           "docs": "A ledger amount. The bound the claims below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
           "baseType": "Decimal",
           "checks": [
@@ -5367,6 +5445,7 @@
       "errors": [
         {
           "name": "AmountError",
+          "visibility": "public",
           "variants": [
             {
               "name": "OutOfRange"
@@ -5381,6 +5460,7 @@
           "name": "Double",
           "docs": "Doubling is the same as adding a number to itself --- a linear\nidentity SMT discharges in microseconds. The `where` bound is\nrequired for `Verified`: `n * 2` is a checked 64-bit multiply that\noverflows (throws) near `Integer`'s extremes, so an unbounded claim\nis Refused for reachable overflow (ADR-0009 defect-freedom). Bounding\nthe domain proves both the identity and that no defect is reachable.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -5448,6 +5528,7 @@
           "name": "Sum",
           "docs": "Decimal addition is commutative. Neither claim carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second claim is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every claim\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first claim needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Decimal",
           "obligations": {
             "summary": "",
@@ -5551,6 +5632,7 @@
           "name": "Abs",
           "docs": "`where` narrows the universe the claim quantifies over: a\nnon-negative input must pass through `Abs` unchanged. The\nexplicitly typed binding form (`n: Integer`) is how to\nquantify over a type that isn't a parameter of the function.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -5619,6 +5701,7 @@
           "name": "ApplyDiscount",
           "docs": "A discount never inflates a non-negative amount when the rate sits\nin `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,\nthe sampler would answer instead, with a seed derived from the\nmodule, function, and block name so the same counter-example\nsurfaces on reruns.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Decimal",
           "obligations": {
             "summary": "",
@@ -5739,6 +5822,7 @@
       "types": [
         {
           "name": "Money",
+          "visibility": "public",
           "baseType": "Decimal",
           "checks": [
             {
@@ -5753,6 +5837,7 @@
         },
         {
           "name": "Quantity",
+          "visibility": "public",
           "baseType": "Integer",
           "checks": [
             {
@@ -5800,6 +5885,7 @@
         },
         {
           "name": "Sku",
+          "visibility": "public",
           "baseType": "String",
           "checks": [
             {
@@ -5847,6 +5933,7 @@
         },
         {
           "name": "Email",
+          "visibility": "public",
           "baseType": "String",
           "checks": [
             {
@@ -5861,6 +5948,7 @@
         },
         {
           "name": "ZipCode",
+          "visibility": "public",
           "baseType": "String",
           "checks": [
             {
@@ -5875,6 +5963,7 @@
         },
         {
           "name": "Rate",
+          "visibility": "public",
           "baseType": "Decimal",
           "checks": [
             {
@@ -5953,6 +6042,7 @@
       "errors": [
         {
           "name": "ClampError",
+          "visibility": "public",
           "variants": [
             {
               "name": "BoundsCrossed"
@@ -5966,6 +6056,7 @@
         {
           "name": "Clamp",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6140,6 +6231,7 @@
           "name": "IsPastDeadline",
           "docs": "Whether a moment is past a deadline. The first block leaves `Moment` to\nthe canonical default the verification run supplies, which the module's\nTrust section names; the second states it.",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -6223,6 +6315,7 @@
       "errors": [
         {
           "name": "MoneyError",
+          "visibility": "public",
           "variants": [
             {
               "name": "CurrencyMismatch",
@@ -6241,6 +6334,7 @@
         },
         {
           "name": "AllocationError",
+          "visibility": "public",
           "variants": [
             {
               "name": "InvalidWeights",
@@ -6257,6 +6351,7 @@
       "shapes": [
         {
           "name": "MoneyValue",
+          "visibility": "public",
           "fields": [
             {
               "name": "Amount",
@@ -6318,6 +6413,7 @@
         },
         {
           "name": "AllocationShare",
+          "visibility": "public",
           "fields": [
             {
               "name": "Index",
@@ -6341,6 +6437,7 @@
         {
           "name": "Add",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MoneyValue",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6428,6 +6525,7 @@
         {
           "name": "Subtract",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MoneyValue",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6515,6 +6613,7 @@
         {
           "name": "Multiply",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MoneyValue",
           "obligations": {
             "summary": "",
@@ -6568,6 +6667,7 @@
         {
           "name": "LessThan",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6662,6 +6762,7 @@
         {
           "name": "GreaterThan",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6757,6 +6858,7 @@
           "name": "Allocate",
           "docs": "Splits `total` across `weights` proportionally without losing or\ninventing a minor unit. There is deliberately no scalar `Divide`:\ndividing money is almost always allocation, and scalar division\ninvites non-exact results that collide with the exact-division rules.\n\nDECISION (remainder rule): largest remainder — every part first gets\nits share rounded down to the minor unit, then the leftover minor\nunits go one each to the parts with the largest remainders; ties\nbreak toward the earliest part, so the result is deterministic.\nDECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`\n0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<MoneyValue>",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6915,6 +7017,7 @@
           "name": "AllocateEvenly",
           "docs": "Even N-way split: allocation with equal weights.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<MoneyValue>",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -6995,6 +7098,7 @@
           "name": "AllocationDrift",
           "docs": "Conservation witness: whatever the weights, the allocated parts sum\nback to the whole — allocation neither creates nor destroys money.\nKept in the template so the property survives every local edit.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Decimal",
           "obligations": {
             "summary": "Rejections 1/1",
@@ -7173,6 +7277,7 @@
           "name": "Detected",
           "docs": "Whether a status contributes to the detected count.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7291,6 +7396,7 @@
           "name": "Scored",
           "docs": "Whether a status contributes to the score denominator.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7409,6 +7515,7 @@
           "name": "MatrixComplete",
           "docs": "The matrix result must positively establish success.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7501,6 +7608,7 @@
           "name": "FloorFault",
           "docs": "The floor applies only after all completeness faults have been collected.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7604,6 +7712,7 @@
           "name": "MayWrite",
           "docs": "Only an aggregate without faults may rewrite the publication surface.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7669,6 +7778,7 @@
         {
           "name": "Complete",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7799,6 +7909,7 @@
         {
           "name": "ReportFault",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -7918,6 +8029,7 @@
         {
           "name": "ReportComplete",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -7993,6 +8105,7 @@
         {
           "name": "MarkerValid",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8095,6 +8208,7 @@
         {
           "name": "ShardsComplete",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8247,6 +8361,7 @@
         {
           "name": "HasScore",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8299,6 +8414,7 @@
         {
           "name": "MarkersComplete",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8351,6 +8467,7 @@
         {
           "name": "Badge",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -8442,6 +8559,7 @@
         {
           "name": "Overlaps",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8575,6 +8693,7 @@
         {
           "name": "TargetMet",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8661,6 +8780,7 @@
       "unions": [
         {
           "name": "ReportKind",
+          "visibility": "public",
           "docs": "A `--report <kind>=<path>` kind after vocabulary translation.",
           "variants": [
             {
@@ -8714,6 +8834,7 @@
         },
         {
           "name": "ProofArtifactStatus",
+          "visibility": "public",
           "docs": "The result of a requested proof artifact operation.",
           "variants": [
             {
@@ -8772,6 +8893,7 @@
           "name": "ReportKindOf",
           "docs": "The report kind a `--report` name selects. Names are case-sensitive.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ReportKind",
           "obligations": {
             "summary": "",
@@ -8877,6 +8999,7 @@
           "name": "ProofArtifactIsChecked",
           "docs": "Whether the operation produced a proof log that passed inspection and\nthe Z3 proof checker. Generation alone cannot satisfy the request.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -8999,6 +9122,7 @@
           "name": "DeclaredCapabilities",
           "docs": "Every capability a `using [...]` clause may declare, in declaration order —\nwhich is the order a row's positional capability inputs pair against.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "List<String>",
           "obligations": {
             "summary": "",
@@ -9030,6 +9154,7 @@
           "name": "DeclaredCapability",
           "docs": "The declared capability a written spelling names, or \"\" when it names none.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -9174,6 +9299,7 @@
           "name": "SlotType",
           "docs": "The Trulic type a capability's slot holds, or \"\" when the spelling names no\ncapability. `Instant` is a zoned point in time, which is what the emitted\nparameter's host type is the mapping of.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -9266,6 +9392,7 @@
           "name": "IsCapabilityOnlyType",
           "docs": "Whether a built-in type exists only as a synthesized capability slot.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -9355,6 +9482,7 @@
       "unions": [
         {
           "name": "Step",
+          "visibility": "public",
           "docs": "The step a value takes to fill a slot. Identity is no step. Refused is a\npositive statement that no step exists, not \"unknown\".",
           "variants": [
             {
@@ -9412,6 +9540,7 @@
         },
         {
           "name": "Relation",
+          "visibility": "public",
           "docs": "How the adapter relates a value's type to a slot's type.",
           "variants": [
             {
@@ -9503,6 +9632,7 @@
         },
         {
           "name": "JoinOutcome",
+          "visibility": "public",
           "docs": "What a join over the candidates of a hole gives (D4).",
           "variants": [
             {
@@ -9538,6 +9668,7 @@
         },
         {
           "name": "CaseFit",
+          "visibility": "public",
           "docs": "Which case of a union a value fills (#1241, D8b).",
           "variants": [
             {
@@ -9590,6 +9721,7 @@
           "name": "RankOf",
           "docs": "The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero\nfor a name that is not a number.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -9656,6 +9788,7 @@
           "name": "ScalarStep",
           "docs": "The step a built-in scalar takes to fill a slot of another. An Integer\nwidens to a Decimal; every other pair of distinct names is refused.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Step",
           "obligations": {
             "summary": "",
@@ -9807,6 +9940,7 @@
           "name": "StepOf",
           "docs": "The step a value takes to fill a slot, by how the two relate.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Step",
           "obligations": {
             "summary": "",
@@ -9938,6 +10072,7 @@
           "name": "Fills",
           "docs": "Whether a step lets the value fill the slot.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -10056,6 +10191,7 @@
           "name": "NumericJoin",
           "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). An empty name is no join.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -10177,6 +10313,7 @@
           "name": "JoinOf",
           "docs": "What a join gives, from how many candidates hold every value (D4). One is\nthe join. None is an error that names the values; two or more an error\nthat names each candidate.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "JoinOutcome",
           "obligations": {
             "summary": "",
@@ -10256,6 +10393,7 @@
           "name": "CaseFitOf",
           "docs": "The case a value fills, from how many of the union's cases are its own\ntype and how many it converts to in one step (D8b). A case whose type is\nthe value's own type wins, so `\"a@b\"` at `union Mail(Email, String)` is the\n`String` case; otherwise the one case it converts to; two converting cases\nare refused at the use. A declaration lists no type twice, so at most one\ncase is the value's own type.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "CaseFit",
           "obligations": {
             "summary": "",
@@ -10391,6 +10529,7 @@
       "unions": [
         {
           "name": "RangeJudgment",
+          "visibility": "public",
           "variants": [
             {
               "name": "Accepted"
@@ -10427,6 +10566,7 @@
           "name": "Judge",
           "docs": "One range: Integer is the only whole number and runs as a long\n(ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a\nrepresentable literal can only make a boundary comparison dead.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RangeJudgment",
           "obligations": {
             "summary": "",
@@ -10528,6 +10668,7 @@
       "unions": [
         {
           "name": "ReceiverContract",
+          "visibility": "public",
           "variants": [
             {
               "name": "Exact",
@@ -10575,6 +10716,7 @@
         },
         {
           "name": "ArgumentContract",
+          "visibility": "public",
           "variants": [
             {
               "name": "Exact",
@@ -10622,6 +10764,7 @@
         },
         {
           "name": "ResultContract",
+          "visibility": "public",
           "variants": [
             {
               "name": "Exact",
@@ -10676,6 +10819,7 @@
         },
         {
           "name": "MutationContract",
+          "visibility": "public",
           "variants": [
             {
               "name": "ReplaceMember",
@@ -10723,6 +10867,7 @@
         },
         {
           "name": "SignatureLookup",
+          "visibility": "public",
           "variants": [
             {
               "name": "Found",
@@ -10756,6 +10901,7 @@
         },
         {
           "name": "CollectionReceiverContract",
+          "visibility": "public",
           "docs": "A receiver contract of a collection operation. `SequenceReceiver` is a\n`List`, a `Map` or a `String`: each walks as a sequence of its elements\n(an element, an entry, or a one-code-point `String`).",
           "variants": [
             {
@@ -10806,6 +10952,7 @@
         },
         {
           "name": "CallbackContract",
+          "visibility": "public",
           "variants": [
             {
               "name": "NoCallback"
@@ -10885,6 +11032,7 @@
         },
         {
           "name": "CollectionResultContract",
+          "visibility": "public",
           "docs": "A result contract of a collection operation. `WalkResult` is the\nreceiver's own type for a `List` or a `String`, and a `List` of its entries\nfor a `Map`.",
           "variants": [
             {
@@ -11013,6 +11161,7 @@
         },
         {
           "name": "CollectionOperationLookup",
+          "visibility": "public",
           "variants": [
             {
               "name": "Found",
@@ -11046,6 +11195,7 @@
         },
         {
           "name": "ArgumentLookup",
+          "visibility": "public",
           "variants": [
             {
               "name": "Found",
@@ -11079,6 +11229,7 @@
         },
         {
           "name": "ResultLookup",
+          "visibility": "public",
           "variants": [
             {
               "name": "Found",
@@ -11116,6 +11267,7 @@
       "shapes": [
         {
           "name": "IntrinsicSignature",
+          "visibility": "public",
           "fields": [
             {
               "name": "Receiver",
@@ -11147,6 +11299,7 @@
         },
         {
           "name": "CollectionOperationContract",
+          "visibility": "public",
           "fields": [
             {
               "name": "Receiver",
@@ -11178,6 +11331,7 @@
         {
           "name": "Lookup",
           "kind": "pure",
+          "visibility": "public",
           "returns": "SignatureLookup",
           "obligations": {
             "summary": "",
@@ -11334,6 +11488,7 @@
         {
           "name": "CollectionOperationOf",
           "kind": "pure",
+          "visibility": "public",
           "returns": "CollectionOperationLookup",
           "obligations": {
             "summary": "",
@@ -11686,6 +11841,7 @@
           "name": "IsCollatedSort",
           "docs": "Whether this call shape is the contextual linguistic sort overload.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -11762,6 +11918,7 @@
           "name": "ArgumentsOf",
           "docs": "The argument types an intrinsic takes, keyed by the receiver kind and the\nmember: every member that takes an argument and no callback. A member a\nkind does not carry, or one whose argument is a callback, is Unknown.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArgumentLookup",
           "obligations": {
             "summary": "",
@@ -12213,6 +12370,7 @@
           "name": "ResultOf",
           "docs": "The result of an intrinsic that takes an argument and no callback, keyed\nby the receiver kind and the member, where no named signature and no\ncollection operation states one. A member a kind does not carry is Unknown.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ResultLookup",
           "obligations": {
             "summary": "",
@@ -12449,6 +12607,7 @@
       "unions": [
         {
           "name": "ScalarClass",
+          "visibility": "public",
           "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, or any\nuser-declared name.",
           "variants": [
             {
@@ -12499,6 +12658,7 @@
         },
         {
           "name": "LiteralPatternFit",
+          "visibility": "public",
           "docs": "Whether a literal pattern of one class can match a subject of another.",
           "variants": [
             {
@@ -12528,6 +12688,7 @@
         },
         {
           "name": "LiteralRemedy",
+          "visibility": "public",
           "docs": "Which remedies a TRULIC2101 message may name for a subject of a given\nclass. A guard and a wildcard compile for EVERY class and are not\nenumerated here; this is only what a class adds to them.\n\nThe remedy is a property of the class, so it lives beside the\nclassification rather than as a branch in the analyzer. RemediesFor ends\nin a catch-all, so a class added to ScalarClass inherits NoLiteral\nunmeasured and no gate fails — measured, #688.",
           "variants": [
             {
@@ -12565,6 +12726,7 @@
           "name": "ClassOfType",
           "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Integer is Integral because CsType\nemits `long` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling, and so is Bytes (TrulicBytes).\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ScalarClass",
           "obligations": {
             "summary": "",
@@ -12858,6 +13020,7 @@
           "name": "ClassOfLiteral",
           "docs": "The scalar class a lexed literal kind denotes. HexByte is Integral:\n`0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an\nInteger literal does. None declines because the parser never builds one:\n`none` parses to NoneExpr, so LiteralKind.None reaches no arm.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ScalarClass",
           "obligations": {
             "summary": "",
@@ -12963,6 +13126,7 @@
           "name": "ClassifyLiteralPattern",
           "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "LiteralPatternFit",
           "obligations": {
             "summary": "",
@@ -13534,6 +13698,7 @@
           "name": "ClosableByWildcard",
           "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and REACHED by a program that COMPILES, which is\nthe only kind that can support a claim about a run-time throw: a\ndestructuring arm over the subject's own members, for every Opaque name.\nEmitted, compiled and EXECUTED by\nValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -13639,6 +13804,7 @@
           "name": "RemediesFor",
           "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. MEASURED by emitting each\ncandidate and asking Roslyn, never inferred from the class's name:\n\n  class        same-type literal   comparison pattern\n  Bool         compiles            CS8781\n  Text         compiles            CS8781\n  Integral     compiles            compiles\n  Fractional   compiles            compiles\n  Opaque       no spelling exists  CS9135\n\nA relational C# pattern applies only to primitives that order, so `bool`\nand `string` reject one outright and an Opaque host type rejects it as\nnon-primitive. Advising a comparison for those three names a remedy the\nemitter cannot lower, on a non-overridable error.\n\nUnclassified reaches NoLiteral but is unreachable in practice:\nClassifyLiteralPattern answers Undetermined for it, so no diagnostic is\nproduced and no advice is asked for.\n\nNothing re-takes that measurement: no gate compiles the remedy a message\nnames, so this table can drift from what Roslyn accepts (#688).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "LiteralRemedy",
           "obligations": {
             "summary": "",
@@ -13746,7 +13912,7 @@
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes none when\nrows that run it take its outcomes. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here.",
+      "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -13754,6 +13920,7 @@
       "unions": [
         {
           "name": "HappyPathObligation",
+          "visibility": "public",
           "docs": "What a function's verify rows leave owed.",
           "variants": [
             {
@@ -13809,6 +13976,7 @@
           "name": "OwnRowsOwed",
           "docs": "The verify rows a function owes of its own: one for a public function,\nnone for a private one.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -13862,6 +14030,7 @@
           "name": "JudgeOwnRows",
           "docs": "The judgement before any row runs: a function with fewer happy-path\nrows of its own than it owes has nothing guarding it.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "HappyPathObligation",
           "obligations": {
             "summary": "",
@@ -13966,8 +14135,9 @@
         },
         {
           "name": "JudgeRun",
-          "docs": "The judgement after the rows ran, over the rows that ran the body,\nits own and its callers', and the outcomes whose evidence does not meet\nthe obligation. A private function no row ran owes one report, not one\nper outcome. A public function's missing row of its own is judged\nbefore the run.",
+          "docs": "The judgement after the rows ran: every outcome requires evidence,\nregardless of visibility or the number of rows that ran the body.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "HappyPathObligation",
           "obligations": {
             "summary": "",
@@ -13977,14 +14147,6 @@
             "missing": []
           },
           "params": [
-            {
-              "name": "isPublic",
-              "type": "Boolean"
-            },
-            {
-              "name": "rowsThatRanIt",
-              "type": "Integer"
-            },
             {
               "name": "untakenOutcomes",
               "type": "Integer"
@@ -13997,47 +14159,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "false",
-                    "0",
                     "0"
                   ],
                   "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.MissingHappyPath",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "0",
-                    "2"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.MissingHappyPath",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "1",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
                     "Integer"
                   ],
                   "expected": {
@@ -14048,86 +14172,27 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "1",
-                    "2"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.UntakenOutcomes(2)",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "0",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.Satisfied",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "0",
-                    "3"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.UntakenOutcomes(3)",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "2",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Boolean",
-                    "Integer",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "HappyPathObligation.Satisfied",
-                    "valueType": "HappyPathObligation"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "2",
                     "1"
                   ],
                   "inputTypes": [
-                    "Boolean",
-                    "Integer",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "HappyPathObligation.UntakenOutcomes(1)",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.UntakenOutcomes(2)",
                     "valueType": "HappyPathObligation"
                   }
                 }
@@ -14149,6 +14214,7 @@
       "unions": [
         {
           "name": "NumericWidth",
+          "visibility": "public",
           "docs": "How much a numeric slot holds. Integer is the only whole number\n(ADR-0038) and Decimal holds every Integer. NotNumeric is every other\nname, and such a name fits a slot only by identity.",
           "variants": [
             {
@@ -14178,6 +14244,7 @@
         },
         {
           "name": "ArithmeticResult",
+          "visibility": "public",
           "docs": "What an operator over two scalars denotes. Refused is a positive\nstatement that no value of any type is denoted, not \"unknown\".",
           "variants": [
             {
@@ -14220,6 +14287,7 @@
           "name": "WidthOf",
           "docs": "The width of a numeric scalar name, and the single owner of which names\nare numbers.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "NumericWidth",
           "obligations": {
             "summary": "",
@@ -14299,6 +14367,7 @@
           "name": "IsNumeric",
           "docs": "Whether the name is one of the numeric scalars.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -14365,6 +14434,7 @@
           "name": "IsOrderingOperator",
           "docs": "The operators that ask for an ordering, so the arithmetic tables, the\nanalyzers that read them and the row rule ask one set (#908).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -14470,6 +14540,7 @@
           "name": "NumericResult",
           "docs": "What an operator over two numeric scalars denotes (#882). Every pairing\ncarries +, -, *, / and ordering, because the host widens an Integer\nbeside a Decimal and section 3.1 says the same. / is real division and\ndenotes a Decimal whatever the operands (section 4.8). A sum, difference\nor product over a Decimal is a Decimal, and otherwise an Integer.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -14675,6 +14746,7 @@
           "name": "SumResult",
           "docs": "The type a sum, difference or product over two numbers denotes.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -14751,6 +14823,7 @@
           "name": "OrderingResult",
           "docs": "Boolean for an ordering, refused for every other operator.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -14804,6 +14877,7 @@
           "name": "TextResult",
           "docs": "What an operator over two Strings denotes: + concatenates and ordering is\nby code point (section 3.1.2, ADR-0032). There is no String - String.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -14896,6 +14970,7 @@
           "name": "OrdersOnTimeline",
           "docs": "Whether two values of the name order against each other on the timeline.\nInstant and Duration do, and so do two values of ONE civil name\n(ADR-0029). CalendarDuration does not: one month and thirty days agree on\nno date (#798).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -15014,6 +15089,7 @@
           "name": "TemporalResult",
           "docs": "What an operator with a temporal operand denotes (#793, #798). An Instant\nmoves by a Duration, two Durations add and subtract, two Instants\nsubtract to a Duration, a Duration scales by a whole number on either\nside, and two values of one timeline name order. Everything else with a\ntemporal operand is refused: Duration + Instant has no meaning, and\nDuration / Integer would round with no rounding mode named.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -15372,6 +15448,7 @@
           "name": "TimelineOrderResult",
           "docs": "Boolean for an ordering of two values of one timeline, refused for every\nother operator. No row of TemporalResult's table names an ordering\noperator, so the table's last row is the only way here. The table does not\nsit under `if (IsOrderingOperator(op))`: a table below a guard the\ndecision-table encoder cannot read refuses its reachability claims (#751).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -15475,6 +15552,7 @@
           "name": "ScaledDuration",
           "docs": "A Duration scaled by a whole number is a Duration. A Decimal factor would\nround, and the language names no rounding mode there.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ArithmeticResult",
           "obligations": {
             "summary": "",
@@ -15601,6 +15679,7 @@
           "name": "ForeignSpellingAdvice",
           "docs": "The advice the pointing error gives for a foreign spelling of a\nbuilt-in. Empty for a name that is no known foreign spelling.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -15900,6 +15979,7 @@
           "name": "FixedSpelling",
           "docs": "The spelling `trulic compile fix` writes in place of a foreign one.\nOnly DateTime has one: it was a Trulic name, and LocalDateTime means\nwhat it meant. Int64, Int32 and Byte were Trulic names too, but the\nbound a check clause states is the author's. The other spellings never\ncompiled, so no source needs them migrated.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -15979,6 +16059,310 @@
       "trust": []
     },
     {
+      "name": "Trulic.Compiler.Analysis.VisibilityPolicy",
+      "isExtern": false,
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [
+        {
+          "name": "DeclarationVisibility",
+          "visibility": "public",
+          "docs": "Who can reach a declaration.",
+          "members": [
+            {
+              "name": "Public",
+              "value": 0
+            },
+            {
+              "name": "Internal",
+              "value": 1
+            },
+            {
+              "name": "Private",
+              "value": 2
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "IsImportable",
+          "docs": "Whether another Trulic module can import the declaration.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "value",
+              "type": "DeclarationVisibility"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "import visibility",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Public"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Internal"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Private"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "EmitsPublic",
+          "docs": "Whether the host can name the emitted declaration.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "value",
+              "type": "DeclarationVisibility"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "host visibility",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Public"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Internal"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Private"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CSharpAccessibility",
+          "docs": "The accessibility keyword of the emitted declaration.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "value",
+              "type": "DeclarationVisibility"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "emitted accessibility",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Public"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"public\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Internal"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"internal\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Private"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"internal\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "DocName",
+          "docs": "The visibility recorded in documentation.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "value",
+              "type": "DeclarationVisibility"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "documented visibility",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Public"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"public\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Internal"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"internal\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DeclarationVisibility.Private"
+                  ],
+                  "inputTypes": [
+                    "DeclarationVisibility"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"private\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": []
+    },
+    {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
       "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the only whole number and emits as long at every slot\n(ADR-0038); Instant carries an offset by design (DateTimeOffset), and\nLocalDateTime carries none (System.DateTime with Kind.Unspecified);\nDuration is a fixed number of ticks (TimeSpan), so it names a window\nand never a calendar span, and CalendarDuration is the other half of\nthat pair; an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
@@ -15996,6 +16380,7 @@
           "name": "CsType",
           "docs": "The C# type a Trulic scalar type name emits as.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -16244,6 +16629,7 @@
           "name": "IsOrderable",
           "docs": "Whether the runtime type for a built-in scalar implements IComparable.\nBytes stays orderless although its host wrapper could gain unrelated members.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -16502,6 +16888,7 @@
       "unions": [
         {
           "name": "ConfigSeverity",
+          "visibility": "public",
           "docs": "A recognized trulic.json severity override value.",
           "variants": [
             {
@@ -16538,6 +16925,7 @@
         },
         {
           "name": "SeverityParse",
+          "visibility": "public",
           "docs": "Result of parsing a trulic.json severity token (already lowercased at\nthe boundary).",
           "variants": [
             {
@@ -16572,6 +16960,7 @@
         },
         {
           "name": "RenderedSeverity",
+          "visibility": "public",
           "docs": "Severity vocabulary a rendered diagnostic can carry.",
           "variants": [
             {
@@ -16601,6 +16990,7 @@
         },
         {
           "name": "OverrideEffect",
+          "visibility": "public",
           "docs": "What applying an override does to a diagnostic: Suppressed drops it,\nanything else adjusts its severity.",
           "variants": [
             {
@@ -16643,6 +17033,7 @@
           "name": "ParseSeverityToken",
           "docs": "Parse a lowercased trulic.json severity token.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "SeverityParse",
           "obligations": {
             "summary": "",
@@ -16735,6 +17126,7 @@
           "name": "RenderSeverity",
           "docs": "How an override value renders as a diagnostic severity. Suppressed\nnever renders — its diagnostics are dropped before rendering — so it\nmaps to the weakest severity to keep the function total.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RenderedSeverity",
           "obligations": {
             "summary": "",
@@ -16814,6 +17206,7 @@
           "name": "ApplyOverride",
           "docs": "What applying a configured override does to a diagnostic.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "OverrideEffect",
           "obligations": {
             "summary": "",
@@ -16893,6 +17286,7 @@
           "name": "IsOverridable",
           "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Four band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor; TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate; TRULIC3020 (an\nunproven alias landing, #751) is the gate that keeps a landing from\nthrowing at run time, so lowering it brings the throw back; and\nTRULIC3021 (a proven landing that threw) reports a wrong proof. Three\ncodes mean the program could not be built or run, so nothing is\nverified once one stands, and lowering it would pass a build that ran\nnothing (#1276): TRULIC0001 (the generated C# does not compile),\nTRULIC3012 (an extern's implementation file is missing) and TRULIC3004\n(a rejection outside the declared set, which emits C# that does not\ncompile).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -17384,6 +17778,7 @@
       "unions": [
         {
           "name": "CompletionKind",
+          "visibility": "public",
           "docs": "Completion suggestion kinds the Trulic completion engine produces.",
           "variants": [
             {
@@ -17434,6 +17829,7 @@
         },
         {
           "name": "LspCompletionKind",
+          "visibility": "public",
           "docs": "The LSP protocol completion-item kinds Trulic renders to.",
           "variants": [
             {
@@ -17484,6 +17880,7 @@
         },
         {
           "name": "OutlineDecl",
+          "visibility": "public",
           "docs": "Trulic constructs that surface in the document outline.",
           "variants": [
             {
@@ -17576,6 +17973,7 @@
         },
         {
           "name": "LspSymbolKind",
+          "visibility": "public",
           "docs": "The LSP protocol symbol kinds the outline uses.",
           "variants": [
             {
@@ -17655,6 +18053,7 @@
           "name": "CompletionRendering",
           "docs": "How a completion suggestion renders in the LSP vocabulary. Types map\nto Class — the closest protocol kind for shapes/entities/unions alike.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "LspCompletionKind",
           "obligations": {
             "summary": "",
@@ -17760,6 +18159,7 @@
           "name": "SymbolRendering",
           "docs": "How each outline construct renders as an LSP symbol kind: unions and\nerror sets are enums (closed variant sets), traits are interfaces,\naliases borrow TypeParameter and tags borrow Key — the protocol has no\ncloser kinds for those two.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "LspSymbolKind",
           "obligations": {
             "summary": "",
@@ -17953,6 +18353,7 @@
       "unions": [
         {
           "name": "VerificationState",
+          "visibility": "public",
           "docs": "The four-state outcome model locked by ADR-0002.",
           "variants": [
             {
@@ -17989,6 +18390,7 @@
         },
         {
           "name": "DefectKind",
+          "visibility": "public",
           "docs": "The closed defect category a partial operation reaches (ADR-0009). Every\ntier that reports a defect names it from this set.",
           "variants": [
             {
@@ -18018,6 +18420,7 @@
         },
         {
           "name": "ClaimKind",
+          "visibility": "public",
           "docs": "The claim kinds that produce verification result rows. A Forall claim is\na `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.",
           "variants": [
             {
@@ -18047,6 +18450,7 @@
         },
         {
           "name": "DiagnosticSeverity",
+          "visibility": "public",
           "docs": "Severity a policy-selected diagnostic is reported at.",
           "variants": [
             {
@@ -18076,6 +18480,7 @@
         },
         {
           "name": "DiagnosticChoice",
+          "visibility": "public",
           "docs": "Whether a claim outcome surfaces a diagnostic, and if so which code at\nwhich severity. NoDiagnostic covers outcomes rendered through other\nchannels (results, decorations, module-VC ownership).",
           "variants": [
             {
@@ -18118,6 +18523,7 @@
         },
         {
           "name": "ProofEngineOutcome",
+          "visibility": "public",
           "docs": "Proof-discharge engine outcomes. ExternTainted is a permanently\nundischargeable proof — distinct from Refused, which is a documented\nencoder boundary that later encoder versions may widen.",
           "variants": [
             {
@@ -18161,6 +18567,7 @@
         },
         {
           "name": "RefusalKind",
+          "visibility": "public",
           "docs": "Why the #268 refusal predicate blocked a proof. Operator (a non-exact\nDecimal operation) and OutOfModule (a callee body the encoder cannot\nsee) are widenable \"can't-yet\" boundaries; ExternTaint is the permanent\n\"can't-ever\" line.",
           "variants": [
             {
@@ -18190,6 +18597,7 @@
         },
         {
           "name": "Producibility",
+          "visibility": "public",
           "docs": "Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):\nSAT over the guard/path condition is Producible, UNSAT is Dead (a dead\ncontract member), and an undecided solver result is Unknown.",
           "variants": [
             {
@@ -18219,6 +18627,7 @@
         },
         {
           "name": "RejectionDischarge",
+          "visibility": "public",
           "docs": "The discharge form for one rejection-completeness variant (ADR-0010),\nwitness-first then symbolic. Witnessed and SymbolicLive are Verified; the\ntwo Dead forms are Failed (\"No Dead Contract Members\"); RefusedUnknown is\nRefused. The form is retained so consumers can tell a witnessed VC from a\nsymbolic one, and a syntactically-dead variant from a UNSAT-dead one.",
           "variants": [
             {
@@ -18270,6 +18679,7 @@
           "name": "RefusalOutcome",
           "docs": "Engine outcome for a refused proof: extern taint is permanently\nundischargeable and must not be masked as an ordinary refusal, so it\nkeeps its own outcome (surfaced downstream as Unverified/TRULIC3013);\nevery widenable refusal reports the documented encoder boundary.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "ProofEngineOutcome",
           "obligations": {
             "summary": "",
@@ -18336,6 +18746,7 @@
           "name": "DefectLabel",
           "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the sampler's failed row\nand the Z3 tier's refusal both render from here.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -18402,6 +18813,7 @@
           "name": "TrxOutcome",
           "docs": "TRX per-test outcome attribute. Unverified counts as failed so CI never\nreports an unproven claim as green; Refused maps to NotExecuted so TRX\nconsumers treat a documented refusal as skipped, not build-breaking. TRX\nhas no state for an unproven claim, so TestNodeOutcome keeps it separate\nwhere the platform allows it.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -18481,6 +18893,7 @@
           "name": "JUnitOutcome",
           "docs": "JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:\npass carries no child element, failure covers Failed and Unverified,\nskipped covers Refused.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -18560,6 +18973,7 @@
           "name": "TestNodeOutcome",
           "docs": "Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps\nto Error, not Failed. The difference from TrxOutcome is deliberate: an\nUnverified row is a defect or a timeout, not a broken assertion, and TRX\ncollapses the two only because it has no better state. MTP has one, so\nthe platform shows the distinction the four-state model already makes.\nError still fails the run.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -18639,6 +19053,7 @@
           "name": "CountsAsFailure",
           "docs": "Whether a state counts as a failure in export counters and summary\noutcomes (TRX failed counter, JUnit failures attribute).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -18718,6 +19133,7 @@
           "name": "CountsAsSkipped",
           "docs": "Whether a state counts as skipped in export counters (TRX notExecuted,\nJUnit skipped).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -18797,6 +19213,7 @@
           "name": "DocBadge",
           "docs": "Documentation badge rendered for a claim status (#407).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -18876,6 +19293,7 @@
           "name": "ForallDocBadge",
           "docs": "Documentation badge rendered for a forall claim. A Verified claim is\n\"proven\" when Z3 proved it and \"sampled\" when Z3 refused and the sampler\nheld; the renderer appends the case count to \"sampled\".",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",
@@ -19027,6 +19445,7 @@
           "name": "SeverityRank",
           "docs": "Badge precedence when folding several assertion outcomes into one\nblock-level status: failed > unverified > refused > verified.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -19106,6 +19525,7 @@
           "name": "WorstOf",
           "docs": "Fold two outcomes into the one that dominates the block badge.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "VerificationState",
           "obligations": {
             "summary": "",
@@ -19197,6 +19617,7 @@
           "name": "ProofOutcomeState",
           "docs": "Map a proof-discharge engine outcome onto the four-state model.\nExternTainted is exactly Unverified's documented meaning (ADR-0002):\nthe claim is not discharged and never will be by this route.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "VerificationState",
           "obligations": {
             "summary": "",
@@ -19289,6 +19710,7 @@
           "name": "SampledForallState",
           "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nThe sampler can only add evidence: a held sample makes the claim\nVerified (its badge reads sampled, not proven), and a counterexample\nmakes it Failed. A sampler that refuses or cannot finish leaves Z3's\nrefusal standing, so the claim stays Refused and still warns.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "VerificationState",
           "obligations": {
             "summary": "",
@@ -19368,6 +19790,7 @@
           "name": "IsCacheable",
           "docs": "Whether a claim outcome may enter the proof cache. Unverified is\nexcluded: it can be transient (a Z3 timeout under load), and freezing\nit under the logic-hash key would stop an idle machine ever retrying\nuntil the logic changes (#392).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -19447,6 +19870,7 @@
           "name": "DiagnosticFor",
           "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\n`sampled` marks a forall claim Z3 refused, which the sampler then ran. A\nrefusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when\nZ3 refused because defect-freedom could not be established (ADR-0009). A\nclaim both tiers refused is TRULIC3008. A Verified claim Z3 proved with\nassumption evidence emits an informational diagnostic. Other Verified\noutcomes and module-VC rows surface nothing here; Failed forall claims\nrender through the result-failure path. `transient` splits an Unverified\ncaused by a Z3 resource/time abort (retriable — reported at warning as\nTRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).\nExtern taint dominates both.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "DiagnosticChoice",
           "obligations": {
             "summary": "",
@@ -19848,6 +20272,7 @@
           "name": "RejectionVerdict",
           "docs": "Classify a rejection-completeness variant. A passing verify row that\nexecutes the kind is a concrete witness (no solver). Otherwise: a missing\nconstruction site is dead by the always-sound syntactic pre-pass; a present\nsite is discharged symbolically — SAT is live, UNSAT is a dead contract\nmember, unknown is refused with the reason recorded.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RejectionDischarge",
           "obligations": {
             "summary": "",
@@ -19985,6 +20410,7 @@
           "name": "RejectionState",
           "docs": "The four-state verification outcome for a rejection discharge form.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "VerificationState",
           "obligations": {
             "summary": "",
@@ -20077,6 +20503,7 @@
           "name": "FailingCount",
           "docs": "How many result rows flip the build, given the states `verify.failOn`\ntreats as failing. Refused defaults to warning-level and only counts\nwhen explicitly opted in. A sampled claim holds on every case drawn,\nso it counts only when `\"sampled\"` is opted in too.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -20348,6 +20775,7 @@
           "name": "VerifyExitCode",
           "docs": "The `trulic compile` process exit code: non-zero iff any state counted\nby the `verify.failOn` policy occurred.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Integer",
           "obligations": {
             "summary": "",
@@ -20629,6 +21057,7 @@
       "unions": [
         {
           "name": "OutcomeEvidence",
+          "visibility": "public",
           "docs": "The evidence that establishes a decision outcome or a line, strongest\nfirst.",
           "variants": [
             {
@@ -20699,6 +21128,7 @@
           "name": "EvidenceOf",
           "docs": "The strongest evidence of what reaches one outcome or line: a row\nbefore a proof, a proof before a sample, a sample before an Unverified\nrow, any of them before a dead path, and a dead path before nothing\n(Unestablished).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "OutcomeEvidence",
           "obligations": {
             "summary": "",
@@ -21414,6 +21844,7 @@
           "name": "CountsInReport",
           "docs": "Whether a coverage report counts an outcome or a line with this\nevidence as covered: what ran, ran.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -21519,6 +21950,7 @@
           "name": "MeetsObligation",
           "docs": "Whether evidence of this kind meets a coverage obligation. An Unverified\nrow meets none: a crash is no evidence of the outcome's result.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -21634,6 +22066,7 @@
       "unions": [
         {
           "name": "RowState",
+          "visibility": "public",
           "docs": "The four-state verification outcome model (ADR-0002) as observed on a\nvariant run's executed oracle rows.",
           "variants": [
             {
@@ -21670,6 +22103,7 @@
         },
         {
           "name": "RowReason",
+          "visibility": "public",
           "docs": "Why a non-Verified row outcome occurred, folded to the categories the\nclassification distinguishes. Defect is a runtime defect the variant\nintroduced (overflow, division by zero, an unhandled rejection);\nInfrastructure is a loss in the harness (host-compile failure, a Run\ndelegate that reported nothing) — evidence of nothing. NotApplicable\ncovers Verified, Failed, and Refused rows, whose reason plays no part.",
           "variants": [
             {
@@ -21699,6 +22133,7 @@
         },
         {
           "name": "DistinguishedBy",
+          "visibility": "public",
           "docs": "Which channel separated a variant from the original.",
           "variants": [
             {
@@ -21743,6 +22178,7 @@
         },
         {
           "name": "EquivalenceEvidence",
+          "visibility": "public",
           "docs": "How a variant was proved equivalent to the original.",
           "variants": [
             {
@@ -21760,6 +22196,7 @@
         },
         {
           "name": "MutationOutcome",
+          "visibility": "public",
           "docs": "The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).",
           "variants": [
             {
@@ -21827,6 +22264,7 @@
         },
         {
           "name": "RowSignal",
+          "visibility": "public",
           "docs": "The evidence one executed oracle row contributes to a variant's\nclassification.",
           "variants": [
             {
@@ -21874,6 +22312,7 @@
         },
         {
           "name": "EquivalenceVerdict",
+          "visibility": "public",
           "docs": "What the lazy equivalence check concluded about an indistinguishable\ncandidate.",
           "variants": [
             {
@@ -21909,6 +22348,7 @@
         },
         {
           "name": "MutationLoss",
+          "visibility": "public",
           "docs": "What a run lost, if anything. A property of the RUN, not of the gate:\nevery output reads this one fact — the console line, the JSON artifact,\nthe baseline write, the exit code — so no consumer re-derives it and\nnone of them can disagree.",
           "variants": [
             {
@@ -21961,6 +22401,7 @@
           "name": "SignalOf",
           "docs": "Classify one executed row's evidence. A Failed row is the oracle doing\nits job; an Unverified row with a defect reason is the variant crashing\nwhere the original did not; an Unverified row lost to the harness — and\na Refused row, which declined rather than judged — is evidence of\nnothing.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RowSignal",
           "obligations": {
             "summary": "",
@@ -22172,6 +22613,7 @@
           "name": "CombineSignals",
           "docs": "Fold two row signals. Distinguishing evidence dominates — one failing\nrow separates the variant no matter what the others did — and an\nevidence loss dominates agreement, because the lost row might have\ndistinguished. The fold's identity is Agrees.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RowSignal",
           "obligations": {
             "summary": "",
@@ -22338,6 +22780,7 @@
           "name": "Classify",
           "docs": "Classify a variant run. Analysis rejection is decided before any\ncompile or execution; an entitled oracle emptied by entanglement is a\nfinding of its own (the mirroring tautology made visible); otherwise\nthe folded row evidence decides. A variant whose site no oracle row\nreaches executes nothing, folds the identity (Agrees), and is honestly\nIndistinguishable.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MutationOutcome",
           "obligations": {
             "summary": "",
@@ -22492,6 +22935,7 @@
           "name": "ProofFlipDistinguishes",
           "docs": "Whether a re-discharged forall claim's outcome, against its\nbaseline-Verified self, distinguishes the variant: a flip to Failed or\nRefused is evidence (the claim no longer holds, or no longer even\nencodes); a flip to Unverified is solver loss, evidence of nothing;\nVerified is no flip at all.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -22571,6 +23015,7 @@
           "name": "ApplyProofTier",
           "docs": "Fold the opt-in forall tier into a row-based outcome. Its evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MutationOutcome",
           "obligations": {
             "summary": "",
@@ -22677,6 +23122,7 @@
           "name": "ApplyEquivalence",
           "docs": "Fold the equivalence verdict into an outcome. Only a proved\nequivalence reclassifies, and only an Indistinguishable candidate is\never submitted; a disproof or refusal leaves the finding standing.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MutationOutcome",
           "obligations": {
             "summary": "",
@@ -22783,6 +23229,7 @@
           "name": "ChannelCountsInDenominator",
           "docs": "Whether a distinguishing channel enters the distinguishing-power\ndenominator: analysis rejection is evidence about the type system, not\nthe rows, so it is reported separately and excluded (ADR-0019).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -22862,6 +23309,7 @@
           "name": "MutateMeasurementLoss",
           "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it, and the build fails on VariantsLost and NothingAssessed.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "MutationLoss",
           "obligations": {
             "summary": "",
@@ -23032,8 +23480,9 @@
         },
         {
           "name": "SurfacesContractDiagnostic",
-          "docs": "Whether an assessed variant surfaces the per-declaration contract\ndiagnostic (TRULIC3017): only an indistinguishable variant on a public\ndeclaration — the under-constraint finding on an exported surface.\nDistinguished variants are the oracle working; no-oracle, unassessed,\nand proved-equivalent variants carry no under-constraint claim.",
+          "docs": "Whether an assessed variant surfaces the per-declaration contract\ndiagnostic (TRULIC3017): only an indistinguishable variant, the\nunder-constraint finding, and not on a library-internal extern (a bare\n`extern`, exempt from the exported surface's obligations). A private\nfunction's survivors surface: its callers' rows are its oracle (#1278).\nDistinguished variants are the oracle working; no-oracle, unassessed,\nand proved-equivalent variants carry no under-constraint claim.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -23048,7 +23497,7 @@
               "type": "MutationOutcome"
             },
             {
-              "name": "isPublicDeclaration",
+              "name": "isLibraryInternalExtern",
               "type": "Boolean"
             }
           ],
@@ -23060,7 +23509,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Indistinguishable",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23075,7 +23524,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Indistinguishable",
-                    "false"
+                    "true"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23090,7 +23539,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23105,7 +23554,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23120,7 +23569,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.NoIndependentOracle",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23135,7 +23584,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Unassessed",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23150,7 +23599,7 @@
                 {
                   "inputs": [
                     "MutationOutcome.Equivalent(EquivalenceEvidence.Proved)",
-                    "true"
+                    "false"
                   ],
                   "inputTypes": [
                     "MutationOutcome",
@@ -23170,6 +23619,7 @@
           "name": "CountsInDenominator",
           "docs": "Whether an outcome enters the distinguishing-power denominator.\nAnalysis-rejected variants are evidence about the type system, not the\nrows; proved-equivalent variants compute the same function; a variant\nwith no independent oracle, or one lost to infrastructure, asserts\nnothing either way.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -23311,6 +23761,7 @@
       "unions": [
         {
           "name": "SmtSort",
+          "visibility": "public",
           "docs": "The sort families the day-one encoder discharges under.",
           "variants": [
             {
@@ -23356,6 +23807,7 @@
         },
         {
           "name": "TypeDeclKind",
+          "visibility": "public",
           "docs": "What the declarations say about a type name at an equality site. The\ndistinction that matters is EVIDENCE: only a name nothing declares can be\nread as a built-in scalar, so every \"declared but unreadable here\" case is\nits own variant rather than being folded into Undeclared.",
           "variants": [
             {
@@ -23414,6 +23866,7 @@
         },
         {
           "name": "EqualityEncoding",
+          "visibility": "public",
           "docs": "How the encoder compares two values of a Trulic type (§3.7.5).",
           "variants": [
             {
@@ -23458,6 +23911,7 @@
         },
         {
           "name": "RefusalOwnership",
+          "visibility": "public",
           "docs": "Which side of the encoder boundary a refusal sits on. The distinction\ndecides whether a refusal is a candidate for encoder work at all: an\nEncoderOwned refusal names a gap a wider encoding closes, while a\nLanguageIntended one names a boundary the language chose, so widening the\nencoder would make the answer wrong rather than better.",
           "variants": [
             {
@@ -23480,6 +23934,7 @@
         },
         {
           "name": "RefusalCause",
+          "visibility": "public",
           "docs": "The causes a refused or undischarged obligation reaches (#897).\n\nThe set is a TAXONOMY OF CAUSES, not of messages. An earlier reading keyed\non the sentence the expression encoder writes when it has no case, and that\none sentence answered for a collection gap, a map gap, a string gap and a\nlanguage decision alike, so the census could not separate the work each\none asks for. Every variant below names work a reader can act on.\n\nA variant may carry a count of zero. That zero is the measurement: the\ncensus pins a count for every variant, and `RefusalCensusTests` drives each\nvariant from a fixture module so a zero says the corpus reaches nothing of\nthat kind rather than that the census cannot see it.",
           "variants": [
             {
@@ -23622,6 +24077,7 @@
           "name": "SortFamily",
           "docs": "Sort family for a Trulic type name.\n\nFour timeline names carry an integer count. So timeline arithmetic is\nlinear integer arithmetic, and it discharges (ADR-0029). `Instant` counts\nticks from the epoch. `Duration` counts ticks. `Date` counts days from the\nepoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`\nfall to the default arm. Month work and zone work are not linear integer\narithmetic.\n\n`LocalDateTime` falls to the default arm too, and that is deliberate. A\n`LocalDateTime` counts ticks, so an earlier revision gave it an `IntSort` row.\nC# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That\nconversion reads `TimeZoneInfo.Local`. It shifts the value by the machine\noffset, and it throws at the top of the range. So the two names do not\nshare one tick line. A proof that mixed them reported `Verified` and was\nfalse on a machine in another zone (#831). TRULIC2115 now refuses a\n`LocalDateTime` in an `Instant` slot, and this function still leaves the\nwhole name on the uninterpreted family. Equality over it still holds, because an element of an\nuninterpreted sort carries its own value. Arithmetic and ordering refuse.\n\nEach row here is named, not derived from the scalar ABI table. The ABI\nanswers which host type carries a value. This function answers whether the\nencoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "SmtSort",
           "obligations": {
             "summary": "",
@@ -23869,6 +24325,7 @@
           "name": "EqualityEncodingFor",
           "docs": "Declared equality for a type name at an SMT equality site. A shape\ncompares field-wise, an entity by its identity projection, and a name\nwhose declared equality this module cannot read refuses. The built-in\nscalar table is reached only for a name nothing declares — deciding by\nname alone would let a hidden entity or a trait borrow the exact `=` of a\nsame-named built-in.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "EqualityEncoding",
           "obligations": {
             "summary": "",
@@ -24011,6 +24468,7 @@
           "name": "UndeclaredEquality",
           "docs": "Equality for a name nothing in the parsed module set declares: the\nbuilt-in opaque scalars carry their value in the sort element, everything\nelse falls to its sort family.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "EqualityEncoding",
           "obligations": {
             "summary": "",
@@ -24323,6 +24781,7 @@
           "name": "PrimitiveEquality",
           "docs": "A name that reaches a primitive sort carries its value in that sort, so\n`=` is exact. A name left on the uninterpreted family is a container,\nenvelope, union, trait, or type parameter whose declared equality the\nencoder has no fields to expand.\n\nA sequence is the third case: it carries length and slicing, and NOT\nequality. Z3 would happily equate two sequences of the same sort, and the\nelement sort is opaque and shared, so that answer would relate two lists\nwhose Trulic types differ. Refusing keeps the sort change to the claims it\nwas made for (#729, ADR-0028).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "EqualityEncoding",
           "obligations": {
             "summary": "",
@@ -24415,6 +24874,7 @@
           "name": "CanCarrySlotObligation",
           "docs": "Whether a term bound into a declared slot can carry that slot's runtime\nWIDTH obligation (ADR-0009). An integer slot's obligation can only be\nrecorded against a whole-number term: a wider term records no width, so the\narithmetic reading that slot raises no width obligation at all.\n\nEvery other slot family answers TRUE, and loses nothing by it: only an\ninteger slot has a width to lose, so there is no obligation for a non-Int\nslot to block. A Decimal result does carry an obligation, against the\ntype's value bound rather than a width, and the encoder records that one\nfrom the RESULT's sort without asking here (#910).",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -24602,6 +25062,7 @@
           "name": "RefusalOwnershipOf",
           "docs": "Which side of the boundary a refusal cause sits on.\n\nEvery missing encoding is the encoder's: an expression form with no case, a\nmember with no terms to work over, and a column sort with no datatype. The\nfour language-intended causes are answers the language chose: a non-exact\ndivision, and a product past the host's scale, must not be modelled as\nexact rational arithmetic (#268, #910), civil\nconversion is not linear integer arithmetic (ADR-0029), and a claim over an\nunbounded domain must not promise defect-freedom the runtime does not give\n(ADR-0009). Widening the encoder for one of those four would make the\nanswer wrong rather than better.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "RefusalOwnership",
           "obligations": {
             "summary": "",
@@ -24831,6 +25292,7 @@
       "types": [
         {
           "name": "Sha256Digest",
+          "visibility": "public",
           "docs": "A SHA-256 hash: 32 bytes.",
           "baseType": "Bytes",
           "checks": [
@@ -24846,6 +25308,7 @@
         },
         {
           "name": "Sha512Digest",
+          "visibility": "public",
           "docs": "A SHA-512 hash: 64 bytes.",
           "baseType": "Bytes",
           "checks": [
@@ -24861,6 +25324,7 @@
         },
         {
           "name": "HmacSha256Tag",
+          "visibility": "public",
           "docs": "An HMAC-SHA256 authentication tag: 32 bytes.",
           "baseType": "Bytes",
           "checks": [
@@ -24876,6 +25340,7 @@
         },
         {
           "name": "HmacSha512Tag",
+          "visibility": "public",
           "docs": "An HMAC-SHA512 authentication tag: 64 bytes.",
           "baseType": "Bytes",
           "checks": [
@@ -24891,6 +25356,7 @@
         },
         {
           "name": "Md5Digest",
+          "visibility": "public",
           "docs": "An MD5 hash: 16 bytes. MD5 is broken; the alias exists for legacy\ninteroperability, exactly as Standard.Security.Md5 does.",
           "baseType": "Bytes",
           "checks": [
@@ -24906,6 +25372,7 @@
         },
         {
           "name": "Sha1Digest",
+          "visibility": "public",
           "docs": "A SHA-1 hash: 20 bytes. SHA-1 is broken; the alias exists for legacy\ninteroperability, exactly as Standard.Security.Sha1 does.",
           "baseType": "Bytes",
           "checks": [
@@ -24945,6 +25412,7 @@
       "errors": [
         {
           "name": "EncodingError",
+          "visibility": "public",
           "docs": "Errors that can occur during encoding/decoding operations.",
           "variants": [
             {
@@ -25428,6 +25896,7 @@
       "unions": [
         {
           "name": "HashAlgorithm",
+          "visibility": "public",
           "docs": "Hash algorithm for password derivation functions.",
           "variants": [
             {
@@ -25453,6 +25922,7 @@
       "errors": [
         {
           "name": "SecurityError",
+          "visibility": "public",
           "docs": "Domain rejections for the key-derivation functions: parameter floors\nthat prevent silently-broken derivations (#436).",
           "variants": [
             {

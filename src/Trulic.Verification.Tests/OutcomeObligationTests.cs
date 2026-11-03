@@ -26,11 +26,11 @@ public sealed class OutcomeObligationTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private VerifyRun Run(string source)
+    private VerifyRun Run(string source, Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
         var path = Path.Combine(_dir, "Outcomes.trulic");
         File.WriteAllText(path, source);
-        return VerifyRunner.RunFiles([path]);
+        return VerifyRunner.RunFiles([path], config: config);
     }
 
     /// <summary>Every error of the run, whole, one per entry.</summary>
@@ -40,6 +40,189 @@ public sealed class OutcomeObligationTests : IDisposable
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"),
     ];
+
+    [Fact]
+    public void PrivateRejection_CallerRowsDischargeWithoutOwnRows()
+    {
+        var run = Run("""
+            module Test.PrivateRejection
+            error Fault { Bad }
+            private pure Helper(n: Integer): Integer
+              rejects Fault
+              check n > 0 rejects Fault.Bad
+            { return n; }
+            pure Caller(n: Integer): Integer
+              rejects Fault
+              verify "caller evidence" {
+                (1) == 1
+                (0) rejects Fault.Bad
+              }
+            { return Helper(n); }
+            """);
+        Assert.Empty(Errors(run));
+        Assert.Equal(2, run.Results.Count(r => r.Subject is not null && r.State == VerificationState.Verified));
+        var credit = CallerRows.DocCredit(run);
+        var obligations = Assert.IsType<Trulic.Compiler.Analysis.FunctionObligations>(credit["Test.PrivateRejection.Helper"].Obligations);
+        Assert.Equal((0, 0, "Happy paths 0/0 · Rejections 1/1", "Rejections 1/1"),
+            (obligations.HappyPathsMet, obligations.RequiredHappyPaths, obligations.Summary, obligations.DocumentationSummary));
+        Assert.Equal(new[] { "Fault.Bad" }, obligations.Rejections);
+        Assert.Empty(obligations.Missing);
+        var json = Trulic.Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!, callerCredit: credit);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var emitted = document.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("obligations");
+        Assert.Equal("{\"summary\":\"Rejections 1/1\",\"happyPaths\":0,\"requiredHappyPaths\":0,\"rejections\":[\"Fault.Bad\"],\"missing\":[]}",
+            System.Text.Json.JsonSerializer.Serialize(emitted));
+
+    }
+
+    [Fact]
+    public void PrivateWithoutCallers_OwesOutcomesInsteadOfOwnRows()
+    {
+        var run = Run("""
+            module Test.PrivateWithoutCallers
+            private pure Helper(n: Integer): Integer {
+              return if (n > 0) { 1 } else { 0 };
+            }
+            """);
+        Assert.Equal(new[] { "TRULIC3005", "TRULIC3005" },
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
+    [Fact]
+    public void PrivateRejection_WithoutARejectedCallerCallStillOwesEvidence()
+    {
+        var run = Run("""
+            module Test.PrivateMissing
+            error Fault { Bad }
+            private pure Helper(n: Integer): Integer rejects Fault
+              check n > 0 rejects Fault.Bad
+            { return n; }
+            pure Caller(n: Integer): Integer rejects Fault
+              verify "success only" { (1) == 1 }
+            { return Helper(n); }
+            """);
+        Assert.Equal(new[] { "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification" }, Errors(run));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Product")]
+    public void PrivateRejection_UnionRecordsPreserveQualifiedKindUnderNamespacePrefix(string? prefix)
+    {
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with { NamespacePrefix = prefix };
+        var run = Run("""
+            module Test.PrivateChannels
+            error First { Bad }
+            error Second { Bad }
+            private pure Helper(n: Integer): Integer rejects First | Second
+              check n != 0 rejects First.Bad
+              check n >= 0 rejects Second.Bad
+            { return n; }
+            pure Caller(n: Integer): Integer rejects First | Second
+              verify "all channels" {
+                (1) == 1
+                (0) rejects First.Bad
+                (-1) rejects Second.Bad
+              }
+            { return Helper(n); }
+            """, config);
+        Assert.Empty(Errors(run));
+        var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
+            .Where(c => c.Function == "Test.PrivateChannels.Helper").ToArray();
+        Assert.Equal(new[] { "Returned:",
+            $"Rejected:{(prefix is null ? "" : prefix + ".")}Test.PrivateChannels.First+Variants+Bad",
+            $"Rejected:{(prefix is null ? "" : prefix + ".")}Test.PrivateChannels.Second+Variants+Bad" },
+            calls.Select(c => $"{c.Exit}:{c.RejectionType}"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PrivateForwarder_OwesEvidenceForItsOwnRejectedCall(bool rejectionRow)
+    {
+        var extra = rejectionRow ? "(0) rejects Fault.Bad" : "";
+        var run = Run($$"""
+            module Test.PrivateForwarder
+            error Fault { Bad }
+            private pure Leaf(n: Integer): Integer rejects Fault
+              check n > 0 rejects Fault.Bad
+            { return n; }
+            private pure Helper(n: Integer): Integer rejects Fault { return Leaf(n); }
+            pure Caller(n: Integer): Integer rejects Fault
+              verify "caller" {
+                (1) == 1
+                {{extra}}
+              }
+            { return Helper(n); }
+            """);
+        Assert.Equal(rejectionRow ? [] : new[] {
+            "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Leaf' but has no verification",
+            "TRULIC3002 6:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification",
+        }, Errors(run));
+    }
+
+    [Theory]
+    [InlineData("alias")]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    [InlineData("generic shape")]
+    [InlineData("generic entity")]
+    public void PrivateLandingRejection_HasQualifiedEvidenceFromCallers(string kind)
+    {
+        var generic = kind.StartsWith("generic", StringComparison.Ordinal);
+        var entity = kind.EndsWith("entity", StringComparison.Ordinal);
+        var record = kind != "alias";
+        var type = generic ? "Item<Integer>" : "Item";
+        var declaration = record
+            ? $"{(entity ? "entity" : "shape")} Item{(generic ? "<T>" : "")} {{\n {(entity ? "ItemId: Integer\n" : "")} Value: Integer\n {(generic ? "Payload: T\n" : "")} check Value > 0 rejects Bad(\"positive\")\n}}"
+            : "type Item: Integer check value > 0 rejects Bad(\"positive\")";
+        var construction = record ? $"{type} {{ {(entity ? "ItemId: 1, " : "")}Value: n{(generic ? ", Payload: 1" : "")} }}" : "Item(n)";
+        var expected = record ? $"{type} {{ {(entity ? "ItemId: 1, " : "")}Value: 1{(generic ? ", Payload: 1" : "")} }}" : "Item(1)";
+        var run = Run($$"""
+            module Test.PrivateLanding
+            {{declaration}}
+            private pure Build(n: Integer): {{type}} rejects Item.Bad { return {{construction}}; }
+            pure Caller(n: Integer): {{type}} rejects Item.Bad
+              verify "landings" {
+                (1) == {{expected}}
+                (0) rejects Item.Bad
+              }
+            { return Build(n); }
+            """);
+        Assert.Empty(Errors(run));
+        var calls = run.Results.Where(r => r.Subject is not null).SelectMany(r => r.Calls ?? [])
+            .Where(c => c.Function == "Test.PrivateLanding.Build").ToArray();
+        Assert.Equal(new[] { "Returned:", "Rejected:Test.PrivateLanding.Item+Variants+Bad" },
+            calls.Select(c => $"{c.Exit}:{c.RejectionType}"));
+    }
+
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 2)]
+    public void PrivateContract_BeforeAndAfterExamplesCompileAndRun(bool usePrivate, int rows)
+    {
+        var modifier = usePrivate ? "private " : "";
+        var ownRows = usePrivate ? "" : "verify \"helper\" {\n (1) == 1\n (0) rejects Fault.Bad\n }";
+        var run = Run($$"""
+            module Docs.PrivateContract
+            error Fault { Bad }
+            {{modifier}}pure Helper(n: Integer): Integer
+              rejects Fault
+              check n > 0 rejects Fault.Bad
+              {{ownRows}}
+            { return n; }
+            pure Caller(n: Integer): Integer
+              rejects Fault
+              verify "caller" {
+                (1) == 1
+                (0) rejects Fault.Bad
+              }
+            { return Helper(n); }
+            """);
+        Assert.Empty(Errors(run));
+        Assert.Equal(rows, run.Results.Count(r => r.Subject is not null));
+        Assert.Equal(rows, run.Results.Count(r => r.Subject is not null && r.State == VerificationState.Verified));
+    }
 
     private const string TwelveArms = """
         module Test.Twelve

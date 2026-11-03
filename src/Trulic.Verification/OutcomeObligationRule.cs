@@ -26,10 +26,10 @@ namespace Trulic.Verification;
 public static class OutcomeObligationRule
 {
     /// <summary>One untaken outcome, or (with <see cref="Key"/> null) a
-    /// function no row runs.</summary>
+    /// rejection kind without evidence.</summary>
     /// <param name="ModuleIndex">Index of the module in the list the rule was given.</param>
     /// <param name="Target"><c>Module.Function</c>.</param>
-    /// <param name="Key">The untaken outcome; null for TRULIC3001.</param>
+    /// <param name="Key">The untaken outcome; null for a rejection obligation.</param>
     /// <param name="Diagnostic">The diagnostic.</param>
     public sealed record Finding(int ModuleIndex, string Target, OutcomeKey? Key, CompilerDiagnostic Diagnostic)
     {
@@ -56,6 +56,7 @@ public static class OutcomeObligationRule
         IReadOnlyList<FunctionCoverage> coverage,
         bool suggest = false,
         Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows = null,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -77,21 +78,20 @@ public static class OutcomeObligationRule
             {
                 var target = $"{module.Name}.{fn.Name}";
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
+                if (PrivateRejectionObligations(module, fn, modules, covered, config) is { } rejectionObligations)
+                    foreach (var missing in rejectionObligations.Missing)
+                        findings.Add(new Finding(i, target, null, new CompilerDiagnostic(
+                            DiagnosticCodes.MissingRejectionVerification,
+                            $"Rejection '{missing}' is used in function '{fn.Name}' but has no verification",
+                            DiagnosticSeverity.Error, fn.Location)));
                 var untaken = covered.Outcomes
                     .Where(o => o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation)
                     .Select(o => o.Key)
                     .Distinct()
                     .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
                     .ToList();
-                switch (Obligation.ObligationPolicyFunctions.JudgeRun(fn.Visibility.IsImportable(), covered.RowsThatRanBody, untaken.Count))
+                switch (Obligation.ObligationPolicyFunctions.JudgeRun(untaken.Count))
                 {
-                    case Obligation.HappyPathObligation.Variants.MissingHappyPath:
-                        findings.Add(new Finding(i, target, null, new CompilerDiagnostic(
-                            DiagnosticCodes.MissingHappyPathVerification,
-                            $"Function '{fn.Name}' has no happy-path verification: no verify row runs it",
-                            DiagnosticSeverity.Error,
-                            fn.Location)));
-                        break;
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
                         var decisions = Decisions.Of(fn);
                         foreach (var key in untaken)
@@ -129,6 +129,40 @@ public static class OutcomeObligationRule
                 },
             };
         })];
+    }
+
+    internal static FunctionObligations? PrivateRejectionObligations(
+        ModuleDecl module, FunctionDecl function, IReadOnlyList<ModuleDecl> modules,
+        FunctionCoverage covered, Trulic.Compiler.Config.TrulicProjectConfig? config)
+    {
+        if (function.Visibility != Visibility.Private || function.Rejects is null) return null;
+        var analysis = ModuleAnalysis.Build(module, modules);
+        var required = ContractValidator.RejectionsRequiringEvidence(function, analysis)
+            .OrderBy(kind => kind.Spelling, StringComparer.Ordinal).ToList();
+        var missing = new List<string>();
+        foreach (var kind in required)
+        {
+            var declaring = modules.FirstOrDefault(m => m.Name == kind.Group.DeclaringModule);
+            var ns = declaring is null ? "Trulic.Runtime" : EmitNamespaceResolver.Resolve(declaring, config);
+            var runtimeType = $"{ns}.{kind.Group.Name}+Variants+{kind.Variant.Name}";
+            if (!covered.Runs.Any(run => HasRejectionEvidence(run.Row, covered.Target, runtimeType)))
+                missing.Add(kind.Spelling);
+        }
+        var own = ContractValidator.ObligationsOf(module, modules).Single(o => o.Function == function.Name);
+        return own with { Rejections = required.Select(kind => kind.Spelling).ToList(), Missing = missing };
+    }
+
+    internal static bool HasRejectionEvidence(VerificationResult row, string target, string runtimeType)
+    {
+        if (row.State != VerificationState.Verified) return false;
+        var credited = TrulicCoverage.SubjectCalls(row);
+        var calls = row.Calls ?? [];
+        for (var i = 0; i < calls.Count; i++)
+            if (credited[i] && calls[i].Function == target
+                && calls[i].Exit == Trulic.Runtime.Verification.CallExit.Rejected
+                && calls[i].RejectionType == runtimeType)
+                return true;
+        return false;
     }
 
     private static CompilerDiagnostic Untaken(FunctionDecl fn, string what, SourceLocation at) =>

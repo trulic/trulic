@@ -65,6 +65,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy">Trulic.Compiler.Analysis.ObligationPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy">Trulic.Compiler.Analysis.ScalarArithmeticPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy">Trulic.Compiler.Analysis.TypeSpellingPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy">Trulic.Compiler.Analysis.VisibilityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
@@ -134,6 +135,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy"><code>ObligationPolicy</code></a> <em>[verified]</em> — Single source of truth for the happy-path obligation of a function (#302, #1278): every outcome of every recorded decision in its body has evidence that meets the obligation, whoever's row took it, and a public function also owes one verify row of its own, because it is API surface and its page needs a worked example.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy"><code>ScalarArithmeticPolicy</code></a> <em>[verified]</em> — What an operator over two built-in scalars denotes, and which names are numbers.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy"><code>TypeSpellingPolicy</code></a> <em>[verified]</em> — Each built-in has exactly one spelling (ADR-0038).</li>
+<li><a href="#m-Trulic.Compiler.Analysis.VisibilityPolicy"><code>VisibilityPolicy</code></a> <em>[verified]</em> — <em>no rationale</em></li>
 </ul>
 <h3><code>Trulic.Verification</code></h3>
 <ul>
@@ -3521,8 +3523,7 @@ names, so this table can drift from what Roslyn accepts (#688).</p>
 (#302, #1278): every outcome of every recorded decision in its body has
 evidence that meets the obligation, whoever's row took it, and a public
 function also owes one verify row of its own, because it is API surface
-and its page needs a worked example. A private function owes none when
-rows that run it take its outcomes. ContractValidator asks the judgement
+and its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement
 before any row runs, and the outcome-obligation rule after the rows ran,
 through the functions generated from this module and compiled into
 Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
@@ -3572,24 +3573,16 @@ rows of its own than it owes has nothing guarding it.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun" data-name="judgerun">
-<h3><code>pure JudgeRun(isPublic: Boolean, rowsThatRanIt: Integer, untakenOutcomes: Integer): HappyPathObligation</code></h3>
-<p>The judgement after the rows ran, over the rows that ran the body,
-its own and its callers', and the outcomes whose evidence does not meet
-the obligation. A private function no row ran owes one report, not one
-per outcome. A public function's missing row of its own is judged
-before the run.</p>
+<h3><code>pure JudgeRun(untakenOutcomes: Integer): HappyPathObligation</code></h3>
+<p>The judgement after the rows ran: every outcome requires evidence,
+regardless of visibility or the number of rows that ran the body.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Obligation after the rows ran</strong> <em>[verified]</em>
 <ul>
-<li><code>(false, 0, 0)</code> == HappyPathObligation.MissingHappyPath</li>
-<li><code>(false, 0, 2)</code> == HappyPathObligation.MissingHappyPath</li>
-<li><code>(false, 1, 0)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(false, 1, 2)</code> == HappyPathObligation.UntakenOutcomes(2)</li>
-<li><code>(true, 0, 0)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(true, 0, 3)</code> == HappyPathObligation.UntakenOutcomes(3)</li>
-<li><code>(true, 2, 0)</code> == HappyPathObligation.Satisfied</li>
-<li><code>(true, 2, 1)</code> == HappyPathObligation.UntakenOutcomes(1)</li>
+<li><code>0</code> == HappyPathObligation.Satisfied</li>
+<li><code>1</code> == HappyPathObligation.UntakenOutcomes(1)</li>
+<li><code>2</code> == HappyPathObligation.UntakenOutcomes(2)</li>
 </ul>
 </li>
 </ul>
@@ -3925,6 +3918,83 @@ compiled, so no source needs them migrated.</p>
 <li><code>"Int32"</code> == ""</li>
 <li><code>"Guid"</code> == ""</li>
 <li><code>"LocalDateTime"</code> == ""</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.Analysis.VisibilityPolicy" class="page module">
+<h1>Module: Trulic.Compiler.Analysis.VisibilityPolicy</h1>
+<h2>Enums</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility" data-name="declarationvisibility">
+<h3><code>DeclarationVisibility</code></h3>
+<p>Who can reach a declaration.</p>
+<table>
+<thead>
+<tr><th>Member</th><th>Value</th><th>Wire string</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Public</code></td><td>0</td><td><code>Public</code></td><td>—</td></tr>
+<tr><td><code>Internal</code></td><td>1</td><td><code>Internal</code></td><td>—</td></tr>
+<tr><td><code>Private</code></td><td>2</td><td><code>Private</code></td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable" data-name="isimportable">
+<h3><code>pure IsImportable(value: DeclarationVisibility): Boolean</code></h3>
+<p>Whether another Trulic module can import the declaration.</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>import visibility</strong> <em>[verified]</em>
+<ul>
+<li><code>DeclarationVisibility.Public</code> == true</li>
+<li><code>DeclarationVisibility.Internal</code> == true</li>
+<li><code>DeclarationVisibility.Private</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic" data-name="emitspublic">
+<h3><code>pure EmitsPublic(value: DeclarationVisibility): Boolean</code></h3>
+<p>Whether the host can name the emitted declaration.</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>host visibility</strong> <em>[verified]</em>
+<ul>
+<li><code>DeclarationVisibility.Public</code> == true</li>
+<li><code>DeclarationVisibility.Internal</code> == false</li>
+<li><code>DeclarationVisibility.Private</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility" data-name="csharpaccessibility">
+<h3><code>pure CSharpAccessibility(value: DeclarationVisibility): String</code></h3>
+<p>The accessibility keyword of the emitted declaration.</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>emitted accessibility</strong> <em>[verified]</em>
+<ul>
+<li><code>DeclarationVisibility.Public</code> == "public"</li>
+<li><code>DeclarationVisibility.Internal</code> == "internal"</li>
+<li><code>DeclarationVisibility.Private</code> == "internal"</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.VisibilityPolicy.DocName" data-name="docname">
+<h3><code>pure DocName(value: DeclarationVisibility): String</code></h3>
+<p>The visibility recorded in documentation.</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>documented visibility</strong> <em>[verified]</em>
+<ul>
+<li><code>DeclarationVisibility.Public</code> == "public"</li>
+<li><code>DeclarationVisibility.Internal</code> == "internal"</li>
+<li><code>DeclarationVisibility.Private</code> == "private"</li>
 </ul>
 </li>
 </ul>
@@ -5167,23 +5237,25 @@ reads it, and the build fails on VariantsLost and NothingAssessed.</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic" data-name="surfacescontractdiagnostic">
-<h3><code>pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean</code></h3>
+<h3><code>pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean</code></h3>
 <p>Whether an assessed variant surfaces the per-declaration contract
-diagnostic (TRULIC3017): only an indistinguishable variant on a public
-declaration — the under-constraint finding on an exported surface.
+diagnostic (TRULIC3017): only an indistinguishable variant, the
+under-constraint finding, and not on a library-internal extern (a bare
+<code>extern</code>, exempt from the exported surface's obligations). A private
+function's survivors surface: its callers' rows are its oracle (#1278).
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Contract diagnostic surface</strong> <em>[verified]</em>
 <ul>
-<li><code>(MutationOutcome.Indistinguishable, true)</code> == true</li>
-<li><code>(MutationOutcome.Indistinguishable, false)</code> == false</li>
-<li><code>(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)</code> == false</li>
-<li><code>(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), true)</code> == false</li>
-<li><code>(MutationOutcome.NoIndependentOracle, true)</code> == false</li>
-<li><code>(MutationOutcome.Unassessed, true)</code> == false</li>
-<li><code>(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), true)</code> == false</li>
+<li><code>(MutationOutcome.Indistinguishable, false)</code> == true</li>
+<li><code>(MutationOutcome.Indistinguishable, true)</code> == false</li>
+<li><code>(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)</code> == false</li>
+<li><code>(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)</code> == false</li>
+<li><code>(MutationOutcome.NoIndependentOracle, false)</code> == false</li>
+<li><code>(MutationOutcome.Unassessed, false)</code> == false</li>
+<li><code>(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)</code> == false</li>
 </ul>
 </li>
 </ul>

@@ -1,0 +1,217 @@
+{
+  "version": "0.30",
+  "modules": [
+    {
+      "name": "Docs.Host",
+      "isExtern": true,
+      "implPaths": [
+        "Host.impl.cs"
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Internal",
+          "kind": "extern",
+          "visibility": "internal",
+          "because": "host primitive",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Public",
+          "kind": "extern",
+          "visibility": "public",
+          "because": "host API",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
+          "verifications": [
+            {
+              "name": "host vector",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": []
+    },
+    {
+      "name": "Docs.Private",
+      "isExtern": false,
+      "imports": [],
+      "tags": [],
+      "types": [
+        {
+          "name": "A",
+          "visibility": "private",
+          "baseType": "Integer",
+          "verifications": []
+        }
+      ],
+      "traits": [
+        {
+          "name": "T",
+          "visibility": "private",
+          "fields": [
+            {
+              "name": "Value",
+              "type": "Integer"
+            }
+          ]
+        }
+      ],
+      "unions": [
+        {
+          "name": "U",
+          "visibility": "private",
+          "variants": [
+            {
+              "name": "One"
+            }
+          ],
+          "cases": [
+            {
+              "name": "One",
+              "kind": "inline"
+            }
+          ]
+        }
+      ],
+      "enums": [
+        {
+          "name": "E",
+          "visibility": "private",
+          "members": [
+            {
+              "name": "One",
+              "value": 0
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "name": "F",
+          "visibility": "private",
+          "variants": [
+            {
+              "name": "Bad"
+            }
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "name": "S",
+          "visibility": "private",
+          "fields": [
+            {
+              "name": "Value",
+              "type": "Integer"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "PublicS",
+          "visibility": "public",
+          "traits": [
+            "T"
+          ],
+          "fields": [
+            {
+              "name": "Value",
+              "type": "Integer"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [
+        {
+          "name": "R",
+          "visibility": "private",
+          "identityFields": [
+            "Id"
+          ],
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Uuid"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "functions": [
+        {
+          "name": "H",
+          "kind": "pure",
+          "visibility": "private",
+          "returns": "Integer",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "n",
+              "type": "Integer"
+            }
+          ],
+          "verifications": []
+        }
+      ],
+      "trust": []
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": []
+}

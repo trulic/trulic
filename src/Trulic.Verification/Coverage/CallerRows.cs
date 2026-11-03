@@ -126,8 +126,11 @@ public static class CallerRows
         foreach (var fn in TrulicCoverage.Compute(run))
         {
             var quotes = Quotes(fn, run.Modules);
-            if (quotes.Count > 0)
-                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes);
+            var module = run.Modules.Single(m => m.Name == fn.ModuleName);
+            var function = module.Declarations.OfType<FunctionDecl>().Single(f => $"{module.Name}.{f.Name}" == fn.Target);
+            var obligations = OutcomeObligationRule.PrivateRejectionObligations(module, function, run.Modules, fn, run.Config);
+            if (quotes.Count > 0 || obligations is not null)
+                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes) { Obligations = obligations };
         }
         return credit;
     }

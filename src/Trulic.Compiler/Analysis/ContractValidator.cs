@@ -874,7 +874,7 @@ public sealed class ContractValidator
         // Obligation 2: each rejection kind used must have a verification
         foreach (var used in usedVariants)
         {
-            if (!verifiedRejections.Contains(used))
+            if (func.Visibility != Visibility.Private && !verifiedRejections.Contains(used))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingRejectionVerification,
@@ -921,13 +921,13 @@ public sealed class ContractValidator
         IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous);
 
     /// <summary>
-    /// The channel judgement of <paramref name="func"/>, or null where its
-    /// clause takes the single-error path: a clause that does not resolve, or
-    /// that names one whole error no landing in the body rejects on.
+    /// The channel judgement. Unless <paramref name="includeSingleOwner"/> is
+    /// set, one whole error without landings takes the bare-member path.
+    /// An unresolved clause always declines.
     /// </summary>
     private static ChannelObligations? ChannelObligationsOf(
         FunctionDecl func, ModuleAnalysis analysis,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false)
     {
         if (func.Rejects is null)
             return null;
@@ -944,7 +944,7 @@ public sealed class ContractValidator
         // diagnostics name the bare member, the wording that clause has always
         // had and its pinned tests and generated docs carry; the channel path
         // names the owner.
-        if (!listsChannels && landed.Count == 0)
+        if (!includeSingleOwner && !listsChannels && landed.Count == 0)
             return null;
 
         var raised = new List<RejectionKind>();
@@ -1001,6 +1001,16 @@ public sealed class ContractValidator
         }
     }
 
+    internal static IReadOnlyList<RejectionKind> RejectionsRequiringEvidence(
+        FunctionDecl function, ModuleAnalysis analysis)
+    {
+        var conversions = TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
+        var judged = ChannelObligationsOf(function, analysis, conversions, includeSingleOwner: true);
+        return judged is null ? [] : judged.Raised.Concat(judged.HandedOn)
+            .GroupBy(kind => kind.Identity, StringComparer.Ordinal)
+            .Select(group => group.First()).ToList();
+    }
+
     /// <summary>The kind of <paramref name="channels"/> a written rejection
     /// names: a bare name when exactly one carried kind has it, a qualified one
     /// when its owner is a carried owner. Null for any other.</summary>
@@ -1029,7 +1039,7 @@ public sealed class ContractValidator
         var clause = judged.Channels.Spelling;
         foreach (var kind in judged.Raised)
         {
-            if (!judged.Demonstrated.Any(k => k.SameAs(kind)))
+            if (func.Visibility != Visibility.Private && !judged.Demonstrated.Any(k => k.SameAs(kind)))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingRejectionVerification,
                     $"Rejection '{kind.Spelling}' is used in function '{func.Name}' but has no verification",

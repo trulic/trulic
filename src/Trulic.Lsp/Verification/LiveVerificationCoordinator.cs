@@ -743,7 +743,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // the quick fix inserts the row only into the text it was named for
         // (Copilot r4441051896).
         var hashes = judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal);
-        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true, rows: asked => SuggestedRows(closure, asked, hashes))
+        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true, rows: asked => SuggestedRows(closure, asked, hashes), config: _configuredSeverities?.Invoke())
             .Select(f => f.Diagnostic.SuggestedRow is { } row && hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
                 : f.Diagnostic)];

@@ -806,15 +806,15 @@
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
       "Logic": "3523baaeb7921b0b",
-      "Rows": "a8842933f4d04f92"
+      "Rows": "13cbb488ac42dcc4"
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows": {
       "Logic": "446c5d84c50eefb9",
       "Rows": "6ac07baadc994d2b"
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun": {
-      "Logic": "6e678cffcf3794b5",
-      "Rows": "ebdaf7d0c99bff39"
+      "Logic": "3f67ca53937075d6",
+      "Rows": "e48438a7670a6adb"
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed": {
       "Logic": "b38a7afad6322992",
@@ -930,6 +930,26 @@
       "Logic": "79547280a06c1684",
       "Rows": "c31a3799ce8bea10"
     },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility": {
+      "Logic": "c5b7616a37a79db2",
+      "Rows": "fa2b8b0358a08833"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility": {
+      "Logic": "175b8a57d5811bca",
+      "Rows": "2bb6a03333e98f0c"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.DocName": {
+      "Logic": "b631ac04da5db2f6",
+      "Rows": "c12c35fc23b6fad7"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic": {
+      "Logic": "0868326bfdfa1020",
+      "Rows": "d625f403d6f948f8"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable": {
+      "Logic": "96ecd1f4018a04c2",
+      "Rows": "3c905e5a07594a32"
+    },
     "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType": {
       "Logic": "74655d73a9738347",
       "Rows": "3d05fe0ba101838f"
@@ -1036,11 +1056,11 @@
     },
     "Trulic.Verification.MutationPolicy.DistinguishedBy": {
       "Logic": "7b470cbf38c6bbba",
-      "Rows": "fcfd5a05293d57ec"
+      "Rows": "f42c82cb2bfc1d5c"
     },
     "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
       "Logic": "93f2784082835f07",
-      "Rows": "c01baa5733170834"
+      "Rows": "af00d6bdedce121e"
     },
     "Trulic.Verification.MutationPolicy.EquivalenceVerdict": {
       "Logic": "dd9a2e7e22e87b12",
@@ -1056,7 +1076,7 @@
     },
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
       "Logic": "7bf3c95b15cf72d6",
-      "Rows": "c01baa5733170834"
+      "Rows": "af00d6bdedce121e"
     },
     "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes": {
       "Logic": "1c49ddb9c73e2eb7",
@@ -1079,8 +1099,8 @@
       "Rows": "eca353c583f7d0ce"
     },
     "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic": {
-      "Logic": "8a25f19f04c71f36",
-      "Rows": "1626502ff32232d7"
+      "Logic": "7fb511eb8cb97cb3",
+      "Rows": "da05a1f3b6dbb53e"
     },
     "Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation": {
       "Logic": "8d5d8df38c10e01d",

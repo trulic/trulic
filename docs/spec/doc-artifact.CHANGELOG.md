@@ -23,6 +23,8 @@ The `private` modifier (#1247).
   or `contextual` function is `public` or `private`. An `extern` stays
   `public` or `internal` (ADR-0005); before 0.30 only an extern had the field.
 - A private declaration stays in its module's arrays, marked `private`.
+- A private function has `requiredHappyPaths: 0`; a public body retains `1`.
+  Rejection counts include valid caller evidence when the build supplies it.
 
 ## 0.29 — 2026-10
 

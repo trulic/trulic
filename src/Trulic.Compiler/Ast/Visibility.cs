@@ -1,3 +1,5 @@
+using Policy = Trulic.Compiler.Analysis.VisibilityPolicy;
+
 namespace Trulic.Compiler.Ast;
 
 /// <summary>
@@ -26,23 +28,26 @@ public static class VisibilityRules
 {
     /// <summary>True when a module other than the declaring one may import
     /// the declaration.</summary>
-    public static bool IsImportable(this Visibility visibility) => visibility != Visibility.Private;
+    public static bool IsImportable(this Visibility visibility) => Policy.VisibilityPolicyFunctions.IsImportable(ToPolicy(visibility));
 
     /// <summary>True when the emitted C# is <c>public</c>; otherwise it is
     /// <c>internal</c>.</summary>
-    public static bool EmitsPublic(this Visibility visibility) => visibility == Visibility.Public;
+    public static bool EmitsPublic(this Visibility visibility) => Policy.VisibilityPolicyFunctions.EmitsPublic(ToPolicy(visibility));
 
     /// <summary>The C# accessibility keyword the declaration emits with.</summary>
     public static string CSharpAccessibility(this Visibility visibility) =>
-        visibility.EmitsPublic() ? "public" : "internal";
+        Policy.VisibilityPolicyFunctions.CSharpAccessibility(ToPolicy(visibility));
 
     /// <summary>The word the documentation artifact and the pages use:
     /// <c>public</c>, <c>internal</c> or <c>private</c>.</summary>
-    public static string DocName(this Visibility visibility) => visibility switch
+    public static string DocName(this Visibility visibility) =>
+        Policy.VisibilityPolicyFunctions.DocName(ToPolicy(visibility));
+
+    private static Policy.DeclarationVisibility ToPolicy(Visibility visibility) => visibility switch
     {
-        Visibility.Public => "public",
-        Visibility.Internal => "internal",
-        Visibility.Private => "private",
+        Visibility.Public => Policy.DeclarationVisibility.Public,
+        Visibility.Internal => Policy.DeclarationVisibility.Internal,
+        Visibility.Private => Policy.DeclarationVisibility.Private,
         _ => throw new System.ArgumentOutOfRangeException(nameof(visibility), visibility, null),
     };
 

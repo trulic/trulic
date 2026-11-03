@@ -27,17 +27,23 @@ public sealed class MutationRatchetTests
     [InlineData(true)]
     public void VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash(bool baseline)
     {
-        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer { return n; }");
+        var publicModule = TrulicParser.Parse("module Probe.Visibility pure Same(n: Integer): Integer verify \"one\" { (1) == 1 } { return n; }");
         var privateModule = publicModule with
         {
             Declarations = [((FunctionDecl)publicModule.Declarations.Single()) with { Visibility = Visibility.Private }],
         };
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([publicModule]).Diagnostics);
+        Assert.Empty(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([privateModule]).Diagnostics);
         const string target = "Probe.Visibility.Same";
         Assert.Equal(LogicHasher.ComputeTargetHashes([publicModule])[target],
             LogicHasher.ComputeTargetHashes([privateModule])[target]);
         if (baseline)
+        {
+            Assert.Equal(MutationRatchet.FormatLogicHash(LogicHasher.ComputeRowHashes([publicModule])[target]),
+                MutationRatchet.Current([publicModule])[target].Rows);
             Assert.NotEqual(MutationRatchet.Current([publicModule])[target],
                 MutationRatchet.Current([privateModule])[target]);
+        }
         else
             Assert.NotEqual(IncrementalDriver.DeadOutcomeEntryHash([publicModule], target),
                 IncrementalDriver.DeadOutcomeEntryHash([privateModule], target));

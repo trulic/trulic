@@ -37,7 +37,8 @@ public static class DocumentationJsonEmitter
         AnalysisResult result,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         var inferred = DocInferredTypes.From(result);
 
@@ -74,7 +75,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -206,7 +207,7 @@ public static class DocumentationJsonEmitter
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        DocInferredTypes inferred)
+        DocInferredTypes inferred, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
         w.WriteStartObject();
@@ -300,7 +301,7 @@ public static class DocumentationJsonEmitter
 
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var obligations = ContractValidator.ObligationsOf(module, modules).ToDictionary(o => o.Function, StringComparer.Ordinal);
+        var obligations = DocCallerCredit.ObligationsOf(module, modules, callerCredit);
         w.WriteStartArray("functions");
         foreach (var f in functions)
             WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus,

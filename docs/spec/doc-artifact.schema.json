@@ -660,7 +660,7 @@
           "properties": {
             "summary": { "type": "string", "description": "The documentation summary, e.g. `Rejections 2/3 (missing: TooManyItems)`. Satisfied happy-path counts are omitted; an empty string has no presentation line. Numeric counts remain available." },
             "happyPaths": { "type": "integer", "minimum": 0, "description": "Happy-path rows, capped at `requiredHappyPaths`." },
-            "requiredHappyPaths": { "type": "integer", "minimum": 1 },
+            "requiredHappyPaths": { "type": "integer", "minimum": 0, "maximum": 1 },
             "rejections": { "type": "array", "items": { "type": "string" }, "description": "The rejection variants the function can produce, in ordinal order." },
             "missing": { "type": "array", "items": { "type": "string" }, "description": "The variants of `rejections` no verify row demonstrates." }
           }
@@ -716,7 +716,16 @@
       },
       "if": { "properties": { "kind": { "const": "extern" } } },
       "then": { "properties": { "visibility": { "enum": ["public", "internal"] } } },
-      "else": { "properties": { "visibility": { "enum": ["public", "private"] } } }
+      "else": { "properties": { "visibility": { "enum": ["public", "private"] } } },
+      "allOf": [{
+        "if": { "properties": { "visibility": { "const": "private" } } },
+        "then": { "properties": { "obligations": { "properties": {
+          "requiredHappyPaths": { "const": 0 }, "happyPaths": { "const": 0 }
+        } } } },
+        "else": { "properties": { "obligations": { "properties": {
+          "requiredHappyPaths": { "const": 1 }
+        } } } }
+      }]
     },
     "verificationStatus": {
       "type": "string",

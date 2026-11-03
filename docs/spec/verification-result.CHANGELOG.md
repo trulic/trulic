@@ -24,7 +24,14 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.9 — 2026-10 (current)
+## 0.10 — 2026-11 (current)
+
+`CallRecord.RejectionType` records the full CLR name of the exact rejected kind.
+The recorder unwraps `IRejectionUnion` and retains only the string. Private
+rejection obligations use this identity with the subject span and callee name.
+`PrivateRejectionEvidenceTests` checks the evidence boundary.
+
+## 0.9 — 2026-10
 
 The body-entry record (#1281). Source coverage credits a line by what a row
 ran, so each row now records the calls its run made.

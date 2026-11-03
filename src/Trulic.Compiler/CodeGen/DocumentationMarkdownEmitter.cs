@@ -398,9 +398,7 @@ public static class DocumentationMarkdownEmitter
         // A field machine's states resolve through the module's imports, as
         // the generated IsTerminal resolves them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
-        var obligations = module.Declarations.OfType<FunctionDecl>().Any()
-            ? ContractValidator.ObligationsOf(module, visibleModules).ToDictionary(o => o.Function, StringComparer.Ordinal)
-            : [];
+        var obligations = DocCallerCredit.ObligationsOf(module, visibleModules, callerCredit);
         void WriteDeclarations(DeclarationHeadings headings)
         {
             List<T> Shown<T>() where T : AstNode =>

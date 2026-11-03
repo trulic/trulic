@@ -36,7 +36,8 @@ public static class DocumentationHtmlEmitter
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<HtmlDocPage> pages,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        string mermaidScript)
+        string mermaidScript,
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
@@ -46,7 +47,7 @@ public static class DocumentationHtmlEmitter
         var trust = modules.ToDictionary(m => m.Name, m => TrustReport.For(m, externTaint, buildTrust), StringComparer.Ordinal);
         var obligations = modules.ToDictionary(
             m => m.Name,
-            m => ContractValidator.ObligationsOf(m, modules).ToDictionary(o => o.Function, StringComparer.Ordinal),
+            m => DocCallerCredit.ObligationsOf(m, modules, callerCredit),
             StringComparer.Ordinal);
         var tags = TagsByDeclaration(modules);
         var requirements = RequirementsByDeclaration(modules);

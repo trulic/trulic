@@ -89,6 +89,16 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+A declaration population derived only from switch labels misses modifiers
+consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks
+a prefix independently of the switch; the grammar recovery gate uses both.
+
+
+A source-spelled visibility toggle can also move node locations, so the location
+fingerprint can hide a missing visibility dependency. `MutationRatchetTests.VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash`
+changes only the AST visibility and keeps every location fixed.
+
+
 Direct literals cannot expose redaction gaps under printable wrappers.
 `DocSurfacingAndRedactionTests` and `CallerRowsTests` pin composite rows and their caller quotes.
 The redacting-field census derives its population from field-bearing AST types, including metadata and rejection fields.

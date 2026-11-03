@@ -100,7 +100,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -297,7 +297,7 @@
           "name": "variable.other.member.state-field.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -384,7 +384,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -450,7 +450,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -558,7 +558,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -603,7 +603,7 @@
           "name": "punctuation.section.brackets.begin.trulic"
         }
       },
-      "end": "\\]|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\]|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.brackets.end.trulic"
@@ -646,7 +646,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -723,7 +723,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -762,7 +762,7 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|private|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindingList"
@@ -788,7 +788,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "(?=\\})|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "(?=\\})|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|private|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#quantifiedBody"
@@ -804,7 +804,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\}|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|private|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -843,7 +843,7 @@
     "forallBindingList": {
       "comment": "`\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`. It takes the enclosing rule's recovery exits, so an unfinished list costs its own lines alone.",
       "begin": "(?<=\\()\\G",
-      "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|private|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindings"
@@ -975,7 +975,7 @@
           "name": "string.quoted.double.description.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1134,7 +1134,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1171,7 +1171,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1209,7 +1209,7 @@
           "name": "entity.name.type.trulic"
         }
       },
-      "end": "(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "patterns": [
         {
           "include": "#docComments"
@@ -1270,7 +1270,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1356,7 +1356,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1465,7 +1465,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1533,7 +1533,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1593,7 +1593,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -1658,7 +1658,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -1709,7 +1709,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -1763,7 +1763,7 @@
           "name": "punctuation.section.parameters.begin.trulic"
         }
       },
-      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag)\\b))",
+      "end": "\\)|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|private|tag)\\b))",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.parameters.end.trulic"
@@ -1916,7 +1916,7 @@
           "name": "keyword.other.trulic"
         }
       },
-      "end": "\\)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|private|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "name": "string.quoted.double.requirement.trulic",
