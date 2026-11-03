@@ -171,6 +171,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+        // An untaken outcome fails the build and leaves the run a baseline:
+        // the mutation step leaves out the variants inside it (#302).
+        var untaken = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error
+            && a.Diagnostic.Code == DiagnosticCodes.UntakenOutcome);
         foreach (var (diag, sourceFile) in formatDiagnostics)
         {
             if (!TrulicProjectConfigLoader.TryApplyOverride(diag, config, out var effective))
@@ -236,8 +240,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             system,
             run,
             settings.UpdateBaseline,
-            hasErrorDiagnostics: errors > 0,
-            hasFailingStates: stateExit != 0,
+            hasErrorDiagnostics: errors > untaken,
+            hasFailingStates: stateExit != 0 || untaken > 0,
             cancellationToken);
         errors += mutation.Errors;
 

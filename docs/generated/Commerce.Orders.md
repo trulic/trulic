@@ -112,8 +112,6 @@ flowchart LR
 
 ### `pure AmountDue(order: Order, discount: Rate): Money`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **discount applies to the total** _[verified]_
@@ -126,8 +124,6 @@ flowchart LR
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
 ### `contextual IsOverdue(order: Order): Boolean`
-
-**Obligations:** Happy paths 1/1
 
 **Uses capabilities:** `Moment`
 

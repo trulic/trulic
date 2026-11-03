@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification.Mutation;
 
@@ -34,6 +36,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
+    private readonly Dictionary<string, List<ControlPrerequisites.Prerequisite>> _prerequisites;
 
     private readonly record struct RowKey(string Target, int Line, int Column);
 
@@ -41,6 +44,7 @@ internal sealed class MutationOracleIndex
     {
         ArgumentNullException.ThrowIfNull(baseline);
         _branchTables = baseline.BranchTables;
+        _prerequisites = ControlPrerequisites.Of(baseline.Modules);
         (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
 
         // Precompute every declaration's closure now: the variant loop is
@@ -108,12 +112,19 @@ internal sealed class MutationOracleIndex
     /// The (branchId, outcomeId) steps every execution reaching the
     /// variant's edited site must have recorded: for each instrumented
     /// decision of the mutated declaration whose outcome span contains the
-    /// site, the containing outcome. Sites outside every recorded outcome
+    /// site, the containing outcome. A guard names none: its leaf runs
+    /// whichever side it takes, so a site in it needs neither side, and an
+    /// arm's or row's span is its body, so a site in its pattern or guard
+    /// needs no arm (review r4438976701). Sites outside every recorded outcome
     /// span (straight-line positions, check clauses, spans the parser left
     /// open) contribute nothing — the documented over-approximation: such a
     /// site is treated as reached by every row that reaches the declaration,
     /// same direction as the short-circuit blind spot inside if-conditions
-    /// (docs/coverage.md), which records only the enclosing decision.
+    /// (docs/coverage.md), which records only the enclosing decision. Code
+    /// that no span holds but that runs only after an outcome (the statements
+    /// after an <c>if</c> whose then block leaves the function, a guard leaf
+    /// after the operand that lets evaluation go on) needs that outcome too
+    /// (<see cref="ControlPrerequisites"/>, Copilot r4441051816, review N17).
     /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
@@ -125,6 +136,7 @@ internal sealed class MutationOracleIndex
         var required = new List<(int, int)>();
         foreach (var site in sites)
         {
+            if (site.Kind == BranchSiteKind.Guard) continue;
             foreach (var outcome in site.Outcomes)
             {
                 if (outcome.End is not { } end) continue;
@@ -135,7 +147,29 @@ internal sealed class MutationOracleIndex
                 }
             }
         }
+        foreach (var prerequisite in _prerequisites.GetValueOrDefault(variant.TargetFqn) ?? [])
+        {
+            if (Compare(prerequisite.From, variant.Location) > 0 || Compare(variant.Location, prerequisite.To) >= 0)
+                continue;
+            var site = sites.FirstOrDefault(s => s.Kind == prerequisite.Kind
+                && s.Location.Line == prerequisite.Site.Line && s.Location.Column == prerequisite.Site.Column);
+            if (site is null) continue;
+            foreach (var outcome in prerequisite.Outcomes)
+                if (!required.Contains((site.BranchId, outcome)))
+                    required.Add((site.BranchId, outcome));
+        }
         return required;
+    }
+
+    /// <summary>The outcomes <see cref="RequiredSteps"/> names, by the key
+    /// coverage names them by.</summary>
+    public IReadOnlyList<OutcomeKey> RequiredOutcomes(MutationVariant variant)
+    {
+        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites)) return [];
+        var byId = sites.ToDictionary(site => site.BranchId);
+        return [.. RequiredSteps(variant)
+            .Where(step => byId.ContainsKey(step.BranchId))
+            .Select(step => OutcomeKey.At(byId[step.BranchId].Location, byId[step.BranchId].Kind, step.OutcomeId))];
     }
 
     /// <summary>

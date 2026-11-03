@@ -11,14 +11,14 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #659: a <c>match</c> or <c>table</c> inside <c>LambdaExpr.Body</c> counts
-/// toward TCC, <c>RequiredDistinctTraces</c> and the branch sites exactly like
-/// the same logic outside the lambda. The lambda body is the function's own
-/// code and the emitter records its branches inline, so the obligation applies.
+/// toward cyclomatic complexity (CC) and the branch sites exactly like the same logic outside the
+/// lambda. The lambda body is the function's own code and the emitter records
+/// its branches inline, so the outcome obligation applies.
 /// <para>
 /// Every cell pins an exact number, and each lambda fixture has a twin whose
 /// measures are compared directly, so an analyzer that stops descending into a
-/// lambda fails here. The runtime half — that the new obligation is
-/// satisfiable, and fires when rows do not reach distinct traces — is
+/// lambda fails here. The runtime half — that rows taking every outcome pass,
+/// and the outcomes no row takes are each named — is
 /// <c>LambdaBodyTraceCoverageTests</c> in the verification tests.
 /// </para>
 /// </summary>
@@ -100,23 +100,23 @@ public class LambdaBodyBranchCountTests
         }
         """;
 
-    public static TheoryData<string, string, int, int, int, int> Cells() => new()
+    public static TheoryData<string, string, int, int> Cells() => new()
     {
-        // fixture                        name                        TCC required sites achievable
-        { TableInLambda,  "table inside a lambda",                   1, 3, 3, 3 },
-        { TableOutside,   "the same table outside (twin)",           1, 3, 3, 3 },
-        { MatchInLambda,  "match inside a lambda",                   2, 1, 1, 2 },
-        { MatchOutside,   "the same match outside (twin)",           2, 1, 1, 2 },
-        { LambdaNoBranch, "lambda with no branch (control)",         1, 1, 0, 1 },
+        // fixture                        name                         CC sites
+        { TableInLambda,  "table inside a lambda",                   3, 3 },
+        { TableOutside,   "the same table outside (twin)",           3, 3 },
+        { MatchInLambda,  "match inside a lambda",                   2, 1 },
+        { MatchOutside,   "the same match outside (twin)",           2, 1 },
+        { LambdaNoBranch, "lambda with no branch (control)",         1, 0 },
     };
 
     [Theory]
     [MemberData(nameof(Cells))]
     public void BranchLogicInsideALambda_CountsInBothAnalyzers(
-        string source, string name, int tcc, int required, int sites, int achievable)
+        string source, string name, int cc, int sites)
     {
         var m = Measure(source);
-        Assert.Equal((name, tcc, required, sites, achievable), (name, m.Tcc, m.Required, m.Sites, m.Achievable));
+        Assert.Equal((name, cc, sites), (name, m.Cc, m.Sites));
     }
 
     /// <summary>The lambda fixture and its twin measure equal on every axis;
@@ -128,43 +128,25 @@ public class LambdaBodyBranchCountTests
         Assert.Equal(Measure(outside), Measure(inLambda));
 
     /// <summary>
-    /// The analyze-time consequence, both directions: one row against three
-    /// required traces fires TRULIC3005 for the lambda fixture as for its
-    /// twin, and three rows that reach the three table outcomes are clean.
+    /// The obligation is judged after the rows ran (#302), so analysis says
+    /// nothing about a lambda's untaken outcomes, inside or outside the
+    /// lambda; <c>LambdaBodyTraceCoverageTests</c> pins what the run says.
     /// </summary>
     [Fact]
-    public void TheObligationApplies_ToTheLambdaFixtureAndItsTwin()
+    public void AnalysisJudgesNoOutcome_InTheLambdaFixtureOrItsTwin()
     {
-        Assert.Equal(new[] { DiagnosticCodes.InsufficientHappyPathDistinctTraces }, ErrorCodesOf(TableInLambda));
-        Assert.Equal(new[] { DiagnosticCodes.InsufficientHappyPathDistinctTraces }, ErrorCodesOf(TableOutside));
-        Assert.Equal(Array.Empty<string>(), ErrorCodesOf(TableInLambdaThreeRows));
+        Assert.Equal(Array.Empty<string>(), ErrorCodesOf(TableInLambda));
+        Assert.Equal(Array.Empty<string>(), ErrorCodesOf(TableOutside));
     }
-
-    private const string TableInLambdaThreeRows = """
-        module App
-
-        pure Pick(xs: List<Integer>): List<Integer>
-          verify "three outcomes" {
-            ([6]) == [1]
-            ([1]) == [1]
-            ([0]) == [0]
-          }
-        {
-          return xs.map(x => table (x) {
-            (> 5) => x - 5
-            (> 0) => x
-            (_) => 0 - x
-          });
-        }
-        """;
 
     /// <summary>
     /// A pattern is a binder, not a decision the emitted code records, so a
     /// branch construct in a table-row pattern or a match-arm pattern changes
     /// no measure.
     /// <para>
-    /// The table-row half pins the traversal choice. <c>ComputeTCC</c> hands a
-    /// <c>table</c> to <see cref="AstWalk.EvaluatedChildren"/>; with
+    /// The table-row half pins the traversal choice.
+    /// <see cref="CyclomaticComplexity.Of"/> walks a <c>table</c> through
+    /// <see cref="AstWalk.EvaluatedChildren"/>; with
     /// <see cref="AstWalk.Children"/> it counts the injected match, and this
     /// test fails. The arm-pattern half, and every <see cref="BranchSites"/>
     /// measure, is a control: explicit <c>match</c> and <c>table</c> cases hold
@@ -214,14 +196,12 @@ public class LambdaBodyBranchCountTests
     private static FunctionDecl ParseFunction(string source) =>
         TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().Single();
 
-    private static (int Tcc, int Required, int Sites, int Achievable) Measure(string source) =>
+    private static (int Cc, int Sites) Measure(string source) =>
         Measure(ParseFunction(source));
 
-    private static (int Tcc, int Required, int Sites, int Achievable) Measure(FunctionDecl func) =>
-        (ComplexityAnalyzer.ComputeTCC(func),
-         ComplexityAnalyzer.RequiredDistinctTraces(func),
-         BranchSites.Enumerate(func).Count(),
-         BranchSites.AchievableDistinctTraces(func));
+    private static (int Cc, int Sites) Measure(FunctionDecl func) =>
+        (CyclomaticComplexity.Of(func),
+         BranchSites.Enumerate(func).Count());
 
     private static string[] ErrorCodesOf(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics

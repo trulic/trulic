@@ -754,6 +754,7 @@ public static class CrateTransitions
 {
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Stage switch
         {
             Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = Phase.Closed }),
@@ -872,6 +873,7 @@ public static class CounterTransitions
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
     public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Test.UfcsEmitTarget.Ev> events)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.ReplayBegins();
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         Counter __state = state;
         foreach (global::Test.UfcsEmitTarget.Ev __event in events)

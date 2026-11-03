@@ -1,0 +1,890 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.Coverage;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// The outcome obligation (#302, TRULIC3005) through the whole pipeline: every
+/// outcome of every recorded decision of a function body — the sides of an
+/// <c>if</c> or if-expression, the arms of a match, the rows of a table, the
+/// sides of each guard leaf — has a <c>Verified</c> row that takes it, a
+/// proven claim that reaches it, or a sampled claim that ran it. One
+/// TRULIC3005 names each outcome that has none, at its line. Each case pins
+/// the whole list.
+/// </summary>
+public sealed class OutcomeObligationTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("trulic-outcomes-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private VerifyRun Run(string source)
+    {
+        var path = Path.Combine(_dir, "Outcomes.trulic");
+        File.WriteAllText(path, source);
+        return VerifyRunner.RunFiles([path]);
+    }
+
+    /// <summary>Every error of the run, whole, one per entry.</summary>
+    private static string[] Errors(VerifyRun run) =>
+    [
+        .. run.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"),
+    ];
+
+    private const string TwelveArms = """
+        module Test.Twelve
+
+        pure Classify(n: Integer): String
+          verify "one row" {
+            (-5) == "negative"
+          }
+        {
+          return match n {
+            < 0 => "negative"
+            0 => "zero"
+            1 => "one"
+            2 => "two"
+            3 => "three"
+            4 => "four"
+            5 => "five"
+            6 => "six"
+            7 => "seven"
+            8 => "eight"
+            9 => "nine"
+            _ => "many"
+          };
+        }
+        """;
+
+    /// <summary>
+    /// The red demo of #302: one row of a twelve-arm match takes one arm, and
+    /// the eleven it leaves are each named. The `/ 4` step asked this function
+    /// for 3 rows and was met by any 3 that took 3 arms.
+    /// </summary>
+    [Fact]
+    public void OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes()
+    {
+        Assert.Equal(
+            [
+                "TRULIC3005 10:5 Classify: arm `0 => \"zero\"` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 11:5 Classify: arm `1 => \"one\"` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:5 Classify: arm `2 => \"two\"` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 13:5 Classify: arm `3 => \"three\"` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:5 Classify: arm `4 => \"four\"` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 15:5 Classify: arm `5 => \"five\"` (line 15) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 16:5 Classify: arm `6 => \"six\"` (line 16) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 17:5 Classify: arm `7 => \"seven\"` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 18:5 Classify: arm `8 => \"eight\"` (line 18) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 19:5 Classify: arm `9 => \"nine\"` (line 19) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 20:5 Classify: arm `_ => \"many\"` (line 20) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            ],
+            Errors(Run(TwelveArms)));
+    }
+
+    /// <summary>
+    /// The finding's help says what discharges it, and a caller's row counts
+    /// (#1278).
+    /// </summary>
+    [Fact]
+    public void AnUntakenOutcome_SaysWhatTakesIt()
+    {
+        const string help = "add a verify row whose path takes it, or a `verify … forall` claim that reaches it; "
+            + "a row of a function that calls `Classify` counts too";
+        Assert.Equal(
+            Enumerable.Repeat((DiagnosticCodes.UntakenOutcome, (string?)help), 11),
+            Run(TwelveArms).Diagnostics.Select(d => (d.Code, d.Help)));
+    }
+
+    /// <summary>
+    /// The other red demo: eight `if` expressions (CC 9, so the `/ 4` step
+    /// asked for 3 rows) and two rows that between them take both sides of
+    /// every one. Every outcome is taken, so it passes.
+    /// </summary>
+    [Fact]
+    public void EightIfsAndTwoRowsTakingEverySide_MeetTheObligation()
+    {
+        var run = Run("""
+            module Test.Eight
+
+            pure Score(a: Boolean): Integer
+              verify "both ways" {
+                (true) == 8
+                (false) == 0
+              }
+            {
+              let s1 = if (a) { 1 } else { 0 };
+              let s2 = if (a) { 1 } else { 0 };
+              let s3 = if (a) { 1 } else { 0 };
+              let s4 = if (a) { 1 } else { 0 };
+              let s5 = if (a) { 1 } else { 0 };
+              let s6 = if (a) { 1 } else { 0 };
+              let s7 = if (a) { 1 } else { 0 };
+              let s8 = if (a) { 1 } else { 0 };
+              return s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.False(run.HasFailures);
+    }
+
+    private const string FailedRowSource = """
+        module Test.Failed
+
+        pure Sign(n: Integer): Integer
+          verify "rows" {
+            (-3) == -1
+            (4) == 2
+          }
+        {
+          if (n < 0) {
+            return -1;
+          }
+          return 1;
+        }
+        """;
+
+    /// <summary>
+    /// A <c>Failed</c> row ran its path, so the coverage report credits the
+    /// outcome it took; the obligation reads <c>Verified</c> rows only, so the
+    /// outcome is still named until the row passes (#302).
+    /// </summary>
+    [Fact]
+    public void AFailedRow_IsCreditedByTheReport_AndNotByTheObligation()
+    {
+        var run = Run(FailedRowSource);
+
+        Assert.Equal(
+            ["TRULIC3005 9:3 Sign: the false side of `if (n < 0)` (line 9) is reached by no verify row. The inputs (n = 8) reach it: `trulic compile fix` adds the row `(8) == ___`, and the expected value is yours to state"],
+            Errors(run));
+        var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Failed.Sign");
+        Assert.Equal(
+            ["9:If#0 ByExample meets=False", "9:If#1 ByExample meets=True"],
+            sign.Outcomes
+                .OrderBy(o => o.Key.OutcomeId)
+                .Select(o => $"{o.Key.Line}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence} meets={o.MeetsObligation}"));
+    }
+
+    /// <summary>
+    /// A dead outcome (#1276) owes no row: TRULIC3022 is its diagnostic, and
+    /// the outcome obligation does not name it.
+    /// </summary>
+    [Fact]
+    public void ADeadOutcome_OwesNoRow()
+    {
+        Assert.Equal(
+            ["TRULIC3022 14:12 Sign: else branch (line 14) is unreachable: the conditions on lines 9 and 12 leave no input for it. Remove it."],
+            Errors(Run(DeadOutcomeRuleTests.DeadElseSource)));
+    }
+
+    /// <summary>
+    /// A proven <c>verify … forall</c> claim reaches the outcomes Z3 found for
+    /// it, and that meets the obligation without a row (#302 Q4).
+    /// </summary>
+    [Fact]
+    public void AProvenClaim_MeetsTheObligation_ForTheOutcomesItReaches()
+    {
+        var run = Run("""
+            module Test.Proof
+
+            pure Clamp(n: Integer): Integer
+              verify "inside" {
+                (5) == 5
+              }
+              verify "never negative" forall (n) {
+                (n) >= 0
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        var clamp = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Proof.Clamp");
+        Assert.Equal(
+            ["11:If#0 ByExample", "11:If#1 ByProofOnly"],
+            clamp.Outcomes
+                .OrderBy(o => o.Key.OutcomeId)
+                .Select(o => $"{o.Key.Line}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence}"));
+    }
+
+    /// <summary>
+    /// Each kind of outcome is named as the author wrote it: an if-expression's
+    /// sides, a table row, and a guard leaf's side.
+    /// </summary>
+    [Fact]
+    public void EachKindOfOutcome_IsNamedAsWritten()
+    {
+        var run = Run("""
+            module Test.Kinds
+
+            pure Fee(zone: Integer, rush: Boolean, vip: Boolean): Integer
+              verify "one row" {
+                (1, true, false) == 13
+              }
+            {
+              let base = table (zone) {
+                (1) => 10
+                (_) => 20
+              };
+              let extra = if (rush) { 3 } else { 0 };
+              return match zone {
+                _ when rush && vip => 0
+                _ => base + extra
+              };
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 10:5 Fee: table row `(_) => 20` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 12:38 Fee: else branch of `if (rush)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:5 Fee: arm `_ when rush && vip => 0` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:12 Fee: the false side of guard `rush` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 14:20 Fee: the true side of guard `vip` (line 14) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            ],
+            Errors(run));
+    }
+
+    private static string[] Outcomes(VerifyRun run, string target) =>
+    [
+        .. TrulicCoverage.Compute(run).Single(f => f.Target == target).Outcomes
+            .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.OutcomeId)
+            .Select(o => $"{o.Key.Line}:{o.Key.Column}:{o.Key.Kind}#{o.Key.OutcomeId} {o.Evidence}"),
+    ];
+
+    /// <summary>
+    /// The false side of the last arm's guard leaves the match with no arm;
+    /// the exhaustiveness proof says no input does, so it is a dead outcome in
+    /// the report and owes no row (FallOffOutcomes). The true side, and both
+    /// sides of the guard before it, are outcomes like any other.
+    /// </summary>
+    [Fact]
+    public void TheSideThatLeavesTheMatch_IsDead_AndOwesNoRow()
+    {
+        var run = Run("""
+            module Test.FallOff
+
+            pure Keep(n: Integer): Boolean
+              verify "rows" {
+                (3) == true
+                (-1) == false
+              }
+            {
+              return match n {
+                _ when n >= 0 => true
+                _ when n < 0 => false
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "9:10:Match#0 ByExample",
+                "9:10:Match#1 ByExample",
+                "10:12:Guard#0 ByExample",
+                "10:12:Guard#1 ByExample",
+                "11:12:Guard#0 Dead",
+                "11:12:Guard#1 ByExample",
+            ],
+            Outcomes(run, "Test.FallOff.Keep"));
+    }
+
+    /// <summary>
+    /// An untaken outcome the rule cannot word is still named (review N6):
+    /// coverage holding a key no decision of the body sits at gets the
+    /// generic sentence at the key's position, so the build fails closed.
+    /// It was dropped, and the function passed with an outcome owed.
+    /// </summary>
+    [Fact]
+    public void AnUntakenOutcomeAtNoKnownDecision_IsNamedByItsPosition()
+    {
+        var run = Run("""
+            module Test.Unknown
+
+            pure Sign(n: Integer): Integer
+              verify "rows" {
+                (3) == 1
+                (-3) == -1
+              }
+            {
+              if (n < 0) {
+                return -1;
+              }
+              return 1;
+            }
+            """);
+        var sign = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Unknown.Sign");
+        var unknown = new OutcomeCoverage(new OutcomeKey(40, 7, Trulic.Compiler.CodeGen.BranchSiteKind.Match, 2), CoverageEvidence.None);
+        var fabricated = sign with { Lines = [.. sign.Lines, new LineCoverage(40, 0, 0, 1) { Outcomes = [unknown] }] };
+
+        Assert.Equal(
+            ["TRULIC3005 40:7 Sign: outcome 2 of the decision at 40:7 is reached by no verify row"],
+            OutcomeObligationRule.Check(run.Modules, [fabricated])
+                .Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
+    }
+
+    /// <summary>
+    /// A row credits another function only with what its subject ran there
+    /// (review B2): the call of `Clamp` in `Price`'s expected side takes
+    /// Clamp's then branch, which `Price(2)` never runs, so the branch is
+    /// still owed. A call is the subject's when it runs inside the subject
+    /// call's span of the row's path (review B4).
+    /// </summary>
+    [Fact]
+    public void ACallInARowsExpectedSide_CreditsTheCalleeNothing()
+    {
+        var run = Run("""
+            module Test.Entangled
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(n: Integer): Integer
+              verify "price" {
+                (2) == Clamp(-1) + 42
+              }
+            {
+              return Clamp(n) + 40;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 8:14 Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+            ],
+            Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 None",
+            ],
+            Outcomes(run, "Test.Entangled.Clamp"));
+    }
+
+    /// <summary>
+    /// The subject's own call of a helper credits it, though the row's
+    /// expected side calls the helper too (review B4): `Price(-3)` runs
+    /// `Clamp(-3)`, which takes the then branch, inside its span of the path;
+    /// `Clamp(7)` on the expected side runs after it and credits nothing.
+    /// </summary>
+    [Fact]
+    public void TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo()
+    {
+        var run = Run("""
+            module Test.Spans
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(n: Integer): Integer
+              verify "price" {
+                (-3) == Clamp(7) * 0
+              }
+            {
+              return Clamp(n);
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Spans.Clamp"));
+    }
+
+    /// <summary>
+    /// A field label that shares a function's name is no call of it (review
+    /// B4): the row's input `Item { Fee: -3 }` names the field `Fee`, and
+    /// `Price` calls the function `Fee`, whose then branch that call takes.
+    /// </summary>
+    [Fact]
+    public void AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited()
+    {
+        var run = Run("""
+            module Test.Labels
+
+            shape Item {
+              Fee: Integer
+            }
+
+            pure Fee(n: Integer): Integer
+              verify "fee" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Price(i: Item): Integer
+              verify "price" {
+                (Item { Fee: -3 }) == 0
+              }
+            {
+              return Fee(i.Fee) * 10;
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "12:3:If#0 ByExample",
+                "12:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Labels.Fee"));
+    }
+
+    /// <summary>
+    /// A transition records no call of its own, so the calls its row makes
+    /// are the transition's: the guard's call `Ok(2)` takes Ok's then branch,
+    /// which Ok's own row leaves (Codex r4441000755, the build's side). The
+    /// row names `Door`, whose transitions call `Ok`, so a rule by name drops
+    /// that credit.
+    /// </summary>
+    [Fact]
+    public void ATransitionRowsGuardCall_CreditsTheHelper()
+    {
+        var run = Run("""
+            module Test.Guarded
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Ok(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 0) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Guarded.Ok"));
+    }
+
+    /// <summary>
+    /// The calls on a row's input and expected sides credit nothing, whatever
+    /// the row's subject is (review B6). `Count(-1)` is the transition row's
+    /// input and `Pick(-1)` its expected value; `F(-1)` is a call of F's own
+    /// function on its expected side, which runs `Clamp(-1)`. The span rule
+    /// read every call of a transition row as the transition's, and any call
+    /// of the row's function that no earlier call held as its subject, so
+    /// each then branch was credited and the build passed. The row now marks
+    /// its subject in its run.
+    /// </summary>
+    [Fact]
+    public void AnOwnFunctionInput_SelectsTheOuterCall_AsTheSubject()
+    {
+        var source = """
+            module Test.NestedInput
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" { (5) == 5 }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              verify "f" { (F(-1)) == 0 }
+            {
+              return Clamp(n);
+            }
+            """.ReplaceLineEndings("\n");
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        var run = Run(source);
+        Assert.Equal(["Clamp_clamp:Verified", "F_f:Verified"], run.Results.Select(r => r.EntryName + ":" + r.State).ToArray());
+        Assert.Equal([new CallSpan(0, 1), new CallSpan(2, 4)], run.Results.Select(r => r.Subject!).ToArray());
+        Assert.Equal(
+            [
+                "Test.NestedInput.Clamp(5) caps=[] checks=0 body=True line=9 exit=Returned result=5 path=0:1 parent=-1",
+                "Test.NestedInput.F(-1) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=0:1 parent=-1",
+                "Test.NestedInput.Clamp(-1) caps=[] checks=0 body=True line=7 exit=Returned result=0 path=0:1 parent=0",
+                "Test.NestedInput.F(0) caps=[] checks=0 body=True line=15 exit=Returned result=0 path=1:2 parent=-1",
+                "Test.NestedInput.Clamp(0) caps=[] checks=0 body=True line=9 exit=Returned result=0 path=1:2 parent=2",
+            ],
+            run.Results.SelectMany(r => r.Calls!).Select(c => $"{c.Function}({string.Join(",", c.Arguments)}) caps=[{string.Join(",", c.Capabilities)}] checks={c.ChecksReached} body={c.BodyEntered} line={c.LastLine} exit={c.Exit} result={c.Result} path={c.PathFrom}:{c.PathTo} parent={c.Parent}").ToArray());
+        Assert.Equal(
+            ["TRULIC3005 6:14 Clamp: then branch of `if (n < 0)` (line 6) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state"],
+            Errors(run));
+    }
+
+    [Fact]
+    public void TheCallsOnARowsInputAndExpectedSides_CreditNothing()
+    {
+        var run = Run("""
+            module Test.Sides
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when turns > 1
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, Count(-1)) == Pick(-1)
+                  Lock(Closed, 1) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+
+            pure Pick(n: Integer): Door
+              verify "pick" {
+                (5) == Door.Locked
+              }
+            {
+              if (n < 0) {
+                return Door.Closed;
+              }
+              return Door.Locked;
+            }
+
+            pure Count(n: Integer): Integer
+              verify "count" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure Clamp(n: Integer): Integer
+              verify "clamp" {
+                (5) == 5
+              }
+            {
+              if (n < 0) {
+                return 0;
+              }
+              return n;
+            }
+
+            pure F(n: Integer): Integer
+              verify "f" {
+                (5) == F(-1) + 5
+              }
+            {
+              return Clamp(n);
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 26:14 Pick: then branch of `if (n < 0)` (line 26) is reached by no verify row. "
+                    + "The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, "
+                    + "and the expected value is yours to state",
+                "TRULIC3005 37:14 Count: then branch of `if (n < 0)` (line 37) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+                "TRULIC3005 48:14 Clamp: then branch of `if (n < 0)` (line 48) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+            ],
+            Errors(run));
+    }
+
+    /// <summary>
+    /// A function that shares its name with a union leaves the credit of the
+    /// union's transition rows (review B8): `Lock(Closed, 2)` runs the guard
+    /// `Deep(2)`, which runs `Ok(2)` and takes Ok's then branch. The rule
+    /// asked by name whether a row's subject is a function, found the
+    /// function `Door`, looked for a call of it, and credited nothing, so Ok
+    /// owed `n &gt; 1`.
+    /// </summary>
+    [Fact]
+    public void AFunctionNamedAsAUnion_LeavesItsTransitionRowsCredit()
+    {
+        var run = Run("""
+            module Test.Named
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            pure Deep(n: Integer): Boolean
+              verify "deep" {
+                (0) == false
+              }
+            {
+              return Ok(n);
+            }
+
+            pure Door(n: Integer): Boolean
+              verify "door" {
+                (1) == true
+              }
+            {
+              return n > 0;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Deep(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 0) == Door.Closed
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "8:3:If#0 ByExample",
+                "8:3:If#1 ByExample",
+            ],
+            Outcomes(run, "Test.Named.Ok"));
+    }
+
+    /// <summary>
+    /// A call with no steps on the expected side runs no line of the row's
+    /// (review N19): `Twice(1)` begins where `Inc(1)`'s span of the path
+    /// ends, and the rule read such a call as inside the subject, so Twice's
+    /// line counted Inc's row as well as its own.
+    /// </summary>
+    [Fact]
+    public void AStepLessCallOnTheExpectedSide_RunsNoLineOfTheRow()
+    {
+        var run = Run("""
+            module Test.Stepless
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (1) == 2
+              }
+            {
+              return n * 2;
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "inc" {
+                (1) == Twice(1)
+                (-1) == -1
+              }
+            {
+              if (n > 0) {
+                return n + 1;
+              }
+              return n;
+            }
+            """);
+
+        var twice = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Stepless.Twice");
+        Assert.Equal([(8, 1)], twice.Lines.Select(l => (l.Line, l.Hits)));
+        Assert.Equal(1, twice.RowsThatRanBody);
+    }
+
+    /// <summary>
+    /// A guard of any number of leaves is read whole (review r4438976649):
+    /// the false side of each of the last arm's thirteen `&amp;&amp;` leaves leaves
+    /// the match, so each is dead, and the two rows that take the arms owe
+    /// nothing more. The sides were enumerated over every assignment, and a
+    /// guard past twelve leaves kept all of them as outcomes.
+    /// </summary>
+    [Fact]
+    public void ALastGuardOfThirteenLeaves_HasEachFalseSideDead()
+    {
+        var run = Run("""
+            module Test.Wide
+
+            pure Sign(n: Integer): Integer
+              verify "rows" {
+                (-1) == 0
+                (5) == 1
+              }
+            {
+              return match n {
+                _ when n < 0 => 0
+                _ when n >= 0 && n >= -1 && n >= -2 && n >= -3 && n >= -4 && n >= -5 && n >= -6 && n >= -7 && n >= -8 && n >= -9 && n >= -10 && n >= -11 && n >= -12 => 1
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "9:10:Match#0 ByExample",
+                "9:10:Match#1 ByExample",
+                "10:12:Guard#0 ByExample",
+                "10:12:Guard#1 ByExample",
+                .. Enumerable.Range(0, 26).Select(k => $"11:12:Guard#{k} {(k % 2 == 0 ? "Dead" : "ByExample")}"),
+            ],
+            Outcomes(run, "Test.Wide.Sign"));
+    }
+
+    /// <summary>
+    /// A side of the last arm's guard that can still lead into the arm is
+    /// owed: with `a || b`, `a` false goes on to `b`, which can take the arm.
+    /// Only `b` false leaves the match.
+    /// </summary>
+    [Fact]
+    public void ASideThatCanStillLeadIntoTheArm_IsOwed()
+    {
+        var run = Run("""
+            module Test.StillOwed
+
+            pure Pick(n: Integer, a: Boolean, b: Boolean): Integer
+              verify "rows" {
+                (1, true, true) == 1
+                (-1, true, true) == 2
+              }
+            {
+              return match n {
+                _ when n > 0 => 1
+                _ when a || b => 2
+              };
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC3005 11:12 Pick: the false side of guard `a` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 11:17 Pick: the true side of guard `b` (line 11) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            ],
+            Errors(run));
+        // The compound guard is one site: `a` false and true, then `b` false
+        // (which leaves the match, so dead) and true.
+        Assert.Equal(
+            [
+                "9:10:Match#0 ByExample",
+                "9:10:Match#1 ByExample",
+                "10:12:Guard#0 ByExample",
+                "10:12:Guard#1 ByExample",
+                "11:12:Guard#0 None",
+                "11:12:Guard#1 ByExample",
+                "11:12:Guard#2 Dead",
+                "11:12:Guard#3 None",
+            ],
+            Outcomes(run, "Test.StillOwed.Pick"));
+    }
+
+    /// <summary>
+    /// A guarded arm followed only by arms of other variants falls off too:
+    /// no later arm can match what its pattern matched.
+    /// </summary>
+    [Fact]
+    public void AGuardedVariantArm_FollowedByOtherVariantsOnly_FallsOffTheMatch()
+    {
+        var run = Run("""
+            module Test.Variants
+
+            union Reading {
+              Sensor(Value: Integer)
+              Missing
+            }
+
+            pure Score(r: Reading): Integer
+              verify "rows" {
+                (Reading.Sensor { Value: 1 }) == 1
+                (Reading.Sensor { Value: 0 }) == 0
+                (Reading.Missing) == -1
+              }
+            {
+              return match r {
+                Sensor(v) when v > 0 => 1
+                Sensor(v) when v <= 0 => 0
+                Missing => -1
+              };
+            }
+            """);
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(
+            [
+                "15:10:Match#0 ByExample",
+                "15:10:Match#1 ByExample",
+                "15:10:Match#2 ByExample",
+                "16:20:Guard#0 ByExample",
+                "16:20:Guard#1 ByExample",
+                "17:20:Guard#0 Dead",
+                "17:20:Guard#1 ByExample",
+            ],
+            Outcomes(run, "Test.Variants.Score"));
+    }
+}

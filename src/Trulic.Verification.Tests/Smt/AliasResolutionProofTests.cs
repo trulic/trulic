@@ -43,6 +43,12 @@ public sealed class AliasResolutionProofTests : IDisposable
             .Concat(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}")));
 
+    /// <summary>The TRULIC3005 a failed or refused claim leaves (#302): it
+    /// credits no outcome, so the side no row takes is owed.</summary>
+    private static string Owed(int line, string outcome) =>
+        $"\nTRULIC3005 {line}: Level: {outcome} (line {line}) is reached by no verify row. "
+        + "The verifier could not name inputs a row can write that reach it, so no row is suggested";
+
     private const string Library = """
         module Test.Lib
 
@@ -125,7 +131,9 @@ public sealed class AliasResolutionProofTests : IDisposable
     public void ClaimOverAnAliasWhoseBaseALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails()
     {
         Assert.Equal(
-            "forall_Level_every_stock_is_a_hundred_or_more Failed assertion row 1 (line 21) is falsifiable — counter-example: s = 0",
+            "forall_Level_every_stock_is_a_hundred_or_more Failed assertion row 1 (line 21) is falsifiable — counter-example: s = 0\n"
+            + "TRULIC3005 24: Level: the false side of `if (s >= 100)` (line 24) is reached by no verify row. "
+            + "The inputs (s = 0) reach it: `trulic compile fix` adds the row `(0) == ___`, and the expected value is yours to state",
             StockClaim("every stock is a hundred or more", "(100) == 1", "(s) == 1"));
     }
 
@@ -141,7 +149,8 @@ public sealed class AliasResolutionProofTests : IDisposable
     public void ClaimOverAFieldWhoseAliasALocalAliasIsNamedLike_AssumesTheLibrarysCheck_AndFails()
     {
         Assert.Equal(
-            "forall_Level_every_bag_holds_a_hundred_or_more Failed assertion row 1 (line 21) is falsifiable — counter-example: b = Bag { Quantity: 0 }",
+            "forall_Level_every_bag_holds_a_hundred_or_more Failed assertion row 1 (line 21) is falsifiable — counter-example: b = Bag { Quantity: 0 }"
+            + Owed(24, "the false side of `if (b.Quantity >= 100)`"),
             BagClaim("every bag holds a hundred or more", "(Bag { Quantity: 100 }) == 1", "(b) == 1"));
     }
 
@@ -221,7 +230,8 @@ public sealed class AliasResolutionProofTests : IDisposable
             + "a check of another module makes it, and this module's `Least` is not that function";
         Assert.Equal(
             $"forall_Level_every_input_is_a_hundred_or_more Unverified {reason}\n"
-            + $"TRULIC3007 17: Forall claim 'every input is a hundred or more' on `Test.App.Level` undischarged: {reason}",
+            + $"TRULIC3007 17: Forall claim 'every input is a hundred or more' on `Test.App.Level` undischarged: {reason}"
+            + Owed(21, $"the false side of `if ({read} >= 100)`"),
             answer);
     }
 
@@ -267,7 +277,8 @@ public sealed class AliasResolutionProofTests : IDisposable
         // #1286), so the claim is answered, and false: the library's `Bag`
         // admits 90.
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Failed counter-example at case 0: x = Box { Inner: Bag { Quantity: 90 } }",
+            "forall_Level_every_box_holds_a_hundred_or_more Failed counter-example at case 0: x = Box { Inner: Bag { Quantity: 90 } }"
+            + Owed(28, "the false side of `if (x.Inner.Quantity >= 100)`"),
             BoxClaim(localBag: true, "every box holds a hundred or more", "(x) == 1"));
     }
 
@@ -278,7 +289,8 @@ public sealed class AliasResolutionProofTests : IDisposable
             "forall_Level_every_box_levels_at_zero_or_more Verified ",
             BoxClaim(localBag: false, "every box levels at zero or more", "(x) >= 0"));
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 23) is falsifiable — counter-example: x = Box { Inner: Bag { Quantity: 0 } }",
+            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 23) is falsifiable — counter-example: x = Box { Inner: Bag { Quantity: 0 } }"
+            + Owed(26, "the false side of `if (x.Inner.Quantity >= 100)`"),
             BoxClaim(localBag: false, "every box holds a hundred or more", "(x) == 1"));
     }
 
@@ -337,7 +349,8 @@ public sealed class AliasResolutionProofTests : IDisposable
         // The fields read alike, so the read is not refused; this module's
         // `Bag` check, assumed by name, would read Verified.
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 20) is falsifiable — counter-example: x = Box { Inner: Test.Lib.Bag { Quantity: 0 } }",
+            "forall_Level_every_box_holds_a_hundred_or_more Failed assertion row 1 (line 20) is falsifiable — counter-example: x = Box { Inner: Test.Lib.Bag { Quantity: 0 } }"
+            + Owed(23, "the false side of `if (x.Inner.Quantity >= 100)`"),
             CheckedBoxClaim("every box holds a hundred or more", "(x) == 1"));
     }
 
@@ -433,14 +446,17 @@ public sealed class AliasResolutionProofTests : IDisposable
     {
         // C1: read by name, `c.Quantity` would be this module's `Box`'s, a
         // hundred or more, and the false claim would read Verified.
-        Assert.Equal(CrateRefusal, CrateClaim(held: 0, rowAnswer: 0));
+        Assert.Equal(
+            CrateRefusal + Owed(28, "then branch of `if (c.Quantity >= 100)`"),
+            CrateClaim(held: 0, rowAnswer: 0));
     }
 
     [Fact]
     public void ClaimOverAnAliasOverALibraryRecordNoLocalRecordIsNamedLike_IsNotRefused()
     {
         Assert.Equal(
-            "forall_Level_always_one Failed assertion row 1 (line 23) is falsifiable — counter-example: c = Box { Quantity: 0 }",
+            "forall_Level_always_one Failed assertion row 1 (line 23) is falsifiable — counter-example: c = Box { Quantity: 0 }"
+            + Owed(26, "then branch of `if (c.Quantity >= 100)`"),
             CrateClaim(held: 0, rowAnswer: 0, localBox: false));
     }
 
@@ -449,7 +465,9 @@ public sealed class AliasResolutionProofTests : IDisposable
     {
         // C1b: no row takes the else side, and the library builds a crate
         // that does, so it is live.
-        Assert.Equal(CrateRefusal, CrateClaim(held: 200, rowAnswer: 1));
+        Assert.Equal(
+            CrateRefusal + Owed(28, "the false side of `if (c.Quantity >= 100)`"),
+            CrateClaim(held: 200, rowAnswer: 1));
     }
 
     /// <summary>Review B1: the library's <c>Bag</c> is identified by its
@@ -549,7 +567,10 @@ public sealed class AliasResolutionProofTests : IDisposable
         // C3: read by name, `n` would be a hundred or more, the else side
         // dead and the false claim Verified.
         Assert.Equal(
-            "forall_Level_always_one Failed assertion row 1 (line 21) is falsifiable — counter-example: e = Add { N: 0 }",
+            "forall_Level_always_one Failed assertion row 1 (line 21) is falsifiable — counter-example: e = Add { N: 0 }"
+            + Owed(25, "arm `Add(n) => if (n >= 100) { 1 } else { 0 }`")
+            + Owed(25, "else branch of `if (n >= 100)`")
+            + Owed(25, "then branch of `if (n >= 100)`"),
             EventClaim("always one", "(e) == 1", "if (n >= 100) { 1 } else { 0 }"));
     }
 

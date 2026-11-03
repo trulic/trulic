@@ -17,6 +17,13 @@ namespace Trulic.Compiler.Analysis;
 /// so a program with a PascalCase parameter gets this one error rather than a
 /// cascade from every place it is read.
 /// </para>
+/// <para>
+/// A value named <c>___</c> is refused here too
+/// (<see cref="DiagnosticCodes.DoubleUnderscoreIdentifier"/>): the lexer takes
+/// that one <c>__</c> word as a name so that a suggested row's blank parses
+/// (<see cref="Syntax.TrulicIdentifier.RowBlank"/>), and a declaration is
+/// where it is no blank.
+/// </para>
 /// </summary>
 public static class ValueNameCaseAnalyzer
 {
@@ -27,6 +34,21 @@ public static class ValueNameCaseAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var site in ValueNameCase.Sites(module))
         {
+            if (string.Equals(site.Name, Syntax.TrulicIdentifier.RowBlank, StringComparison.Ordinal))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DoubleUnderscoreIdentifier,
+                    $"Identifier '{site.Name}' may not start with a double underscore: "
+                    + $"`{site.Name}` is only the blank of a suggested row's expected value",
+                    DiagnosticSeverity.Error,
+                    site.Location)
+                {
+                    Length = site.Name.Length,
+                    Label = "double underscore is reserved",
+                    Help = "use a single leading underscore (`_name`) or rename the binding",
+                });
+                continue;
+            }
             if (ValueNameCase.IsValueName(site.Name))
                 continue;
             diagnostics.Add(new Diagnostic(

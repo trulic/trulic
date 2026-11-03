@@ -6,8 +6,6 @@
 
 Whether a status contributes to the detected count.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Detection vocabulary** _[verified]_
@@ -22,8 +20,6 @@ Whether a status contributes to the detected count.
 ### `pure Scored(status: String): Boolean`
 
 Whether a status contributes to the score denominator.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -40,8 +36,6 @@ Whether a status contributes to the score denominator.
 
 The matrix result must positively establish success.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Matrix vocabulary** _[verified]_
@@ -55,8 +49,6 @@ The matrix result must positively establish success.
 
 The floor applies only after all completeness faults have been collected.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Floor precedence** _[verified]_
@@ -69,8 +61,6 @@ The floor applies only after all completeness faults have been collected.
 
 Only an aggregate without faults may rewrite the publication surface.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Publication permission** _[verified]_
@@ -79,8 +69,6 @@ Only an aggregate without faults may rewrite the publication surface.
   - `4` == false
 
 ### `pure Complete(status: String): Boolean`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -96,8 +84,6 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Report precedence** _[verified]_
@@ -109,8 +95,6 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportComplete(known: Boolean, scored: Integer): Boolean`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Shared completeness** _[verified]_
@@ -119,8 +103,6 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, 0)` == false
 
 ### `pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -131,8 +113,6 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, 1, 2)` == false
 
 ### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -146,8 +126,6 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure HasScore(scored: Integer): Boolean`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Score population** _[verified]_
@@ -156,8 +134,6 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure MarkersComplete(absent: Integer): Boolean`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Marker population** _[verified]_
@@ -165,8 +141,6 @@ Only an aggregate without faults may rewrite the publication surface.
   - `1` == false
 
 ### `pure Badge(score: Decimal): String`
-
-**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -179,8 +153,6 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Marker overlap** _[verified]_
@@ -191,8 +163,6 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(0, 7, 2, 4)` == true
 
 ### `pure TargetMet(score: Decimal, target: Decimal): Boolean`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

@@ -45,6 +45,16 @@ public sealed class MutationRunnerTests : IDisposable
     /// refuses on any error diagnostic).</summary>
     private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
 
+    /// <summary>A project with TRULIC3005 off: an outcome no row takes is
+    /// not named, so the variants inside it are generated and the coverage
+    /// pre-filter classifies them.</summary>
+    private static readonly Trulic.Compiler.Config.TrulicProjectConfig UntakenOutcomesOff = new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+        {
+            ["TRULIC3005"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+        });
+
     private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
         var paths = new List<string>();
@@ -719,31 +729,182 @@ public sealed class MutationRunnerTests : IDisposable
 
     // ---- (i) coverage pre-filter ---------------------------------------------
 
+    // One row, taking the then-arm only: the else arm is an outcome no row
+    // takes.
+    private const string UntakenElseSource = """
+        module Probe.MutationCoverage
+
+        pure Step(n: Integer): Integer
+          verify "step" {
+            (1) == 2
+          }
+        {
+          if (n > 0) {
+            return n + 1;
+          } else {
+            return n - 1;
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A variant inside an outcome TRULIC3005 names is not in the report
+    /// (#302): no row reaches it, which TRULIC3005 already says, so a run
+    /// would only add a survivor for the same reason. The rest of the
+    /// declaration is mutated as before.
+    /// </summary>
+    [Fact]
+    public void AVariantOnAnUntakenArm_IsNotInTheReport()
+    {
+        var baseline = Baseline(UntakenElseSource);
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var report = runner.Run(baseline);
+
+        var untaken = Assert.Single(baseline.UntakenOutcomes);
+        Assert.Equal("Probe.MutationCoverage.Step", untaken.Key);
+        Assert.Equal(
+            [">", "+"],
+            report.Variants.Select(v => v.Variant.Original));
+        Assert.Equal(2, stage.Invocations);
+    }
+
+    // Rows run code inside outcomes no row takes: a guard leaf runs whichever
+    // side it takes, and the guard and pattern of an arm, and the pattern of
+    // a table row, run whenever the match or table tries it.
+    private const string RunButUntakenSource = """
+        module Probe.MutationRunButUntaken
+
+        pure Pick(n: Integer): Integer
+          verify "pick" {
+            (0) == 1
+          }
+        {
+          return match n {
+            _ when n >= 0 => 1
+            _ => 0
+          };
+        }
+
+        pure Big(n: Integer): Integer
+          verify "big" {
+            (0) == 0
+          }
+        {
+          return match n {
+            _ when n > 10 => 2
+            _ => 0
+          };
+        }
+
+        pure Band(n: Integer): Integer
+          verify "band" {
+            (5) == 1
+          }
+        {
+          return table (n) {
+            (< 0) => 0
+            (_) => 1
+          };
+        }
+        """;
+
+    /// <summary>
+    /// Only a variant in code that runs when the untaken outcome is taken is
+    /// left out (review r4438976701, N5): the `&gt;=` of a guard whose false
+    /// side no row takes, the `&gt;` of an arm no row takes, and the `&lt;` of a
+    /// table row no row takes all run under the one row, so each is mutated
+    /// and judged. The outcome's span named the first side of a leaf, and
+    /// the whole arm or row with its pattern and guard.
+    /// </summary>
+    [Fact]
+    public void AVariantThatARowRuns_InsideAnUntakenOutcomesDecision_IsMutated()
+    {
+        var baseline = Baseline(RunButUntakenSource);
+        using var runner = new MutationRunner(new CountingStage());
+        var report = runner.Run(baseline);
+
+        Assert.Equal(
+            ["Probe.MutationRunButUntaken.Band", "Probe.MutationRunButUntaken.Big", "Probe.MutationRunButUntaken.Pick"],
+            baseline.UntakenOutcomes.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "Pick 8:10 GuardDeletion _ when n >= 0 -> _",
+                "Pick 9:12 RelationalSwap >= -> >",
+                "Big 19:10 GuardDeletion _ when n > 10 -> _",
+                "Big 20:12 RelationalSwap > -> >=",
+                "Band 31:6 RelationalSwap < -> <=",
+            ],
+            report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
+    }
+
+    // `Step`'s one row takes the then side, which returns, so the code after
+    // the `if` runs only on the false side no row takes. `Both`'s one row
+    // finds `n > 0` false, so `n < 10` never runs.
+    private const string FallThroughSource = """
+        module Probe.MutationFallThrough
+
+        pure Step(n: Integer): Integer
+          verify "step" {
+            (1) == 2
+          }
+        {
+          if (n > 0) {
+            return n + 1;
+          }
+          return n - 1;
+        }
+
+        pure Both(n: Integer): Integer
+          verify "both" {
+            (-1) == 0
+          }
+        {
+          return match n {
+            _ when n > 0 && n < 10 => 1
+            _ => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A variant in code that runs only when an untaken outcome is taken is
+    /// left out, though no decision's span holds it (Copilot r4441051816,
+    /// review N17): `n - 1` after an `if` whose then side returns needs the
+    /// false side, and `n &lt; 10` after `n &gt; 0 &amp;&amp;` needs the leaf
+    /// before it true. Both were mutated and survived beside the TRULIC3005
+    /// that names the hole.
+    /// </summary>
+    [Fact]
+    public void AVariantAfterAnExitOrAShortCircuit_NeedsTheOutcomeThatLeadsThere()
+    {
+        var baseline = Baseline(FallThroughSource);
+        using var runner = new MutationRunner(new CountingStage());
+        var report = runner.Run(baseline);
+
+        Assert.Equal(
+            [
+                "Step 8:3 GuardDeletion if (n > 0) { … } -> (removed)",
+                "Step 8:7 RelationalSwap > -> >=",
+                "Step 9:12 ArithmeticSwap + -> -",
+                "Both 19:10 GuardDeletion _ when n > 0 && n < 10 -> _",
+                "Both 20:12 BooleanConnectiveSwap && -> ||",
+                "Both 20:12 RelationalSwap > -> >=",
+            ],
+            report.Variants.Select(v => $"{v.Variant.TargetFqn.Split('.')[^1]} {v.Variant.Location.Line}:{v.Variant.Location.Column} {v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}"));
+    }
+
     [Fact]
     public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
     {
-        // One row, taking the then-arm only. Variants: the condition swap
-        // (outside any outcome span → both, i.e. the one, row selected), the
-        // then-arm swap (reached by the row), and the else-arm swap (reached
-        // by nothing — classified Indistinguishable with zero executions).
-        const string source = """
-            module Probe.MutationCoverage
-
-            pure Step(n: Integer): Integer
-              verify "step" {
-                (1) == 2
-              }
-            {
-              if (n > 0) {
-                return n + 1;
-              } else {
-                return n - 1;
-              }
-            }
-            """;
+        // With TRULIC3005 off the else arm is not named, so its variant is
+        // generated. Variants: the condition swap (outside any outcome span →
+        // both, i.e. the one, row selected), the then-arm swap (reached by
+        // the row), and the else-arm swap (reached by nothing — classified
+        // Indistinguishable with zero executions).
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage);
-        var report = runner.Run(Baseline(source));
+        var report = runner.Run(Baseline(UntakenOutcomesOff, UntakenElseSource));
 
         Assert.Equal(3, report.Variants.Count);
         var byOriginal = report.Variants.ToDictionary(v => v.Variant.Original, StringComparer.Ordinal);
@@ -856,8 +1017,9 @@ public sealed class MutationRunnerTests : IDisposable
         var a = Render(first.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 4 }));
         var b = Render(second.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 1 }));
 
-        // Share: guard deletion, `>`, `/`. Step: `>`, `+`, `-`.
-        Assert.Equal(6, a.Count);
+        // Share: guard deletion, `>`, `/`. Step: `>`, `+`; its else arm is
+        // untaken, so its `-` is not generated.
+        Assert.Equal(5, a.Count);
         Assert.Equal(a, b);
 
         // Ordering is module order, then site location.

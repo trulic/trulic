@@ -52,6 +52,38 @@ internal static class CliCommandHarness
     }
 
     /// <summary>
+    /// The diagnostic lines of a <c>trulic compile</c> output, and its last
+    /// line (the verdict): the summary table between them carries a timing.
+    /// The console wraps a diagnostic wider than it at a space, so a line
+    /// that follows a diagnostic, starts with neither the indent, the table's
+    /// border nor <c>Build</c>, is read back onto it.
+    /// </summary>
+    public static string[] DiagnosticsAndVerdict(string output)
+    {
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        var diagnostics = new System.Collections.Generic.List<string>();
+        var inDiagnostic = false;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("  ERR ", StringComparison.Ordinal) || line.StartsWith("  WRN ", StringComparison.Ordinal))
+            {
+                diagnostics.Add(line);
+                inDiagnostic = true;
+            }
+            else if (inDiagnostic && line.Length > 0 && !line.StartsWith(' ') && !line.StartsWith('╭')
+                && !line.StartsWith("Build ", StringComparison.Ordinal))
+            {
+                diagnostics[^1] += line;
+            }
+            else
+            {
+                inDiagnostic = false;
+            }
+        }
+        return [.. diagnostics, lines[^1]];
+    }
+
+    /// <summary>
     /// Makes <paramref name="directory"/> the root of a system with an empty
     /// <c>trulic.json</c>, unless it already holds one, and returns it.
     /// </summary>

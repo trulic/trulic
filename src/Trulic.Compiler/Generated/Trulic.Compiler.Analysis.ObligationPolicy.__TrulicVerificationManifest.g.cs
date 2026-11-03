@@ -16,168 +16,18 @@ internal static class __TrulicVerificationManifest
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.VerifyEntry> VerifyEntries = new global::Trulic.Runtime.Verification.VerifyEntry[]
     {
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "TccScaledTraces_Scaling_thresholds_Case1",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 27,
-            Column: 5,
-            Block: "Scaling thresholds",
-            LogicHash: 15361128862084148759UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(1);
-                    long __actual = __result;
-                    long __expected = 1;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "TccScaledTraces_Scaling_thresholds_Case2",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 28,
-            Column: 5,
-            Block: "Scaling thresholds",
-            LogicHash: 15361128862084148759UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(4);
-                    long __actual = __result;
-                    long __expected = 1;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "TccScaledTraces_Scaling_thresholds_Case3",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 29,
-            Column: 5,
-            Block: "Scaling thresholds",
-            LogicHash: 15361128862084148759UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(5);
-                    long __actual = __result;
-                    long __expected = 2;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "TccScaledTraces_Scaling_thresholds_Case4",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 30,
-            Column: 5,
-            Block: "Scaling thresholds",
-            LogicHash: 15361128862084148759UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(8);
-                    long __actual = __result;
-                    long __expected = 2;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "TccScaledTraces_Scaling_thresholds_Case5",
+            Name: "OwnRowsOwed_Own_rows_per_visibility_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 31,
             Column: 5,
-            Block: "Scaling thresholds",
-            LogicHash: 15361128862084148759UL,
+            Block: "Own rows per visibility",
+            LogicHash: 12937288097329195410UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(9);
-                    long __actual = __result;
-                    long __expected = 3;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case1",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 44,
-            Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, false, 0);
+                    long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(true));
                     long __actual = __result;
                     long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
@@ -194,23 +44,143 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case2",
+            Name: "OwnRowsOwed_Own_rows_per_visibility_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 32,
+            Column: 5,
+            Block: "Own rows per visibility",
+            LogicHash: 12937288097329195410UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(false));
+                    long __actual = __result;
+                    long __expected = 0;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeOwnRows_Own_rows_before_the_run_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 42,
+            Column: 5,
+            Block: "Own rows before the run",
+            LogicHash: 4930418516887007161UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeOwnRows_Own_rows_before_the_run_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 43,
+            Column: 5,
+            Block: "Own rows before the run",
+            LogicHash: 4930418516887007161UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 1));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeOwnRows_Own_rows_before_the_run_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 44,
+            Column: 5,
+            Block: "Own rows before the run",
+            LogicHash: 4930418516887007161UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(true, 3));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeOwnRows_Own_rows_before_the_run_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 45,
             Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
+            Block: "Own rows before the run",
+            LogicHash: 4930418516887007161UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, false, 0);
-                    long __actual = __result;
-                    long __expected = 2;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
@@ -224,23 +194,23 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case3",
+            Name: "JudgeOwnRows_Own_rows_before_the_run_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 46,
             Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
+            Block: "Own rows before the run",
+            LogicHash: 4930418516887007161UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, true, 3);
-                    long __actual = __result;
-                    long __expected = 3;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(false, 2));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
@@ -254,23 +224,23 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case4",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 47,
+            Line: 66,
             Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(6, true, 1);
-                    long __actual = __result;
-                    long __expected = 2;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
@@ -284,23 +254,23 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case5",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 48,
+            Line: 67,
             Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, true, 7);
-                    long __actual = __result;
-                    long __expected = 7;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 0, 2));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.MissingHappyPath;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
@@ -314,52 +284,22 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "RequiredTraces_Axis_combination_Case6",
-            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 49,
-            Column: 5,
-            Block: "Axis combination",
-            LogicHash: 13007965133063105055UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(9, true, 3);
-                    long __actual = __result;
-                    long __expected = 3;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "JudgeHappyPaths_Obligation_outcomes_Case1",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 68,
             Column: 5,
-            Block: "Obligation outcomes",
-            LogicHash: 5394334869318121826UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.MissingHappyPath;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -374,22 +314,22 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "JudgeHappyPaths_Obligation_outcomes_Case2",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 69,
             Column: 5,
-            Block: "Obligation outcomes",
-            LogicHash: 5394334869318121826UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.InsufficientTraces(2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(false, 1, 2));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(2);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -404,22 +344,22 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "JudgeHappyPaths_Obligation_outcomes_Case3",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 70,
             Column: 5,
-            Block: "Obligation outcomes",
-            LogicHash: 5394334869318121826UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -434,22 +374,22 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "JudgeHappyPaths_Obligation_outcomes_Case4",
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
             Line: 71,
             Column: 5,
-            Block: "Obligation outcomes",
-            LogicHash: 5394334869318121826UL,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
-                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 0, 3));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(3);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -464,7 +404,67 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 72,
+            Column: 5,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 0));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.Satisfied;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "JudgeRun_Obligation_after_the_rows_ran_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
+            Line: 73,
+            Column: 5,
+            Block: "Obligation after the rows ran",
+            LogicHash: 7955482297094345909UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeRun(true, 2, 1));
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation.UntakenOutcomes(1);
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

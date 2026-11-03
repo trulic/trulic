@@ -5,14 +5,16 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Contract verification obligations:
-/// - Every function with a body must have at least 1 happy-path verification,
-///   scaled by complexity (TCC) — see <see cref="ComplexityAnalyzer"/>
+/// - Every public function with a body must have at least 1 happy-path
+///   verification of its own (ObligationPolicy.JudgeOwnRows); whether every
+///   outcome of the body is taken is judged after the rows ran
+///   (OutcomeObligationRule, TRULIC3005)
 /// - Each rejection kind used in a reject statement must have a verification demonstrating it
 /// - Closed rejection set: reject statements can only use variants from the declared rejects type
 /// - Dead contract members: warn if a rejection variant is declared but never used
 /// - Every transition entry whose arrows carry a guard or `with` update must have
 ///   at least one happy-path verify, plus a rejection verify per declared check.
-///   No TCC scaling — an arrow is structurally bounded.
+///   An arrow is structurally bounded, so the count is fixed.
 /// - Every fact that moves the state must be taken by at least one verify row,
 ///   plus a rejection row per rejection its checks name; a rejection row
 ///   credits only the facts up to the first that can reject.
@@ -178,7 +180,7 @@ public sealed class ContractValidator
     /// if any of its arrows carries a <c>check</c> clause or a <c>with</c>
     /// update — only these introduce behavior that example-based verification
     /// can guard against drift. Pure arrows like <c>Draft =&gt; Submitted</c>
-    /// are tautological and produce no obligation. No TCC scaling: a
+    /// are tautological and produce no obligation. The count is fixed: a
     /// transition arrow is structurally bounded (a few checks plus one
     /// <c>with</c>), so a single happy-path verify per non-trivial entry
     /// plus one verify per declared rejection kind gives strong coverage
@@ -739,16 +741,12 @@ public sealed class ContractValidator
     /// <summary>
     /// The obligation map of every function with a body in
     /// <paramref name="module"/> (#204), counted exactly as the obligations
-    /// below judge them: happy-path rows against the TCC-scaled requirement,
-    /// and the rejection kinds the function can produce against those a row
+    /// below judge them: happy-path rows of its own against the rows it owes
+    /// (<c>ObligationPolicy.OwnRowsOwed</c>), and the rejection kinds the function can produce against those a row
     /// demonstrates. <paramref name="allModules"/> types the receiver of a
     /// civil conversion, as for <see cref="Validate(ModuleDecl, IReadOnlyList{ModuleDecl})"/>.
     /// The list holds one entry for each function with a body, in declaration
     /// order, so two functions with one name (TRULIC2003) get one entry each.
-    /// Where the module set cannot decide the trace count
-    /// (<see cref="ComplexityAnalyzer.RequiredTracesAreDetermined"/>), the
-    /// requirement is one row, the only happy-path obligation the diagnostics
-    /// keep then.
     /// </summary>
     public static IReadOnlyList<FunctionObligations> ObligationsOf(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
@@ -761,7 +759,7 @@ public sealed class ContractValidator
         return functions.Select(func =>
         {
             var (happyPathCount, verifiedRejections) = TallyRows(func);
-            var required = ComplexityAnalyzer.RequiredTracesAreDetermined(func) ? ComplexityAnalyzer.RequiredDistinctTraces(func) : 1;
+            var required = (int)ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(func.IsPublic);
             // A clause that lists channels counts kinds, a landing's included (#751).
             if (ChannelObligationsOf(func, analysis, conversions) is { } judged)
             {
@@ -780,7 +778,7 @@ public sealed class ContractValidator
             return new FunctionObligations(
                 func.Name,
                 happyPathCount,
-                ComplexityAnalyzer.RequiredTracesAreDetermined(func) ? ComplexityAnalyzer.RequiredDistinctTraces(func) : 1,
+                required,
                 used,
                 used.Where(v => !verifiedRejections.Contains(v)).ToList());
         }).ToList();
@@ -839,64 +837,20 @@ public sealed class ContractValidator
     {
         var (happyPathCount, verifiedRejections) = TallyRows(func);
 
-        // Obligation 1: every function with a body needs happy-path
-        // verification — a verify block is what guards it against drift.
-        // The judgement is dogfooded Trulic (ObligationPolicy.JudgeHappyPaths,
-        // ADR-0018): no rows at all, or fewer rows than the TCC-scaled
-        // distinct-trace requirement (#42). The row-count check here is the
-        // *necessary precondition* — N distinct execution traces require at
-        // least N verify rows. The runtime complement (CheckDistinctTraceCoverage
-        // in VerifyRunner) walks the actually-recorded trace hashes after
-        // execution and emits TRULIC3005 when distinct traces fall short,
-        // catching the case where enough rows exist but they all exercise
-        // the same branch.
-        // The policy is asked UNCONDITIONALLY, and only the reaction that reads
-        // the count is gated. `JudgeHappyPaths` returns `MissingHappyPath` from
-        // `happyPaths == 0` before it looks at `required`, so that outcome is
-        // determined however unresolvable the count is — and "this function has
-        // no happy-path verification at all" is the obligation most worth
-        // keeping in an editor holding a partial import set, which is precisely
-        // the state that makes the count unresolvable. Gating the whole switch
-        // silenced it there.
-        //
-        // Hoisting a `happyPathCount == 0` test up here instead would restate
-        // the policy's first branch in C#, outside the dogfooded module that
-        // owns it, and fork the moment that branch moved (ADR-0018).
-        //
-        // `requiredDistinctTraces` is therefore computed even when it is not
-        // determined, and may be any number: on the path that survives the gate
-        // the policy does not consult it. Its consumer is the one case below.
-        if (func.Body is not null)
+        // Obligation 1: a function with a body owes the happy-path rows of
+        // its own that ObligationPolicy.JudgeOwnRows judges (ADR-0018): one
+        // for a public function, none for a private one (#1278). Whether every
+        // outcome of the body is taken is judged after the rows ran
+        // (OutcomeObligationRule, TRULIC3005).
+        if (func.Body is not null
+            && ObligationPolicy.ObligationPolicyFunctions.JudgeOwnRows(func.IsPublic, happyPathCount)
+                is ObligationPolicy.HappyPathObligation.Variants.MissingHappyPath)
         {
-            var countIsDetermined = ComplexityAnalyzer.RequiredTracesAreDetermined(func);
-            var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
-            switch (ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(happyPathCount, requiredDistinctTraces))
-            {
-                case ObligationPolicy.TraceObligation.Variants.MissingHappyPath:
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.MissingHappyPathVerification,
-                        $"Function '{func.Name}' has no happy-path verification",
-                        DiagnosticSeverity.Error,
-                        func.Location));
-                    break;
-
-                // The count-dependent judgment, and the only one the decline
-                // applies to: the requirement is arm-derived, and a module set
-                // that left a match subject's Boolean typing unresolved counts
-                // arms codegen drops. Inert in a full compilation, where every
-                // subject the rewrite can type IS typed. The runtime complement
-                // (`TraceCoverageChecker`) gates its whole body for the same
-                // reason and needs no such split — it emits this diagnostic and
-                // no other, and only for functions that already have rows.
-                case ObligationPolicy.TraceObligation.Variants.InsufficientTraces insufficient
-                    when countIsDetermined:
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        $"Function '{func.Name}' requires {insufficient.Required} distinct happy-path execution trace(s) (TCC-scaled) but has only {happyPathCount} verify row(s); add row(s) exercising different paths",
-                        DiagnosticSeverity.Error,
-                        func.Location));
-                    break;
-            }
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.MissingHappyPathVerification,
+                $"Function '{func.Name}' has no happy-path verification",
+                DiagnosticSeverity.Error,
+                func.Location));
         }
 
         // The remaining obligations are specific to the rejection contract.

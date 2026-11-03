@@ -10,10 +10,10 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// #659, at run time. A <c>table</c> inside a lambda body now charges its
-/// distinct outcomes to TRULIC3005. The emitter records the table's rows
-/// inside the lambda, so rows that reach different outcomes satisfy the
-/// obligation, and rows that reach one outcome fail it after execution.
+/// #659, at run time. A <c>table</c> inside a lambda body is a decision of the
+/// function, and the emitter records its rows inside the lambda, so the
+/// outcome obligation (TRULIC3005, #302) applies to them: rows that take each
+/// row of the table pass, and each table row no row takes is named.
 /// </summary>
 public class LambdaBodyTraceCoverageTests : IDisposable
 {
@@ -49,38 +49,32 @@ public class LambdaBodyTraceCoverageTests : IDisposable
         r.TargetFunction == "Test.LambdaTrace.Pick" && r.Claim == ModuleVcClaim.None
         && r.State == VerificationState.Verified;
 
-    private static int DistinctFingerprints(VerifyRun run) =>
-        run.Results
-            .Where(r => IsVerifiedRow(r))
-            .Select(r => string.Join("|", r.TraceHashes ?? (IReadOnlyList<ulong>)Array.Empty<ulong>()))
-            .Distinct(StringComparer.Ordinal)
-            .Count();
-
-    private static string[] ErrorCodes(VerifyRun run) =>
-        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code).ToArray();
+    private static string[] Errors(VerifyRun run) =>
+        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}").ToArray();
 
     private static int VerifiedRows(VerifyRun run) =>
         run.Results.Count(r => IsVerifiedRow(r));
 
     [Fact]
-    public void RowsThatReachEachOutcome_SatisfyTheObligation()
+    public void RowsThatTakeEachTableRow_MeetTheObligation()
     {
         var run = Run("([6]) == [1]", "([1]) == [1]", "([0]) == [0]");
 
-        var func = run.Modules.SelectMany(m => m.Declarations).OfType<FunctionDecl>().Single(f => f.Name == "Pick");
-        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
         Assert.Equal(3, VerifiedRows(run));
-        Assert.Equal(3, DistinctFingerprints(run));
-        Assert.Equal(Array.Empty<string>(), ErrorCodes(run));
+        Assert.Equal(Array.Empty<string>(), Errors(run));
     }
 
     [Fact]
-    public void RowsThatReachOneOutcome_FailTheObligationAtRunTime()
+    public void RowsThatTakeOneTableRow_NameTheTwoNoRowTakes()
     {
         var run = Run("([6]) == [1]", "([7]) == [2]", "([8]) == [3]");
 
         Assert.Equal(3, VerifiedRows(run));
-        Assert.Equal(1, DistinctFingerprints(run));
-        Assert.Equal(new[] { DiagnosticCodes.InsufficientHappyPathDistinctTraces }, ErrorCodes(run));
+        Assert.Equal(new[]
+        {
+            "TRULIC3005 (12,5): Pick: table row `(> 0) => x` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 (13,5): Pick: table row `(_) => 0 - x` (line 13) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+        }, Errors(run));
     }
 }

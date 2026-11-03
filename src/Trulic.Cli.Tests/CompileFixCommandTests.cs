@@ -230,6 +230,128 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix("--check").ExitCode);
     }
 
+    // The then branch is an outcome no row takes (TRULIC3005).
+    private static readonly string UntakenThen = """
+        module M
+
+        pure Sign(n: Integer): Integer
+            verify "sign" {
+                (3) == 1
+            }
+        {
+            if (n < 0) {
+                return -1;
+            }
+            return 1;
+        }
+
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// An untaken outcome gets the row TRULIC3005 names (#1276 Q2): the
+    /// inputs Z3 finds and `___` for the expected value, which the author
+    /// states. After the write the build is red (TRULIC2002) until the blank
+    /// is filled.
+    /// <para>`--check` does not run the rows (#1276 Q2, review B3): a pending
+    /// row is an untaken outcome, which `trulic compile` fails on and names
+    /// the row for, so `--check` passes while `compile` fails, and CI's
+    /// cold `compile` that follows is the one run of the rows.</para>
+    /// </summary>
+    [Fact]
+    public void Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed()
+    {
+        var path = Write("a.trulic", UntakenThen);
+        Write("trulic.json", "{}");
+
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var (red, redOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, red);
+        Assert.Equal(
+            [
+                "  ERR TRULIC3005 a.trulic(8,16): Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
+                    + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, "
+                    + "and the expected value is yours to state",
+                "Build failed.",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(redOutput));
+
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal("""
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "sign" {
+                    (3) == 1
+                    (-1000) == ___
+                }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+        var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, compiled);
+        Assert.Equal(
+            [
+                "  ERR TRULIC2002 a.trulic(6,20): '___' is the blank of a suggested row: state the value this row expects",
+                "Build aborted due to compilation errors.",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(compileOutput));
+    }
+
+
+    /// <summary>
+    /// A one-line verify block gets its row in the same run (review N1):
+    /// the plan cannot insert before a closing brace that shares its line,
+    /// so it plans on the formatted text `fix` writes anyway. A second run
+    /// changes nothing. The first run only formatted the block, and the row
+    /// came on the second.
+    /// </summary>
+    [Fact]
+    public void Default_AddsTheRow_ToAOneLineBlock_InOneRun()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Sign(n: Integer): Integer
+                verify "sign" { (3) == 1 }
+            {
+                if (n < 0) {
+                    return -1;
+                }
+                return 1;
+            }
+
+            """);
+        Write("trulic.json", "{}");
+
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal(UntakenThen.Replace("        (3) == 1\n", "        (3) == 1\n        (-1000) == ___\n", StringComparison.Ordinal)
+                .ReplaceLineEndings("\n"),
+            File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    /// <summary>A project that lowers TRULIC3005 gets no row: `compile`
+    /// passes, so `fix --check` does too.</summary>
+    [Fact]
+    public void Check_OnAnUntakenOutcomeTheProjectLowered_ExitsZero_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", UntakenThen);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.True(exit == 0, output);
+        Assert.Equal(UntakenThen.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void Default_MergesAProjection_IntoItsShape()
     {

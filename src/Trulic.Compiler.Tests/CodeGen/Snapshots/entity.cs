@@ -358,6 +358,7 @@ public static class OrderTransitions
 {
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Status switch
         {
             OrderStatus.Variants.Draft => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Confirmed }),
@@ -369,6 +370,7 @@ public static class OrderTransitions
 
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Status switch
         {
             OrderStatus.Variants.Confirmed => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Paid }),

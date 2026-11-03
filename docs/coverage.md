@@ -84,12 +84,75 @@ travel together.
   across the whole compiled project, so a helper called inside a verify row
   never credits its outcomes to the caller
   (`TrulicCoverageTests.InstrumentedCallee_DoesNotAliasCallerBranches`).
-  Every function with a verify block is instrumented, a `verify … forall`
-  claim as much as a row, so a function verified only by claims keeps its
-  decisions: a claim credits the outcomes it reaches, not every line of the
-  body, and both outcomes stay in `branches-valid`
+  A function verified only by `verify … forall` claims is instrumented as
+  much as one with rows, so it keeps its decisions: a claim credits the
+  outcomes it reaches, not every line of the body, and both outcomes stay in
+  `branches-valid`
   (`BranchInstrumentationTests.Function_Whose_Only_Verify_Block_Is_A_Claim_Is_Instrumented_And_Tabled`,
   `TrulicCoverageTests.ClaimOnlyFunction_ProvenClaim_CreditsOnlyTheOutcomeItsWhereReaches`).
+- **A row counts wherever it runs** (#1278): every function with a body
+  records its outcomes, whether it declares verify rows or not, and a row
+  credits each outcome its path takes in every function it runs. A row of
+  `Price` that calls `Clamp` takes `Clamp`'s outcomes as by example, and the
+  report names the caller's row
+  (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+  It is a labelled sub-count of by example, not a kind of its own:
+  `2 outcomes · 2 by example (1 through callers: Price "Price")`
+  (`CallerRowsTests.TheMix_NamesTheCallerCredit_AsASubCountOfByExample`), and
+  the function's doc page quotes the calls that took them, under "Verified
+  through callers": `Clamp(3) → 3 (via Price "Price": (3) == 30)`
+  (`CallerRowsTests.TheQuotes_AreTheCallsOfTheCreditingRows`). A quote
+  redacts as each page redacts its own rows (ADR-0017): an argument at the
+  callee's `@Secret` parameter and an input at the caller's read `[redacted]`
+  (`CallerRowsTests.TheQuotes_RedactASecretArgument_AndASecretInputOfTheCallersRow`),
+  and so does any argument whose expression at its call site reads a secret:
+  a parameter that holds one, a local bound from one, a tagged field or a
+  tagged return, through any untagged function between
+  (`CallerRowsTests.TheQuotes_RedactAnArgumentThatHoldsASecret_ByItsCallSite`).
+  A tagged return counts however the call is written, bare, by its
+  qualified name or receiver-style
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_HoweverTheCallIsWritten`),
+  and a `check` clause's calls are call sites too
+  (`CallerRowsTests.TheQuotes_RedactATaggedReturn_PassedInACheckClause`).
+  A name a pattern binds at a tagged field holds the secret
+  (`CallerRowsTests.TheQuotes_RedactAValueAPatternBindsFromATaggedField`),
+  and a value whose rendering shows a tagged field reads `[redacted]`
+  whole: a string member renders unquoted, so the end of a field's value
+  cannot be told in the text
+  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`).
+  A row's literal reads each value it writes at a tagged field as
+  `[redacted]`, on the caller's page and in the quote alike
+  (`DocSurfacingAndRedactionTests.ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder`).
+  Where the call site cannot be read, every argument is redacted.
+  **A row credits only what its subject ran.** The subject of a function's
+  row is its call of the function; the subject of a transition's row is the
+  transition, whose guards and updates make the calls it credits. The row's
+  run marks where its subject begins and ends, so nothing is inferred from
+  names: the subject's calls, and the calls they make, credit, and a call on
+  the row's input or expected side credits nothing, whatever function it
+  calls, the row's own included
+  (`OutcomeObligationTests.ACallInARowsExpectedSide_CreditsTheCalleeNothing`,
+  `OutcomeObligationTests.TheCallsOnARowsInputAndExpectedSides_CreditNothing`).
+  The subject's own call of a function the expected side also calls still
+  credits
+  (`OutcomeObligationTests.TheSubjectsCallOfAHelper_CreditsIt_ThoughTheExpectedSideCallsItToo`,
+  `OutcomeObligationTests.ATransitionRowsGuardCall_CreditsTheHelper`), a
+  field label or a function that shares a name changes nothing
+  (`OutcomeObligationTests.AFieldNamedAsAFunction_LeavesTheSubjectsCallOfItCredited`,
+  `OutcomeObligationTests.AFunctionNamedAsAUnion_LeavesItsTransitionRowsCredit`),
+  and a call on the expected side runs no line of the row
+  (`OutcomeObligationTests.AStepLessCallOnTheExpectedSide_RunsNoLineOfTheRow`).
+  A row counts wherever it runs; a claim does not. A proven or sampled
+  `verify … forall` credits only the function it is declared on: a proof
+  on `Price` whose domain reaches `Clamp`'s then branch leaves that outcome
+  owed by `Clamp`. The outcome encoder records the outcomes of the
+  function it encodes, not of the callees it inlines, so crediting them
+  would take a question per callee. That costs a row, never a pass: the
+  build stays red until a row or `Clamp`'s own claim takes the outcome.
+- A call to an `extern` ends the recorded path: the host's body is C#, so it
+  records no outcome and the report has no function for it, while the
+  caller's outcomes after the call are still taken
+  (`CallerRowsTests.AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken`).
 - A row counts as *executed* when a `verify` entry ran, `Verified` or
   `Failed` (`TrulicCoverageTests.FailedRow_CountsAsExecuted`).
 - An `Unverified` row (one whose run threw) counts on the lines and outcomes
@@ -334,6 +397,110 @@ the end of its block) and is tagged `Unnecessary`, at the severity
 (`TrulicCoverage.MixByModule`); no percentage is derived from it. The docs
 page, `docs.json` and the trust report show it from #1280.
 
+## What the build requires
+
+The report counts evidence; the build requires that every outcome be taken.
+An outcome no `Verified` row, proven claim or sample takes is `TRULIC3005`,
+named at its line as it is written
+(`OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten`). The report and
+the obligation read the same records with one difference: a `Failed` row
+counts in the report and meets no obligation
+(`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`).
+A dead outcome (`TRULIC3022`) is out of both
+(`OutcomeObligationTests.ADeadOutcome_OwesNoRow`). A helper's outcome that
+some input reaches and no caller's row takes stays owed, by a row of its
+own, and the message names no caller row: a build has only its own rows'
+records, not the rows that took the outcome in an earlier build
+(`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`).
+
+The editor judges a function only once the rows of every function that
+calls it ran against the text the workspace holds, since any of them can
+take its outcomes. A caller's rows run when its file is open, and their
+answer is kept when its tab closes, while the workspace text is the text
+they ran; an edit of a caller's row re-judges the callee's open file
+(`CallerRowGatingTests.AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneRunsAgain`,
+`CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile`).
+Once a closed caller's text, or what it calls, changes, its rows run again
+over the workspace text, once per text, off the editor's path, and the
+callee is judged with them
+(`CallerRowGatingTests.AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain`).
+A `transitions` block's rows count as a caller's: they credit the helpers
+its guards and updates call, as in `trulic compile`
+(`CallerRowGatingTests.ATransitionsRow_CreditsTheHelperItsGuardCalls`).
+Rows run again when a helper they call from their inputs or expected side
+changes, though the function they test did not
+(`IncrementalDriverTests.ADeadOutcomeEntry_ChangesWithAHelperItsRowsCall`).
+That is the limit of the editor's view: a function with a caller whose
+file has not been opened this session shows no `TRULIC3005` until that
+file is opened, and `trulic compile` is the judge in the meantime. The rows Z3 names are asked
+once per text (`CallerRowGatingTests.ThePublishesOverTheSameText_AskZ3ForTheRowsOnce`).
+
+A `TRULIC3005` names the row that would take it when Z3 finds inputs a row
+can write (the limit is below). Z3 is asked for inputs that reach the
+outcome with no `+`, `-` or `*` overflowing on the way, small ones (within
+±1000) first, and the message names the row they make, with `___` as its
+expected value:
+
+```
+Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state
+```
+
+(`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
+`trulic compile fix` and the editor's quick fix add that row to the
+function's first verify block
+(`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
+`SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
+`compile fix` adds none while the build rejects the program for another
+reason, at the severities `trulic.json` gives: an error the project lowers
+does not stop the row
+(`RowSuggestionTests.Rewrite_AddsTheRow_WhenTheOtherErrorIsOneTrulicJsonLowers`),
+and a warning it raises to an error does
+(`RowSuggestionTests.Rewrite_AddsNoRow_WhenTrulicJsonRaisesAWarningToAnError`).
+`compile fix --check` runs no row, so it neither adds nor asks for one:
+`trulic compile` reports the untaken outcome as TRULIC3005 and names the
+row, so CI, which runs `compile fix --check` and then `compile`, runs the
+rows once
+(`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`).
+The expected value is never read from the code: `___` is `TRULIC2002` until
+the author states it, so the build stays red.
+
+A row writes each input as a literal: a number or a `Boolean` as Z3 gives
+it, a union input as the payload-free variant Z3's model picks
+(`(Light.Green) == ___`,
+`RowSuggestionTests.AUnionInput_IsWrittenAsTheVariantThatReachesTheOutcome`),
+and a `String` input the decision reads only by equality with other String
+inputs, or not at all, as letters that keep the model's equalities
+(`RowSuggestionTests.AParameterTheDecisionDoesNotRead_IsWrittenAsAnyValueOfItsType`,
+`RowSuggestionTests.StringInputsComparedWithEachOther_AreWrittenAsLettersThatKeepTheirEquality`).
+When there is no such row, the message says so and suggests none.
+
+**The limit, measured.** Over the root system (34 files, 92 functions with
+decisions, 513 outcomes Z3 does not prove dead), asking `RowSuggestion.Rows`
+for a row for every outcome as if no row took it, 188 outcomes get one: 40
+functions get a row for every outcome, and 41 for none (#1292, measured
+when this rule shipped). What blocks the other 325, the encoder's stops
+sorted by what the body holds:
+
+| Cause | Functions | Outcomes |
+|---|---|---|
+| The encoder stops in the body before the outcome, and the body holds a `String` literal, which the encoder refuses (ADR-0028) | 39 | 278 |
+| The same, at a `table` with no `String` literal | 4 | 21 |
+| The same, at another form | 4 | 13 |
+| A call to a function whose body the module cannot see | 1 | 6 |
+| The reaching input is a union variant with a payload | 4 | 5 |
+| The function takes a capability | 1 | 2 |
+
+The functions with a `String` literal include 7 with a `table` too, and
+one function is listed under two causes. So in a typical policy module,
+which matches on `String` names, `TRULIC3005` suggests no row
+(`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`,
+`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`,
+`RowSuggestionTests.AStringInputTheDecisionReadsOtherwiseThanByEquality_GetsNoRow`).
+An outcome every reaching input overflows on the way to gets no row either
+(`RowSuggestionTests.InputsThatOverflowBeforeTheOutcome_AreNotSuggested`).
+Encoding a `String` literal as a value of its own is the change that would
+reach most of them.
+
 ## What is outside the report
 
 - `&&`/`||` leaves of an `if` condition: only the `if`'s two outcomes are
@@ -358,15 +525,17 @@ element carries the totals a gate reads: `line-rate`, `branch-rate`,
 
 Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 `.trulic` files appear next to your C# sources in the merged report. This
-repository's own CI does exactly this: the dogfooded
-`VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
-same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
+repository's own CI does not merge it: the build gates the `.trulic`
+sources through `TRULIC3005`, so the `trulic` job uploads the report as the
+`trulic-source-coverage` artifact and the C# gate's totals count only the C#
+suites (`.github/workflows/dotnet-tests.yml`,
+`WorkflowCoverageMergeTests.TheTrulicSourceReport_IsUploaded_AndLeftOutOfTheMerge`).
 The independent `suites` and `e2e` lanes retain their complete test projects.
 E2E restores and builds the full solution so
 `DocCommentOwnershipTests.EveryDocumentedMember_HasExactlyOneSummary` reads
 every project's generated documentation. The other lane builds its project closures.
 `WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
-checks that the merge requires every report from these lanes, Trulic, and each
+checks that the merge requires every C# report from these lanes and each
 verification shard.
 
 ### Do not merge with `dotnet-coverage merge`

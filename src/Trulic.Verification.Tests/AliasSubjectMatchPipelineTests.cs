@@ -52,6 +52,17 @@ public class AliasSubjectMatchPipelineTests : IDisposable
     // The rows execute, and their answers are the arms' answers.
     // -----------------------------------------------------------------------
 
+    /// <summary>
+    /// The run's errors are exactly the untaken outcomes listed (TRULIC3005,
+    /// #302): the fixture leaves them untaken on purpose.
+    /// </summary>
+    private static void AssertErrorsAreTheUntakenOutcomes(VerifyRun run, params string[] untaken) =>
+        Assert.Equal(
+            untaken,
+            run.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
+
     [Fact]
     public void AliasTypedUnionMatch_RunsEveryRow_AndAllAgree()
     {
@@ -138,7 +149,9 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (20,5): Weigh: arm `Active(k) => k` (line 20) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Equal(1, run.Results.Count(r =>
             r.Claim == ModuleVcClaim.None && r.State == VerificationState.Failed));
         Assert.Equal(1, run.Results.Count(r =>
@@ -180,7 +193,9 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (17,5): Keep: arm `_ => false` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
         Assert.Empty(run.Results
             .Where(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards)
             .ToList());

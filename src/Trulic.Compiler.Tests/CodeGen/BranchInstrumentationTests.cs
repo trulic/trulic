@@ -40,7 +40,7 @@ public class BranchInstrumentationTests
     }
 
     [Fact]
-    public void Function_Without_Verify_Skips_Instrumentation()
+    public void Function_Without_Verify_Is_Instrumented()
     {
         var code = EmitFunctionBodies("""
             module Test.B
@@ -52,9 +52,12 @@ public class BranchInstrumentationTests
             }
             """);
 
-        // No verify blocks → trace instrumentation is off; production
-        // callers pay nothing.
-        Assert.DoesNotContain("RecordBranch(", code);
+        // A row counts wherever it runs (#1278 D): a function with no verify
+        // block of its own still records its branches, so a caller's row
+        // credits them. Outside a verify run a record reads one AsyncLocal
+        // and does nothing (VerificationContext.RecordBranch).
+        Assert.Contains("VerificationContext.RecordBranch(0, 1)", code);
+        Assert.Contains("VerificationContext.RecordBranch(0, 0)", code);
     }
 
     // Line numbers are load-bearing: the table pin below references them.
@@ -93,17 +96,17 @@ public class BranchInstrumentationTests
         // Codex 4430721018: the gate keyed on example rows, so a function
         // verified only by a `forall` claim had no branch table and coverage
         // could not keep its proof and sample credit per outcome. A claim is
-        // a verify block: its decisions are tracked as a row's are. The
-        // sibling with neither stays untracked, so production callers of an
-        // unverified function still pay nothing.
+        // a verify block: its decisions are tracked as a row's are. So is
+        // the sibling with neither, since a caller's row credits what it
+        // runs (#1278 D).
         var module = TrulicParser.Parse(ClaimOnlySource);
         var code = string.Concat(CodeGenPipeline.EmitProject([module], ["B.trulic"], config: null, out var tables)
             .Select(s => s.SourceText));
 
-        Assert.Equal("Test.B.Abs: 0 If@8:3 [1@8:14, 0@10:10]\nTest.B.Sign: ", PinTables(tables));
-        // Every record the project emits: Abs's two outcomes, nothing of Sign's.
+        Assert.Equal("Test.B.Abs: 0 If@8:3 [1@8:14, 0@10:10]\nTest.B.Sign: 1 If@17:3 [1@17:14, 0@17:3]", PinTables(tables));
+        // Every record the project emits: Abs's two outcomes, then Sign's.
         Assert.Equal(
-            ["RecordBranch(0, 1)", "RecordBranch(0, 0)"],
+            ["RecordBranch(0, 1)", "RecordBranch(0, 0)", "RecordBranch(1, 1)", "RecordBranch(1, 0)"],
             System.Text.RegularExpressions.Regex.Matches(code, @"RecordBranch\(\d+, \d+\)").Select(m => m.Value));
     }
 
@@ -135,12 +138,11 @@ public class BranchInstrumentationTests
     [Fact]
     public void Guarded_Match_Records_A_Guard_Outcome_Per_Short_Circuit_Leaf()
     {
-        // #403: guard outcomes are part of the trace fingerprint. The match
-        // takes branch id 0; the guard on its first arm takes id 1 and records
-        // one outcome per leaf of its short-circuit spine — leaf i reports
-        // outcome 2i when false and 2i+1 when true. Without this a 2-arm
-        // guarded match could only ever produce 2 fingerprints while its
-        // guard-inflated TCC demands more.
+        // #403: guard outcomes are recorded. The match takes branch id 0; the
+        // guard on its first arm takes id 1 and records one outcome per leaf
+        // of its short-circuit spine — leaf i reports outcome 2i when false
+        // and 2i+1 when true. Each is an outcome a row owes (#302), so
+        // recording the arm alone would leave the guard's sides unjudged.
         var code = EmitFunctionBodies("""
             module Test.B
 

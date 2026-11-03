@@ -559,7 +559,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -649,7 +649,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],

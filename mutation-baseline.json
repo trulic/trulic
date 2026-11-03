@@ -804,29 +804,21 @@
       "Logic": "e348c01821e03eb6",
       "Rows": "90d3920f708aa9f0"
     },
-    "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths": {
-      "Logic": "4adc86fbb535b962",
-      "Rows": "3ee4678db1f678e7"
+    "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
+      "Logic": "3523baaeb7921b0b",
+      "Rows": "a8842933f4d04f92"
     },
-    "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces": {
-      "Logic": "b485935e8ee4aa1f",
-      "Rows": "c9a96971382e76e3",
-      "Accepted": [
-        {
-          "Op": "RelationalSwap",
-          "Edit": "> -> >=",
-          "Occurrence": 1,
-          "Reason": "When scaled equals tableComplexity both branches return the same number, so > and >= agree."
-        }
-      ]
+    "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows": {
+      "Logic": "446c5d84c50eefb9",
+      "Rows": "6ac07baadc994d2b"
     },
-    "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces": {
-      "Logic": "d52db1503586ae17",
-      "Rows": "e2a5246e116cc8d0"
+    "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun": {
+      "Logic": "6e678cffcf3794b5",
+      "Rows": "ebdaf7d0c99bff39"
     },
-    "Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation": {
-      "Logic": "0aa174699458ddfd",
-      "Rows": "3ee4678db1f678e7"
+    "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed": {
+      "Logic": "b38a7afad6322992",
+      "Rows": "6ae25fd516d1ce0f"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
       "Logic": "2f1ba94d5bafafee",

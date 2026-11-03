@@ -2,84 +2,76 @@
 
 ## Rationale
 
-> Single source of truth for the verification-obligation arithmetic (#42):
-> how many distinct happy-path execution traces a function's verify rows
-> must collectively exercise, combining the TCC axis with the decision
-> table axis, and how a function's happy-path row count is judged against
-> that requirement. ComplexityAnalyzer and ContractValidator call the
-> functions generated from this module — compiled into Trulic.Compiler
-> through the checked-in bootstrap snapshot (ADR-0018). The AST walking
-> that produces the inputs (TCC, table complexity) stays in C#; the
-> decision arithmetic lives here.
+> Single source of truth for the happy-path obligation of a function
+> (#302, #1278): every outcome of every recorded decision in its body has
+> evidence that meets the obligation, whoever's row took it, and a public
+> function also owes one verify row of its own, because it is API surface
+> and its page needs a worked example. A private function owes none when
+> rows that run it take its outcomes. ContractValidator asks the judgement
+> before any row runs, and the outcome-obligation rule after the rows ran,
+> through the functions generated from this module and compiled into
+> Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
+> Which outcomes are untaken is measured in C# by source coverage; the
+> judgement lives here.
 
 ## Unions
 
-### `TraceObligation`
+### `HappyPathObligation`
 
-How a function's happy-path verify rows measure up against its
-distinct-trace requirement.
+What a function's verify rows leave owed.
 
-- **`Satisfied`**
-- **`MissingHappyPath`**
-- **`InsufficientTraces`(Required: Integer)**
+- **`Satisfied`** — Nothing is owed.
+- **`MissingHappyPath`** — No row guards the body (TRULIC3001).
+- **`UntakenOutcomes`(Count: Integer)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
 ## Functions
 
-### `pure TccScaledTraces(tcc: Integer): Integer`
+### `pure OwnRowsOwed(isPublic: Boolean): Integer`
 
-Happy-path trace obligation from the TCC axis alone: one trace, plus
-one more for every four decision points beyond the first.
-
-**Obligations:** Happy paths 1/1
+The verify rows a function owes of its own: one for a public function,
+none for a private one.
 
 **Verified behaviors:**
 
-- **Scaling thresholds** _[verified]_
-  - `1` == 1
-  - `4` == 1
-  - `5` == 2
-  - `8` == 2
-  - `9` == 3
+- **Own rows per visibility** _[verified]_
+  - `true` == 1
+  - `false` == 0
 
-### `pure RequiredTraces(tcc: Integer, hasTables: Boolean, tableComplexity: Integer): Integer`
+### `pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation`
 
-Required distinct happy-path traces for a function, combining both
-complexity axes: a pure decision table (tables at TCC 1) owes one
-trace per distinct outcome; a mixed shape owes whichever axis asks
-for more; a table-free body owes the TCC-scaled count.
-
-**Obligations:** Happy paths 1/1
+The judgement before any row runs: a function with fewer happy-path
+rows of its own than it owes has nothing guarding it.
 
 **Verified behaviors:**
 
-- **Axis combination** _[verified]_
-  - `(1, false, 0)` == 1
-  - `(5, false, 0)` == 2
-  - `(1, true, 3)` == 3
-  - `(6, true, 1)` == 2
-  - `(5, true, 7)` == 7
-  - `(9, true, 3)` == 3
+- **Own rows before the run** _[verified]_
+  - `(true, 0)` == HappyPathObligation.MissingHappyPath
+  - `(true, 1)` == HappyPathObligation.Satisfied
+  - `(true, 3)` == HappyPathObligation.Satisfied
+  - `(false, 0)` == HappyPathObligation.Satisfied
+  - `(false, 2)` == HappyPathObligation.Satisfied
 
-### `pure JudgeHappyPaths(happyPaths: Integer, required: Integer): TraceObligation`
+### `pure JudgeRun(isPublic: Boolean, rowsThatRanIt: Integer, untakenOutcomes: Integer): HappyPathObligation`
 
-Judge a function's happy-path verify rows against its requirement.
-No rows at all is its own obligation (TRULIC3001) — a body without a
-single happy-path verify has nothing guarding it against drift; too
-few rows cannot reach the required distinct traces (TRULIC3005).
-
-**Obligations:** Happy paths 1/1
+The judgement after the rows ran, over the rows that ran the body,
+its own and its callers', and the outcomes whose evidence does not meet
+the obligation. A private function no row ran owes one report, not one
+per outcome. A public function's missing row of its own is judged
+before the run.
 
 **Verified behaviors:**
 
-- **Obligation outcomes** _[verified]_
-  - `(0, 1)` == TraceObligation.MissingHappyPath
-  - `(1, 2)` == TraceObligation.InsufficientTraces(2)
-  - `(2, 2)` == TraceObligation.Satisfied
-  - `(3, 2)` == TraceObligation.Satisfied
+- **Obligation after the rows ran** _[verified]_
+  - `(false, 0, 0)` == HappyPathObligation.MissingHappyPath
+  - `(false, 0, 2)` == HappyPathObligation.MissingHappyPath
+  - `(false, 1, 0)` == HappyPathObligation.Satisfied
+  - `(false, 1, 2)` == HappyPathObligation.UntakenOutcomes(2)
+  - `(true, 0, 0)` == HappyPathObligation.Satisfied
+  - `(true, 0, 3)` == HappyPathObligation.UntakenOutcomes(3)
+  - `(true, 2, 0)` == HappyPathObligation.Satisfied
+  - `(true, 2, 1)` == HappyPathObligation.UntakenOutcomes(1)
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `RequiredTraces` | `RelationalSwap > -> >= #1` | When scaled equals tableComplexity both branches return the same number, so > and >= agree. |
+No trust entries.
 

@@ -410,7 +410,10 @@ public static class Lexer
 
                 // `__`-prefixed names are reserved; report and recover as an
                 // identifier so downstream parsing continues (#483).
-                if (word.StartsWith("__", StringComparison.Ordinal))
+                // The row blank is the one `__` word that lexes as a name:
+                // analysis reports it (TrulicIdentifier.RowBlank).
+                if (word.StartsWith("__", StringComparison.Ordinal)
+                    && !string.Equals(word, TrulicIdentifier.RowBlank, StringComparison.Ordinal))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DoubleUnderscoreIdentifier,

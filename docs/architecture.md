@@ -9,7 +9,7 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 1. **Frontend (Parsing)**: A hand-written recursive-descent parser with error recovery parses `.trulic` files into a custom AST, reporting every independent syntax error with construct-aware messages and fix-it suggestions.
 2. **Middleend (Analysis & Verification)**:
    - **Structural Verification**: Validates type safety, contract completeness, and semantic correctness via AST analysis.
-   - **TCC Computation**: Calculates Trulic Cyclomatic Complexity from the AST to determine required verification obligations.
+   - **Cyclomatic Complexity**: Strict McCabe over the Trulic AST (`CyclomaticComplexity.Of`). It measures paths; the outcome obligation (TRULIC3005), judged after the rows run, decides which rows a function needs.
    - **Contract Validation**: Ensures all declared rejection kinds are demonstrated and no undeclared rejections occur.
 3. **Backend (Code Generation)**: Uses string-based C# generation to emit two artifacts:
 

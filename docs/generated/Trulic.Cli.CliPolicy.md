@@ -37,8 +37,6 @@ The result of a requested proof artifact operation.
 
 The report kind a `--report` name selects. Names are case-sensitive.
 
-**Obligations:** Happy paths 2/2
-
 **Verified behaviors:**
 
 - **Report kind names** _[verified]_
@@ -53,8 +51,6 @@ The report kind a `--report` name selects. Names are case-sensitive.
 
 Whether the operation produced a proof log that passed inspection and
 the Z3 proof checker. Generation alone cannot satisfy the request.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

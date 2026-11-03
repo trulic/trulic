@@ -88,7 +88,7 @@ public class LiveVerificationCoordinatorTests
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
 
-        // V1: two arms, two rows, two distinct traces — no shortfall.
+        // V1: two arms, two rows, each arm taken — no untaken outcome.
         var v1 = Parse("""
             module Coord.Pairing
 
@@ -484,15 +484,13 @@ public class LiveVerificationCoordinatorTests
             + "  };\n"
             + "}\n"));
 
-        // SCOPE: this asserts the coordinator's end of the contract and is NOT
-        // where the predicate itself is pinned. Reverting the fixed point to one
-        // level leaves this green, because a broken chain also stops the
-        // coordinator producing verified rows at all and `Check` returns early
-        // on an empty result set — so the diagnostic is absent either way. The
-        // discriminating pin supplies the result set directly, removing that
-        // mask: `TraceCoverageClosureTests.IncompleteClosureTwoLevelsDown_
-        // ReportsNothing` in the verification tests, which does go red under
-        // that revert.
+        // SCOPE: this asserts the coordinator's end of the contract. A closure
+        // that does not resolve runs no row, so no dead-outcome report for
+        // Pick is current and the obligation is never judged (#302): the
+        // diagnostic is absent because nothing ran, not because a predicate
+        // declined. What analysis says over the same partial set (TRULIC3001
+        // only, never an outcome count) is pinned in
+        // `PartialModuleSetObligationTests`.
         Assert.DoesNotContain(
             coordinator.ExtraDiagnosticsForFile("app.trulic"),
             d => d.Code == "TRULIC3005");
@@ -574,9 +572,20 @@ public class LiveVerificationCoordinatorTests
             + "  };\n"
             + "}\n"));
 
-        Assert.Contains(
-            coordinator.ExtraDiagnosticsForFile("app.trulic"),
-            d => d.Code == "TRULIC3005");
+        await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("app.trulic").Any(d => d.Code == "TRULIC3005"));
+    }
+
+    /// <summary>
+    /// The outcome obligation is judged once the function's dead-outcome entry
+    /// has answered on the proof lane (it runs the rows against the text it
+    /// names), so a test waits for it.
+    /// </summary>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
+            await Task.Delay(20);
+        Assert.True(condition(), "Timed out waiting for the outcome obligation.");
     }
 
     [Fact]
@@ -620,12 +629,12 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
-    public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
+    public async Task ExtraDiagnosticsForFile_WhenVerifyRowsLeaveOutcomesUntaken_ReturnsATrulic3005ForEach()
     {
         var publisher = new RecordingPublisher();
         using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
-        // Two passing verify rows that exercise the same execution trace fall
-        // short of the function's distinct-trace requirement (TRULIC3005). The
+        // Two passing verify rows that take the same path leave four outcomes
+        // untaken: each is a TRULIC3005 that names the row that takes it. The
         // coordinator recomputes this from stored results + the module AST.
         var module = Parse("""
             module Coord.Trace
@@ -647,8 +656,16 @@ public class LiveVerificationCoordinatorTests
             """);
         await coordinator.OnDocumentChangedAsync("trace.trulic", module);
 
-        var extra = coordinator.ExtraDiagnosticsForFile("trace.trulic");
-        Assert.Contains(extra, d => d.Code == "TRULIC3005");
+        await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("trace.trulic").Count(d => d.Code == "TRULIC3005") == 4);
+        Assert.Equal(
+            [
+                "TRULIC3005 (11,16): Classify: then branch of `if (n > 100)` (line 11) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (12,16): Classify: then branch of `if (n > 50)` (line 12) is reached by no verify row. The inputs (n = 51) reach it: `trulic compile fix` adds the row `(51) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (13,16): Classify: then branch of `if (n > 25)` (line 13) is reached by no verify row. The inputs (n = 26) reach it: `trulic compile fix` adds the row `(26) == ___`, and the expected value is yours to state",
+                "TRULIC3005 (14,3): Classify: the false side of `if (n > 0)` (line 14) is reached by no verify row. The inputs (n = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
+            ],
+            coordinator.ExtraDiagnosticsForFile("trace.trulic")
+                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
         // A file with no module mirrored returns nothing.
         Assert.Empty(coordinator.ExtraDiagnosticsForFile("unknown.trulic"));
     }

@@ -430,9 +430,10 @@ public class TrulicProjectConfigLoaderTests
     {
         // The sibling obligation is NOT locked, so #859's carve-out is one
         // code rather than the obligation family: TRULIC3001 asks for a
-        // happy-path row whose required COUNT scales with complexity
-        // (language-reference §6.6.2), which is a project-tunable threshold.
-        // A rejection kind has no threshold — the row exists or it does not.
+        // happy-path row of the function's own (language-reference §6.6.1),
+        // which a project may judge differently, as it may TRULIC3005's
+        // untaken outcomes. A rejection kind has no such judgement — the row
+        // exists or it does not.
         using var tmp = TempJson("""
             {
               "diagnostics": {

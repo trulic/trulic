@@ -569,12 +569,8 @@ public class BooleanMatchExhaustionTests
     public void AliasSubject_AnswersTheSame_WhereverTheAliasIsDeclared()
     {
         // A missed warning on the imported spelling would not be conservative:
-        // the same unresolved subject also feeds `ContractValidator`, so
-        // `RequiredDistinctTraces` would be computed over arms codegen removes
-        // and the imported spelling would FAIL analysis with TRULIC3005
-        // — 4 traces demanded of a body the emitted switch runs in 2 — while
-        // the local spelling passes. A diagnostic that fires only because a
-        // declaration moved modules is not conservative.
+        // a diagnostic that fires, or goes quiet, only because a declaration
+        // moved modules says something about the file layout, not the code.
         //
         // The rule the two spellings must obey is that they are the same
         // program, so the assertion is equality, not a count: where a module
@@ -757,101 +753,5 @@ public class BooleanMatchExhaustionTests
             // match, and `Maybe` is uncovered. Declared so the TRULIC2049
             // filter is not hiding them.
             "TRULIC2097", "TRULIC2077"));
-    }
-
-    // -----------------------------------------------------------------------
-    // Determinability of the arm-derived counts (#602)
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// The differential the trace-coverage checker rests on. One module, two
-    /// module sets: with the alias's declaring module present the subject types
-    /// and the count is determined; without it the SAME source is unanswerable.
-    /// Asserting only one half would pass against a predicate stuck on either
-    /// constant.
-    /// </summary>
-    [Fact]
-    public void BooleanClosureUndetermined_SeparatesAResolvedAliasFromAnUnresolvedOne()
-    {
-        var lib = TrulicParser.Parse("module Det.Lib\n\ntype Flag: Boolean\n");
-        var app = TrulicParser.Parse(
-            "module Det.App\n\nimport Det.Lib { Flag }\n\n"
-            + "pure F(n: Flag, p: Boolean): Integer {\n"
-            + "  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n");
-
-        var withLib = FindMatches(UfcsRewriter.RewriteModule(app, allModules: [lib, app])
-            .Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-        Assert.True(withLib.SubjectIsBoolean);
-        Assert.False(MatchArmSubsumption.BooleanClosureUndetermined(withLib));
-
-        var withoutLib = FindMatches(UfcsRewriter.RewriteModule(app, allModules: [app])
-            .Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-        Assert.False(withoutLib.SubjectIsBoolean);
-        Assert.True(MatchArmSubsumption.BooleanClosureUndetermined(withoutLib));
-    }
-
-    [Theory]
-    // An untyped subject only makes the arm set unanswerable where the Boolean
-    // pair would have MOVED the boundary. An unguarded wildcard closes the
-    // match whatever the subject is...
-    [InlineData("true => 1\n_ => 2\nfalse => 3", false)]
-    // ...as does having no Boolean pair to close with: half a domain, a guarded
-    // half, or no Boolean literals at all leave the boundary where it was.
-    [InlineData("true => 1\n_ when p => 2", false)]
-    [InlineData("true => 1\nfalse when p => 2", false)]
-    [InlineData("1 => 1\n2 => 2", false)]
-    // Only the shape whose boundary the typing decides is undetermined.
-    [InlineData("true => 1\nfalse => 2\n_ when p => 3", true)]
-    public void BooleanClosureUndetermined_OnlyWhereTheTypingMovesTheBoundary(
-        string arms, bool expected)
-    {
-        // `Marker` is declared nowhere in the set, so the rewrite cannot type
-        // the subject and `SubjectIsBoolean` stays false for every row.
-        var source = "module Det.Untyped\n\nimport Det.Absent { Marker }\n\n"
-            + "pure F(n: Marker, p: Boolean): Integer {\n"
-            + "  return match n {\n" + arms + "\n};\n}\n";
-        var match = RewrittenMatch(source);
-        Assert.False(match.SubjectIsBoolean);
-        Assert.Equal(expected, MatchArmSubsumption.BooleanClosureUndetermined(match));
-    }
-
-    /// <summary>
-    /// The function-level lift, and the reason it is worth having: the SAME
-    /// unresolved subject makes one function unanswerable and leaves its
-    /// neighbour — which never asks the question — fully determined. A
-    /// module-wide predicate cannot express that difference.
-    /// </summary>
-    [Fact]
-    public void RequiredTracesAreDetermined_IsPerFunction_NotPerModule()
-    {
-        var module = UfcsRewriter.RewriteModule(TrulicParser.Parse(
-            "module Det.Mixed\n\nimport Det.Absent { Marker }\n\n"
-            + "pure Asks(n: Marker, p: Boolean, q: Boolean): Integer {\n"
-            + "  return match n {\n    true => 1\n    false => 2\n    _ when p && q => 3\n  };\n}\n"
-            + "pure DoesNot(k: Integer): Integer {\n"
-            + "  if (k > 10) { return 2; }\n  return 1;\n}\n"));
-
-        FunctionDecl Function(string name) => module.Declarations.OfType<FunctionDecl>()
-            .Single(f => string.Equals(f.Name, name, StringComparison.Ordinal));
-
-        Assert.False(ComplexityAnalyzer.RequiredTracesAreDetermined(Function("Asks")));
-        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(Function("DoesNot")));
-    }
-
-    /// <summary>
-    /// A body with no <c>match</c> at all is always determined — nothing in the
-    /// TCC walk other than the Boolean closer depends on a resolved type, so a
-    /// partial module set must not cost these functions their check.
-    /// </summary>
-    [Fact]
-    public void RequiredTracesAreDetermined_IsTrueForABodyWithNoMatch()
-    {
-        var module = UfcsRewriter.RewriteModule(TrulicParser.Parse(
-            "module Det.NoMatch\n\nimport Det.Absent { Marker }\n\n"
-            + "pure Rank(k: Integer): Integer {\n"
-            + "  if (k > 100) { return 4; }\n  if (k > 50) { return 3; }\n"
-            + "  if (k > 25) { return 2; }\n  if (k > 0) { return 1; }\n  return 0;\n}\n"));
-        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(
-            module.Declarations.OfType<FunctionDecl>().Single()));
     }
 }

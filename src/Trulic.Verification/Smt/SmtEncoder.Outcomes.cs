@@ -24,7 +24,18 @@ internal sealed partial class SmtEncoder
         int Row,
         IReadOnlyList<(BoolExpr Term, IReadOnlyList<int> Lines)> Path,
         IReadOnlyList<OutcomeFact> Facts,
-        OutcomeKey? Parent);
+        OutcomeKey? Parent)
+    {
+        /// <summary>
+        /// That the <c>+ - *</c> the call evaluated before the outcome (its
+        /// checks, and the body up to it) stayed in its runtime range, each
+        /// under its own path guard: an input it overflows on throws before
+        /// the outcome. The row suggestion asks for inputs that keep them
+        /// (Copilot r4441051952); the other questions read the path as the
+        /// proof does, which proves overflow apart.
+        /// </summary>
+        public IReadOnlyList<BoolExpr> InRange { get; init; } = [];
+    }
 
     /// <summary>
     /// One fact the code before an outcome establishes, with what states it:
@@ -50,7 +61,13 @@ internal sealed partial class SmtEncoder
         IReadOnlyList<BoolExpr> Domain,
         IReadOnlyList<(BoolExpr Term, string TypeName)> Aliases,
         IReadOnlyList<IReadOnlyList<(BoolExpr Term, int Line)>?> RowChecks,
-        IReadOnlyList<OutcomeReach> Outcomes);
+        IReadOnlyList<OutcomeReach> Outcomes)
+    {
+        /// <summary>Each input the question ranges over, by name, as the
+        /// constant a model gives a value: the row suggestion reads them
+        /// (#1276 Q2).</summary>
+        public IReadOnlyList<(string Name, Expr Constant)> Inputs { get; init; } = [];
+    }
 
     /// <summary>
     /// Encodes the function's body once per call and records, for every
@@ -74,6 +91,7 @@ internal sealed partial class SmtEncoder
         var env = new Environment();
         var domain = new List<BoolExpr>();
         var aliases = new List<(BoolExpr, string)>();
+        var constants = new List<(string, Expr)>();
         try
         {
             var inputs = new List<(string Name, TypeRef Type)>();
@@ -89,6 +107,7 @@ internal sealed partial class SmtEncoder
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));
+                constants.Add((name, z3Const));
                 var width = BindIntoSlot(z3Const, type, name);
                 SeedInputBaseType(z3Const, type);
                 AddInputWidthBound(z3Const, width);
@@ -219,7 +238,16 @@ internal sealed partial class SmtEncoder
                             _rejectionArmLines![i].Callee,
                             _rejectionArmLines[i].Line,
                             IsRejection: true));
-                    outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null));
+                    // A Decimal result's exactness is no overflow, and is
+                    // never assumed (SmtExprEncoder.InRange).
+                    var inRange = _exprEncoder.OverflowObligations
+                        .Where(o => !o.Scale)
+                        .Select(_exprEncoder.InRange)
+                        .ToList();
+                    outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null)
+                    {
+                        InRange = inRange,
+                    });
                     open.Add((key, depth));
                 };
                 EncodeFunctionBody(Function, callEnv);
@@ -244,7 +272,7 @@ internal sealed partial class SmtEncoder
         var recordAxioms = _exprEncoder.RecordAxioms.Select(r => r.Term.Id).ToHashSet();
         domain.AddRange(_exprEncoder.DomainAxioms.Where(term => !recordAxioms.Contains(term.Id)));
         aliases.AddRange(_exprEncoder.RecordAxioms);
-        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes);
+        return new OutcomeEncoding(domain, aliases, rowChecks, outcomes) { Inputs = constants };
     }
 
     /// <summary>
@@ -333,6 +361,12 @@ internal sealed partial class SmtEncoder
         var rounded = _exprEncoder.Roundings.Select(r => r.Rounded.Id).ToHashSet();
         return Mentions(term, rounded, new HashSet<uint>());
     }
+
+    /// <summary>That <paramref name="subject"/>, a value of
+    /// <paramref name="union"/>, is its variant <paramref name="variant"/>:
+    /// the recogniser a match arm reads.</summary>
+    internal BoolExpr Recognises(Expr subject, string union, string variant) =>
+        (BoolExpr)_ctx.MkApp(_exprEncoder.RecogniserFor(subject, union, variant), subject);
 
     /// <summary>Whether <paramref name="axiom"/> states only what a rounded
     /// value is (<see cref="SmtExprEncoder.StatesRoundingOnly"/>).</summary>

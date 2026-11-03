@@ -1494,7 +1494,7 @@ public class CSharpEmitterTests
             pure Caller(x: Integer): Integer { return Helper(x); }
             """);
 
-        Assert.Contains("return Helper(x)", output);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, Helper(x))", output);
         Assert.DoesNotContain("LocalFunctions.Helper", output);
     }
 }

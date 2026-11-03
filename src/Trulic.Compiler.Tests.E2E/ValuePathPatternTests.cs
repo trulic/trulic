@@ -277,23 +277,25 @@ public sealed class ValuePathPatternTests : IDisposable
     /// a subject spelled like its union less the case (a value name starts
     /// lowercase, #1241 D16, so the Color Color spelling is no value), a
     /// literal, a comparison and a payload pattern. No diagnostic at any
-    /// severity, and every row verifies.
+    /// severity, and every row verifies. <paramref name="miss"/> is an input
+    /// the pattern does not match, so the fallback arm has its row (#302).
     /// </summary>
     [Theory]
-    [InlineData("s: Status", "Status.Draft", "Status.Draft")]
-    [InlineData("s: Status", "Draft", "Status.Draft")]
-    [InlineData("status: Status", "Status.Draft", "Status.Draft")]
-    [InlineData("s: Integer", "3", "3")]
-    [InlineData("s: Integer", "(> 2)", "3")]
-    [InlineData("s: Wrap", "W(3)", "Wrap.W(3)")]
-    [InlineData("s: Wrap", "Wrap.W(3)", "Wrap.W(3)")]
-    public void APatternTheHostLowers_StaysSilentAndRuns(string parameter, string pattern, string input)
+    [InlineData("s: Status", "Status.Draft", "Status.Draft", "Status.Ready(1)")]
+    [InlineData("s: Status", "Draft", "Status.Draft", "Status.Ready(1)")]
+    [InlineData("status: Status", "Status.Draft", "Status.Draft", "Status.Ready(1)")]
+    [InlineData("s: Integer", "3", "3", "0")]
+    [InlineData("s: Integer", "(> 2)", "3", "0")]
+    [InlineData("s: Wrap", "W(3)", "Wrap.W(3)", "Wrap.W(4)")]
+    [InlineData("s: Wrap", "Wrap.W(3)", "Wrap.W(3)", "Wrap.W(4)")]
+    public void APatternTheHostLowers_StaysSilentAndRuns(string parameter, string pattern, string input, string miss)
     {
         var subject = parameter.Split(':')[0];
         AssertRuns(("M.trulic", Header + $$"""
             pure F({{parameter}}): Integer
               verify "matches" {
                 ({{input}}) == 1
+                ({{miss}}) == 0
               }
             {
               return match {{subject}} {
@@ -346,6 +348,7 @@ public sealed class ValuePathPatternTests : IDisposable
                 pure F(p: Phase): Integer
                   verify "matches" {
                     (Phase.Open) == 1
+                    (Phase.Closed) == 0
                   }
                 {
                   return match p {
@@ -357,24 +360,26 @@ public sealed class ValuePathPatternTests : IDisposable
     }
 
     /// <summary>A variant of each built-in union over its own union, from the
-    /// variant-domain owner, so a built-in union added there is crossed here.</summary>
-    public static TheoryData<string, string> BuiltInUnionVariants()
+    /// variant-domain owner, so a built-in union added there is crossed here.
+    /// The second variant is the row the fallback arm owes (#302).</summary>
+    public static TheoryData<string, string, string> BuiltInUnionVariants()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string>();
         foreach (var domain in VariantDomains.BuiltInUnionDomains)
-            data.Add(domain.Name, domain.EffectiveVariants[0].Name);
+            data.Add(domain.Name, domain.EffectiveVariants[0].Name, domain.EffectiveVariants[1].Name);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(BuiltInUnionVariants))]
-    public void AVariantOfABuiltInUnion_StaysSilentAndRuns(string union, string variant)
+    public void AVariantOfABuiltInUnion_StaysSilentAndRuns(string union, string variant, string other)
     {
         var path = $"{union}.{variant}";
         AssertRuns(("M.trulic", Header + $$"""
             pure F(s: {{union}}): Integer
               verify "matches" {
                 ({{path}}) == 1
+                ({{union}}.{{other}}) == 0
               }
             {
               return match s {

@@ -32,10 +32,51 @@ public static class DiagnosticsPublisher
                 Code = d.Code,
                 Source = "trulic",
                 Message = d.Message,
+                // The row a TRULIC3005 suggests, for the quick fix to read
+                // (review N7): the client sends a diagnostic's data back
+                // with the code-action request.
+                Data = d.SuggestedRow is { } row ? RowData(row) : null,
             });
         }
 
         return result;
+    }
+
+    /// <summary>The key of the suggested row's function in a diagnostic's data.</summary>
+    public const string RowDataFunction = "function";
+
+    /// <summary>The key of the suggested row in a diagnostic's data.</summary>
+    public const string RowDataRow = "row";
+
+    /// <summary>The key of the hash the row was named under, as 16 lowercase
+    /// hex digits (Copilot r4441051896).</summary>
+    public const string RowDataHash = "hash";
+
+    private static Newtonsoft.Json.Linq.JObject RowData(SuggestedVerifyRow row)
+    {
+        var data = new Newtonsoft.Json.Linq.JObject { [RowDataFunction] = row.Function, [RowDataRow] = row.Row };
+        if (row.Hash is { } hash)
+            data[RowDataHash] = hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+        return data;
+    }
+
+    /// <summary>The function, the row and the hash it was named under that
+    /// a TRULIC3005's data carries, or null when it carries no row. A hash
+    /// that is missing or not 16 hex digits is null.</summary>
+    public static (string Function, string Row, ulong? Hash)? SuggestedRowOf(LspDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        if (diagnostic.Data is not Newtonsoft.Json.Linq.JObject data
+            || data[RowDataFunction]?.Type != Newtonsoft.Json.Linq.JTokenType.String
+            || data[RowDataRow]?.Type != Newtonsoft.Json.Linq.JTokenType.String)
+            return null;
+        ulong? hash = data[RowDataHash]?.Type == Newtonsoft.Json.Linq.JTokenType.String
+            && ((string)data[RowDataHash]!).Length == 16
+            && ulong.TryParse((string)data[RowDataHash]!, System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+        return ((string)data[RowDataFunction]!, (string)data[RowDataRow]!, hash);
     }
 
     /// <summary>

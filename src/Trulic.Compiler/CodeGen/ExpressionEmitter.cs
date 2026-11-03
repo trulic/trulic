@@ -77,11 +77,12 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Registers a match's decision point with the branch-table collector —
     /// shared by the statement and expression lowerings so both report the
-    /// same (branchId → arm span) shape for coverage.
+    /// same (branchId → arm body span) shape for coverage. The span is the
+    /// body's: the pattern and guard run whenever the match tries the arm.
     /// </summary>
     private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Match, match.Location,
-            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
+            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Body.Location, a.Arm.Body.End))]));
 
     /// <summary>
     /// The match arms actually emitted, dropping statically-unreachable ones so
@@ -192,15 +193,13 @@ public static partial class ExpressionEmitter
     /// Emits a match-arm <c>when</c> guard, instrumented so its outcome is
     /// part of the trace fingerprint (#403). A guard is its own decision
     /// point: it gets one branch id, and every leaf of its
-    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands TCC counts — reports
+    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands CC counts — reports
     /// an outcome (<c>2i</c> false / <c>2i+1</c> true for leaf <c>i</c>)
     /// through <c>VerificationContext.RecordGuard</c>, which returns the leaf
     /// value unchanged so short-circuiting is untouched.
     /// <para>
-    /// Recording the guard is what keeps the TCC-derived distinct-trace
-    /// obligation satisfiable: TCC charges the guard and each of its
-    /// short-circuit operators, so a guarded match must contribute
-    /// fingerprints per (arm index × guard outcome path), not one per arm.
+    /// Each side of each leaf is an outcome a verify row owes (TRULIC3005,
+    /// #302), so the guard is recorded per leaf, not once per arm.
     /// Because a guard is evaluated while probing an arm the row may not
     /// take, its site is gated by the enclosing decision chain rather than by
     /// the arm — see <c>TrulicCoverage</c>.
@@ -231,8 +230,8 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// The operands of a guard's top-level <c>&amp;&amp;</c>/<c>||</c> spine,
     /// in evaluation order. Exactly the leaves
-    /// <c>ComplexityAnalyzer.CountBranchingInCondition</c> stops at, so the
-    /// recorded outcome paths and the TCC charge are derived from one
+    /// <c>CyclomaticComplexity.CountBranchingInCondition</c> stops at, so the
+    /// recorded outcome paths and the CC charge are derived from one
     /// decomposition — a boolean operator under a <c>!</c> or inside a call
     /// argument is a leaf to both.
     /// </summary>
@@ -5685,7 +5684,7 @@ public static partial class ExpressionEmitter
         _ => false,
     };
 
-    private static bool BlockAlwaysExits(Block block)
+    internal static bool BlockAlwaysExits(Block block)
     {
         // A statement-shaped match as the trailing expression is emitted
         // inline by EmitBlock — its arms drive control flow directly, and
@@ -6498,7 +6497,7 @@ public static partial class ExpressionEmitter
         if (_emitBranchTracking)
         {
             BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, BranchSiteKind.Table, table.Location,
-                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Location, row.End))]));
+                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Result.Location, row.Result.End))]));
         }
         var inputs = table.InputVars.Select(Emit).ToList();
         var sb = new StringBuilder();

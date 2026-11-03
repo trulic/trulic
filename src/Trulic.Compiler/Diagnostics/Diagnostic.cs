@@ -9,6 +9,19 @@ public enum DiagnosticSeverity
     Info
 }
 
+/// <summary>A suggested verify row: the function's simple name and the row
+/// as written, <c>(-1000) == ___</c>.</summary>
+public sealed record SuggestedVerifyRow(string Function, string Row)
+{
+    /// <summary>
+    /// The hash of the text the row was named for, when the editor named it:
+    /// the function's dead-outcome entry hash, which covers its code, what it
+    /// calls, and its rows. The quick fix inserts the row only while the
+    /// workspace has that hash (Copilot r4441051896).
+    /// </summary>
+    public ulong? Hash { get; init; }
+}
+
 public record Diagnostic(
     string Code,
     string Message,
@@ -48,6 +61,14 @@ public record Diagnostic(
     /// Structured counterpart of <see cref="Expected"/>.
     /// </summary>
     public string? Found { get; init; }
+
+    /// <summary>
+    /// The verify row an untaken outcome's diagnostic (TRULIC3005) suggests,
+    /// and the function it goes on, when one was found (#1276 Q2): what
+    /// <c>trulic compile fix</c> and the editor's quick fix insert, carried
+    /// beside <see cref="Message"/> so neither reads it back out of the text.
+    /// </summary>
+    public SuggestedVerifyRow? SuggestedRow { get; init; }
 
     public override string ToString() =>
         $"{Severity} {Code} ({Location.Line},{Location.Column}): {Message}";

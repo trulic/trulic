@@ -132,7 +132,7 @@ public class FunctionEmitterTests
         // share the same bag without changing this declaration.
         Assert.Contains("global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Final return wraps result + intents into the outcome record.
-        Assert.Contains("return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>>(__call, __stage, __line, new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents));", code);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class FunctionEmitterTests
 
         Assert.Contains("Guid OrderId", code);
         Assert.Contains("long ItemCount", code);
-        Assert.Contains("return ItemCount;", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ItemCount);", code);
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public class FunctionEmitterTests
 
         Assert.Contains("string @event", code);
         Assert.Contains("var @lock = @event;", code);
-        Assert.Contains("return @lock;", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, @lock);", code);
     }
 
     [Fact]
@@ -289,7 +289,8 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("return x;", code);
+        // Every function with a body records its call (#1278 D, #1281).
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, x);", code);
     }
 
     [Fact]
@@ -309,7 +310,7 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("return global::Trulic.Runtime.Result.Error<long, CalcError>(", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<long, CalcError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<long, CalcError>(", code);
     }
 
     [Fact]
@@ -732,7 +733,7 @@ public class FunctionEmitterTests
         // the guard must produce that exact shape — crucially WITHOUT
         // smuggling the intents bag onto the rejection path. Rejections
         // are intent-free by design.
-        Assert.Contains("return global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, E>(E.Bad);", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, E>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, E>(E.Bad));", code);
         Assert.DoesNotContain(", __intents)", code.Substring(code.IndexOf("if (!", StringComparison.Ordinal), code.IndexOf("__Inner", StringComparison.Ordinal) - code.IndexOf("if (!", StringComparison.Ordinal)));
     }
 

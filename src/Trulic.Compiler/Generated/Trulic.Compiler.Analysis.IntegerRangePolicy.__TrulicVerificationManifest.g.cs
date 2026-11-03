@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, false);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"), global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, false));
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Accepted;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, true);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"), global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, true));
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.DeadBoundary;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, false);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"), global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, false));
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, true);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"), global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, true));
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

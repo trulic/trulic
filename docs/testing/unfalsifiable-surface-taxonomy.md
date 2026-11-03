@@ -99,6 +99,17 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+Direct literals cannot expose redaction gaps under printable wrappers.
+`DocSurfacingAndRedactionTests` and `CallerRowsTests` pin composite rows and their caller quotes.
+The redacting-field census derives its population from field-bearing AST types, including metadata and rejection fields.
+A verify block on a dedicated line cannot expose deletion of a shared header or body;
+`SuggestedRowQuickFixTests` covers shared lines and out-of-span trivia.
+`OutcomeObligationTests.AnOwnFunctionInput_SelectsTheOuterCall_AsTheSubject` distinguishes a nested input call from the row's outer subject.
+
+Fast real-driver runs do not deterministically exercise reversed completion order.
+`ClosedRerunTests` gates injected drivers to hold the older closed-target refresh until the newer refresh finishes.
+`CallerRowGatingTests.AnEditOfTheCallee_AfterTheCallerClosed_RunsTheCallersRowsAgain` normalizes fixture newlines before its asserted source edit.
+
 A case-insensitive filesystem cannot create sibling folders whose names differ
 only by case. `ModuleNamesFolderModeTests.FolderMode_SiblingFolderCollisions_FollowTheFilesystem`
 checks whether the fixture creates distinct folders and also covers hyphen versus
@@ -134,8 +145,9 @@ direct type and type-keyed pair carriers with same-named nested types under
 different declaring types. The reader preserves their complete declaring paths.
 
 A lock-step equality between two walks passes when both walks skip the same
-subtree. `BranchSitesTests.Site_Count_Aligns_With_ComputeTCC` held while neither
-walk entered a lambda body (#659). It now also pins the exact TCC of a lambda
+subtree. `BranchSitesTests.Site_Count_Aligns_With_CyclomaticComplexity` held while
+neither walk entered a lambda body (#659). It now also pins the exact cyclomatic
+complexity of a lambda
 fixture, so one side of the comparison has an independent source, and
 `LambdaBodyBranchCountTests` compares each lambda fixture with its twin outside
 the lambda.

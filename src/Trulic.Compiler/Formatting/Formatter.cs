@@ -113,6 +113,27 @@ public static class Formatter
         return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
     }
 
+    /// <summary>A match arm as one line of canonical source
+    /// (<c>&gt;= 0 =&gt; "small"</c>); a block body reads <c>{ … }</c>.</summary>
+    public static string FormatMatchArm(Ast.MatchArm arm) => FormatLine(builder => builder.BuildArmLine(arm));
+
+    /// <summary>A table row as one line of canonical source.</summary>
+    public static string FormatTableRow(Ast.TableRow row) => FormatLine(builder => builder.BuildTableRow(row));
+
+    /// <summary>A verify row as one line of canonical source
+    /// (<c>(3) == 30</c>); a transition's row with <paramref name="function"/>
+    /// false.</summary>
+    public static string FormatVerifyRow(Ast.VerifyAssertion row, bool function = true) =>
+        FormatLine(builder => builder.BuildRowLine(row, function));
+
+    private static string FormatLine(System.Func<DocBuilder, Doc> build)
+    {
+        var cursor = new TriviaCursor(System.Array.Empty<TriviaToken>(), System.Array.Empty<Token>());
+        var doc = build(new DocBuilder(cursor));
+        var options = FormattingOptions.Default with { LineWidth = int.MaxValue / 2 };
+        return DocPrinter.Print(doc, options).Replace("\r\n", "\n").TrimEnd('\n');
+    }
+
     /// <summary>
     /// The line ending to emit: the source's first line terminator (<c>\r\n</c>
     /// or <c>\n</c>), defaulting to <c>\n</c> for a file with no newline.

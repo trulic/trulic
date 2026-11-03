@@ -357,10 +357,10 @@ public class LiveVerificationEndToEndTests
         await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
         await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
 
-        // Premise: with both documents open, the shortfall is on the wire.
-        Assert.Contains(
-            TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri),
-            d => d.Code == "TRULIC3005");
+        // Premise: with both documents open, the shortfall is on the wire,
+        // once the dead-outcome entry that runs the rows has answered.
+        await WaitUntilAsync(() => TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri)
+            .Any(d => d.Code == "TRULIC3005"));
 
         // Close B's tab exactly as the DidClose handler does: the workspace
         // reverts to the disk-backed parse (B stays in the parsed set), the
@@ -443,7 +443,7 @@ public class LiveVerificationEndToEndTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.True(condition(), "Timed out waiting for live verification.");

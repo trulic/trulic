@@ -405,7 +405,7 @@ public static class TrulicLanguageServer
     /// workspace's parse / semantic diagnostics plus everything the live
     /// verification coordinator owns — verify-result projections
     /// (<see cref="VerifyDiagnosticsConverter"/>), the post-execution
-    /// TRULIC3005 distinct-trace check, and tool-internal discharge failures
+    /// TRULIC3005 outcome obligation, and tool-internal discharge failures
     /// (TRULIC0001 / TRULIC8xxx). Pure (no LSP facade) so the edit→publish wire
     /// can be asserted directly in a test rather than only the converter in
     /// isolation.
@@ -431,7 +431,7 @@ public static class TrulicLanguageServer
             var verifyDiags = VerifyDiagnosticsConverter.Convert(
                 coordinator.States.SnapshotForFile(uri));
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(verifyDiags)));
-            // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
+            // Post-execution diagnostics (TRULIC3005, the untaken outcomes)
             // that the workspace's static analysis doesn't produce. The
             // resolution closure is the WORKSPACE's parsed file set, not the
             // coordinator's open-document mirror: the mirror drops a file on
@@ -1672,6 +1672,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(SuggestedRowActions(uri, module, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -1975,6 +1976,101 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit { Changes = changes },
             });
+        }
+    }
+
+    /// <summary>
+    /// "Add verify row": the quick fix on an untaken outcome, TRULIC3005,
+    /// whose data carries a suggested row (#1276 Q2, review N7). It inserts what
+    /// <c>trulic compile fix</c> inserts, by the same
+    /// <see cref="Trulic.Verification.RowSuggestion.Plan"/>: Z3's inputs and
+    /// <c>___</c>, the expected value the author states. It is offered only
+    /// while the workspace's text has the hash the row was named under (the
+    /// function's dead-outcome entry hash, which the diagnostic's data
+    /// carries), as the dead-outcome fix checks its finding's: a request can
+    /// carry a diagnostic published for older text (Copilot r4441051896). A block whose closing
+    /// brace shares a line is planned on the formatted text, which
+    /// <c>compile fix</c> writes too (review N16), so the edit replaces the
+    /// lines from the first that formatting and the row change to the last
+    /// (review N23). The edit is a document change at the version it was
+    /// planned for, so a client refuses it after a keystroke, and a response
+    /// offers one such fix: a second, planned on the same text, would not
+    /// compose with the first. A project that lowers TRULIC3005 gets no row,
+    /// as <c>trulic compile fix</c> adds none.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> SuggestedRowActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null || !Trulic.Verification.RowSuggestion.Inserts(_workspace.ProjectConfig))
+            yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        var version = _workspace.GetDocumentVersion(uri);
+        // Hashed once per request, as the dead-outcome fix does (N26).
+        var currentHash = CurrentDeadOutcomeHashes(uri);
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.UntakenOutcome) continue;
+            if (Handlers.DiagnosticsPublisher.SuggestedRowOf(diagnostic) is not var (name, row, hash)
+                || hash is null
+                || currentHash($"{module.Name}.{name}") != hash)
+                continue;
+            // By name, as the rule names its function: a name declared twice
+            // is neither one.
+            if (Trulic.Verification.RowSuggestion.PlanOne(source, module, name, [row], _workspace.ProjectConfig?.Formatting)
+                is not var (planned, insertion, formatted))
+                continue;
+            TextEdit textEdit;
+            if (formatted)
+            {
+                var originalFunction = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
+                var originalBlock = originalFunction.VerifyBlocks.Count > 0 ? originalFunction.VerifyBlocks[0] : null;
+                var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
+                var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
+                var updatedBlock = parsed.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
+                    .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
+                lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
+                lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
+                var start = originalBlock?.Location ?? originalFunction.Body!.Location;
+                var end = originalBlock?.End ?? start;
+                textEdit = new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                        start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
+                    NewText = string.Join("\n", lines) + (originalBlock is null ? "\n" : ""),
+                };
+            }
+            else
+            {
+                var (line, character) = LspPositionConverter.ToLsp(insertion.At.Line, insertion.At.Column);
+                textEdit = new TextEdit
+                {
+                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
+                    NewText = insertion.Text,
+                };
+            }
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Add verify row `{row}` to {name}",
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                    {
+                        TextDocument = new OptionalVersionedTextDocumentIdentifier
+                        {
+                            Uri = DocumentUri.From(uri),
+                            Version = version,
+                        },
+                        Edits = new TextEditContainer(textEdit),
+                    })),
+                },
+            });
+            // One per response (review N23): each is planned on this text.
+            yield break;
         }
     }
 

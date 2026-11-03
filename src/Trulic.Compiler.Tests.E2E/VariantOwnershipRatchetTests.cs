@@ -91,6 +91,11 @@ public class VariantOwnershipRatchetTests
                 (1, "raw is right: whether the union that owns a transitions block lists a type as a case "
                     + "decides how a row's expected state is written (#744 with #1241, D8), a HOST question; "
                     + "no variant is resolved"),
+            ["src/Trulic.Verification/Coverage/CallerRows.cs"] =
+                (1, "raw is right: a doc page quotes a caller's rejection by the error type of the callee's "
+                    + "`rejects` clause that DECLARES the kind (#1278 D, PR 3 decision 6), the name the "
+                    + "author wrote, bound in the caller's module (its own, then its imports; review N13); "
+                    + "an injected variant has no declaring clause to name"),
         };
 
     /// <summary>
@@ -131,6 +136,9 @@ public class VariantOwnershipRatchetTests
                 (5, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
+            ["src/Trulic.Compiler/CodeGen/DocTaggedFields.cs"] =
+                (2, "raw is right: documentation redacts tags on author-declared union and error payload fields; "
+                    + "injected variants declare no tagged source fields"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
@@ -190,6 +198,9 @@ public class VariantOwnershipRatchetTests
                 (10, "raw is right: rename rewrites author-written occurrences only — injected variants have no "
                     + "source spans to rename, so the declared set is exactly the rename domain; two sites read "
                     + "an enum's declared members the same way (#353)"),
+            ["src/Trulic.Verification/Coverage/CallerRows.cs"] =
+                (1, "raw is right: a doc page quotes a caller's rejection qualified by the error type that "
+                    + "declares the kind (#1278 D), the name the author wrote"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
                 (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
                     + "the contract; enumerating injected variants (Unexpected, never produced by "
@@ -246,7 +257,7 @@ public class VariantOwnershipRatchetTests
     /// </summary>
     private static readonly string[] GeneratedVocabularyContainers =
     [
-        "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
+        "LspSymbolKind", "LspCompletionKind", "HappyPathObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
         "ScalarClass", "LiteralPatternFit", "LiteralRemedy", "CaseFit",
     ];

@@ -27,6 +27,15 @@ internal sealed partial class DocBuilder
     /// </summary>
     public Doc BuildExpr(AstNode expr) => Expr(expr);
 
+    /// <summary>A match arm on one line: its pattern, guard and an expression
+    /// body, or <c>{ … }</c> for a block body.</summary>
+    public Doc BuildArmLine(MatchArm arm)
+    {
+        var guard = arm.Guard is null ? Doc.Nil : Doc.Concat(T(" when "), Expr(arm.Guard));
+        var body = arm.Body is Block ? T(" { … }") : Doc.Concat(T(" "), BuildStatement(arm.Body, semicolon: false));
+        return Doc.Concat(BuildPattern(arm.Pattern), guard, T(" =>"), body);
+    }
+
     private static Doc T(string s) => Doc.Text(s);
     private static bool IsBlankEntry(Doc d) => ReferenceEquals(d, Doc.Nil);
 

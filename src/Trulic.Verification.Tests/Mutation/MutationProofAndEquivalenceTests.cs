@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis.Mutation;
@@ -32,6 +33,15 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     private MutationBaseline Baseline(params string[] sources) => Baseline(null, sources);
+
+    /// <summary>A project with TRULIC3005 off, so a variant no row reaches is
+    /// generated (#302 leaves out the ones inside a named outcome).</summary>
+    private static readonly Trulic.Compiler.Config.TrulicProjectConfig UntakenOutcomesOff = new(
+        new Dictionary<string, string>(),
+        new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>
+        {
+            ["TRULIC3005"] = Trulic.Compiler.Config.ConfigSeverityOverride.None,
+        });
 
     private MutationBaseline Baseline(Trulic.Compiler.Config.TrulicProjectConfig? config, params string[] sources)
     {
@@ -300,7 +310,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     [Fact]
     public void Equivalence_ZeroCoverageVariant_StillRunsTheDefaultCheck()
     {
-        var baseline = Baseline("""
+        var baseline = Baseline(UntakenOutcomesOff, """
             module Probe.MutationUncoveredEquivalent
 
             pure Normalize(n: Integer): Integer
@@ -1325,6 +1335,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             pure Pick(n: Integer): Integer
               verify "positive" {
                 (1) == 1
+                (0) == 0
               }
             {
               if (n > 0) { return 1; }

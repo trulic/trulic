@@ -659,7 +659,7 @@ public class DocumentationMarkdownEmitterTests
             string.Join("\n",
                 "### `pure Both(i: Integer, d: Integer): WireId`",
                 "",
-                "**Obligations:** Happy paths 1/1 · Rejections 2/2",
+                "**Obligations:** Rejections 2/2",
                 "",
                 "**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`",
                 "",

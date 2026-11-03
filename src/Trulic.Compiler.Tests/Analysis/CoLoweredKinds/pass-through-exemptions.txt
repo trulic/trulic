@@ -16,7 +16,6 @@ BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr 
 BytesConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an arm-body wrapper holds no pattern
 BytesConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an if holds no pattern
 BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
-ComplexityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match is a decision point and an arm-body wrapper is not; the counting walk enters it through EvaluatedChildren
 EntityIdentityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reached only inside ModuleAnalysis.Build, which the binder needs; the rule reads binder names, never an operator
 ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an if branch parses as an expression, never a block, so only a match arm can hold a non-expression body
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body

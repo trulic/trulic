@@ -100,24 +100,11 @@ public static class DiagnosticCodes
     public const string DeadContractMember = "TRULIC3003";
     public const string ClosedRejectionSetViolation = "TRULIC3004";
     /// <summary>
-    /// Fires when the analyzer's count-based precondition for distinct-trace
-    /// coverage is not met (verify-row count &lt; <c>RequiredDistinctTraces</c>),
-    /// or when the runtime observes <c>distinct(traceHashes) &lt; required</c>
-    /// after executing verifies. Renamed from <c>InsufficientHappyPathVerification</c>
-    /// per the 2026-05-27 grilling on #42 — the semantic shifted from
-    /// counting verify rows to counting distinct execution-trace
-    /// fingerprints, but the diagnostic slot is reused.
-    /// <para>
-    /// Discharging the obligation needs the body to actually record that many
-    /// fingerprints, so every construct TCC charges should be recorded — which
-    /// is why match guards record their short-circuit outcome path (#403)
-    /// rather than relying on the arm index alone.
-    /// <c>BranchSites.AchievableDistinctTraces</c> models that count and the
-    /// runtime message quotes it as a hint when the requirement exceeds it;
-    /// the model is not a bound, so it never turns into a verdict.
-    /// </para>
+    /// An outcome of a recorded decision that no <c>Verified</c> row takes,
+    /// no proven claim reaches and no sampled claim ran (#302): one per
+    /// untaken outcome, at its line (<c>OutcomeObligationRule</c>).
     /// </summary>
-    public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
+    public const string UntakenOutcome = "TRULIC3005";
 
     // v0.2 — Property-based verification: `verify … forall` claims (#200, #268, #922)
     /// <summary>

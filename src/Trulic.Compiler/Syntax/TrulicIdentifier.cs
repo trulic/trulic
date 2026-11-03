@@ -21,6 +21,15 @@ namespace Trulic.Compiler.Syntax;
 public static class TrulicIdentifier
 {
     /// <summary>
+    /// The blank a suggested verify row holds as its expected value (#1276
+    /// Q2): <c>trulic compile fix</c> writes <c>(-1) == ___</c> for an outcome
+    /// no row takes, and the author states the value. It lexes as a name, so
+    /// the file still parses and formats, and analysis reports it
+    /// (TRULIC2002) until the author replaces it: the build stays red.
+    /// </summary>
+    public const string RowBlank = "___";
+
+    /// <summary>
     /// True for a Unicode combining mark (Mn/Mc), legal in identifier CONTINUE
     /// position — never in start position. This admits the decomposed spelling
     /// of an accented name so it scans as one word; the resulting value is then

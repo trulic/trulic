@@ -94,6 +94,161 @@ internal static class OutcomeReachability
         return dead;
     }
 
+    /// <summary>
+    /// One parameter's value in a model: as Z3 prints it, and what a row can
+    /// write of a value Z3 prints as an element of an opaque sort.
+    /// </summary>
+    /// <param name="Text">The value as Z3 prints it.</param>
+    /// <param name="Variant">For a union input, the payload-free variant
+    /// whose recogniser holds in the model; null when the input is no union,
+    /// or the variant carries a payload.</param>
+    /// <param name="ByEqualityOnly">For a String input, whether the question
+    /// reads it only by equality with other String inputs, or not at all:
+    /// then distinct elements are distinct strings and any letters that keep
+    /// the model's equalities reach the outcome
+    /// (<see cref="Mutation.EquivalenceWitness.ReadString"/>).</param>
+    internal sealed record ModelInput(string Text, string? Variant = null, bool ByEqualityOnly = false);
+
+    /// <summary>
+    /// For each of <paramref name="keys"/>, the value of each parameter
+    /// (<see cref="ModelInput"/>) of one call that passes
+    /// <paramref name="fn"/>'s checks and reaches the outcome: the inputs of
+    /// the row the suggestion writes (#1276 Q2), with no <c>+ - *</c> on the
+    /// way to the outcome overflowing, so the row reaches it rather than
+    /// throwing before it (Copilot r4441051952). A union input is asked to be
+    /// a payload-free variant first, as a number is asked to be small. An
+    /// outcome Z3 finds no such call for (unsatisfiable, undecided, or a
+    /// model that leans on the host's rounding) is left out, as is every
+    /// outcome when the body does not encode or the refusal predicate
+    /// declines it.
+    /// </summary>
+    internal static IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>> InputsReaching(
+        FunctionDecl fn,
+        ModuleDecl module,
+        ModuleAnalysis analysis,
+        ExternTaintAnalyzer? externTaint,
+        IReadOnlyList<OutcomeKey> keys)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        ArgumentNullException.ThrowIfNull(keys);
+        var found = new Dictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>>();
+        if (fn.Body is null || keys.Count == 0) return found;
+        if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return found;
+        using var encoder = new SmtEncoder(fn, module, analysis);
+        if (encoder.EncodeOutcomes(null) is not { } encoding) return found;
+        var parameters = fn.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var inputs = encoding.Inputs.Where(i => parameters.Contains(i.Name)).ToList();
+        if (inputs.Count != parameters.Count) return found;
+        var ctx = encoder.Context;
+        var unions = new Dictionary<string, (string Union, IReadOnlyList<EffectiveVariant> Variants)>(StringComparer.Ordinal);
+        var strings = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var param in fn.Params)
+        {
+            var baseType = analysis.BaseTypeName(param.Type);
+            if (analysis.EffectiveVariantsOf(baseType) is { Count: > 0 } variants)
+                unions[param.Name] = (baseType, variants);
+            else if (baseType == "String")
+                strings.Add(param.Name);
+        }
+        // A row reads best with small numbers and a variant it can name: Z3
+        // is asked for inputs within ±SmallInput, each union input a
+        // payload-free variant, first, and for any input when there are none.
+        var prefer = inputs
+            .Where(i => i.Constant is ArithExpr)
+            .Select(i => (ArithExpr)i.Constant)
+            .Select(x => x is IntExpr
+                ? ctx.MkAnd(ctx.MkLe(ctx.MkInt(-SmallInput), x), ctx.MkLe(x, ctx.MkInt(SmallInput)))
+                : ctx.MkAnd(ctx.MkLe(ctx.MkReal(-SmallInput), x), ctx.MkLe(x, ctx.MkReal(SmallInput))))
+            .Concat(inputs
+                .Where(i => unions.ContainsKey(i.Name) && unions[i.Name].Variants.Any(v => v.IsPayloadFree))
+                .Select(i => Or(ctx, unions[i.Name].Variants
+                    .Where(v => v.IsPayloadFree)
+                    .Select(v => encoder.Recognises(i.Constant, unions[i.Name].Union, v.Name)))))
+            .ToArray();
+        // The solver answers in another process, so every value read of the
+        // model is named before the question: each input, and the recogniser
+        // of each variant over each union input.
+        var recognisers = inputs
+            .Where(i => unions.ContainsKey(i.Name))
+            .ToDictionary(
+                i => i.Name,
+                i => unions[i.Name].Variants
+                    .Select(v => (v.Name, v.IsPayloadFree, Term: encoder.Recognises(i.Constant, unions[i.Name].Union, v.Name)))
+                    .ToList(),
+                StringComparer.Ordinal);
+        Expr[] reads = [.. inputs.Select(i => i.Constant), .. recognisers.Values.SelectMany(r => r.Select(v => (Expr)v.Term))];
+        BoolExpr[][] attempts = prefer.Length > 0 ? [prefer, []] : [[]];
+        foreach (var key in keys.Distinct())
+        {
+            if (!encoding.Outcomes.Any(o => o.Key == key && encoding.RowChecks[o.Row] is not null)) continue;
+            BoolExpr[] reach = [Reach(ctx, encoding, key, inRange: true)];
+            foreach (var assume in attempts)
+            {
+                var (solver, answer) = Ask(encoder, encoding, reach, reads, assume);
+                using var owned = solver;
+                if (answer is not { Status: Status.SATISFIABLE, Leans: false }) continue;
+                var model = solver.Model;
+                // The terms the question asserted: a String input that
+                // appears in them only as a side of an equality between
+                // String inputs is read by nothing but that equality.
+                var asserted = encoding.Domain
+                    .Concat(encoding.Aliases.Select(a => a.Term))
+                    .Concat(reach)
+                    .ToList();
+                found[key] = inputs.ToDictionary(
+                    i => i.Name,
+                    i => new ModelInput(
+                        model.Eval(i.Constant),
+                        recognisers.TryGetValue(i.Name, out var variants) ? VariantIn(model, variants) : null,
+                        strings.Contains(i.Name) && ReadByEqualityOnly(i.Constant, asserted, inputs)),
+                    StringComparer.Ordinal);
+                break;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>The payload-free variant whose recogniser holds in
+    /// <paramref name="model"/>; null when the one that holds carries a
+    /// payload, or none does.</summary>
+    private static string? VariantIn(
+        RemoteModel model, IReadOnlyList<(string Name, bool IsPayloadFree, BoolExpr Term)> variants)
+    {
+        foreach (var variant in variants)
+        {
+            if (!string.Equals(model.Eval(variant.Term), "true", StringComparison.Ordinal)) continue;
+            return variant.IsPayloadFree ? variant.Name : null;
+        }
+        return null;
+    }
+
+    /// <summary>Whether <paramref name="input"/> appears in
+    /// <paramref name="terms"/> only as a side of an equality (or a
+    /// distinctness) whose every side is an input, or not at all.</summary>
+    private static bool ReadByEqualityOnly(
+        Expr input, IReadOnlyList<BoolExpr> terms, IReadOnlyList<(string Name, Expr Constant)> inputs)
+    {
+        var constants = inputs.Select(i => i.Constant.Id).ToHashSet();
+        var seen = new HashSet<uint>();
+        var pending = new Stack<Expr>(terms);
+        while (pending.Count > 0)
+        {
+            var term = pending.Pop();
+            if (!seen.Add(term.Id) || !term.IsApp) continue;
+            var args = term.Args;
+            if ((term.IsEq || term.IsDistinct) && args.All(a => constants.Contains(a.Id))) continue;
+            foreach (var arg in args)
+            {
+                if (arg.Id == input.Id) return false;
+                pending.Push(arg);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The bound a suggested row's numbers are first asked within.</summary>
+    private const int SmallInput = 1000;
+
     private static List<OutcomeKey> Keys(SmtEncoder.OutcomeEncoding encoding) =>
         encoding.Outcomes.Select(o => o.Key).Distinct().ToList();
 
@@ -109,13 +264,16 @@ internal static class OutcomeReachability
         return all.Length switch { 0 => ctx.MkFalse(), 1 => all[0], _ => ctx.MkOr(all) };
     }
 
-    /// <summary>The condition under which some call reaches <paramref name="key"/>.</summary>
-    private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key) =>
+    /// <summary>The condition under which some call reaches <paramref name="key"/>,
+    /// and, with <paramref name="inRange"/>, overflows nowhere on the way
+    /// (<see cref="SmtEncoder.OutcomeReach.InRange"/>).</summary>
+    private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key, bool inRange = false) =>
         Or(ctx, encoding.Outcomes
             .Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null)
             .Select(o => And(ctx, encoding.RowChecks[o.Row]!.Select(c => c.Term)
                 .Concat(o.Path.Select(p => p.Term))
-                .Concat(o.Facts.Select(f => f.Term)))));
+                .Concat(o.Facts.Select(f => f.Term))
+                .Concat(inRange ? o.InRange : []))));
 
     /// <summary>
     /// Asks whether some input satisfies the domain and one of
@@ -128,7 +286,8 @@ internal static class OutcomeReachability
     /// refinement rounds a rounded model needs.
     /// </summary>
     private static (BoundedSolver Solver, RoundingRefinement.Answer Answer) Ask(
-        SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions)
+        SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions, Expr[]? reads = null,
+        BoolExpr[]? assume = null)
     {
         var ctx = encoder.Context;
         var rounded = conditions.Any(encoder.MentionsRounding)
@@ -139,9 +298,11 @@ internal static class OutcomeReachability
             if (rounded || !encoder.StatesRoundingOnly(term))
                 solver.Assert(term);
         foreach (var (term, _) in encoding.Aliases) solver.Assert(term);
+        foreach (var term in assume ?? []) solver.Assert(term);
         solver.Assert(Or(ctx, conditions));
-        // The Decimal inputs are read back from the model (HoldsDecimals).
-        Expr[] evaluations = [.. conditions, .. encoder.DecimalInputs];
+        // The model answers the conditions, the Decimal inputs it is read
+        // back by (HoldsDecimals), and any value the caller reads.
+        Expr[] evaluations = [.. conditions, .. encoder.DecimalInputs, .. reads ?? []];
         var answer = rounded
             ? encoder.CheckRounded(solver, evaluations)
             : new RoundingRefinement.Answer(solver.Check(evaluations), Leans: false);

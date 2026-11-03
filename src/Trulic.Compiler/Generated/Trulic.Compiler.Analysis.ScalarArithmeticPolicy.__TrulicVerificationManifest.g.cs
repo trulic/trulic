@@ -27,7 +27,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Whole;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -57,7 +57,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.Real;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -87,7 +87,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("String");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("String"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.NotNumeric;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -117,7 +117,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf("Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth.NotNumeric;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -147,7 +147,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Integer");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Integer"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -177,7 +177,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Decimal");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Decimal"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -207,7 +207,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Boolean");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsNumeric("Boolean"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -237,7 +237,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("<");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("<"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -267,7 +267,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("<=");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("<="));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -297,7 +297,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(">");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(">"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -327,7 +327,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(">=");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(">="));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -357,7 +357,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("==");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("=="));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -387,7 +387,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("+");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator("+"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -417,7 +417,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("/", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("/", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -447,7 +447,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -477,7 +477,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -507,7 +507,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -537,7 +537,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Decimal", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Decimal", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -567,7 +567,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -597,7 +597,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -627,7 +627,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("<", "Integer", "Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("<", "Integer", "Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -657,7 +657,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(">=", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(">=", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -687,7 +687,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("%", "Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("%", "Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -717,7 +717,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Decimal", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Decimal", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -747,7 +747,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -777,7 +777,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -807,7 +807,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrderingResult("<");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrderingResult("<"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -837,7 +837,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrderingResult("%");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrderingResult("%"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -867,7 +867,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("+");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("+"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("String");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -897,7 +897,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("<");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("<"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -927,7 +927,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult(">=");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult(">="));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -957,7 +957,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("-");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("-"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -987,7 +987,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("*");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult("*"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1017,7 +1017,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Instant");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Instant"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1047,7 +1047,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Duration");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Duration"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1077,7 +1077,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Date");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Date"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1107,7 +1107,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Time");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Time"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1137,7 +1137,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("LocalDateTime");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("LocalDateTime"));
                     bool __actual = __result;
                     bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1167,7 +1167,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("CalendarDuration");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("CalendarDuration"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1197,7 +1197,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    bool __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Integer");
+                    bool __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<bool>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.OrdersOnTimeline("Integer"));
                     bool __actual = __result;
                     bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -1227,7 +1227,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Instant", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Instant", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Instant");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1257,7 +1257,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Instant", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Instant", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Instant");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1287,7 +1287,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Duration", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Duration", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1317,7 +1317,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Duration", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Duration", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1347,7 +1347,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Instant", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Instant", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1377,7 +1377,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1407,7 +1407,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Integer", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Integer", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1437,7 +1437,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "Instant", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "Instant", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1467,7 +1467,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult(">=", "Date", "Date");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult(">=", "Date", "Date"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1497,7 +1497,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "Date", "Time");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "Date", "Time"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1527,7 +1527,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "CalendarDuration", "CalendarDuration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("<", "CalendarDuration", "CalendarDuration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1557,7 +1557,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Duration", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Duration", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1587,7 +1587,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Instant", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("+", "Instant", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1617,7 +1617,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Duration", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Duration", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1647,7 +1647,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1677,7 +1677,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Duration", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1707,7 +1707,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Decimal", "Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("*", "Decimal", "Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1737,7 +1737,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("/", "Duration", "Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("/", "Duration", "Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1767,7 +1767,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Time", "Time");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult("-", "Time", "Time"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1797,7 +1797,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "Instant", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "Instant", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1827,7 +1827,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "Date", "Time");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "Date", "Time"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1857,7 +1857,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "CalendarDuration", "CalendarDuration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("<", "CalendarDuration", "CalendarDuration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1887,7 +1887,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("%", "Instant", "Instant");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.TimelineOrderResult("%", "Instant", "Instant"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1917,7 +1917,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Integer");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Integer"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Duration");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1947,7 +1947,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Decimal");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Decimal"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1977,7 +1977,7 @@ internal static class __TrulicVerificationManifest
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Duration");
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.ScaledDuration("Duration"));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

@@ -7,9 +7,12 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>
 /// One outcome of an instrumented decision point: the outcome id the emitted
 /// <c>RecordBranch</c>/<c>WithBranch</c> call reports at runtime, and the
-/// source span of the code that runs when it is taken (then/else block,
-/// match arm, table row). <paramref name="End"/> is null when the parser
-/// did not record an end position for the node.
+/// source span of the code that runs only when it is taken (the then or
+/// else block, an arm's body, a row's result: an arm's pattern and guard,
+/// and a row's patterns, run whenever the match or table tries them). A
+/// guard leaf's two sides carry the leaf's span, which runs whichever side
+/// it takes. <paramref name="End"/> is null when the parser did not record
+/// an end position for the node.
 /// </summary>
 public sealed record BranchOutcome(int OutcomeId, SourceLocation Location, SourceLocation? End);
 

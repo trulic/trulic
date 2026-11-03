@@ -87,6 +87,21 @@ public sealed record VerifyRun(
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
     /// <summary>
+    /// The outcomes the build named in a TRULIC3005 (<see cref="OutcomeObligationRule"/>),
+    /// by target (<c>Module.Function</c>). The mutation step skips the sites
+    /// they hold (#302): one hole, one report.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> UntakenOutcomes { get; init; } =
+        new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+
+    /// <summary>
+    /// The rows Z3's inputs make for the untaken outcomes (#1276 Q2), the
+    /// ones each TRULIC3005 names: what <c>trulic compile fix</c> inserts
+    /// (<see cref="RowSuggestion.Rewrite"/>).
+    /// </summary>
+    public IReadOnlyList<RowSuggestion.Suggested> SuggestedRows { get; init; } = [];
+
+    /// <summary>
     /// True when the run was asked to execute, the program carries a verify
     /// row or claim, and nothing of it ran
     /// (<see cref="VerifyRunner.StoppedBeforeRunning"/>). Such a run always

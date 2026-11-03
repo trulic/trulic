@@ -105,13 +105,12 @@ internal static class BenchmarkHelpers
         {
             if (withVerify && deepBranching)
             {
-                // TCC = 5 (four nested decisions) → RequiredDistinctTraces = 2,
-                // so TraceCoverageChecker actually performs its fingerprinting
-                // work (grouping, trace-sequence hashing, distinct counting)
-                // instead of skipping the function at `required <= 1`. The two
-                // rows exercise two distinct traces, so the check also passes.
+                // Four nested decisions and two rows: the rows take the first
+                // then branch and the innermost else, so the outcome
+                // obligation names the three then branches between them
+                // (TRULIC3005) and has real work to do.
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
-                sb.AppendLine($"  verify \"two distinct traces\" {{");
+                sb.AppendLine($"  verify \"two paths\" {{");
                 sb.AppendLine($"    (50, 1) == 51");
                 sb.AppendLine($"    (1, 2) == 2");
                 sb.AppendLine("  }");
@@ -142,8 +141,8 @@ internal static class BenchmarkHelpers
             {
                 // The rows pass when actually executed ((3,1) hits the a>b
                 // branch → 4; (1,2) hits the else branch → 2) and exercise
-                // both branches, satisfying the TCC distinct-trace check —
-                // so execution benchmarks (VerifyRunner, trace fingerprinting)
+                // both branches, satisfying the outcome obligation —
+                // so execution benchmarks (VerifyRunner, the obligation)
                 // can reuse this corpus, not just parse/emit benchmarks.
                 // No `rejects` clause: a declared-but-never-produced variant
                 // fails the rejection-completeness module VC.

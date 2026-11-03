@@ -38,8 +38,6 @@ before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
 
-**Obligations:** Happy paths 2/2
-
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_
@@ -81,8 +79,6 @@ row, any of them before a dead path, and a dead path before nothing
 Whether a coverage report counts an outcome or a line with this
 evidence as covered: what ran, ran.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Report credit per evidence kind** _[verified]_
@@ -97,8 +93,6 @@ evidence as covered: what ran, ran.
 
 Whether evidence of this kind meets a coverage obligation. An Unverified
 row meets none: a crash is no evidence of the outcome's result.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

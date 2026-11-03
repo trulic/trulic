@@ -227,10 +227,14 @@ jobs:
   # and the toolchain's own dogfooded policy modules). Three steps, in order:
   #
   # 1. `trulic compile fix --check`: the canonical format, and no pending
-  #    automatic fix (#219). Fix with `trulic compile fix`.
+  #    automatic fix (#219). Fix with `trulic compile fix`. It runs no row:
+  #    a verify row the fix would add is an untaken outcome, which step 2
+  #    fails on (TRULIC3005) and names the row for, so the rows run once.
   # 2. A cold `trulic compile --update-baseline`, with no proof cache: every
   #    claim runs, the docs render into docs/generated, the source-level
-  #    coverage report is written for the `test` gate to merge, and the
+  #    coverage report is written as an artifact (a report, not merged into
+  #    the C# totals: an outcome no row takes fails this build, TRULIC3005,
+  #    #1275), and the
   #    mutation step runs against the root mutation-baseline.json (ADR-0019;
   #    not Stryker, which mutation.yml runs over the C# sources). A declaration
   #    whose Logic Hash or rows hash changed is mutated, and a survivor fails
@@ -303,10 +307,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload coverage
+      - name: Upload the source-level coverage report
+        # Named outside the `coverage-*` pattern the `test` job merges: the
+        # Trulic report is read by people and tools, and TRULIC3005 gates
+        # it in the build above (#1275).
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-trulic
+          name: trulic-source-coverage
           path: coverage/trulic.xml
           retention-days: 1
 
@@ -576,7 +583,7 @@ jobs:
 
       - name: Require complete coverage inputs
         env:
-          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/trulic.xml coverage/verification-smt.xml coverage/verification-rest.xml
+          EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/verification-smt.xml coverage/verification-rest.xml
         run: |
           printf '%s\n' $EXPECTED | sort > expected-inputs.txt
           find coverage -type f -print | sort > actual-inputs.txt

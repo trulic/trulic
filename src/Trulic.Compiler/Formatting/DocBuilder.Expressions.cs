@@ -171,7 +171,7 @@ internal sealed partial class DocBuilder
         return BracedMembers(header, tb.Location.Line, rows, tb.End?.Line ?? tb.Location.Line);
     }
 
-    private Doc BuildTableRow(TableRow row)
+    internal Doc BuildTableRow(TableRow row)
     {
         var patterns = row.Patterns.Select(BuildPattern).ToList();
         var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));

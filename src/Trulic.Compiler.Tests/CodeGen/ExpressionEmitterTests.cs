@@ -463,7 +463,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("return Submit(order, user);", code);
+        Assert.Contains("return global::Trulic.Runtime.Verification.VerificationContext.Exited<Order>(__call, __stage, __line, Submit(order, user));", code);
         Assert.DoesNotContain("order.Submit(user)", code);
     }
 
@@ -617,8 +617,9 @@ public class ExpressionEmitterTests
     /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
     /// the call (#1102).</summary>
     private const string OptionWrappedFirst =
-        "return (items is global::System.Collections.Generic.IEnumerable<long> __seq0 && global::System.Linq.Enumerable.Any<long>(__seq0) "
-        + "? global::Trulic.Runtime.Option.Some<long>(global::System.Linq.Enumerable.First<long>(__seq0)) : default);";
+        "return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.Option<long>>(__call, __stage, __line, "
+        + "(items is global::System.Collections.Generic.IEnumerable<long> __seq0 && global::System.Linq.Enumerable.Any<long>(__seq0) "
+        + "? global::Trulic.Runtime.Option.Some<long>(global::System.Linq.Enumerable.First<long>(__seq0)) : default));";
 
     [Fact]
     public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()

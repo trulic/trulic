@@ -13,7 +13,9 @@ namespace Trulic.Verification.Tests;
 /// truth the exporters, diagnostic converters, and the CLI exit-code
 /// decision compile against — must itself verify cleanly through the
 /// runtime it governs, with every assertion Verified (a Refused row in the
-/// policy module would mean its own rules are only partially checked).
+/// policy module would mean its own rules are only partially checked) and no
+/// error diagnostic. An outcome no row takes is a TRULIC3005 error (#302), so
+/// the separate source-coverage test this class held is retired (#1275).
 /// </summary>
 public class VerificationPolicyCorpusTests
 {
@@ -40,35 +42,6 @@ public class VerificationPolicyCorpusTests
             .ToList();
         Assert.True(notVerified.Count == 0,
             $"policy module produced {notVerified.Count} non-verified result(s):\n  " + string.Join("\n  ", notVerified));
-    }
-
-    [Fact]
-    public void PolicyModule_Has_Full_Source_Coverage()
-    {
-        // The dogfooded policy rules must be exhaustively exercised: every
-        // executable line and every decision outcome (match arms, table rows,
-        // if branches). A new function or arm without a verify row that
-        // reaches it fails here — the same bar the repository's C# coverage
-        // gate sets, measured at the Trulic source level.
-        var files = Directory.GetFiles(
-            Path.Combine(AppContext.BaseDirectory, "dogfood"), "*.trulic", SearchOption.AllDirectories);
-        var run = VerifyRunner.RunFiles(files);
-
-        var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
-        Assert.NotEmpty(coverage);
-
-        var unhitLines = coverage
-            .SelectMany(f => f.Lines.Where(l => l.Hits == 0 && l.Evidence != Trulic.Verification.Coverage.CoverageEvidence.Dead).Select(l => $"{f.Target} line {l.Line}"))
-            .ToList();
-        var untakenOutcomes = coverage
-            .SelectMany(f => f.Lines.Where(l => l.ExampleOutcomes < l.TotalOutcomes)
-                .Select(l => $"{f.Target} line {l.Line} ({l.ExampleOutcomes}/{l.TotalOutcomes})"))
-            .ToList();
-
-        Assert.True(unhitLines.Count == 0,
-            "policy module has unexecuted lines:\n  " + string.Join("\n  ", unhitLines));
-        Assert.True(untakenOutcomes.Count == 0,
-            "policy module has untaken decision outcomes:\n  " + string.Join("\n  ", untakenOutcomes));
     }
 }
 

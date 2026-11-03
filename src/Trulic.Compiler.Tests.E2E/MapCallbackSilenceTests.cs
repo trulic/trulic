@@ -112,6 +112,8 @@ public class MapCallbackSilenceTests : IDisposable
             pure FirstOnline(m: Map<String, Status>): Boolean
               verify "the first key's value" {
                 (Map<String, Status> { "b": Status.Offline, "a": Status.Online }) == true
+                (Map<String, Status> { "a": Status.Offline }) == false
+                (Map<String, Status> { }) == false
               }
             {
               return match m.min(kv => kv.Key) {
@@ -122,7 +124,7 @@ public class MapCallbackSilenceTests : IDisposable
                 None => false
               };
             }
-            """);
+            """, rows: 3);
     }
 
     /// <summary>A user function called on a string's element and on an
@@ -192,6 +194,7 @@ public class MapCallbackSilenceTests : IDisposable
             pure AnyOnline(m: Map<String, Status>): Boolean
               verify "walks the values" {
                 (Map<String, Status> { "a": Status.Online }) == true
+                (Map<String, Status> { "a": Status.Offline }) == false
               }
             {
               return m.Values.any(s => match s {
@@ -199,7 +202,7 @@ public class MapCallbackSilenceTests : IDisposable
                 Offline => false
               });
             }
-            """);
+            """, rows: 2);
     }
 
     /// <summary>The other half of the remedy: `Keys` hands over the key type,
@@ -287,6 +290,7 @@ public class MapCallbackSilenceTests : IDisposable
             pure Any(m: Map<String, Status>, xs: List<Status>): Boolean
               verify "walks both" {
                 (Map<String, Status> { "a": Status.Online }, [Status.Online]) == true
+                (Map<String, Status> { "a": Status.Online }, [Status.Offline]) == false
               }
             {
               return m.any(kv => xs.any(s => match s {
@@ -294,6 +298,6 @@ public class MapCallbackSilenceTests : IDisposable
                 Offline => false
               }));
             }
-            """);
+            """, rows: 2);
     }
 }

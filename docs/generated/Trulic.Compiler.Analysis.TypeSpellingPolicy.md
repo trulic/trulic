@@ -19,8 +19,6 @@
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
 
-**Obligations:** Happy paths 4/4
-
 **Verified behaviors:**
 
 - **whole-number spellings** _[verified]_
@@ -54,8 +52,6 @@ Only DateTime has one: it was a Trulic name, and LocalDateTime means
 what it meant. Int64, Int32 and Byte were Trulic names too, but the
 bound a check clause states is the author's. The other spellings never
 compiled, so no source needs them migrated.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

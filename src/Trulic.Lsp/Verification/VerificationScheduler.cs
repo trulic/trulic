@@ -63,6 +63,9 @@ public sealed class VerificationScheduler : IDisposable
     // run's DeadOutcomes entries, one per entry, so the coordinator can show
     // TRULIC3022 where `trulic compile` reports it.
     private readonly Action<IReadOnlyList<DeadOutcomeReport>> _publishDeadOutcomes;
+    // Fired after each run with the run itself, so the coordinator can credit
+    // its claims' reach to the outcome obligation (TRULIC3005, #302).
+    private readonly Action<DriverRun> _publishCoverage;
     private IReadOnlyDictionary<string, ulong> _lastTargetHashes;
     // Snapshot of the driver's entries after the most recent edit, captured
     // under _driverLock and exposed without re-locking so the coordinator can
@@ -89,10 +92,12 @@ public sealed class VerificationScheduler : IDisposable
         Action<LiveDecoration> publishDecoration,
         Action<VerificationResult> publishResult,
         Action<string, IReadOnlyList<Diagnostic>> publishRunDiagnostics,
-        Action<IReadOnlyList<DeadOutcomeReport>> publishDeadOutcomes)
+        Action<IReadOnlyList<DeadOutcomeReport>> publishDeadOutcomes,
+        Action<DriverRun> publishCoverage)
     {
         _driver = driver;
         _publishDeadOutcomes = publishDeadOutcomes;
+        _publishCoverage = publishCoverage;
         _workerPool = workerPool;
         _ownsWorkerPool = ownsWorkerPool;
         _publishDecoration = publishDecoration;
@@ -146,6 +151,11 @@ public sealed class VerificationScheduler : IDisposable
     /// <see cref="EntryKind.DeadOutcomes"/> entry the run was asked, empty
     /// when the run found none or stopped before it asked.
     /// </param>
+    /// <param name="publishCoverage">
+    /// Called after each run with the run, once its results are published:
+    /// the coordinator reads the outcomes its claims reach
+    /// (<see cref="DriverRun.ClaimOutcomes"/>, #302).
+    /// </param>
     public static VerificationScheduler Create(
         IIncrementalDriver driver,
         int? maxParallelSmt = null,
@@ -153,7 +163,8 @@ public sealed class VerificationScheduler : IDisposable
         Action<VerificationResult>? publishResult = null,
         Action<string, IReadOnlyList<Diagnostic>>? publishRunDiagnostics = null,
         SemaphoreSlim? sharedWorkerPool = null,
-        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null)
+        Action<IReadOnlyList<DeadOutcomeReport>>? publishDeadOutcomes = null,
+        Action<DriverRun>? publishCoverage = null)
     {
         ArgumentNullException.ThrowIfNull(driver);
         SemaphoreSlim workerPool;
@@ -178,7 +189,8 @@ public sealed class VerificationScheduler : IDisposable
             publishDecoration ?? (static _ => { }),
             publishResult ?? (static _ => { }),
             publishRunDiagnostics ?? (static (_, _) => { }),
-            publishDeadOutcomes ?? (static _ => { }));
+            publishDeadOutcomes ?? (static _ => { }),
+            publishCoverage ?? (static _ => { }));
     }
 
     /// <summary>
@@ -391,6 +403,7 @@ public sealed class VerificationScheduler : IDisposable
             resolved.Add(result);
         }
         ResolveStuckEntries(instant, run);
+        _publishCoverage(run);
         if (originatingFile is not null)
             _publishRunDiagnostics(originatingFile, run.Diagnostics);
         return resolved;
@@ -513,6 +526,7 @@ public sealed class VerificationScheduler : IDisposable
                         _publishResult(result);
                     }
                     ResolveStuckEntries(cycle.Descriptors, run);
+                    _publishCoverage(run);
                     if (cycle.OriginatingFile is not null)
                         _publishRunDiagnostics(cycle.OriginatingFile, run.Diagnostics);
                     PublishDeadOutcomes(cycle.Descriptors, run);

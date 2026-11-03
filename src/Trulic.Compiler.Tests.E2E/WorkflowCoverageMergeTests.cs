@@ -104,7 +104,7 @@ public class WorkflowCoverageMergeTests
             }
             else expected.AddRange(path.Split('\n', StringSplitOptions.RemoveEmptyEntries));
         }
-        Assert.Equal(6, expected.Count);
+        Assert.Equal(5, expected.Count);
         var gate = WorkflowYaml.Child(jobs, "test")!;
         var steps = Steps(gate).ToList();
         var check = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "name") == "Require complete coverage inputs");
@@ -633,6 +633,56 @@ public class WorkflowCoverageMergeTests
                 + $"{percent - threshold}. The distance a threshold keeps is the reason it is that "
                 + "number, so the two must agree.");
         }
+    }
+
+    /// <summary>
+    /// The Trulic source-level report stays a report: the job that writes it
+    /// uploads it, and the gate's download leaves it out of the merge (#1275).
+    /// </summary>
+    /// <remarks>
+    /// The C# totals measure the C# sources. Merging the Trulic report into
+    /// them made a Trulic line a C# line, and TRULIC3005 now fails the build
+    /// that writes the report on any outcome no row takes, so the merge would
+    /// only move a number nobody gates on. The report is found by the path
+    /// the <c>--report cobertura=</c> option names, not by a job name.
+    /// </remarks>
+    [Fact]
+    public void TheTrulicSourceReport_IsUploaded_AndLeftOutOfTheMerge()
+    {
+        var written = Jobs().Children.Values
+            .SelectMany(job => Scripts(job))
+            .SelectMany(script => Regex.Matches(script, @"--report\s+cobertura=(?<path>\S+)").Select(m => m.Groups["path"].Value))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var report = Assert.Single(written);
+
+        var uploads = Jobs().Children.Values
+            .SelectMany(job => WorkflowYaml.Child(job, "steps") is YamlSequenceNode steps ? steps.Children : [])
+            .Where(step => WorkflowYaml.Scalar(step, "uses") is { } uses
+                && uses.StartsWith("actions/upload-artifact@", StringComparison.Ordinal)
+                && WorkflowYaml.Child(step, "with") is { } with
+                && WorkflowYaml.Scalar(with, "path") == report)
+            .Select(step => WorkflowYaml.Scalar(WorkflowYaml.Child(step, "with")!, "name")!)
+            .ToList();
+        var artifact = Assert.Single(uploads);
+
+        var patterns = StepsOf(Gate())
+            .Where(step => WorkflowYaml.Scalar(step, "uses") is { } uses
+                && uses.StartsWith("actions/download-artifact@", StringComparison.Ordinal))
+            .Select(step => WorkflowYaml.Child(step, "with") is { } with
+                ? WorkflowYaml.Scalar(with, "pattern") ?? WorkflowYaml.Scalar(with, "name") ?? "*"
+                : "*")
+            .ToList();
+        Assert.NotEmpty(patterns);
+
+        static bool Matches(string glob, string name) =>
+            Regex.IsMatch(name, "^" + Regex.Escape(glob).Replace("\\*", ".*", StringComparison.Ordinal) + "$");
+        var merging = patterns.Where(pattern => Matches(pattern, artifact)).ToList();
+        Assert.True(
+            merging.Count == 0,
+            $"The coverage gate downloads '{artifact}', the Trulic source-level report {report}, "
+            + $"through {string.Join(", ", merging)}, so it is merged into the C# totals. "
+            + "TRULIC3005 gates that report in the build that writes it (#1275).");
     }
 
     // ---- the workflow --------------------------------------------------------

@@ -6,8 +6,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The obligation map (#204): <see cref="ContractValidator.ObligationsOf"/>
 /// counts each function's rows the way the obligation diagnostics judge them,
-/// and <see cref="FunctionObligations.Summary"/> is the line the docs and the
-/// CodeLens show.
+/// and <see cref="FunctionObligations.Summary"/> is the complete line the
+/// CodeLens shows.
 /// </summary>
 public class FunctionObligationsTests
 {
@@ -93,7 +93,7 @@ public class FunctionObligationsTests
             [
                 new FunctionObligations("Clamp", 1, 1, ["TooLarge", "TooSmall"], []),
                 new FunctionObligations("Even", 1, 1, ["Odd", "TooLarge", "TooSmall"], ["Odd", "TooLarge"]),
-                new FunctionObligations("Sign", 1, 2, [], []),
+                new FunctionObligations("Sign", 1, 1, [], []),
                 new FunctionObligations("Unverified", 0, 1, [], []),
             ],
             obligations,
@@ -102,11 +102,11 @@ public class FunctionObligationsTests
             [
                 "Happy paths 1/1 · Rejections 2/2",
                 "Happy paths 1/1 · Rejections 1/3 (missing: Odd, TooLarge)",
-                "Happy paths 1/2",
+                "Happy paths 1/1",
                 "Happy paths 0/1",
             ],
             obligations.Select(o => o.Summary));
-        Assert.Equal([true, false, false, false], obligations.Select(o => o.IsMet));
+        Assert.Equal([true, false, true, false], obligations.Select(o => o.IsMet));
     }
 
     [Fact]

@@ -64,6 +64,9 @@ public static class DocumentationJsonEmitter
             // are always redacted from the artifact, collected across the whole
             // module graph so an imported `@Secret` still redacts.
             var redactingTagNames = DocRedaction.CollectRedactingTagNames(modules);
+            // ADR-0017, review N20: a row's literal reads its tagged fields
+            // as the placeholder, in every section that writes a row.
+            using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(modules, redactingTagNames));
 
             // A field machine's states resolve through the module's imports,
             // as the generated IsTerminal resolves them.
@@ -1408,7 +1411,7 @@ public static class DocumentationJsonEmitter
         if (obligations is not null)
         {
             w.WriteStartObject("obligations");
-            w.WriteString("summary", obligations.Summary);
+            w.WriteString("summary", obligations.DocumentationSummary);
             w.WriteNumber("happyPaths", obligations.HappyPathsMet);
             w.WriteNumber("requiredHappyPaths", obligations.RequiredHappyPaths);
             w.WriteStartArray("rejections");
@@ -1674,6 +1677,9 @@ public static class DocumentationJsonEmitter
         Func<AstNode, string?> typeOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
+        // A value written at a tagged field reads as the placeholder (N20).
+        if (DocTaggedFields.Current is { } tagged)
+            assertion = tagged.Redact(assertion);
         w.WriteStartObject();
 
         // A row of facts that names its starting state (#744) writes the

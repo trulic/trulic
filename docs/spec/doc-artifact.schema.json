@@ -644,9 +644,9 @@
           "type": "object",
           "required": ["summary", "happyPaths", "requiredHappyPaths", "rejections", "missing"],
           "additionalProperties": false,
-          "description": "The function's obligation map (#204), present on every function with a body. Counted as the contract obligations judge it: happy-path rows against the TCC-scaled requirement, and the rejection kinds the function can produce against those a verify row demonstrates.",
+          "description": "The function's obligation map (#204), present on every function with a body. Counted as the contract obligations judge it: happy-path rows against the one a public function owes, and the rejection kinds the function can produce against those a verify row demonstrates.",
           "properties": {
-            "summary": { "type": "string", "description": "The line the docs and the CodeLens show, e.g. `Happy paths 1/1 · Rejections 2/3 (missing: TooManyItems)`." },
+            "summary": { "type": "string", "description": "The documentation summary, e.g. `Rejections 2/3 (missing: TooManyItems)`. Satisfied happy-path counts are omitted; an empty string has no presentation line. Numeric counts remain available." },
             "happyPaths": { "type": "integer", "minimum": 0, "description": "Happy-path rows, capped at `requiredHappyPaths`." },
             "requiredHappyPaths": { "type": "integer", "minimum": 1 },
             "rejections": { "type": "array", "items": { "type": "string" }, "description": "The rejection variants the function can produce, in ordinal order." },

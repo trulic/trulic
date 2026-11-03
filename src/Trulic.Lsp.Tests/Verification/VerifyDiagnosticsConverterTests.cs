@@ -205,10 +205,10 @@ public class VerifyDiagnosticsConverterTests
     }
 
     // Invariant guard (not example-based): an *executed* verification outcome
-    // must never be reported with a STATIC-ANALYSIS contract code. TRULIC3001–
-    // 3005 are findings the analyzer raises before execution (missing happy-path
-    // verify, missing rejection verify, dead member, closed-set violation,
-    // insufficient distinct traces); reusing one for a runtime Failed/Unverified
+    // must never be reported with a CONTRACT code. TRULIC3001–3005 are
+    // findings about the contract, not one row's result (missing happy-path
+    // verify, missing rejection verify, dead member, closed-set violation, an
+    // outcome no row took); reusing one for a runtime Failed/Unverified
     // /Refused row makes the two indistinguishable in the Problems panel and in
     // trulic.json severity overrides. This is the assertion that would have
     // caught failed-verify → TRULIC3001 regardless of any one example's baked-in
@@ -234,7 +234,7 @@ public class VerifyDiagnosticsConverterTests
             DiagnosticCodes.MissingRejectionVerification,        // TRULIC3002
             DiagnosticCodes.DeadContractMember,                  // TRULIC3003
             DiagnosticCodes.ClosedRejectionSetViolation,         // TRULIC3004
-            DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
+            DiagnosticCodes.UntakenOutcome, // TRULIC3005
         };
         Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
     }

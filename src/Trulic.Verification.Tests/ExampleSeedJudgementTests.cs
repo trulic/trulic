@@ -284,6 +284,7 @@ public sealed class ExampleSeedJudgementTests
         pure Start(n: Integer): Integer
           verify "start" {
             (2) == 2
+            (-1) == 0
           }
         {
           if (n >= 0) {

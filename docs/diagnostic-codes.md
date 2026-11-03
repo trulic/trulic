@@ -206,7 +206,7 @@
 | TRULIC3002 | MissingRejectionVerification |
 | TRULIC3003 | DeadContractMember |
 | TRULIC3004 | ClosedRejectionSetViolation |
-| TRULIC3005 | InsufficientHappyPathDistinctTraces |
+| TRULIC3005 | UntakenOutcome |
 | TRULIC3006 | ProofRefusedNonExactOperation |
 | TRULIC3007 | ProofUndischarged |
 | TRULIC3008 | ForallSamplingRefused |

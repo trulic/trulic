@@ -120,8 +120,6 @@ Total: 120.00
 Cross-module trait polymorphism: Order satisfies Billable (declared in
 Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **10% off a draft order** _[verified]_
@@ -129,7 +127,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 ### `contextual SubmitOrder(order: Order): Order`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `OrderError`
 

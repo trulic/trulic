@@ -43,7 +43,7 @@ public static class DocSnippetChecker
     {
         DiagnosticCodes.MissingHappyPathVerification,       // TRULIC3001
         DiagnosticCodes.DeadContractMember,                 // TRULIC3003
-        DiagnosticCodes.InsufficientHappyPathDistinctTraces, // TRULIC3005
+        DiagnosticCodes.UntakenOutcome, // TRULIC3005
         DiagnosticCodes.FulfillsWithoutVerify,              // TRULIC2025
         DiagnosticCodes.FileNotFormatted,                   // TRULIC9001
     };

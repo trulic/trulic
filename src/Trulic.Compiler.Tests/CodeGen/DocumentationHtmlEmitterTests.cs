@@ -149,14 +149,13 @@ public class DocumentationHtmlEmitterTests
             </section>
             <section id="obligation-map" class="page">
             <h1>Obligation map</h1>
-            <p>Every function with a body: its happy-path rows against the paths it owes, and the rejection kinds it can produce against those a row demonstrates.</p>
+            <p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Function</th><th>Obligations</th></tr>
             </thead>
             <tbody>
-            <tr><td>Test.Domain</td><td><a href="#d-Test.Domain.Signed"><code>Signed</code></a></td><td>Happy paths 1/1</td></tr>
-            <tr class="unmet"><td>Test.Domain</td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td>Happy paths 1/1 · Rejections 0/1 (missing: TooSmall)</td></tr>
+            <tr class="unmet"><td>Test.Domain</td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td>Rejections 0/1 (missing: TooSmall)</td></tr>
             </tbody>
             </table>
             </section>

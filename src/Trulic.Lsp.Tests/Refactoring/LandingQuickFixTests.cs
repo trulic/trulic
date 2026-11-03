@@ -162,9 +162,14 @@ public class LandingQuickFixTests
         return source;
     }
 
-    /// <summary>The fixed module builds as <c>trulic compile</c> builds it:
-    /// no error, from the analysis, the landing gate or a row.</summary>
-    private static void AssertBuilds(string source)
+    /// <summary>
+    /// The fixed module builds as <c>trulic compile</c> builds it: no error,
+    /// from the analysis, the landing gate or a row. A fix that wraps the value in a match adds a
+    /// rejection arm no existing row takes, so the build names that arm
+    /// (TRULIC3005, #302) and nothing else: <paramref name="untakenArm"/> is
+    /// the whole diagnostic, until the author writes the row.
+    /// </summary>
+    private static void AssertBuilds(string source, string? untakenArm = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "trulic-landing-fix-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -172,7 +177,11 @@ public class LandingQuickFixTests
         {
             File.WriteAllText(Path.Combine(directory, "Fixed.trulic"), source);
             var run = Trulic.Verification.VerifyRunner.Run(directory);
-            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+            Assert.Equal(
+                untakenArm is null ? [] : [untakenArm],
+                run.Diagnostics
+                    .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                    .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
             Assert.DoesNotContain(run.Results, r => r.State is Trulic.Verification.VerificationState.Failed
                 or Trulic.Verification.VerificationState.Refused);
         }
@@ -238,7 +247,8 @@ public class LandingQuickFixTests
             }
             """,
             Apply(Source, action));
-        AssertBuilds(Apply(Source, action));
+        AssertBuilds(Apply(Source, action),
+            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]
@@ -256,7 +266,8 @@ public class LandingQuickFixTests
         var fixedSource = Apply(source, action);
 
         Assert.Contains("WireId.OutOfRange => 1\n", fixedSource, StringComparison.Ordinal);
-        AssertBuilds(fixedSource);
+        AssertBuilds(fixedSource,
+            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]
@@ -286,7 +297,8 @@ public class LandingQuickFixTests
         var fixedSource = Apply(source, action);
 
         Assert.Contains("  let o: On = match On(b) {\n    On.IsOff => true\n    landed => landed\n  };\n", fixedSource, StringComparison.Ordinal);
-        AssertBuilds(fixedSource);
+        AssertBuilds(fixedSource,
+            "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
     [Fact]

@@ -12,8 +12,6 @@
 
 Whether a code belongs to the internal Swedish dispatch channel.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **accepts the complete marker** _[verified]_
@@ -25,8 +23,6 @@ Whether a code belongs to the internal Swedish dispatch channel.
 
 The two-code-point country field at the start of a dispatch code.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **reads a fixed-width field** _[verified]_
@@ -35,8 +31,6 @@ The two-code-point country field at the start of a dispatch code.
 ### `pure FinalTag(tags: List<String>): Option<String>`
 
 The final tag, when the route has any tags.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -49,8 +43,6 @@ The final tag, when the route has any tags.
 
 The first occurrence of each tag, in the author's order.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **keeps the first occurrence** _[verified]_
@@ -60,8 +52,6 @@ The first occurrence of each tag, in the author's order.
 
 All tags from ordered batches, with one list level removed.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **keeps batch and tag order** _[verified]_
@@ -70,8 +60,6 @@ All tags from ordered batches, with one list level removed.
 ### `pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer>`
 
 Routing overrides without one destination.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

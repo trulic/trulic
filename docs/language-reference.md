@@ -55,8 +55,8 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Contract-First**: Behavior is defined via explicit preconditions and data invariants (`check`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Specification Runner)**: Verifications are not unit tests that can be skipped. They are executed by a verification runner against the domain logic artifacts produced by tooling. If a verification fails during execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
-  - **Contract Verification Obligations**: Every public function requires at least one happy-path verification (scaled by Trulic Cyclomatic Complexity) and one verification per declared rejection kind.
-  - **Trulic Cyclomatic Complexity (TCC)**: Computed from the Trulic AST/IR, ignoring binding/guards. Determines the number of required happy-path verifications via: `requiredHappy = 1 + floor((TCC - 1) / 4)`.
+  - **Contract Verification Obligations**: Every public function requires at least one happy-path verification and one verification per declared rejection kind.
+  - **Outcome Obligation**: Every outcome of every decision in a function body is taken by a verify row, a proof or a sample (§6.6.1, `TRULIC3005`). Cyclomatic complexity (CC, strict McCabe over the Trulic source, §6.6.2) measures the paths and sets no count.
   - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
   - **Build Enforcement**: Missing verification obligations or undeclared rejections cause the build to fail.
@@ -571,7 +571,7 @@ pure CalculateDiscount(amount: Money): Money
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
-- **The obligation map (#204).** Each function with a body gets one line: `Happy paths 1/1 · Rejections 2/3 (missing: TooLarge)`. The happy-path count is the rows that expect a value against the distinct paths the function owes (the count `TRULIC3005` checks, capped at what it owes); the rejection count is the rejection variants its body can produce against those a `rejects` row demonstrates. The rejection part is left out for a function that cannot reject. `docs.json` holds the same counts under `obligations`, and the language server shows the line as a CodeLens above the function: a click goes to the first covering row when every obligation is met, and otherwise to where the next row goes.
+- **The obligation map (#204).** Documentation shows rejection counts and missing obligations, for example `Rejections 2/3 (missing: TooLarge)`. A missing happy-path row of the function's own remains visible as `Happy paths 0/1`, even when callers exercise the function. Satisfied happy-path counts are omitted, and an empty summary adds no Markdown line or HTML table row. `docs.json` retains the numeric counts under `obligations` and uses the same documentation summary. The happy-path count follows the minimum-own-row obligation in §6.6.1; rejection counts compare the variants a function can produce with those its rows demonstrate. The CodeLens retains the complete counts: a click goes to the first covering row when every obligation is met, and otherwise to where the next row goes.
 - **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
   - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
   - `refused`: a `forall` claim that neither Z3 nor sampling answered.
@@ -5663,7 +5663,7 @@ Implementing combinatorial rules (pricing grids, insurance tiers, shipping rates
 
 - **Readability Issues**: Nested logic scatters return values across the screen, making it difficult to verify correctness
 - **Correctness Gaps**: Detecting unreachable branches (shadowing) or missing cases (gaps) in complex nested logic is mathematically difficult
-- **Verification Inflation**: Standard branching artificially inflates Trulic Cyclomatic Complexity (TCC), requiring excessive verifications for what is conceptually a single "lookup" operation
+- **Scattered Outcomes**: Each nested branch is a separate outcome a row must take, scattered across the code, for what is conceptually a single "lookup" operation; a table states every outcome as one row of one grid
 
 ### 4.7.2 Syntax
 
@@ -5749,22 +5749,16 @@ Column encoding: `Integer`, `Decimal`, aliases resolved to either base, and Stri
 
 ### 4.7.4 Verification Obligations
 
-To prevent under-testing of complex tables, Trulic introduces **TableComplexity**:
+Each row of a table is an outcome a verify row must take, like each arm of a `match` (§6.6.1, `TRULIC3005`): a table of five rows needs rows whose inputs land on each of the five, whatever value each returns (`OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten` names an untaken table row as ``table row `…` ``). A row the reachability check proves no input reaches is reported as unreachable instead, and owes no verify row.
 
-```
-TableComplexity = Count(Distinct_Right_Hand_Side_Values)
-```
-
-The number of required happy-path verifications equals the number of distinct values the table can return.
-
-**Reasoning**: If a table can return 5 different rates, the developer must provide at least 5 verifications to prove those specific rates are reachable and correct.
+**Reasoning**: If a table can return 5 different rates, the developer must provide verifications that land on each rule, to prove each is reachable and correct.
 
 Example:
 
 ```trulic ignore
 pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
   verify "Shipping Rates" {
-    // Must verify all 5 distinct outcomes (TableComplexity = 5)
+    // One row per table row: each is an outcome (TRULIC3005)
     ("90210", 5.0)   == 50.00   // Beverly Hills
     ("10001", 15.0)  == 25.00   // NYC Heavy
     ("10001", 5.0)   == 15.00   // NYC Light
@@ -5784,9 +5778,8 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
 
 **Key Properties**:
 
-- **TableComplexity** applies only to `table` expressions, not to standard `match` or `if/else`
-- Duplicate right-hand-side values count as one (e.g., three rows returning `10.00` count as TableComplexity = 1 for that value)
-- Tables do not contribute to standard TCC calculation (they are treated as single expressions for TCC purposes)
+- Each row is an outcome a verify row must take (§6.6.1, `TRULIC3005`), as each arm of a `match` is
+- A table adds `rows − 1` to the function's cyclomatic complexity, as a `match` adds `arms − 1` (§6.6.2, `CyclomaticComplexityTests.CC_TableExpression_AddsRowsMinusOne`)
 
 ### 4.7.5 Comparison to Pattern Matching
 
@@ -5798,7 +5791,7 @@ While `match` expressions work for single-variable decisions, tables offer advan
 | **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
 | **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Verified per combination for finite/bounded domains (`trulic compile`, with a witness on a gap); catch-all required for open domains |
 | **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Verified: exact for finite/bounded domains, conservative for open domains        |
-| **Verification Metric**   | TCC-based       | TableComplexity-based                                                           |
+| **Outcomes Owed a Row**   | Each arm        | Each row                                                                        |
 
 When to use `table`:
 
@@ -5968,7 +5961,7 @@ contextual Timeliness(slot: Slot): String
 
 A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overridable), naming the capability and pointing at the body binding.
 
-A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
+A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2), and each leaf of its `&&` / `||` chain has a false and a true outcome the runtime records. So two rows that land on the same arm for different reasons, vetoed at the first conjunct versus the second, take different outcomes, and each leaf side is one the outcome obligation names when no row takes it (§6.6.1, `OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten`).
 
 **Exhaustiveness.** A `match` must account for every input, and there are four shapes of the rule:
 
@@ -6234,7 +6227,7 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 **Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 
-**Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
+**Verification obligations.** Predicate arms contribute to **CC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis (`CyclomaticComplexityTests.CC_MatchWithComparisonPredicates_CountsArmsLikeVariants`), and each is an outcome a verify row must take (`TRULIC3005`).
 
 **Predicate arms vs. `when` guards.** Reach for a predicate arm when the input *is* the thing being compared (`>= 1000.00`). Reach for a `when` guard when the arm first pattern-matches structure and the condition is an *additional* constraint on the bound values (`Confirmed(at, _) when at > cutoff`). Use a `table` instead when two or more inputs jointly determine the outcome — `match` is single-input.
 
@@ -7296,8 +7289,8 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 **Required Verifications**:
 
 1. **Happy Path Obligation**
-   - At least one verification must exist where the function returns a success outcome.
-   - The number of required happy-path verifications scales with the function's Trulic Cyclomatic Complexity (TCC).
+   - At least one verification of the function's own must exist where the function returns a success outcome (`TRULIC3001`).
+   - How many more its paths need is the outcome obligation's to say, below: every outcome of its body is taken.
 2. **Contract Rejection Obligations**
    - For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that specific rejection kind.
    - All rejection kinds declared in the contract must be provably reachable.
@@ -7341,105 +7334,82 @@ pure SplitEvenly(total: Decimal, parts: Integer): Decimal
 Adding `(20.00, 0) rejects SplitError.DivideByZero` to that block is the whole
 fix, and §4.8.3 shows the rule with the row in place.
 
-**Total Required Verifications**:
+**The outcome obligation.** Beside the contract obligations above, every
+outcome of every decision in a function's body must be taken by evidence
+that meets it: a `Verified` verify row whose path takes it, a proven
+`verify … forall` claim whose domain reaches it, or a sampled claim that ran
+it (§6.6.3, `TRULIC3005`). The decisions are the sides of an `if` (statement
+or expression), the arms of a `match`, the leaves of a `when` guard and the
+rows of a `table`. One verify row can take many outcomes, so the number of
+rows a function needs follows from its paths, not from a count: eight `if`s
+whose sides two rows take between them meet it
+(`OutcomeObligationTests.EightIfsAndTwoRowsTakingEverySide_MeetTheObligation`),
+and one row of a twelve-arm match leaves eleven arms owed
+(`OutcomeObligationTests.OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes`).
+
+- A row that `Failed` ran its path, so the coverage report credits it, and
+  meets no obligation (`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`).
+- An outcome Z3 proves no input reaches is dead code (`TRULIC3022`) and owes
+  no row (`OutcomeObligationTests.ADeadOutcome_OwesNoRow`). So is the side of
+  a last arm's guard that would leave the match, which exhaustiveness rules
+  out (`OutcomeObligationTests.TheSideThatLeavesTheMatch_IsDead_AndOwesNoRow`).
+- A row counts wherever it runs: a row of `Price` that calls `Clamp` takes
+  `Clamp`'s outcomes too, and the report counts them as by example, with the
+  caller's rows named
+  (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`).
+  An outcome some input reaches and no caller's row takes stays owed, by a
+  row of the function's own
+  (`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`). A call to an `extern`
+  function ends the recorded path: the host's body is C# and records no
+  outcome, while the caller's outcomes after the call are still taken
+  (`CallerRowsTests.AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken`).
+
+**Total required verifications.** A public function owes at least one happy
+path of its own (`TRULIC3001`), one row per declared rejection kind
+(`TRULIC3002`), and a taken outcome for every outcome of its body
+(`TRULIC3005`).
+
+### 6.6.2 Cyclomatic Complexity (CC)
+
+The cyclomatic complexity of a function is strict McCabe over its Trulic
+source, not over emitted C#: the number of independent paths through the
+code the author wrote.
 
 ```
-requiredTotal = requiredHappy + numberOfDeclaredRejectionKinds
+CC = 1
+   + 1 per `if` and per `else if`
+   + 1 per `when` guard
+   + 1 per `&&` or `||`
+   + (arms − 1) per `match`
+   + (rows − 1) per `table`
 ```
 
-Where `requiredHappy` is computed from TCC (see next section).
+- A decision inside a lambda body counts toward the enclosing function, like
+  one outside it; a callee's body does not
+  (`LambdaBodyBranchCountTests` pins the twin measurements).
+- A table adds one per row after the first, as a `match` does per arm
+  (`CyclomaticComplexityTests.CC_TableExpression_AddsRowsMinusOne`), and a
+  table nested in a cell counts its own rows
+  (`CyclomaticComplexityTests.CC_NestedAndOneRowTables_CountRowsMinusOneEach`).
+- An arm the pattern rules shadow is not counted
+  (`CyclomaticComplexityTests.CC_MatchWithDeadArm_CountsOnlyLiveArms`). An
+  outcome Z3 proves dead still counts: CC is a property of the text.
+- Each decision outcome the runtime records is one CC counts, so CC and the
+  recorded sites agree: `1 + sites − tables`, where a table counts one site
+  per row (`BranchSitesTests.Site_Count_Aligns_With_CyclomaticComplexity`).
 
-### 6.6.2 Trulic Cyclomatic Complexity (TCC)
+CC sets no number of rows. It was once the obligation, as
+`1 + floor((CC − 1) / 4)` happy paths, which a function could meet with rows
+that all took the same path; the outcome obligation above replaced it
+(#302). CC stays the measure of how many paths a function has.
 
-To improve confidence for complex business logic, the number of required happy-path verifications increases based on cyclomatic complexity computed over the **Trulic AST/IR**, not emitted C#.
-
-**Key Rule: Ignore Binding + Guards**
-
-Complexity is computed from the authored Trulic logic only, explicitly ignoring:
-
-- Host boundary binding / DTO mapping
-- Output guards / invariant enforcement scaffolding
-- Tooling-generated validation code
-- Tooling-generated deep-recursive guard checks
-
-**Complexity Definition (Trulic CC / TCC)**
-
-Per function:
-
-- Start TCC = 1
-- Add +1 for each:
-  - `if` statement
-  - `else if` clause
-  - Case guard (`when` clause on match cases)
-  - `&&` or `||` within condition expressions (boolean short-circuit operators)
-- For `match` / pattern branching:
-  - Add `(cases - 1)`
-- For `table` expressions:
-  - Do **not** add to TCC (table is treated as a single expression)
-  - Instead, use **TableComplexity** for verification obligations (see below)
-
-A decision point inside a lambda body counts toward the enclosing function, like one outside it: the lambda is the function's own code, and its branches record on the function's trace. A callee's body does not count. `LambdaBodyBranchCountTests` pins the twin measurements.
-
-**TCC to Required Happy-Path Verifications Mapping**
-
-```
-requiredHappy = 1 + floor((TCC - 1) / 4)
-```
-
-So:
-
-- TCC 1–4 → 1 happy verification
-- TCC 5–8 → 2 happy verifications
-- TCC 9–12 → 3 happy verifications
-- TCC 13–16 → 4 happy verifications
-- … and so on
-
-**Why `/ 4`.** The step width keeps routine branching (TCC ≤ 4) at one obligation and adds one per cognitive jump beyond that; calibrated to the example corpus, may be revisited if #273 reveals a better ratio.
-
-**No Overrides**: No annotations, caps, or exemptions are supported in this model.
-
-**What the runtime records.** The obligation is discharged against *distinct execution-trace fingerprints*, so every construct TCC charges must be observable at runtime. Instrumented function bodies record: each `if` / if-expression outcome (then / else), each `match` arm index, each `table` row, and each **guard outcome path** — a guarded arm records, per operand of its `when` condition's `&&` / `||` chain, whether that operand decided the guard. A guarded match therefore contributes fingerprints per (arm index × guard outcome path): a two-arm match whose guard is `a && b && c` can produce four distinct traces (vetoed at `a`, at `b`, at `c`, or satisfied), which is what keeps its `+1` guard and `+1`-per-operator TCC charge satisfiable. Short-circuiting is unchanged — an operand that never evaluates records nothing, which is exactly what makes the paths distinguishable.
-
-`&&` / `||` inside an `if` condition are charged to TCC but *not* recorded: only the enclosing `if`'s outcome is. A single `if` with many short-circuit operators can therefore be charged more distinct traces than its two outcomes can produce.
-
-**TableComplexity (Decision Tables)**
-
-For functions using `table` expressions, verification obligations are based on the distinct outcomes each table can produce:
-
-```
-TableComplexity(per table) = Count(Distinct_Right_Hand_Side_Values)
-```
-
-**Required Verifications**:
-
-- **Single table, no other control flow**: `requiredHappy = TableComplexity`
-- **Multiple tables in one function**: `requiredHappy = sum(TableComplexity for each table)`
-- **Table(s) with other control flow (if/match/etc.)**: `requiredHappy = max(TCC-based, sum(TableComplexity))`
-
-**Why `max` (not `+`).** Both measures bound the same coverage requirement — distinct traces through the function — so the stricter bound wins; summing would double-count, since every table outcome is reached through some control-flow branch.
-
-This ensures that every distinct outcome a table can produce is verified at least once.
-
-Example:
-
-```trulic ignore
-pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
-  return table (zip, weight) {
-    ("90210", _)      => 50.00   // Distinct value 1
-    ("10001", > 10.0) => 25.00   // Distinct value 2
-    ("10001", _)      => 15.00   // Distinct value 3
-    (_,       > 50.0) => 100.00  // Distinct value 4
-    (_,       _)      => 10.00   // Distinct value 5
-  };
-}
-// TableComplexity = 5 → requires 5 happy verifications
-```
-
-**Key Rules**:
-
-- Duplicate right-hand-side values count as one (e.g., multiple rows returning `10.00` contribute 1 to TableComplexity)
-- `table` expressions do not add to TCC; they are treated as single expressions
-- See verification formula above for how tables combine with other control flow
+**What the runtime records.** Every function with a body records, for each
+call a verify row makes into it, each `if` / if-expression outcome (then /
+else; the false side of an `if` with no `else`), each `match` arm index,
+each `table` row, and each leaf of a `when` guard's `&&` / `||` chain that
+was evaluated, false or true. Short-circuiting is unchanged: a leaf that
+never evaluates records nothing. `&&` / `||` inside an `if` condition are
+counted by CC and recorded only as the `if`'s outcome.
 
 ### 6.6.3 Verification Rules and Diagnostics
 
@@ -7447,12 +7417,37 @@ pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
 
 The build fails if any of the following conditions are not met:
 
-1. **Insufficient Happy-Path Distinct Traces** (TRULIC3005):
-   - A function has fewer distinct execution traces than required by its TCC.
-     At analyze time fires when `verify-row count < RequiredDistinctTraces(func)`
-     (a necessary precondition — N distinct traces require at least N rows);
-     at runtime fires when `distinct(traceHashes) < required` after execution.
-   - Example: `TRULIC3005: Function ShipOrder requires 3 distinct happy-path execution trace(s) (TCC-scaled) but has only 1 verify row(s); add row(s) exercising different paths.`
+1. **Untaken Outcome** (TRULIC3005):
+   - An outcome of a decision in the body has no evidence that meets it
+     (§6.6.1). The rows run first, so it is judged after execution. One
+     diagnostic names each such outcome, at its line, as it is written
+     (`OutcomeObligationTests.EachKindOfOutcome_IsNamedAsWritten`), and
+     says which row would take it: Z3 finds inputs that reach the outcome,
+     and the message names the row they make, with `___` as its expected
+     value (`RowSuggestionTests.AnUntakenOutcome_NamesTheRowZ3sInputsMake_WithABlankExpectedValue`).
+   - Example: ``TRULIC3005: Sign: then branch of `if (n < 0)` (line 8) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state``
+   - `trulic compile fix`, and the editor's quick fix, insert that row into
+     the function's first verify block, by one plan
+     (`CompileFixCommandTests.Default_AddsTheSuggestedRow_WhoseBlankKeepsTheBuildRed`,
+     `SuggestedRowQuickFixTests.QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes`).
+     The expected value is never read from the code: a row that states what
+     the code does is a snapshot of it, not a claim about what it should do.
+     `___` is reported (`TRULIC2002`) until the author writes the value, so
+     the build stays red.
+   - When no input a row can write is found, no row is suggested, and the
+     message says so: ``The verifier could not name inputs a row can write
+     that reach it, so no row is suggested``. That is the case for an input
+     such as a `String`, which the encoder knows only by equality
+     (`RowSuggestionTests.WhenZ3FindsNoInputARowCanWrite_NoRowIsSuggested_AndTheMessageSaysSo`),
+     for a body that holds a form the encoder does not model yet (a
+     `table`, a relational match pattern such as `< 0`, or a match with no
+     closing arm)
+     (`RowSuggestionTests.ABodyTheEncoderDoesNotModel_GetsNoRow_AndTheMessageSaysSo`),
+     and for a question Z3 does not decide.
+   - It is an error by default, and `trulic.json` can lower it; a lowered
+     one inserts no row
+     (`OutcomeObligationExitCodeTests.LoweredToAWarning_TheBuildPasses_AndStillNamesTheOutcome`,
+     `RowSuggestionTests.Rewrite_LeavesTheSource_WhenTrulicJsonLowersTheCode`).
 
 2. **Dead Contract Member** (TRULIC2002):
    - A function declares a rejection kind that is not demonstrated by any verification.
@@ -7499,7 +7494,8 @@ declared error.
 ### 6.6.4 Example
 
 ```trulic ignore
-// Function with TCC = 5 → requires 2 happy verifications + 2 rejection verifications
+// CC = 5. The obligation is the outcomes: both rejections, and every arm of
+// the match, each taken by a row (§6.6.1)
 pure ProcessOrder(
   order: Order,
   inventory: Inventory
@@ -7511,6 +7507,9 @@ pure ProcessOrder(
     // Happy path verification 2: Confirmed order with stock
     (Order.ConfirmedWithItems, Inventory.Sufficient) is { Status: Success }
 
+    // Happy path verification 3: Shipped order with stock
+    (Order.ShippedWithItems, Inventory.Sufficient) is { Status: Success }
+
     // Rejection verification 1: Empty order
     (Order.Empty, Inventory.Sufficient) rejects OrderError.EmptyOrder
 
@@ -7518,12 +7517,12 @@ pure ProcessOrder(
     (Order.DraftWithItems, Inventory.Insufficient) rejects OrderError.InsufficientStock
   }
 {
-  // TCC breakdown:
+  // CC breakdown (§6.6.2):
   // Start: 1
   // +1 for if (empty order check)
   // +1 for if (stock availability check)
   // +2 for match with 3 cases (3-1=2)
-  // Total TCC = 5
+  // Total CC = 5
 
   if (order.Items.Length == 0) {
     reject OrderError.EmptyOrder;
@@ -7540,11 +7539,11 @@ pure ProcessOrder(
   }
 }
 
-// Required verifications:
-// - 2 happy-path verifications (TCC=5 -> 1 + floor(4/4) = 2)
-// - 1 verification demonstrating OrderError.EmptyOrder
-// - 1 verification demonstrating OrderError.InsufficientStock
-// Total: 4 verifications required
+// Outcomes the rows must take (TRULIC3005 names any they miss):
+// - the then side of each `if`: the two rejections
+// - the false side of each `if`: every happy path passes both
+// - each of the three match arms: Draft, Confirmed, Shipped
+// Total: 5 rows, because no row takes two arms
 ```
 
 ## 6.7 Replay Tokens (Logic Identity)
@@ -7957,7 +7956,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has two instruments beside the contract obligations: TRULIC3005 checks that every outcome of a body is taken (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 

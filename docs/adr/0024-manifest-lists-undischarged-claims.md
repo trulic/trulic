@@ -80,6 +80,7 @@ deliberately rather than working around it.
   punctuation. The descriptor's `Name` must equal what the verifier reports, so
   the convention has a single owner and the two sanitisers are pinned apart.
 - The aggregate analyzers stay out of scope. `TRULIC3005` aggregates across
-  sibling rows at run time inside `TraceCoverageChecker`, which depends on
+  sibling rows at run time inside `OutcomeObligationRule` (once
+  `TraceCoverageChecker`, retired by #302), which depends on
   `Trulic.Compiler`. The verification obligation is a build-time analyzer, so
   the adopter's `dotnet build` already enforces it.

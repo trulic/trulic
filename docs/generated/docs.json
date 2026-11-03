@@ -224,7 +224,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -263,7 +263,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -328,7 +328,7 @@
           "kind": "contextual",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -375,7 +375,7 @@
           "kind": "pure",
           "returns": "Page<Product>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -518,7 +518,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -577,7 +577,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -617,7 +617,7 @@
           "kind": "pure",
           "returns": "Option<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -676,7 +676,7 @@
           "kind": "pure",
           "returns": "List<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -716,7 +716,7 @@
           "kind": "pure",
           "returns": "List<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -756,7 +756,7 @@
           "kind": "pure",
           "returns": "Map<String, Integer>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -840,7 +840,7 @@
           "kind": "contextual",
           "returns": "List<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2121,7 +2121,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2186,7 +2186,7 @@
           "kind": "pure",
           "returns": "Order",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -2275,7 +2275,7 @@
           "kind": "pure",
           "returns": "Order",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2322,7 +2322,7 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2368,7 +2368,7 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2429,7 +2429,7 @@
           "kind": "pure",
           "returns": "Decimal",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -2502,7 +2502,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -2590,7 +2590,7 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -2650,9 +2650,9 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -3314,7 +3314,7 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -3359,7 +3359,7 @@
           "kind": "contextual",
           "returns": "Order",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -3460,7 +3460,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -3617,7 +3617,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -3890,7 +3890,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -3935,7 +3935,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -3990,7 +3990,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4039,7 +4039,7 @@
           "kind": "pure",
           "returns": "PublicProfile",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4128,7 +4128,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4159,7 +4159,7 @@
           "kind": "pure",
           "returns": "MediaImpression",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4205,7 +4205,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4258,7 +4258,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4336,7 +4336,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4403,7 +4403,7 @@
           "kind": "pure",
           "returns": "Map<String, Integer>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4449,7 +4449,7 @@
           "kind": "pure",
           "returns": "Map<String, Integer>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4508,7 +4508,7 @@
           "kind": "pure",
           "returns": "List<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -4613,7 +4613,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5105,7 +5105,7 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5193,7 +5193,7 @@
           "kind": "contextual",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5383,7 +5383,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5450,7 +5450,7 @@
           "kind": "pure",
           "returns": "Decimal",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5553,7 +5553,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5621,7 +5621,7 @@
           "kind": "pure",
           "returns": "Decimal",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -5968,7 +5968,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6142,7 +6142,7 @@
           "kind": "contextual",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -6343,7 +6343,7 @@
           "kind": "pure",
           "returns": "MoneyValue",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6430,7 +6430,7 @@
           "kind": "pure",
           "returns": "MoneyValue",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6517,7 +6517,7 @@
           "kind": "pure",
           "returns": "MoneyValue",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -6570,7 +6570,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6664,7 +6664,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6759,9 +6759,9 @@
           "kind": "pure",
           "returns": "List<MoneyValue>",
           "obligations": {
-            "summary": "Happy paths 2/2 · Rejections 1/1",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [
               "InvalidWeights"
             ],
@@ -6917,7 +6917,7 @@
           "kind": "pure",
           "returns": "List<MoneyValue>",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -6997,7 +6997,7 @@
           "kind": "pure",
           "returns": "Decimal",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Rejections 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [
@@ -7175,7 +7175,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7293,7 +7293,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7411,7 +7411,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7503,7 +7503,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7606,7 +7606,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7671,7 +7671,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7801,7 +7801,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7920,7 +7920,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -7995,7 +7995,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8097,7 +8097,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8249,7 +8249,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8301,7 +8301,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8353,9 +8353,9 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -8444,7 +8444,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8577,7 +8577,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -8774,9 +8774,9 @@
           "kind": "pure",
           "returns": "ReportKind",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -8879,7 +8879,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9001,7 +9001,7 @@
           "kind": "pure",
           "returns": "List<String>",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9032,7 +9032,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9176,7 +9176,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9268,7 +9268,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9592,7 +9592,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -9658,9 +9658,9 @@
           "kind": "pure",
           "returns": "Step",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -9809,9 +9809,9 @@
           "kind": "pure",
           "returns": "Step",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -9940,7 +9940,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -10058,9 +10058,9 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -10179,7 +10179,7 @@
           "kind": "pure",
           "returns": "JoinOutcome",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -10258,7 +10258,7 @@
           "kind": "pure",
           "returns": "CaseFit",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -10429,9 +10429,9 @@
           "kind": "pure",
           "returns": "RangeJudgment",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -11180,9 +11180,9 @@
           "kind": "pure",
           "returns": "SignatureLookup",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -11336,9 +11336,9 @@
           "kind": "pure",
           "returns": "CollectionOperationLookup",
           "obligations": {
-            "summary": "Happy paths 7/7",
-            "happyPaths": 7,
-            "requiredHappyPaths": 7,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -11688,7 +11688,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -11764,9 +11764,9 @@
           "kind": "pure",
           "returns": "ArgumentLookup",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -12215,9 +12215,9 @@
           "kind": "pure",
           "returns": "ResultLookup",
           "obligations": {
-            "summary": "Happy paths 9/9",
-            "happyPaths": 9,
-            "requiredHappyPaths": 9,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -12567,9 +12567,9 @@
           "kind": "pure",
           "returns": "ScalarClass",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -12860,9 +12860,9 @@
           "kind": "pure",
           "returns": "ScalarClass",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -12965,9 +12965,9 @@
           "kind": "pure",
           "returns": "LiteralPatternFit",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -13536,7 +13536,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -13641,9 +13641,9 @@
           "kind": "pure",
           "returns": "LiteralRemedy",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -13746,27 +13746,30 @@
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for the verification-obligation arithmetic (#42):\nhow many distinct happy-path execution traces a function's verify rows\nmust collectively exercise, combining the TCC axis with the decision\ntable axis, and how a function's happy-path row count is judged against\nthat requirement. ComplexityAnalyzer and ContractValidator call the\nfunctions generated from this module — compiled into Trulic.Compiler\nthrough the checked-in bootstrap snapshot (ADR-0018). The AST walking\nthat produces the inputs (TCC, table complexity) stays in C#; the\ndecision arithmetic lives here.",
+      "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes none when\nrows that run it take its outcomes. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here.",
       "imports": [],
       "tags": [],
       "types": [],
       "traits": [],
       "unions": [
         {
-          "name": "TraceObligation",
-          "docs": "How a function's happy-path verify rows measure up against its\ndistinct-trace requirement.",
+          "name": "HappyPathObligation",
+          "docs": "What a function's verify rows leave owed.",
           "variants": [
             {
-              "name": "Satisfied"
+              "name": "Satisfied",
+              "docs": "Nothing is owed."
             },
             {
-              "name": "MissingHappyPath"
+              "name": "MissingHappyPath",
+              "docs": "No row guards the body (TRULIC3001)."
             },
             {
-              "name": "InsufficientTraces",
+              "name": "UntakenOutcomes",
+              "docs": "Outcomes no row, proof or sample takes (one TRULIC3005 each).",
               "fields": [
                 {
-                  "name": "Required",
+                  "name": "Count",
                   "type": "Integer"
                 }
               ]
@@ -13775,18 +13778,21 @@
           "cases": [
             {
               "name": "Satisfied",
-              "kind": "inline"
+              "kind": "inline",
+              "docs": "Nothing is owed."
             },
             {
               "name": "MissingHappyPath",
-              "kind": "inline"
+              "kind": "inline",
+              "docs": "No row guards the body (TRULIC3001)."
             },
             {
-              "name": "InsufficientTraces",
+              "name": "UntakenOutcomes",
               "kind": "inline",
+              "docs": "Outcomes no row, proof or sample takes (one TRULIC3005 each).",
               "fields": [
                 {
-                  "name": "Required",
+                  "name": "Count",
                   "type": "Integer"
                 }
               ]
@@ -13800,12 +13806,12 @@
       "entities": [],
       "functions": [
         {
-          "name": "TccScaledTraces",
-          "docs": "Happy-path trace obligation from the TCC axis alone: one trace, plus\none more for every four decision points beyond the first.",
+          "name": "OwnRowsOwed",
+          "docs": "The verify rows a function owes of its own: one for a public function,\nnone for a private one.",
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -13813,21 +13819,21 @@
           },
           "params": [
             {
-              "name": "tcc",
-              "type": "Integer"
+              "name": "isPublic",
+              "type": "Boolean"
             }
           ],
           "verifications": [
             {
-              "name": "Scaling thresholds",
+              "name": "Own rows per visibility",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
-                    "1"
+                    "true"
                   ],
                   "inputTypes": [
-                    "Integer"
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -13837,53 +13843,14 @@
                 },
                 {
                   "inputs": [
-                    "4"
+                    "false"
                   ],
                   "inputTypes": [
-                    "Integer"
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "1",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "5"
-                  ],
-                  "inputTypes": [
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "8"
-                  ],
-                  "inputTypes": [
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "9"
-                  ],
-                  "inputTypes": [
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3",
+                    "value": "0",
                     "valueType": "Integer"
                   }
                 }
@@ -13892,12 +13859,12 @@
           ]
         },
         {
-          "name": "RequiredTraces",
-          "docs": "Required distinct happy-path traces for a function, combining both\ncomplexity axes: a pure decision table (tables at TCC 1) owes one\ntrace per distinct outcome; a mixed shape owes whichever axis asks\nfor more; a table-free body owes the TCC-scaled count.",
+          "name": "JudgeOwnRows",
+          "docs": "The judgement before any row runs: a function with fewer happy-path\nrows of its own than it owes has nothing guarding it.",
           "kind": "pure",
-          "returns": "Integer",
+          "returns": "HappyPathObligation",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -13905,123 +13872,92 @@
           },
           "params": [
             {
-              "name": "tcc",
-              "type": "Integer"
-            },
-            {
-              "name": "hasTables",
+              "name": "isPublic",
               "type": "Boolean"
             },
             {
-              "name": "tableComplexity",
+              "name": "ownHappyPaths",
               "type": "Integer"
             }
           ],
           "verifications": [
             {
-              "name": "Axis combination",
+              "name": "Own rows before the run",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
-                    "1",
-                    "false",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Integer",
-                    "Boolean",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "1",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "5",
-                    "false",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Integer",
-                    "Boolean",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "1",
                     "true",
-                    "3"
+                    "0"
                   ],
                   "inputTypes": [
-                    "Integer",
                     "Boolean",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "3",
-                    "valueType": "Integer"
+                    "value": "HappyPathObligation.MissingHappyPath",
+                    "valueType": "HappyPathObligation"
                   }
                 },
                 {
                   "inputs": [
-                    "6",
                     "true",
                     "1"
                   ],
                   "inputTypes": [
-                    "Integer",
                     "Boolean",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "2",
-                    "valueType": "Integer"
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
                   }
                 },
                 {
                   "inputs": [
-                    "5",
-                    "true",
-                    "7"
-                  ],
-                  "inputTypes": [
-                    "Integer",
-                    "Boolean",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "7",
-                    "valueType": "Integer"
-                  }
-                },
-                {
-                  "inputs": [
-                    "9",
                     "true",
                     "3"
                   ],
                   "inputTypes": [
-                    "Integer",
                     "Boolean",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "3",
-                    "valueType": "Integer"
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
                   }
                 }
               ]
@@ -14029,12 +13965,12 @@
           ]
         },
         {
-          "name": "JudgeHappyPaths",
-          "docs": "Judge a function's happy-path verify rows against its requirement.\nNo rows at all is its own obligation (TRULIC3001) — a body without a\nsingle happy-path verify has nothing guarding it against drift; too\nfew rows cannot reach the required distinct traces (TRULIC3005).",
+          "name": "JudgeRun",
+          "docs": "The judgement after the rows ran, over the rows that ran the body,\nits own and its callers', and the outcomes whose evidence does not meet\nthe obligation. A private function no row ran owes one report, not one\nper outcome. A public function's missing row of its own is judged\nbefore the run.",
           "kind": "pure",
-          "returns": "TraceObligation",
+          "returns": "HappyPathObligation",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14042,77 +13978,157 @@
           },
           "params": [
             {
-              "name": "happyPaths",
+              "name": "isPublic",
+              "type": "Boolean"
+            },
+            {
+              "name": "rowsThatRanIt",
               "type": "Integer"
             },
             {
-              "name": "required",
+              "name": "untakenOutcomes",
               "type": "Integer"
             }
           ],
           "verifications": [
             {
-              "name": "Obligation outcomes",
+              "name": "Obligation after the rows ran",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
+                    "false",
                     "0",
-                    "1"
+                    "0"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Integer",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "TraceObligation.MissingHappyPath",
-                    "valueType": "TraceObligation"
+                    "value": "HappyPathObligation.MissingHappyPath",
+                    "valueType": "HappyPathObligation"
                   }
                 },
                 {
                   "inputs": [
+                    "false",
+                    "0",
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.MissingHappyPath",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "1",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
                     "1",
                     "2"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Integer",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "TraceObligation.InsufficientTraces(2)",
-                    "valueType": "TraceObligation"
+                    "value": "HappyPathObligation.UntakenOutcomes(2)",
+                    "valueType": "HappyPathObligation"
                   }
                 },
                 {
                   "inputs": [
+                    "true",
+                    "0",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "0",
+                    "3"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "HappyPathObligation.UntakenOutcomes(3)",
+                    "valueType": "HappyPathObligation"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
                     "2",
-                    "2"
+                    "0"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Integer",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "TraceObligation.Satisfied",
-                    "valueType": "TraceObligation"
+                    "value": "HappyPathObligation.Satisfied",
+                    "valueType": "HappyPathObligation"
                   }
                 },
                 {
                   "inputs": [
-                    "3",
-                    "2"
+                    "true",
+                    "2",
+                    "1"
                   ],
                   "inputTypes": [
+                    "Boolean",
                     "Integer",
                     "Integer"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "TraceObligation.Satisfied",
-                    "valueType": "TraceObligation"
+                    "value": "HappyPathObligation.UntakenOutcomes(1)",
+                    "valueType": "HappyPathObligation"
                   }
                 }
               ]
@@ -14120,14 +14136,7 @@
           ]
         }
       ],
-      "trust": [
-        {
-          "kind": "acceptedSurvivor",
-          "declaration": "RequiredTraces",
-          "subject": "RelationalSwap > -> >= #1",
-          "reason": "When scaled equals tableComplexity both branches return the same number, so > and >= agree."
-        }
-      ]
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy",
@@ -14213,7 +14222,7 @@
           "kind": "pure",
           "returns": "NumericWidth",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14292,7 +14301,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14358,9 +14367,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -14463,9 +14472,9 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -14668,7 +14677,7 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14744,7 +14753,7 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14797,7 +14806,7 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -14889,9 +14898,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -15007,9 +15016,9 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 5/5",
-            "happyPaths": 5,
-            "requiredHappyPaths": 5,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -15365,7 +15374,7 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -15468,7 +15477,7 @@
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -15594,9 +15603,9 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -15893,7 +15902,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -15989,9 +15998,9 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 5/5",
-            "happyPaths": 5,
-            "requiredHappyPaths": 5,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -16237,9 +16246,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -16636,9 +16645,9 @@
           "kind": "pure",
           "returns": "SeverityParse",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -16728,7 +16737,7 @@
           "kind": "pure",
           "returns": "RenderedSeverity",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -16807,7 +16816,7 @@
           "kind": "pure",
           "returns": "OverrideEffect",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -16886,9 +16895,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -17648,9 +17657,9 @@
           "kind": "pure",
           "returns": "LspCompletionKind",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -17753,9 +17762,9 @@
           "kind": "pure",
           "returns": "LspSymbolKind",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -18263,7 +18272,7 @@
           "kind": "pure",
           "returns": "ProofEngineOutcome",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18329,7 +18338,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18395,7 +18404,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18474,7 +18483,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18553,7 +18562,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18632,7 +18641,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18711,7 +18720,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18790,7 +18799,7 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -18869,9 +18878,9 @@
           "kind": "pure",
           "returns": "String",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -19020,7 +19029,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -19099,7 +19108,7 @@
           "kind": "pure",
           "returns": "VerificationState",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -19190,9 +19199,9 @@
           "kind": "pure",
           "returns": "VerificationState",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -19282,7 +19291,7 @@
           "kind": "pure",
           "returns": "VerificationState",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -19361,7 +19370,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -19440,9 +19449,9 @@
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -19841,9 +19850,9 @@
           "kind": "pure",
           "returns": "RejectionDischarge",
           "obligations": {
-            "summary": "Happy paths 5/5",
-            "happyPaths": 5,
-            "requiredHappyPaths": 5,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -19978,9 +19987,9 @@
           "kind": "pure",
           "returns": "VerificationState",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -20070,9 +20079,9 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -20341,7 +20350,7 @@
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -20692,9 +20701,9 @@
           "kind": "pure",
           "returns": "OutcomeEvidence",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -21407,7 +21416,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -21512,7 +21521,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -21954,9 +21963,9 @@
           "kind": "pure",
           "returns": "RowSignal",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -22165,7 +22174,7 @@
           "kind": "pure",
           "returns": "RowSignal",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -22331,9 +22340,9 @@
           "kind": "pure",
           "returns": "MutationOutcome",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -22485,7 +22494,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -22564,7 +22573,7 @@
           "kind": "pure",
           "returns": "MutationOutcome",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -22670,7 +22679,7 @@
           "kind": "pure",
           "returns": "MutationOutcome",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -22776,7 +22785,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -22855,9 +22864,9 @@
           "kind": "pure",
           "returns": "MutationLoss",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -23027,7 +23036,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -23163,7 +23172,7 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 1/1",
+            "summary": "",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
             "rejections": [],
@@ -23615,9 +23624,9 @@
           "kind": "pure",
           "returns": "SmtSort",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -23862,9 +23871,9 @@
           "kind": "pure",
           "returns": "EqualityEncoding",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -24004,9 +24013,9 @@
           "kind": "pure",
           "returns": "EqualityEncoding",
           "obligations": {
-            "summary": "Happy paths 3/3",
-            "happyPaths": 3,
-            "requiredHappyPaths": 3,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -24316,9 +24325,9 @@
           "kind": "pure",
           "returns": "EqualityEncoding",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -24408,9 +24417,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -24595,9 +24604,9 @@
           "kind": "pure",
           "returns": "RefusalOwnership",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },

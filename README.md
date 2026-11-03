@@ -200,6 +200,7 @@ The bodies are plain C#. This is `Pay` exactly as emitted:
 ```csharp
 public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay(Order self, Money amount)
 {
+    global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>

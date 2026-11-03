@@ -222,6 +222,7 @@ public static class CounterTransitions
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
     public static Counter Replay(Counter state, global::System.Collections.Generic.IEnumerable<global::Snapshot.ReadModels.CounterEvent> events)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.ReplayBegins();
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         Counter __state = state;
         foreach (global::Snapshot.ReadModels.CounterEvent __event in events)

@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Runtime;
+using Trulic.Verification.Coverage;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 
 namespace Trulic.Verification.Mutation;
@@ -71,6 +72,18 @@ internal sealed class MutationBaseline
     /// </summary>
     public IReadOnlySet<string> SkippedTargets { get; }
 
+    /// <summary>
+    /// The outcomes TRULIC3005 names in the baseline run, by target (#302):
+    /// no row takes them, so a variant inside one survives for the reason
+    /// TRULIC3005 already gives. A run assesses no such variant, and the
+    /// baseline records nothing for it. The stored rows hash folds these
+    /// outcomes in (<see cref="MutationRatchet.Current"/>), so when the set
+    /// changes — a row takes one, or the project switches TRULIC3005 off —
+    /// the declaration is measured again.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> UntakenOutcomes { get; private init; } =
+        new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+
     private readonly Lazy<IReadOnlyDictionary<string, ulong>> _targetHashes;
 
     /// <summary>The baseline's transitive Logic Hash per target, as the
@@ -133,9 +146,10 @@ internal sealed class MutationBaseline
 
     /// <summary>
     /// Gate an already-executed verify run. Green = zero error diagnostics
-    /// (after <paramref name="config"/>'s severity overrides)
-    /// and zero <c>Failed</c>/<c>Unverified</c> verify rows; anything else
-    /// refuses with the offenders named. Failed forall claims or module VCs do not
+    /// (after <paramref name="config"/>'s severity overrides) other than the
+    /// untaken outcomes TRULIC3005 names, which become
+    /// <see cref="UntakenOutcomes"/>, and zero <c>Failed</c>/<c>Unverified</c>
+    /// verify rows; anything else refuses with the offenders named. Failed forall claims or module VCs do not
     /// block — they are not row oracles — but their diagnostics do when they
     /// carry error severity.
     /// <para>With <paramref name="skipFailedDeclarations"/>, a failed or
@@ -162,7 +176,8 @@ internal sealed class MutationBaseline
             ? run.Diagnostics
             : Trulic.Compiler.Config.TrulicProjectConfigLoader.ApplyOverrides(run.Diagnostics, config);
         var errorDiagnostics = diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.UntakenOutcome)
             .Select(Render)
             .ToList();
         if (errorDiagnostics.Count > 0)
@@ -194,8 +209,26 @@ internal sealed class MutationBaseline
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
-            run.Results, oracle, refused, run.BranchTables, skippedTargets));
+            run.Results, oracle, refused, run.BranchTables, skippedTargets)
+        {
+            UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
+        });
     }
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> NoOutcomes =
+        new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+
+    /// <summary>Whether a TRULIC3005 survives <paramref name="config"/>: a
+    /// project that switched the code off names no untaken outcome, so every
+    /// variant is generated and the coverage pre-filter classifies them.</summary>
+    private static bool NamesUntakenOutcomes(Trulic.Compiler.Config.TrulicProjectConfig? config) =>
+        config is null
+        || Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(
+            new CompilerDiagnostic(
+                Trulic.Compiler.Diagnostics.DiagnosticCodes.UntakenOutcome, "",
+                Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
+                new SourceLocation(1, 1)),
+            config, out _);
 
     /// <summary>
     /// The declarations whose own verify rows failed or did not run in

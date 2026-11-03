@@ -54,16 +54,12 @@ PasswordHash: [redacted]
 
 ### `pure ExtractEmailDomain(email: @PII Email): String`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Extract domain keeps PII tag** _[verified]_
   - `"alice@example.com"` is "example.com" tagged [@PII]
 
 ### `pure RedactEmail(email: @PII Email): @Public String`
-
-**Obligations:** Happy paths 1/1
 
 **Fulfills:** [PRIV-14](https://example.com/privacy/14)
 
@@ -74,16 +70,12 @@ PasswordHash: [redacted]
 
 ### `pure RedactName(name: @PII String): @Public String`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Name redaction declassifies** _[verified]_
   - `"Alice Smith"` is "Member" not tagged [@PII]
 
 ### `pure SanitizeForPublic(user: User): PublicProfile`
-
-**Obligations:** Happy paths 1/1
 
 **Fulfills:** [PRIV-12](https://example.com/privacy/12)
 

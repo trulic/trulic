@@ -337,17 +337,18 @@ public static class DocumentationMarkdownEmitter
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
-        DocInferredTypes? inferred = null)
+        DocInferredTypes? inferred = null,
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         var collected = new List<Diagnostic>();
         var types = inferred ?? DocInferredTypes.None;
         var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust,
-            value => types.InferredOf(module.Name, value));
+            value => types.InferredOf(module.Name, value), callerCredit);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         // An injected error variant (Unexpected) can originate in another
         // module — an extern returning Result<_, ThisError>. Resolve those over the full module set so the
@@ -358,6 +359,9 @@ public static class DocumentationMarkdownEmitter
         // always redacted, collected over the visible module set so an imported
         // `@Secret` still redacts.
         var redactingTagNames = DocRedaction.CollectRedactingTagNames(visibleModules);
+        // ADR-0017, review N20: a row's literal reads its tagged fields as the
+        // placeholder, in every section that writes a row.
+        using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(visibleModules, redactingTagNames));
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
@@ -427,7 +431,7 @@ public static class DocumentationMarkdownEmitter
         {
             var obligations = ContractValidator.ObligationsOf(module, visibleModules)
                 .ToDictionary(o => o.Function, StringComparer.Ordinal);
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, callerCredit);
         }
 
         WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
@@ -755,7 +759,7 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -790,9 +794,9 @@ public static class DocumentationMarkdownEmitter
             if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
-            // #204: the obligation map, one line per function with a body.
-            if (obligations.TryGetValue(f.Name, out var obligation))
-                sb.Append("**Obligations:** ").Append(obligation.Summary).Append("\n\n");
+            // #204: omit an empty documentation summary.
+            if (obligations.TryGetValue(f.Name, out var obligation) && obligation.DocumentationSummary.Length > 0)
+                sb.Append("**Obligations:** ").Append(obligation.DocumentationSummary).Append("\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
@@ -844,6 +848,18 @@ public static class DocumentationMarkdownEmitter
                         sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedInputIndexes)).Append('\n');
                     }
                 }
+                sb.Append('\n');
+            }
+
+            // #1278 D: the rows of other functions that took this function's
+            // outcomes, quoted call by call. CallerRows.Quotes redacts them
+            // (ADR-0017): an argument at this function's redacting
+            // parameter, and an input at the caller's.
+            if (callerCredit is not null && callerCredit.TryGetValue(targetFunction, out var credit) && credit.Quotes.Count > 0)
+            {
+                sb.Append("**Verified through callers:** ").Append(EscapePipe(credit.Summary)).Append("\n\n");
+                foreach (var quote in credit.Quotes)
+                    sb.Append("- `").Append(EscapePipe(quote)).Append("`\n");
                 sb.Append('\n');
             }
 
@@ -1748,6 +1764,9 @@ public static class DocumentationMarkdownEmitter
         Func<AstNode, string?> inferredOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
+        // A value written at a tagged field reads as the placeholder (N20).
+        if (DocTaggedFields.Current is { } tagged)
+            assertion = tagged.Redact(assertion);
         var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
                 ? DocRedaction.Placeholder

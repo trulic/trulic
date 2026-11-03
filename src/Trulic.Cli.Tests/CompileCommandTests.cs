@@ -574,10 +574,12 @@ public sealed class CompileCommandTests
         // A trulic.json that lowers an error lowered it only in the printout:
         // the runner's error gate read the raw severity, so nothing was
         // evaluated and the build passed over the wrong row ("0 rows
-        // evaluated"). The gate reads the configured severity now.
+        // evaluated"). The gate reads the configured severity now. Abs's then
+        // side is owed (TRULIC3005, #302), turned off here: the case is the
+        // lowered TRULIC3001.
         InTempWorkspace(ClaimOnlyAndWrongRowModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning", "TRULIC3005": "none" }""");
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
@@ -801,10 +803,11 @@ public sealed class CompileCommandTests
     {
         // The claim's domain (n >= 0) takes the else side, so the report
         // credits that side and its line by proof; the then side and its line
-        // are uncovered, and both outcomes count in branches-valid.
+        // are uncovered, and both outcomes count in branches-valid. The then
+        // side is owed (TRULIC3005), lowered here so the build passes.
         InTempWorkspace(ClaimOnlyModule, dir =>
         {
-            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning" }""");
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3001": "warning", "TRULIC3005": "warning" }""");
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
             var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 

@@ -312,8 +312,6 @@ flowchart LR
 
 A label per channel. `.Text` renders the alias where one is declared.
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **every channel has a label** _[verified]_
@@ -323,7 +321,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `ItemLimitError`
 
@@ -340,16 +338,12 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 ### `pure MarkPriority(order: Order): Order`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Mark Priority via Deep Path** _[verified]_
   - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -361,8 +355,6 @@ A label per channel. `.Text` renders the alias where one is declared.
 `parts` is a `Quantity`, so it is positive: the quotient of a `Money`
 and a positive count is never negative, and Z3 proves that it lands as
 `Money`. With an `Integer`, `parts = -1` makes it negative.
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -377,7 +369,7 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MathError`
 
@@ -393,7 +385,7 @@ carries the author's chosen error.
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
-**Obligations:** Happy paths 1/1 · Rejections 1/1
+**Obligations:** Rejections 1/1
 
 **Rejects:** `MathError`
 
@@ -410,8 +402,6 @@ carries the author's chosen error.
 
 ### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_
@@ -419,8 +409,6 @@ carries the author's chosen error.
   - `(0.05, 2)` == 0.03
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
-
-**Obligations:** Happy paths 4/4
 
 **Verified behaviors:**
 

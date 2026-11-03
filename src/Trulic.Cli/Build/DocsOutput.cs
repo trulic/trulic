@@ -151,12 +151,15 @@ internal static class DocsOutput
             // resolves for every module's `reachesExtern` rendering (#280).
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
             var inferred = run.Analysis is { } analysis ? DocInferredTypes.From(analysis) : DocInferredTypes.None;
+            // #1278 D: a helper's page quotes the callers' rows that took its
+            // outcomes, from this build's run.
+            var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
             var modulePages = new List<HtmlDocPage>();
             foreach (var module in modules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = DocumentationMarkdownEmitter.Emit(
-                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred);
+                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred, callerCredit);
                 foreach (var diagnostic in diagnostics)
                     Report(diagnostic, FileOf(module.Name));
                 if (markdown)

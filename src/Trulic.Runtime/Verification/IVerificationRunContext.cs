@@ -77,7 +77,8 @@ public interface IVerificationRunContext
     /// (#42). The runtime collects the sequence of
     /// (<paramref name="branchId"/>, <paramref name="outcomeId"/>) pairs
     /// per verify execution and hashes them into a 64-bit trace identifier
-    /// used by the <c>InsufficientHappyPathDistinctTraces</c> analyzer.
+    /// on its result; source coverage and the outcome obligation (TRULIC3005)
+    /// read the pairs themselves (<c>BranchPath</c>).
     /// <para>
     /// Branch IDs are assigned by AST traversal order in the source
     /// generator, are stable across rebuilds for the same source, and

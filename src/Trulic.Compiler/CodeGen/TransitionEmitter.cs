@@ -454,6 +454,7 @@ public static class TransitionEmitter
         sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
+        EmitSubjectMark(sb, replay: true);
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
         if (checks is not null)
             sb.Append(checks.StateCheck(selfType, "state", "        "));
@@ -689,6 +690,7 @@ public static class TransitionEmitter
         sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
+        EmitSubjectMark(sb, replay: true);
         sb.AppendLine($"        {selfType} __state = {seed};");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
         sb.AppendLine("        {");
@@ -728,6 +730,7 @@ public static class TransitionEmitter
         sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order, the first a creation command; the first rejection is the result.</summary>");
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
+        EmitSubjectMark(sb, replay: true);
         // A flag, not a null state: a union with type cases is a struct
         // (#1241), whose `T?` is Nullable<T> and passes to no `T` slot.
         sb.AppendLine($"        {selfType} __state = default!;");
@@ -939,6 +942,18 @@ public static class TransitionEmitter
     private static string? Respell(IReadOnlyDictionary<string, string> renames, string name) =>
         renames.TryGetValue(name, out var renamed) ? renamed : null;
 
+    /// <summary>
+    /// Marks in a verification run where a transition's body, or a
+    /// <c>Replay</c>, begins (review B6): a transition row's subject is the
+    /// transition it calls, which records no call of its own, so the calls
+    /// its guards and updates make are those after the mark, and the calls
+    /// that built the row's inputs are those before. A <c>Replay</c> pins the
+    /// mark, so the transitions it runs are its own. Outside a run it reads
+    /// one static flag.
+    /// </summary>
+    private static void EmitSubjectMark(StringBuilder sb, bool replay) =>
+        sb.AppendLine($"        {EmittedTypeNames.VerificationContext}.{(replay ? "ReplayBegins" : "TransitionBegins")}();");
+
     private static void EmitTransitionMethod(
         StringBuilder sb,
         string selfType,
@@ -1013,6 +1028,7 @@ public static class TransitionEmitter
         // ADR-0011: capabilities are required host-supplied parameters; the
         // `with` updates and guards reference them directly, no default injected.
         sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
+        EmitSubjectMark(sb, replay: false);
 
         if (creation)
         {

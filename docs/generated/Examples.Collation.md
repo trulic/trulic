@@ -12,8 +12,6 @@
 
 Sorts names through the order supplied for this invocation.
 
-**Obligations:** Happy paths 1/1
-
 **Uses capabilities:** `Collation`
 
 **Verified behaviors:**

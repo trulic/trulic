@@ -445,6 +445,7 @@ public static class BoxTransitions
 {
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Stage switch
         {
             Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
@@ -466,6 +467,7 @@ public static class BoxTransitions
 
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
         return self.Stage switch
         {
             Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),

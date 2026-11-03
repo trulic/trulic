@@ -12,8 +12,10 @@ namespace Trulic.Cli.Tests;
 /// The dogfooded <c>CliPolicy.trulic</c> module — the source of truth the
 /// <c>--report</c> kinds and the proof artifact check compile against — must
 /// itself verify cleanly through the runtime it ships, with
-/// every assertion Verified and full source coverage (the same bar
+/// every assertion Verified and no error diagnostic (the same bar
 /// <c>VerificationPolicyCorpusTests</c> sets for the verification policy).
+/// An outcome no row takes is a TRULIC3005 error (#302), so the separate
+/// source-coverage test this class held is retired (#1275).
 /// </summary>
 public class CliPolicyCorpusTests
 {
@@ -44,31 +46,6 @@ public class CliPolicyCorpusTests
             .ToList();
         Assert.True(notVerified.Count == 0,
             $"policy module produced {notVerified.Count} non-verified result(s):\n  " + string.Join("\n  ", notVerified));
-    }
-
-    [Fact]
-    public void PolicyModule_Has_Full_Source_Coverage()
-    {
-        // Every executable line and every decision outcome (table rows, match
-        // arms) must be exercised by a verify row — a new rule without a row
-        // that reaches it fails here.
-        var run = VerifyRunner.RunFiles(DogfoodFiles());
-
-        var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(run);
-        Assert.NotEmpty(coverage);
-
-        var unhitLines = coverage
-            .SelectMany(f => f.Lines.Where(l => l.Hits == 0 && l.Evidence != Trulic.Verification.Coverage.CoverageEvidence.Dead).Select(l => $"{f.Target} line {l.Line}"))
-            .ToList();
-        var untakenOutcomes = coverage
-            .SelectMany(f => f.Lines.Where(l => l.ExampleOutcomes < l.TotalOutcomes)
-                .Select(l => $"{f.Target} line {l.Line} ({l.ExampleOutcomes}/{l.TotalOutcomes})"))
-            .ToList();
-
-        Assert.True(unhitLines.Count == 0,
-            "policy module has unexecuted lines:\n  " + string.Join("\n  ", unhitLines));
-        Assert.True(untakenOutcomes.Count == 0,
-            "policy module has untaken decision outcomes:\n  " + string.Join("\n  ", untakenOutcomes));
     }
 }
 

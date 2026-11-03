@@ -299,7 +299,9 @@ public record FunctionDecl(
     /// <c>public extern …</c> maps to a host-callable <c>public</c> partial,
     /// a bare <c>extern …</c> to <c>internal</c> (library-internal). Default
     /// <c>true</c>: pure/contextual functions have no visibility modifier yet
-    /// and remain implicitly public.
+    /// (#1247) and remain implicitly public. The happy-path obligation reads
+    /// it (<c>ObligationPolicy.JudgeOwnRows</c>): a public function owes a
+    /// verify row of its own, a private one none (#1278).
     /// </summary>
     public bool IsPublic { get; init; } = true;
 }

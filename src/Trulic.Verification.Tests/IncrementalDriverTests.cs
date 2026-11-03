@@ -370,12 +370,16 @@ public class IncrementalDriverTests : IDisposable
             d.Message.Contains("Lib.Half", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// The editor judges the outcome obligation (TRULIC3005, #302) from the
+    /// dead-outcome reports, so a report carries the function's rows, run
+    /// against the build that asked, with the outcomes each took by location,
+    /// and that build's decisions. The driver itself reports no TRULIC3005: it
+    /// holds only the rows a run asked for.
+    /// </summary>
     [Fact]
-    public void ExecuteEntries_FlagsTRULIC3005_WhenVerifyRowsShareTrace()
+    public void ExecuteEntries_DeadOutcomeReport_CarriesTheRowsAndTheOutcomesTheyTook()
     {
-        // Parity with the cold VerifyRunner: two verify rows that pass but
-        // exercise the same execution trace fall short of the function's
-        // TCC-scaled distinct-trace requirement.
         var module = Parse("""
             module Test.Trace
 
@@ -398,7 +402,22 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(new[] { ("trace.trulic", module) }, configuredSeverities: null);
         var run = driver.ExecuteEntries(driver.ListEntries());
 
-        Assert.Contains(run.Diagnostics, d => d.Code == "TRULIC3005");
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3005");
+        var report = Assert.Single(run.DeadOutcomes);
+        static string Keys(IEnumerable<Trulic.Verification.Coverage.OutcomeKey> keys) =>
+            string.Join(" ", keys.OrderBy(k => k.Line).Select(k => $"{k.Line}:{k.Column}:{k.Kind}#{k.OutcomeId}"));
+        Assert.Equal(
+            new[]
+            {
+                "Classify_row_1: 11:3:If#0 12:3:If#0 13:3:If#0 14:3:If#1",
+                "Classify_row_2: 11:3:If#0 12:3:If#0 13:3:If#0 14:3:If#1",
+            },
+            report.Rows
+                .Select(r => $"{r.Row.EntryName}: {Keys(r.Taken["Test.Trace.Classify"])}")
+                .OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(
+            new[] { "11:3", "12:3", "13:3", "14:3" },
+            report.Sites["Test.Trace.Classify"].Select(site => $"{site.Location.Line}:{site.Location.Column}"));
     }
 
     [Fact]
@@ -857,6 +876,116 @@ public class IncrementalDriverTests : IDisposable
         Assert.Equal(cold, report.Findings.Select(f => $"{f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
         // The entry produces no result: it is no obligation.
         Assert.Empty(run.Results);
+    }
+
+    /// <summary>
+    /// A row that calls a helper only from its inputs runs other code once
+    /// the helper changes, so the dead-outcome entry, whose report holds the
+    /// rows the editor's obligation reads, changes with it, as the row's own
+    /// entry does (Codex r4441000745). Its hash folded in the target and the
+    /// rows' text only, so the report stayed current and kept the rows of
+    /// the old helper.
+    /// </summary>
+    [Fact]
+    public void ADeadOutcomeEntry_ChangesWithAHelperItsRowsCall()
+    {
+        const string source = """
+            module Test.RowHelper
+
+            pure Seed(): Integer
+            {
+              return 1;
+            }
+
+            pure Sign(n: Integer): Integer
+              verify "sign" {
+                (Seed()) == 1
+              }
+            {
+              if (n > 0) {
+                return 1;
+              }
+              return 0;
+            }
+            """;
+        (ulong Row, ulong Dead) Hashes(string text)
+        {
+            using var driver = IncrementalDriver.Create(new[] { ("row-helper.trulic", Parse(text)) }, configuredSeverities: null);
+            var entries = driver.ListEntries().Where(e => e.TargetFunction == "Test.RowHelper.Sign").ToList();
+            return (entries.Single(e => e.Kind == EntryKind.Verify).LogicHash,
+                entries.Single(e => e.Kind == EntryKind.DeadOutcomes).LogicHash);
+        }
+
+        var before = Hashes(source);
+        var after = Hashes(source.Replace("return 1;\n}\n\npure Sign", "return -1;\n}\n\npure Sign", StringComparison.Ordinal));
+
+        Assert.NotEqual(before.Row, after.Row);
+        Assert.NotEqual(before.Dead, after.Dead);
+    }
+
+    /// <summary>
+    /// A function that shares its name with a union whose transitions carry
+    /// rows shares the rows' target name with it (review B8): the two are one
+    /// dead-outcome entry, whose hash covers both, so an edit of the helper
+    /// the transition's guard calls retires the report. The block's entry
+    /// was dropped for the function's, whose hash does not reach `Ok`, and
+    /// the editor kept the guard row's report of the old `Ok`.
+    /// </summary>
+    [Fact]
+    public void AFunctionNamedAsAUnion_SharesOneDeadOutcomeEntryWithItsTransitions()
+    {
+        const string source = """
+            module Test.Named
+
+            pure Ok(n: Integer): Boolean
+              verify "ok" {
+                (0) == false
+              }
+            {
+              if (n > 1) {
+                return true;
+              }
+              return false;
+            }
+
+            pure Door(n: Integer): Boolean
+              verify "door" {
+                (1) == true
+              }
+            {
+              return n > 0;
+            }
+
+            union Door {
+              Closed
+              Locked
+
+              transitions {
+                Lock(turns: Integer) {
+                  Closed => Locked when Ok(turns)
+                  Closed => unchanged
+                }
+
+                verify "locking" {
+                  Lock(Closed, 2) == Door.Locked
+                }
+              }
+            }
+            """;
+        (ulong Entry, ulong Map) Hashes(string text)
+        {
+            var module = Parse(text);
+            using var driver = IncrementalDriver.Create(new[] { ("named.trulic", module) }, configuredSeverities: null);
+            var entry = driver.ListEntries().Single(e => e.Kind == EntryKind.DeadOutcomes && e.TargetFunction == "Test.Named.Door");
+            return (entry.LogicHash, IncrementalDriver.DeadOutcomeHashes([module])["Test.Named.Door"]);
+        }
+
+        var before = Hashes(source);
+        var after = Hashes(source.Replace("if (n > 1) {", "if (n > 2) {", StringComparison.Ordinal));
+
+        Assert.Equal(before.Entry, before.Map);
+        Assert.Equal(after.Entry, after.Map);
+        Assert.NotEqual(before.Entry, after.Entry);
     }
 
     [Fact]

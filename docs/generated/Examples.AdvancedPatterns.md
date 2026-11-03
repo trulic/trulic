@@ -94,16 +94,12 @@ Name: "Widget"
 
 ### `pure AttachmentSize(a: Attachment): Integer`
 
-**Obligations:** Happy paths 1/1
-
 **Verified behaviors:**
 
 - **Attachment size** _[verified]_
   - `Attachment.Tiny` == 2
 
 ### `pure DiscountTier(amount: Money): String`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -114,8 +110,6 @@ Name: "Widget"
 
 ### `contextual CreateAuditStamp(userId: UserId): String`
 
-**Obligations:** Happy paths 1/1
-
 **Uses capabilities:** `Moment`, `CauseId`
 
 **Verified behaviors:**
@@ -124,8 +118,6 @@ Name: "Widget"
   - `("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
-
-**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 

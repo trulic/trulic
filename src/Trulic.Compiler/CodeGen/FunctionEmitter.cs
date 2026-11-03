@@ -357,25 +357,26 @@ public static class FunctionEmitter
         string? emitsType, EmitContext? context, string? sourceFile,
         string returnType, string targetFqn)
     {
-        // #42 branch instrumentation: enabled for any function with verify
-        // blocks (a function under verification, where trace fingerprinting
-        // matters). A `verify … forall` claim is a verify block as a row is:
-        // a function verified only by claims needs its decisions tabled too,
-        // or coverage cannot keep a claim's proof or sample credit per
-        // outcome and credits every line of the body instead (#1276, Codex
-        // 4430721018). Inside a project emission (CodeGenPipeline.EmitProject)
-        // the id counter runs continuously so ids are unique project-wide —
-        // required for coverage attribution when instrumented functions call
-        // each other. Outside a session (direct emission, tests) ids stay
-        // stable 0-based per function.
-        var trackBranches = (decl.VerifyBlocks.Count > 0 || decl.ForallBlocks.Count > 0) && decl.Body is not null;
+        // #42 branch instrumentation, and the body-entry record (#1281):
+        // enabled for every function with a body, since a verify row credits
+        // every outcome its path takes in every function it runs, whether the
+        // function declares rows of its own or not (#1278 D). Outside a
+        // verification run the frame checks `VerificationContext.IsActive` once
+        // and records nothing. Inside a project emission
+        // (CodeGenPipeline.EmitProject) the id counter runs continuously so
+        // ids are unique project-wide — required for coverage attribution when
+        // instrumented functions call each other. Outside a session (direct
+        // emission, tests) ids stay stable 0-based per function.
+        var trackBranches = decl.Body is not null;
         ExpressionEmitter.SetBranchTrackingEnabled(trackBranches);
         if (trackBranches && !ExpressionEmitter.BranchIdSessionActive)
             ExpressionEmitter.ResetBranchCounter();
-        // #344: binding instrumentation is enabled for the same set (functions
-        // under verification) so a failed entry can be re-run to capture values.
-        ExpressionEmitter.SetBindingTrackingEnabled(trackBranches);
-        if (trackBranches) ExpressionEmitter.ResetBindingCounter();
+        // #344: binding instrumentation stays on the functions under
+        // verification (those with verify blocks), so a failed entry of
+        // theirs can be re-run to capture values.
+        var trackBindings = trackBranches && decl.VerifyBlocks.Count > 0;
+        ExpressionEmitter.SetBindingTrackingEnabled(trackBindings);
+        if (trackBindings) ExpressionEmitter.ResetBindingCounter();
         // #344: source mapping for this body. Statement emission emits
         // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);
@@ -600,7 +601,7 @@ public static class FunctionEmitter
         var guardReturnType = resultReturnType is not null && emitsType is not null
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
-        // Check guards are preconditions, not body decisions: TCC does not
+        // Check guards are preconditions, not body decisions: CC does not
         // count them and the coverage walker does not gate on them, so a
         // decision expression inside a check is not branch-instrumented. The
         // clause a call reached is the body-entry record's `__stage`.

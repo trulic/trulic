@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Coverage;
 
@@ -51,15 +52,28 @@ public enum CoverageEvidence
 /// <param name="Evidence">The strongest evidence that establishes it.</param>
 public sealed record OutcomeCoverage(OutcomeKey Key, CoverageEvidence Evidence)
 {
+    /// <summary>The evidence the obligation reads: <see cref="Evidence"/>
+    /// with a <c>Failed</c> row read as a row that ran with no judged result,
+    /// as an <c>Unverified</c> one is (#302). It differs from
+    /// <see cref="Evidence"/> only where a <c>Failed</c> row is the only row
+    /// that took the outcome.</summary>
+    public CoverageEvidence ObligationEvidence { get; init; } = Evidence;
+
     /// <summary>Whether the report counts the outcome as covered: some row,
     /// proof or sample establishes it, or an <c>Unverified</c> row ran
     /// it.</summary>
     public bool CountsInReport => CoverageEvidencePolicy.CountsInReport(Evidence);
 
     /// <summary>Whether the outcome's evidence meets a coverage obligation:
-    /// a row that finished, a proof or a sample, never an
-    /// <c>Unverified</c> row alone.</summary>
-    public bool MeetsObligation => CoverageEvidencePolicy.MeetsObligation(Evidence);
+    /// a <c>Verified</c> row, a proof or a sample, never a <c>Failed</c> or
+    /// <c>Unverified</c> row alone (<see cref="ObligationEvidence"/>).</summary>
+    public bool MeetsObligation => CoverageEvidencePolicy.MeetsObligation(ObligationEvidence);
+
+    /// <summary>The rows of other functions that took the outcome, when its
+    /// evidence is <see cref="CoverageEvidence.ByExample"/> and no row of the
+    /// function's own took it: the credit came through callers (#1278 D).
+    /// Empty otherwise. A sub-count of by example, not a kind of its own.</summary>
+    public IReadOnlyList<VerificationResult> ThroughCallers { get; init; } = [];
 }
 
 /// <summary>One reported source line of a function: execution count plus, for decision lines, outcome counts.</summary>
@@ -123,6 +137,10 @@ public sealed record LineCoverage(int Line, int Hits, int ExampleOutcomes, int T
 /// </summary>
 public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly, int UnverifiedOnly, int Dead, int None)
 {
+    /// <summary>Of <see cref="ByExample"/>, the outcomes only rows of other
+    /// functions took (<see cref="OutcomeCoverage.ThroughCallers"/>, #1278 D).</summary>
+    public int ThroughCallers { get; init; }
+
     /// <summary>The mix of no outcomes.</summary>
     public static EvidenceMix Empty { get; } = new(0, 0, 0, 0, 0, 0);
 
@@ -133,9 +151,10 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
     public static EvidenceMix Of(IEnumerable<OutcomeCoverage> outcomes)
     {
         ArgumentNullException.ThrowIfNull(outcomes);
-        int example = 0, proof = 0, sampled = 0, unverified = 0, dead = 0, none = 0;
+        int example = 0, proof = 0, sampled = 0, unverified = 0, dead = 0, none = 0, callers = 0;
         foreach (var outcome in outcomes)
         {
+            if (outcome.ThroughCallers.Count > 0) callers++;
             switch (outcome.Evidence)
             {
                 case CoverageEvidence.ByExample: example++; break;
@@ -147,7 +166,7 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
                 default: throw new ArgumentOutOfRangeException(nameof(outcomes), outcome.Evidence, "unclassified evidence kind");
             }
         }
-        return new EvidenceMix(example, proof, sampled, unverified, dead, none);
+        return new EvidenceMix(example, proof, sampled, unverified, dead, none) { ThroughCallers = callers };
     }
 
     /// <summary>The sum of two mixes.</summary>
@@ -157,7 +176,10 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
         return new EvidenceMix(
             ByExample + other.ByExample, ByProofOnly + other.ByProofOnly,
             SampledOnly + other.SampledOnly, UnverifiedOnly + other.UnverifiedOnly,
-            Dead + other.Dead, None + other.None);
+            Dead + other.Dead, None + other.None)
+        {
+            ThroughCallers = ThroughCallers + other.ThroughCallers,
+        };
     }
 }
 
@@ -170,6 +192,17 @@ public sealed record FunctionCoverage(
 
     /// <summary>How the body's outcomes split by evidence.</summary>
     public EvidenceMix Mix => EvidenceMix.Of(Outcomes);
+
+    /// <summary>How many rows began the body, its own and its callers'
+    /// (#1278 D): what the obligation of a function no row of its own guards
+    /// reads (<c>ObligationPolicy.JudgeRun</c>).</summary>
+    public int RowsThatRanBody { get; init; }
+
+    /// <summary>Every row that ran the body, by the row and the calls of this
+    /// function it made, each with the outcomes of this function it took,
+    /// own rows first: what a doc page quotes for the outcomes callers
+    /// took.</summary>
+    public IReadOnlyList<(VerificationResult Row, IReadOnlyList<(CallRecord Call, IReadOnlySet<OutcomeKey> Took)> Calls)> Runs { get; init; } = [];
 
     /// <summary>The body's outcomes that owe a coverage obligation and do
     /// not meet it (<see cref="OutcomeCoverage.MeetsObligation"/>): every
@@ -192,6 +225,83 @@ public sealed record FunctionCoverage(
 /// body but no decision in it.</param>
 /// <param name="Sampled">True for a sampled claim, false for a proven one.</param>
 public sealed record ClaimCredit(string Target, IReadOnlySet<OutcomeKey>? Reached, bool Sampled);
+
+/// <summary>
+/// A verify row with the outcomes its run took, by the function whose body
+/// holds each (<c>Module.Function</c>): its branch path joined to the
+/// emitted branch table of the build that ran it. Named by location, so it
+/// stays valid while that source is unchanged, whichever build ran it.
+/// </summary>
+/// <param name="Row">The row.</param>
+/// <param name="Taken">The outcomes it took, by function.</param>
+public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Taken)
+{
+    /// <summary>The outcomes each recorded call took in its own function,
+    /// read from the call's span of the row's path
+    /// (<see cref="CallRecord.PathFrom"/> to <see cref="CallRecord.PathTo"/>),
+    /// aligned with the row's <see cref="VerificationResult.Calls"/>. Empty
+    /// for a row built without them, which then credits no call.</summary>
+    public IReadOnlyList<IReadOnlySet<OutcomeKey>> CallTaken { get; init; } = [];
+
+    /// <summary>Whether <paramref name="row"/> is a verify row that ran:
+    /// <c>Verified</c>, <c>Failed</c> or <c>Unverified</c>.</summary>
+    public static bool Ran(VerificationResult row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.Claim == ModuleVcClaim.None
+            && !VerificationStatePolicy.IsForall(row)
+            && row.State is VerificationState.Verified or VerificationState.Failed or VerificationState.Unverified;
+    }
+
+    /// <summary>The verify rows of <paramref name="results"/> that ran, each
+    /// joined to <paramref name="branchTables"/> by branch id.</summary>
+    public static IReadOnlyList<RowOutcomes> Of(
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        ArgumentNullException.ThrowIfNull(branchTables);
+        var siteById = new Dictionary<int, (string Target, EmittedBranchSite Site)>();
+        foreach (var (target, sites) in branchTables)
+            foreach (var site in sites)
+                siteById[site.BranchId] = (target, site);
+        var rows = new List<RowOutcomes>();
+        foreach (var row in results)
+        {
+            if (!Ran(row)) continue;
+            var taken = new Dictionary<string, HashSet<OutcomeKey>>(StringComparer.Ordinal);
+            foreach (var step in row.BranchPath ?? [])
+            {
+                if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
+                if (!taken.TryGetValue(at.Target, out var set))
+                    taken[at.Target] = set = new HashSet<OutcomeKey>();
+                set.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+            }
+            var path = row.BranchPath ?? [];
+            var callTaken = new List<IReadOnlySet<OutcomeKey>>();
+            foreach (var call in row.Calls ?? [])
+            {
+                var from = Math.Clamp(call.PathFrom, 0, path.Count);
+                var to = Math.Clamp(call.PathTo, from, path.Count);
+                var own = new HashSet<OutcomeKey>();
+                for (var i = from; i < to; i++)
+                {
+                    // A callee's steps inside the span belong to the callee.
+                    if (siteById.TryGetValue(path[i].BranchId, out var at)
+                        && string.Equals(at.Target, call.Function, StringComparison.Ordinal))
+                        own.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, path[i].OutcomeId));
+                }
+                callTaken.Add(own);
+            }
+            rows.Add(new RowOutcomes(row, taken.ToDictionary(
+                kv => kv.Key, kv => (IReadOnlySet<OutcomeKey>)kv.Value, StringComparer.Ordinal))
+            {
+                CallTaken = callTaken,
+            });
+        }
+        return rows;
+    }
+}
 
 /// <summary>
 /// Computes source-level coverage of <c>.trulic</c> functions from a
@@ -276,23 +386,56 @@ public static class TrulicCoverage
         IReadOnlyList<ClaimCredit>? claims = null,
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null)
     {
-        ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(modulePaths);
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(branchTables);
+        return Compute(modules, modulePaths, RowOutcomes.Of(results, branchTables), branchTables, claims, deadOutcomes);
+    }
+
+    /// <summary>
+    /// Coverage over rows whose outcomes are already named by location
+    /// (<see cref="RowOutcomes"/>): the editor's form, whose rows ran against
+    /// different builds, each with its own branch ids. <paramref name="sites"/>
+    /// names each function's decisions and their outcomes.
+    /// </summary>
+    public static IReadOnlyList<FunctionCoverage> Compute(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyList<RowOutcomes> rows,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
+        IReadOnlyList<ClaimCredit>? claims = null,
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(modulePaths);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(sites);
         if (modules.Count != modulePaths.Count)
             throw new ArgumentException(
                 $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
                 nameof(modulePaths));
 
-        // Verify rows that ran, per target: each row's branch path becomes a
-        // per-row (branchId → outcomes) index so line hits can be counted per
-        // row rather than smeared across the function.
-        var rowsByTarget = results
-            .Where(r => r.Claim == ModuleVcClaim.None
-                && !VerificationStatePolicy.IsForall(r)
-                && r.State is VerificationState.Verified or VerificationState.Failed or VerificationState.Unverified)
-            .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
+        // Verify rows that ran, per function they ran, so line hits are
+        // counted per row rather than smeared across the function. A row runs
+        // its own target and every function its subject called, and credits
+        // each (#1278 D): a row counts wherever its subject runs. The records
+        // cover the row's input and expected side too, so only the calls the
+        // row's run marked as its subject's credit (review B2, B4, B6).
+        var rowsByTarget = new Dictionary<string, List<(RowOutcomes Row, bool[] Credited)>>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (!RowOutcomes.Ran(row.Row)) continue;
+            var credited = SubjectCalls(row.Row);
+            var ran = new HashSet<string>(StringComparer.Ordinal) { row.Row.TargetFunction };
+            var calls = row.Row.Calls ?? [];
+            for (var i = 0; i < calls.Count; i++)
+                if (credited[i]) ran.Add(calls[i].Function);
+            foreach (var target in ran)
+            {
+                if (!rowsByTarget.TryGetValue(target, out var list))
+                    rowsByTarget[target] = list = [];
+                list.Add((row, credited));
+            }
+        }
         var claimsByTarget = (claims ?? Array.Empty<ClaimCredit>())
             .ToLookup(c => c.Target, StringComparer.Ordinal);
         var noDead = new HashSet<OutcomeKey>();
@@ -307,43 +450,37 @@ public static class TrulicCoverage
                 if (fn.Body is null) continue; // extern: no Trulic body to cover
                 var target = $"{module.Name}.{fn.Name}";
                 var ends = StatementEnds(fn.Body);
-                var rows = rowsByTarget[target].Select(r => RowRun.Of(r, target, ends)).ToList();
+                var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
+                    .Select(r => RowRun.Of(r.Row, r.Credited, target, ends))
+                    .OrderBy(r => r.Own ? 0 : 1)
+                    .ToList();
 
-                var sites = branchTables.GetValueOrDefault(target)
+                var decisions = sites.GetValueOrDefault(target)
                     ?? Array.Empty<EmittedBranchSite>();
-                var evidence = new ClaimEvidence(
-                    [.. claimsByTarget[target]],
-                    deadOutcomes?.GetValueOrDefault(target) ?? noDead);
+                // Z3's dead outcomes, and the guard sides that leave a match
+                // with no arm (FallOffOutcomes): neither is a path a row can take.
+                var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
+                dead.UnionWith(FallOffOutcomes.Of(fn));
+                var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,
-                    CollectLines(fn, sites, rows, evidence)));
+                    CollectLines(fn, decisions, runs, evidence))
+                {
+                    RowsThatRanBody = runs.Count(r => r.RanThrough > 0),
+                    Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
+                        [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
+                });
             }
         }
         return coverage;
-    }
-
-    /// <summary>The outcomes each branch site took in the steps
-    /// [<paramref name="from"/>, <paramref name="to"/>) of the path.</summary>
-    private static Dictionary<int, HashSet<int>> IndexOutcomes(IReadOnlyList<BranchStep> path, int from, int to)
-    {
-        var index = new Dictionary<int, HashSet<int>>();
-        for (var i = from; i < to; i++)
-        {
-            var step = path[i];
-            if (!index.TryGetValue(step.BranchId, out var outcomes))
-                index[step.BranchId] = outcomes = new HashSet<int>();
-            outcomes.Add(step.OutcomeId);
-        }
-        return index;
     }
 
     /// <summary>
     /// What one call of the target ran, read from its body-entry record: the
     /// last line of the statement it left the body from
     /// (<see cref="RanThrough"/>), the line that statement begins on
-    /// (<see cref="LeftAt"/>), and the outcomes the call took, read from its
-    /// own span of the row's path, callees' steps included (their branch ids
-    /// never alias the target's, <see cref="EmittedBranchSite"/>).
+    /// (<see cref="LeftAt"/>), and the target's outcomes the call took, read
+    /// from its own span of the row's path (<see cref="RowOutcomes.CallTaken"/>).
     /// </summary>
     /// <param name="RanThrough">A body line on the call's path ran when it is
     /// at or before this line: statements on one path run in source order,
@@ -354,59 +491,94 @@ public static class TrulicCoverage
     /// that statement, where the call may have left before reaching it: the
     /// call ran such a decision only when it recorded one of its
     /// outcomes.</param>
-    private sealed record CallRun(int RanThrough, int LeftAt, Dictionary<int, HashSet<int>> Outcomes)
+    private sealed record CallRun(int RanThrough, int LeftAt, IReadOnlySet<OutcomeKey> Outcomes)
     {
         /// <summary>The call ran <paramref name="line"/> and took every
         /// outcome on <paramref name="chain"/>; when <paramref name="site"/>
         /// names the decision on that line, the call also reached it.</summary>
-        public bool Ran(int line, List<Step> chain, int? site)
+        public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
         {
             if (line > RanThrough) return false;
             foreach (var step in chain)
             {
-                if (!Outcomes.TryGetValue(step.BranchId, out var taken) || !taken.Contains(step.OutcomeId))
-                    return false;
+                if (!Outcomes.Contains(step.Key)) return false;
             }
-            return site is not { } branchId || line <= LeftAt || Outcomes.ContainsKey(branchId);
+            return site is not { } at || line <= LeftAt
+                || Outcomes.Any(k => k.Line == at.Line && k.Column == at.Column && k.Kind == at.Kind);
         }
+    }
+
+    /// <summary>
+    /// Which of <paramref name="row"/>'s recorded calls its subject made: those
+    /// inside the span its run marked (<see cref="VerificationResult.Subject"/>,
+    /// review B6). A function row's span is its call of the function and the
+    /// calls that call made; a transition row's is the calls the transition's
+    /// guards and updates made. A call the row's input or expected side makes
+    /// lies outside, and credits nothing, whatever function it calls. A row
+    /// whose run marked no span credits no call.
+    /// </summary>
+    internal static bool[] SubjectCalls(VerificationResult row)
+    {
+        var calls = row.Calls ?? [];
+        var credited = new bool[calls.Count];
+        if (row.Subject is { } span)
+            for (var i = Math.Max(span.From, 0); i < Math.Min(span.To, calls.Count); i++)
+                credited[i] = true;
+        return credited;
     }
 
     /// <summary>
     /// What one verify row ran of its target, read from its body-entry
     /// records: how many of the target's <c>check</c> clauses it reached (the
     /// most any call of the target reached), and what each call of the target
-    /// ran (<see cref="Calls"/>). A row runs a line when one call ran it on
+    /// ran (<see cref="CallRuns"/>). A row runs a line when one call ran it on
     /// that call's own outcomes: a row that calls the target twice, on two
     /// paths, runs no line neither call ran. A row whose run made no call of
     /// the target, as when its input fails an alias first, reached nothing.
     /// </summary>
-    private sealed record RowRun(int ChecksReached, bool Unverified, IReadOnlyList<CallRun> Calls)
+    /// <param name="Own">Whether the row is one of the target's own rows,
+    /// rather than a row of a function that calls it.</param>
+    /// <param name="Calls">The row's calls of the target its subject made, as recorded.</param>
+    private sealed record RowRun(
+        int ChecksReached, bool Unverified, bool Failed,
+        VerificationResult Row, bool Own, IReadOnlyList<CallRecord> Calls, IReadOnlyList<CallRun> CallRuns)
     {
-        public static RowRun Of(VerificationResult row, string target, IReadOnlyDictionary<int, int> statementEnds)
+        private static readonly IReadOnlySet<OutcomeKey> NoOutcomes = new HashSet<OutcomeKey>();
+
+        /// <summary>The last body line any call ran through: 0 when no call
+        /// began the body.</summary>
+        public int RanThrough => CallRuns.Count == 0 ? 0 : CallRuns.Max(c => c.RanThrough);
+
+        public static RowRun Of(
+            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds)
         {
+            var row = outcomes.Row;
             var checks = 0;
-            var calls = new List<CallRun>();
-            var path = row.BranchPath ?? [];
-            foreach (var call in row.Calls ?? [])
+            var calls = new List<CallRecord>();
+            var runs = new List<CallRun>();
+            var recorded = row.Calls ?? [];
+            for (var i = 0; i < recorded.Count; i++)
             {
-                if (!string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
+                var call = recorded[i];
+                if (!credited[i] || !string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
+                calls.Add(call);
                 checks = Math.Max(checks, call.ChecksReached);
-                var from = Math.Clamp(call.PathFrom, 0, path.Count);
-                var to = Math.Clamp(call.PathTo, from, path.Count);
                 // A call that did not begin the body records LastLine 0.
-                calls.Add(new CallRun(
+                runs.Add(new CallRun(
                     statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
                     call.LastLine,
-                    IndexOutcomes(path, from, to)));
+                    i < outcomes.CallTaken.Count ? outcomes.CallTaken[i] : NoOutcomes));
             }
-            return new RowRun(checks, row.State == VerificationState.Unverified, calls);
+            return new RowRun(
+                checks, row.State == VerificationState.Unverified, row.State == VerificationState.Failed,
+                row, string.Equals(row.TargetFunction, target, StringComparison.Ordinal), calls, runs);
         }
 
         /// <summary>One call of the target ran <paramref name="line"/> on
         /// <paramref name="chain"/> (<see cref="CallRun.Ran"/>).</summary>
-        public bool Ran(int line, List<Step> chain, int? site)
+        public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
         {
-            foreach (var call in Calls)
+            foreach (var call in CallRuns)
             {
                 if (call.Ran(line, chain, site)) return true;
             }
@@ -474,13 +646,19 @@ public static class TrulicCoverage
     private sealed record ClaimEvidence(IReadOnlyList<ClaimCredit> Claims, IReadOnlySet<OutcomeKey> Dead);
 
     /// <summary>What reaches one contribution to a line: the rows that
-    /// finished, the <c>Unverified</c> rows, the proven and the sampled
-    /// claims, and whether its path holds a dead outcome.</summary>
-    private readonly record struct Reach(int Rows, int Unverified, int Proofs, int Samples, bool Dead)
+    /// finished (<c>Failed</c> ones among them), the <c>Unverified</c> rows,
+    /// the proven and the sampled claims, and whether its path holds a dead
+    /// outcome.</summary>
+    private readonly record struct Reach(int Rows, int Failed, int Unverified, int Proofs, int Samples, bool Dead)
     {
         // The ranking is CoveragePolicy.trulic's; this only passes it what reaches.
         public CoverageEvidence Evidence =>
             CoverageEvidencePolicy.EvidenceOf(Rows > 0, Proofs > 0, Samples > 0, Unverified > 0, Dead);
+
+        /// <summary>The evidence the obligation reads: a <c>Failed</c> row
+        /// ran the outcome and judged nothing in its favour.</summary>
+        public CoverageEvidence ObligationEvidence =>
+            CoverageEvidencePolicy.EvidenceOf(Rows - Failed > 0, Proofs > 0, Samples > 0, Unverified + Failed > 0, Dead);
     }
 
     private sealed class LineAccumulator
@@ -526,15 +704,14 @@ public static class TrulicCoverage
                 ProofHits = kv.Value.Proofs,
                 SampledHits = kv.Value.Samples,
                 UnverifiedHits = kv.Value.Unverified,
-                Evidence = new Reach(kv.Value.Hits, kv.Value.Unverified, kv.Value.Proofs, kv.Value.Samples, kv.Value.AllDead).Evidence,
+                Evidence = new Reach(kv.Value.Hits, 0, kv.Value.Unverified, kv.Value.Proofs, kv.Value.Samples, kv.Value.AllDead).Evidence,
                 Outcomes = [.. kv.Value.Outcomes],
             }).ToList();
     }
 
-    /// <summary>One outcome on a decision chain: the runtime branch id and
-    /// outcome id the rows report, and the key the claims and the dead set
-    /// name it by.</summary>
-    private readonly record struct Step(int BranchId, int OutcomeId, OutcomeKey Key);
+    /// <summary>One outcome on a decision chain, by the key the rows, the
+    /// claims and the dead set name it by.</summary>
+    private readonly record struct Step(OutcomeKey Key);
 
     private sealed record WalkState(
         IReadOnlyDictionary<(int Line, int Column, BranchSiteKind Kind), EmittedBranchSite> SiteByLocation,
@@ -571,6 +748,7 @@ public static class TrulicCoverage
             state.Lines.AddLine(fn.Checks[clause].Condition.Location.Line, entry with
             {
                 Rows = reached.Count(r => !r.Unverified),
+                Failed = reached.Count(r => r.Failed),
                 Unverified = reached.Count(r => r.Unverified),
             });
         }
@@ -584,16 +762,38 @@ public static class TrulicCoverage
     /// decision chain, and, when <paramref name="site"/> names the decision
     /// on the line, reached it (<see cref="CallRun.Ran"/>): those that
     /// finished, and the <c>Unverified</c> ones.</summary>
-    private static (int Rows, int Unverified) HitCount(WalkState state, List<Step> chain, int line, int? site)
+    private static (int Rows, int Failed, int Unverified) HitCount(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site)
     {
-        int rows = 0, unverified = 0;
-        foreach (var row in state.Rows)
+        int rows = 0, failed = 0, unverified = 0;
+        foreach (var row in Reaching(state, chain, line, site))
         {
-            if (!row.Ran(line, chain, site)) continue;
             if (row.Unverified) unverified++;
             else rows++;
+            if (row.Failed) failed++;
         }
-        return (rows, unverified);
+        return (rows, failed, unverified);
+    }
+
+    /// <summary>The rows <see cref="HitCount"/> counts.</summary>
+    private static IEnumerable<RowRun> Reaching(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
+    {
+        foreach (var row in state.Rows)
+        {
+            if (row.Ran(line, chain, site)) yield return row;
+        }
+    }
+
+    /// <summary>The rows of other functions that took the outcome
+    /// <paramref name="chain"/> ends in, when its credit is by example and no
+    /// row of the function's own took it (#1278 D); otherwise none.</summary>
+    private static IReadOnlyList<VerificationResult> ThroughCallers(
+        WalkState state, List<Step> chain, int line, CoverageEvidence evidence)
+    {
+        if (evidence != CoverageEvidence.ByExample) return [];
+        var finished = Reaching(state, chain, line).Where(r => !r.Unverified).ToList();
+        return finished.Any(r => r.Own) ? [] : [.. finished.Select(r => r.Row)];
     }
 
     /// <summary>Claims of the given kind that reach every outcome on the
@@ -607,11 +807,13 @@ public static class TrulicCoverage
     /// <summary>What reaches <paramref name="line"/> on
     /// <paramref name="chain"/>, and the decision <paramref name="site"/>
     /// names there, if any.</summary>
-    private static Reach ReachOf(WalkState state, List<Step> chain, int line, int? site = null)
+    private static Reach ReachOf(
+        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
     {
-        var (rows, unverified) = HitCount(state, chain, line, site);
+        var (rows, failed, unverified) = HitCount(state, chain, line, site);
         return new(
             rows,
+            failed,
             unverified,
             ClaimCount(state, chain, sampled: false),
             ClaimCount(state, chain, sampled: true),
@@ -771,16 +973,24 @@ public static class TrulicCoverage
         // A row reaches the decision only by a call that recorded one of its
         // outcomes, when the call left from the statement the decision is
         // inside of, after that statement's first line (CallRun.LeftAt).
-        var reach = ReachOf(state, chain, location.Line, site?.BranchId);
+        var reach = ReachOf(
+            state, chain, location.Line, site is null ? null : (site.Location.Line, site.Location.Column, site.Kind));
         if (site is not null)
         {
             // Each outcome takes the strongest evidence of the chain extended
             // by it: a row that took it, a claim that reaches it, or the dead
             // set naming it (or an outcome enclosing it).
             var outcomes = site.Outcomes
-                .Select(o => new OutcomeCoverage(
-                    OutcomeKey.At(site.Location, site.Kind, o.OutcomeId),
-                    ReachOf(state, Extend(chain, site, o.OutcomeId), location.Line).Evidence))
+                .Select(o =>
+                {
+                    var outcomeChain = Extend(chain, site, o.OutcomeId);
+                    var taken = ReachOf(state, outcomeChain, location.Line);
+                    return new OutcomeCoverage(OutcomeKey.At(site.Location, site.Kind, o.OutcomeId), taken.Evidence)
+                    {
+                        ObligationEvidence = taken.ObligationEvidence,
+                        ThroughCallers = ThroughCallers(state, outcomeChain, location.Line, taken.Evidence),
+                    };
+                })
                 .ToList();
             state.Lines.AddBranchLine(location.Line, reach, outcomes);
         }
@@ -794,7 +1004,7 @@ public static class TrulicCoverage
     private static List<Step> Extend(List<Step> chain, EmittedBranchSite? site, int outcomeId)
     {
         if (site is null) return chain;
-        return new List<Step>(chain) { new(site.BranchId, outcomeId, OutcomeKey.At(site.Location, site.Kind, outcomeId)) };
+        return new List<Step>(chain) { new(OutcomeKey.At(site.Location, site.Kind, outcomeId)) };
     }
 
     /// <summary>

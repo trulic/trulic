@@ -131,7 +131,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.IntegerRangePolicy"><code>IntegerRangePolicy</code></a> <em>[verified]</em> — IntegerRangeAnalyzer supplies range facts from the bound operand and the literal.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy"><code>IntrinsicCallPolicy</code></a> <em>[verified]</em> — One policy owns each intrinsic member's receiver shape, argument roles, result shape, call form, equality requirement, and collection-lambda binding.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy"><code>MatchPatternPolicy</code></a> <em>[verified]</em> — Whether a match arm's literal pattern can ever match its subject.</li>
-<li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy"><code>ObligationPolicy</code></a> <em>[verified]</em> — Single source of truth for the verification-obligation arithmetic (#42): how many distinct happy-path execution traces a function's verify rows must collectively exercise, combining the TCC axis with the decision table axis, and how a function's happy-path row count is judged against that requirement.</li>
+<li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy"><code>ObligationPolicy</code></a> <em>[verified]</em> — Single source of truth for the happy-path obligation of a function (#302, #1278): every outcome of every recorded decision in its body has evidence that meets the obligation, whoever's row took it, and a public function also owes one verify row of its own, because it is API surface and its page needs a worked example.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy"><code>ScalarArithmeticPolicy</code></a> <em>[verified]</em> — What an operator over two built-in scalars denotes, and which names are numbers.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy"><code>TypeSpellingPolicy</code></a> <em>[verified]</em> — Each built-in has exactly one spelling (ADR-0038).</li>
 </ul>
@@ -266,7 +266,6 @@ Name: "Widget"
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.AdvancedPatterns.AttachmentSize" data-name="attachmentsize">
 <h3><code>pure AttachmentSize(a: Attachment): Integer</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Attachment size</strong> <em>[verified]</em>
@@ -278,7 +277,6 @@ Name: "Widget"
 </div>
 <div class="decl" id="d-Examples.AdvancedPatterns.DiscountTier" data-name="discounttier">
 <h3><code>pure DiscountTier(amount: Money): String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Discount tiers</strong> <em>[verified]</em>
@@ -292,7 +290,6 @@ Name: "Widget"
 </div>
 <div class="decl" id="d-Examples.AdvancedPatterns.CreateAuditStamp" data-name="createauditstamp">
 <h3><code>contextual CreateAuditStamp(userId: UserId): String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code>, <code>CauseId</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -305,7 +302,6 @@ Name: "Widget"
 </div>
 <div class="decl" id="d-Examples.AdvancedPatterns.FirstPage" data-name="firstpage">
 <h3><code>pure FirstPage(products: List&lt;Product&gt;): Page&lt;Product&gt;</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>First page envelope</strong> <em>[verified]</em>
@@ -360,7 +356,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.IsInternalSwedish" data-name="isinternalswedish">
 <h3><code>pure IsInternalSwedish(code: String): Boolean</code></h3>
 <p>Whether a code belongs to the internal Swedish dispatch channel.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>accepts the complete marker</strong> <em>[verified]</em>
@@ -378,7 +373,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.CountryField" data-name="countryfield">
 <h3><code>pure CountryField(code: String): String</code></h3>
 <p>The two-code-point country field at the start of a dispatch code.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>reads a fixed-width field</strong> <em>[verified]</em>
@@ -391,7 +385,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.FinalTag" data-name="finaltag">
 <h3><code>pure FinalTag(tags: List&lt;String&gt;): Option&lt;String&gt;</code></h3>
 <p>The final tag, when the route has any tags.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>returns the final tag</strong> <em>[verified]</em>
@@ -409,7 +402,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.UniqueTags" data-name="uniquetags">
 <h3><code>pure UniqueTags(tags: List&lt;String&gt;): List&lt;String&gt;</code></h3>
 <p>The first occurrence of each tag, in the author's order.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>keeps the first occurrence</strong> <em>[verified]</em>
@@ -422,7 +414,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.AllTags" data-name="alltags">
 <h3><code>pure AllTags(batches: List&lt;List&lt;String&gt;&gt;): List&lt;String&gt;</code></h3>
 <p>All tags from ordered batches, with one list level removed.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>keeps batch and tag order</strong> <em>[verified]</em>
@@ -435,7 +426,6 @@ expose the final tag as an optional value.</p>
 <div class="decl" id="d-Examples.CodedDispatch.WithoutDestination" data-name="withoutdestination">
 <h3><code>pure WithoutDestination(routes: Map&lt;String, Integer&gt;, destination: String): Map&lt;String, Integer&gt;</code></h3>
 <p>Routing overrides without one destination.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>removes a destination immutably</strong> <em>[verified]</em>
@@ -465,7 +455,6 @@ collation identifier.</p>
 <div class="decl" id="d-Examples.Collation.SortNames" data-name="sortnames">
 <h3><code>contextual SortNames(names: List&lt;String&gt;): List&lt;String&gt;</code></h3>
 <p>Sorts names through the order supplied for this invocation.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Uses capabilities:</strong> <code>Collation</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -832,7 +821,6 @@ flowchart LR
 <div class="decl" id="d-Examples.Core.ChannelLabel" data-name="channellabel">
 <h3><code>pure ChannelLabel(channel: Channel): String</code></h3>
 <p>A label per channel. <code>.Text</code> renders the alias where one is declared.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>every channel has a label</strong> <em>[verified]</em>
@@ -846,7 +834,7 @@ flowchart LR
 </div>
 <div class="decl" id="d-Examples.Core.AddItem" data-name="additem">
 <h3><code>pure AddItem(order: Order, item: LineItem): Order</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>ItemLimitError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -868,7 +856,6 @@ flowchart LR
 </div>
 <div class="decl" id="d-Examples.Core.MarkPriority" data-name="markpriority">
 <h3><code>pure MarkPriority(order: Order): Order</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Mark Priority via Deep Path</strong> <em>[verified]</em>
@@ -880,7 +867,6 @@ flowchart LR
 </div>
 <div class="decl" id="d-Examples.Core.ApplyDiscount" data-name="applydiscount">
 <h3><code>pure ApplyDiscount(item: Billable, rate: Rate): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>10% off an Order</strong> <em>[verified]</em>
@@ -895,7 +881,6 @@ flowchart LR
 <p><code>parts</code> is a <code>Quantity</code>, so it is positive: the quotient of a <code>Money</code>
 and a positive count is never negative, and Z3 proves that it lands as
 <code>Money</code>. With an <code>Integer</code>, <code>parts = -1</code> makes it negative.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Exact division</strong> <em>[verified]</em>
@@ -912,7 +897,7 @@ and a positive count is never negative, and Z3 proves that it lands as
 Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (<code>check planned != 0</code>); the rejection
 carries the author's chosen error.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MathError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -930,7 +915,7 @@ carries the author's chosen error.</p>
 </div>
 <div class="decl" id="d-Examples.Core.PageCount" data-name="pagecount">
 <h3><code>pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MathError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -949,7 +934,6 @@ carries the author's chosen error.</p>
 </div>
 <div class="decl" id="d-Examples.Core.SplitBill" data-name="splitbill">
 <h3><code>pure SplitBill(totalBill: Money, guestCount: Quantity): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Decorated division with HalfUp</strong> <em>[verified]</em>
@@ -962,7 +946,6 @@ carries the author's chosen error.</p>
 </div>
 <div class="decl" id="d-Examples.Core.ShippingFee" data-name="shippingfee">
 <h3><code>pure ShippingFee(zip: ZipCode, subtotal: Money): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shipping Fee Grid</strong> <em>[verified]</em>
@@ -1126,7 +1109,6 @@ Total: 120.00
 <h3><code>pure DiscountedTotal(order: Order, rate: Rate): Money</code></h3>
 <p>Cross-module trait polymorphism: Order satisfies Billable (declared in
 Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>10% off a draft order</strong> <em>[verified]</em>
@@ -1138,7 +1120,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 </div>
 <div class="decl" id="d-Examples.EventsAndProjections.SubmitOrder" data-name="submitorder">
 <h3><code>contextual SubmitOrder(order: Order): Order</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>OrderError</code></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Verified behaviors:</strong></p>
@@ -1171,7 +1153,7 @@ first argument.</p>
 <div class="decl" id="d-Examples.FunctionImports.BoundedValue" data-name="boundedvalue">
 <h3><code>pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer</code></h3>
 <p>Restricts a raw integer to a valid range using UFCS syntax.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -1209,7 +1191,7 @@ first argument.</p>
 <div class="decl" id="d-Examples.FunctionImports.BoundedValueQualified" data-name="boundedvaluequalified">
 <h3><code>pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer</code></h3>
 <p>Same semantics using the qualified call form (module alias prefix).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -1299,7 +1281,6 @@ PasswordHash: [redacted]
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.Governance.ExtractEmailDomain" data-name="extractemaildomain" data-tags="pii">
 <h3><code>pure ExtractEmailDomain(email: @PII Email): String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Extract domain keeps PII tag</strong> <em>[verified]</em>
@@ -1311,7 +1292,6 @@ PasswordHash: [redacted]
 </div>
 <div class="decl" id="d-Examples.Governance.RedactEmail" data-name="redactemail" data-tags="pii public" data-reqs="priv-14">
 <h3><code>pure RedactEmail(email: @PII Email): @Public String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Fulfills:</strong> <a href="https://example.com/privacy/14">PRIV-14</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -1324,7 +1304,6 @@ PasswordHash: [redacted]
 </div>
 <div class="decl" id="d-Examples.Governance.RedactName" data-name="redactname" data-tags="pii public">
 <h3><code>pure RedactName(name: @PII String): @Public String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Name redaction declassifies</strong> <em>[verified]</em>
@@ -1336,7 +1315,6 @@ PasswordHash: [redacted]
 </div>
 <div class="decl" id="d-Examples.Governance.SanitizeForPublic" data-name="sanitizeforpublic" data-reqs="priv-12">
 <h3><code>pure SanitizeForPublic(user: User): PublicProfile</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Fulfills:</strong> <a href="https://example.com/privacy/12">PRIV-12</a></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -1385,7 +1363,6 @@ means the same thing on every machine.</p>
 <h3><code>pure Placeholder(): String</code></h3>
 <p>The placeholder row a reporting feed uses for everything it could not
 attribute. It is not a media channel, so it never ranks.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>the placeholder key</strong> <em>[verified]</em>
@@ -1399,7 +1376,6 @@ attribute. It is not a media channel, so it never ranks.</p>
 <h3><code>pure Row(media: String, impressions: Integer): MediaImpression</code></h3>
 <p>A row, built from the two fields the ranking reads. Keeps the verify rows
 below short enough to read as claims rather than as construction.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>carries its media and impressions</strong> <em>[verified]</em>
@@ -1415,7 +1391,6 @@ below short enough to read as claims rather than as construction.</p>
 two spellings of one channel merge.</p>
 <p>The fold is INSIDE the rule because it IS the key. A host cannot pre-fold
 it without already knowing how the rule groups.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>two spellings of one channel share a key</strong> <em>[verified]</em>
@@ -1430,7 +1405,6 @@ it without already knowing how the rule groups.</p>
 <h3><code>pure Counts(row: MediaImpression): Boolean</code></h3>
 <p>Whether a row counts toward the ranking: it must carry impressions, and it
 must not be the placeholder.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>a zero-impression row does not count</strong> <em>[verified]</em>
@@ -1454,7 +1428,6 @@ must not be the placeholder.</p>
 <h3><code>pure TotalFor(totals: Map&lt;String, Integer&gt;, key: String): Integer</code></h3>
 <p>A key's running total, or zero when the key is not yet present.</p>
 <p><code>get</code> returns an <code>Option</code>, consumed by <code>match</code> (§3.9.6).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>an absent key totals zero</strong> <em>[verified]</em>
@@ -1472,7 +1445,6 @@ must not be the placeholder.</p>
 <div class="decl" id="d-Examples.GroupAndRank.Accumulate" data-name="accumulate">
 <h3><code>pure Accumulate(acc: Map&lt;String, Integer&gt;, row: MediaImpression): Map&lt;String, Integer&gt;</code></h3>
 <p>One row folded into the running totals.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>adds to the key's running total</strong> <em>[verified]</em>
@@ -1489,7 +1461,6 @@ must not be the placeholder.</p>
 absent because an entry is a key beside a value and Trulic has no tuple
 type, so the two projections are read separately and stay aligned by
 sharing one key order.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>sums the two spellings into one entry</strong> <em>[verified]</em>
@@ -1513,7 +1484,6 @@ flag — a negated key would only work for a numeric one. The key here is
 ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. <code>take</code> is total, so a request for more
 than there are yields everything rather than a defect.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>ranks descending and cuts to the top n</strong> <em>[verified]</em>
@@ -1551,7 +1521,6 @@ the oracle has done its job.</p>
 <div class="decl" id="d-Examples.MutationStrengthened.ParcelFee" data-name="parcelfee">
 <h3><code>pure ParcelFee(weightKg: Integer): Integer</code></h3>
 <p>Flat shipping fee: parcels over 20 kg pay the bulk rate.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Bulk and standard rates</strong> <em>[verified]</em>
@@ -1690,7 +1659,6 @@ flowchart LR
 <h2>Functions</h2>
 <div class="decl" id="d-Commerce.Orders.AmountDue" data-name="amountdue">
 <h3><code>pure AmountDue(order: Order, discount: Rate): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>discount applies to the total</strong> <em>[verified]</em>
@@ -1711,7 +1679,6 @@ flowchart LR
 </div>
 <div class="decl" id="d-Commerce.Orders.IsOverdue" data-name="isoverdue">
 <h3><code>contextual IsOverdue(order: Order): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -1799,7 +1766,6 @@ required for <code>Verified</code>: <code>n * 2</code> is a checked 64-bit multi
 overflows (throws) near <code>Integer</code>'s extremes, so an unbounded claim
 is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
 the domain proves both the identity and that no defect is reachable.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>concrete case</strong> <em>[verified]</em>
@@ -1835,7 +1801,6 @@ carries — that <code>Sum(a, 0.0)</code> reaches no defect for any <code>Amount
 That is worth stating here, because the first claim needs the alias
 to say it and this one does not. A claim named for a law it does not
 hold would read as that law in the rendered docs.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>concrete case</strong> <em>[verified]</em>
@@ -1864,7 +1829,6 @@ hold would read as that law in the rendered docs.</p>
 non-negative input must pass through <code>Abs</code> unchanged. The
 explicitly typed binding form (<code>n: Integer</code>) is how to
 quantify over a type that isn't a parameter of the function.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>negative input flips sign</strong> <em>[verified]</em>
@@ -1889,7 +1853,6 @@ in <code>[0.0, 1.0]</code>. Z3 proves both claims here. Had it refused one,
 the sampler would answer instead, with a seed derived from the
 module, function, and block name so the same counter-example
 surfaces on reruns.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>10% off 100</strong> <em>[verified]</em>
@@ -2017,7 +1980,7 @@ and avoid repeating core primitives in every file.</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.Shared.Clamp" data-name="clamp">
 <h3><code>pure Clamp(value: Integer, min: Integer, max: Integer): Integer</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2071,7 +2034,6 @@ page's extern justifications.</p>
 <p>Whether a moment is past a deadline. The first block leaves <code>Moment</code> to
 the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -2165,7 +2127,7 @@ Currency: "USD"
 <h2>Functions</h2>
 <div class="decl" id="d-Patterns.Money.Add" data-name="add" data-trust="acceptedsurvivor">
 <h3><code>pure Add(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2187,7 +2149,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.Subtract" data-name="subtract">
 <h3><code>pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2209,7 +2171,6 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.Multiply" data-name="multiply">
 <h3><code>pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>scaling by a negative factor flips the sign</strong> <em>[verified]</em>
@@ -2221,7 +2182,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.LessThan" data-name="lessthan">
 <h3><code>pure LessThan(a: MoneyValue, b: MoneyValue): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2244,7 +2205,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.GreaterThan" data-name="greaterthan">
 <h3><code>pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2277,7 +2238,7 @@ units go one each to the parts with the largest remainders; ties
 break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>minorUnit</code>
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2316,7 +2277,7 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 <div class="decl" id="d-Patterns.Money.AllocateEvenly" data-name="allocateevenly">
 <h3><code>pure AllocateEvenly(total: MoneyValue, parts: Integer): List&lt;MoneyValue&gt;</code></h3>
 <p>Even N-way split: allocation with equal weights.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2341,7 +2302,7 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 <p>Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
+<p><strong>Obligations:</strong> Rejections 1/1</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -2382,7 +2343,6 @@ Kept in the template so the property survives every local edit.</p>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Detected" data-name="detected">
 <h3><code>pure Detected(status: String): Boolean</code></h3>
 <p>Whether a status contributes to the detected count.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Detection vocabulary</strong> <em>[verified]</em>
@@ -2401,7 +2361,6 @@ Kept in the template so the property survives every local edit.</p>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Scored" data-name="scored">
 <h3><code>pure Scored(status: String): Boolean</code></h3>
 <p>Whether a status contributes to the score denominator.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Score vocabulary</strong> <em>[verified]</em>
@@ -2420,7 +2379,6 @@ Kept in the template so the property survives every local edit.</p>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MatrixComplete" data-name="matrixcomplete">
 <h3><code>pure MatrixComplete(result: String): Boolean</code></h3>
 <p>The matrix result must positively establish success.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Matrix vocabulary</strong> <em>[verified]</em>
@@ -2437,7 +2395,6 @@ Kept in the template so the property survives every local edit.</p>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.FloorFault" data-name="floorfault">
 <h3><code>pure FloorFault(faults: Integer, score: Decimal, floor: Decimal): Boolean</code></h3>
 <p>The floor applies only after all completeness faults have been collected.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Floor precedence</strong> <em>[verified]</em>
@@ -2453,7 +2410,6 @@ Kept in the template so the property survives every local edit.</p>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MayWrite" data-name="maywrite">
 <h3><code>pure MayWrite(faults: Integer): Boolean</code></h3>
 <p>Only an aggregate without faults may rewrite the publication surface.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Publication permission</strong> <em>[verified]</em>
@@ -2467,7 +2423,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Complete" data-name="complete">
 <h3><code>pure Complete(status: String): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Completed vocabulary</strong> <em>[verified]</em>
@@ -2486,7 +2441,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ReportFault" data-name="reportfault">
 <h3><code>pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Report precedence</strong> <em>[verified]</em>
@@ -2502,7 +2456,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ReportComplete" data-name="reportcomplete">
 <h3><code>pure ReportComplete(known: Boolean, scored: Integer): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shared completeness</strong> <em>[verified]</em>
@@ -2516,7 +2469,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MarkerValid" data-name="markervalid">
 <h3><code>pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Marker halves</strong> <em>[verified]</em>
@@ -2531,7 +2483,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.ShardsComplete" data-name="shardscomplete">
 <h3><code>pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shard population</strong> <em>[verified]</em>
@@ -2548,7 +2499,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.HasScore" data-name="hasscore">
 <h3><code>pure HasScore(scored: Integer): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Score population</strong> <em>[verified]</em>
@@ -2561,7 +2511,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.MarkersComplete" data-name="markerscomplete">
 <h3><code>pure MarkersComplete(absent: Integer): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Marker population</strong> <em>[verified]</em>
@@ -2574,7 +2523,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Badge" data-name="badge">
 <h3><code>pure Badge(score: Decimal): String</code></h3>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Badge boundaries</strong> <em>[verified]</em>
@@ -2590,7 +2538,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.Overlaps" data-name="overlaps">
 <h3><code>pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Marker overlap</strong> <em>[verified]</em>
@@ -2606,7 +2553,6 @@ Kept in the template so the property survives every local edit.</p>
 </div>
 <div class="decl" id="d-Trulic.BuildTools.MutationReportPolicy.TargetMet" data-name="targetmet">
 <h3><code>pure TargetMet(score: Decimal, target: Decimal): Boolean</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Shard target</strong> <em>[verified]</em>
@@ -2659,7 +2605,6 @@ rules — the toolchain is its own first adopter.</p>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.ReportKindOf" data-name="reportkindof">
 <h3><code>pure ReportKindOf(name: String): ReportKind</code></h3>
 <p>The report kind a <code>--report</code> name selects. Names are case-sensitive.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Report kind names</strong> <em>[verified]</em>
@@ -2678,7 +2623,6 @@ rules — the toolchain is its own first adopter.</p>
 <h3><code>pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean</code></h3>
 <p>Whether the operation produced a proof log that passed inspection and
 the Z3 proof checker. Generation alone cannot satisfy the request.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Artifact result mapping</strong> <em>[verified]</em>
@@ -2715,7 +2659,6 @@ Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</p>
 <h3><code>pure DeclaredCapabilities(): List&lt;String&gt;</code></h3>
 <p>Every capability a <code>using [...]</code> clause may declare, in declaration order —
 which is the order a row's positional capability inputs pair against.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>the closed set</strong> <em>[verified]</em>
@@ -2728,7 +2671,6 @@ which is the order a row's positional capability inputs pair against.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability" data-name="declaredcapability">
 <h3><code>pure DeclaredCapability(spelling: String): String</code></h3>
 <p>The declared capability a written spelling names, or "" when it names none.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>a spelling resolves to the declared name</strong> <em>[verified]</em>
@@ -2751,7 +2693,6 @@ which is the order a row's positional capability inputs pair against.</p>
 <p>The Trulic type a capability's slot holds, or "" when the spelling names no
 capability. <code>Instant</code> is a zoned point in time, which is what the emitted
 parameter's host type is the mapping of.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>a capability's slot type</strong> <em>[verified]</em>
@@ -2768,7 +2709,6 @@ parameter's host type is the mapping of.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType" data-name="iscapabilityonlytype">
 <h3><code>pure IsCapabilityOnlyType(typeName: String): Boolean</code></h3>
 <p>Whether a built-in type exists only as a synthesized capability slot.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>only Collation is capability-only</strong> <em>[verified]</em>
@@ -2848,7 +2788,6 @@ positive statement that no step exists, not "unknown".</p>
 <h3><code>pure RankOf(name: String): Integer</code></h3>
 <p>The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
 for a name that is not a number.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric ranks</strong> <em>[verified]</em>
@@ -2864,7 +2803,6 @@ for a name that is not a number.</p>
 <h3><code>pure ScalarStep(value: String, slot: String): Step</code></h3>
 <p>The step a built-in scalar takes to fill a slot of another. An Integer
 widens to a Decimal; every other pair of distinct names is refused.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>scalar steps</strong> <em>[verified]</em>
@@ -2884,7 +2822,6 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf" data-name="stepof">
 <h3><code>pure StepOf(relation: Relation): Step</code></h3>
 <p>The step a value takes to fill a slot, by how the two relate.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>steps</strong> <em>[verified]</em>
@@ -2904,7 +2841,6 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills" data-name="fills">
 <h3><code>pure Fills(step: Step): Boolean</code></h3>
 <p>Whether a step lets the value fill the slot.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>filling steps</strong> <em>[verified]</em>
@@ -2924,7 +2860,6 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <h3><code>pure NumericJoin(left: String, right: String): String</code></h3>
 <p>The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric joins</strong> <em>[verified]</em>
@@ -2944,7 +2879,6 @@ it is on (#1120). An empty name is no join.</p>
 <p>What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
 that names each candidate.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>join outcomes</strong> <em>[verified]</em>
@@ -2965,7 +2899,6 @@ the value's own type wins, so <code>"a@b"</code> at <code>union Mail(Email, Stri
 <code>String</code> case; otherwise the one case it converts to; two converting cases
 are refused at the use. A declaration lists no type twice, so at most one
 case is the value's own type.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>case fits</strong> <em>[verified]</em>
@@ -3014,7 +2947,6 @@ retains advisory diagnostics for representable dead constraints.</p>
 <p>One range: Integer is the only whole number and runs as a long
 (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
 representable literal can only make a boundary comparison dead.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Range outcomes</strong> <em>[verified]</em>
@@ -3183,7 +3115,6 @@ for a <code>Map</code>.</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup" data-name="lookup">
 <h3><code>pure Lookup(name: String): SignatureLookup</code></h3>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>all intrinsic contracts</strong> <em>[verified]</em>
@@ -3204,7 +3135,6 @@ for a <code>Map</code>.</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf" data-name="collectionoperationof">
 <h3><code>pure CollectionOperationOf(name: String): CollectionOperationLookup</code></h3>
-<p><strong>Obligations:</strong> Happy paths 7/7</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>all emitted collection contracts</strong> <em>[verified]</em>
@@ -3241,7 +3171,6 @@ for a <code>Map</code>.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort" data-name="iscollatedsort">
 <h3><code>pure IsCollatedSort(name: String, arity: Integer): Boolean</code></h3>
 <p>Whether this call shape is the contextual linguistic sort overload.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>only the collated sort form</strong> <em>[verified]</em>
@@ -3258,7 +3187,6 @@ for a <code>Map</code>.</p>
 <p>The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>every argument-taking member of every kind</strong> <em>[verified]</em>
@@ -3300,7 +3228,6 @@ kind does not carry, or one whose argument is a callback, is Unknown.</p>
 <p>The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.</p>
-<p><strong>Obligations:</strong> Happy paths 9/9</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>every result the keyed rows state</strong> <em>[verified]</em>
@@ -3406,7 +3333,6 @@ Time, and CalendarDuration joins them for the same reason.</p>
 <p>BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Scalar classes of type names</strong> <em>[verified]</em>
@@ -3445,7 +3371,6 @@ through unnoticed.</p>
 <code>0xFF</code> lowers to the C# literal <code>0xFF</code>, so it fits exactly where an
 Integer literal does. None declines because the parser never builds one:
 <code>none</code> parses to NoneExpr, so LiteralKind.None reaches no arm.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Scalar classes of literal kinds</strong> <em>[verified]</em>
@@ -3478,7 +3403,6 @@ variants and pins the per-outcome counts.</p>
 <p>Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
 second answer, rather than per-width classes squaring this table.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Literal pattern fit, all 36 pairs</strong> <em>[verified]</em>
@@ -3538,7 +3462,6 @@ the only kind that can support a claim about a run-time throw: a
 destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Which domains the value-match rule owns</strong> <em>[verified]</em>
@@ -3573,7 +3496,6 @@ ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
 produced and no advice is asked for.</p>
 <p>Nothing re-takes that measurement: no gate compiles the remedy a message
 names, so this table can drift from what Roslyn accepts (#688).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Which remedies compile, per subject class</strong> <em>[verified]</em>
@@ -3595,95 +3517,85 @@ names, so this table can drift from what Roslyn accepts (#688).</p>
 <h1>Module: Trulic.Compiler.Analysis.ObligationPolicy</h1>
 <h2>Rationale</h2>
 <blockquote>
-<p>Single source of truth for the verification-obligation arithmetic (#42):
-how many distinct happy-path execution traces a function's verify rows
-must collectively exercise, combining the TCC axis with the decision
-table axis, and how a function's happy-path row count is judged against
-that requirement. ComplexityAnalyzer and ContractValidator call the
-functions generated from this module — compiled into Trulic.Compiler
-through the checked-in bootstrap snapshot (ADR-0018). The AST walking
-that produces the inputs (TCC, table complexity) stays in C#; the
-decision arithmetic lives here.</p>
+<p>Single source of truth for the happy-path obligation of a function
+(#302, #1278): every outcome of every recorded decision in its body has
+evidence that meets the obligation, whoever's row took it, and a public
+function also owes one verify row of its own, because it is API surface
+and its page needs a worked example. A private function owes none when
+rows that run it take its outcomes. ContractValidator asks the judgement
+before any row runs, and the outcome-obligation rule after the rows ran,
+through the functions generated from this module and compiled into
+Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
+Which outcomes are untaken is measured in C# by source coverage; the
+judgement lives here.</p>
 </blockquote>
 <h2>Unions</h2>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation" data-name="traceobligation">
-<h3><code>TraceObligation</code></h3>
-<p>How a function's happy-path verify rows measure up against its
-distinct-trace requirement.</p>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation" data-name="happypathobligation">
+<h3><code>HappyPathObligation</code></h3>
+<p>What a function's verify rows leave owed.</p>
 <ul>
-<li><strong><code>Satisfied</code></strong></li>
-<li><strong><code>MissingHappyPath</code></strong></li>
-<li><strong><code>InsufficientTraces</code>(Required: Integer)</strong></li>
+<li><strong><code>Satisfied</code></strong> — Nothing is owed.</li>
+<li><strong><code>MissingHappyPath</code></strong> — No row guards the body (TRULIC3001).</li>
+<li><strong><code>UntakenOutcomes</code>(Count: Integer)</strong> — Outcomes no row, proof or sample takes (one TRULIC3005 each).</li>
 </ul>
 </div>
 <h2>Functions</h2>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces" data-name="tccscaledtraces">
-<h3><code>pure TccScaledTraces(tcc: Integer): Integer</code></h3>
-<p>Happy-path trace obligation from the TCC axis alone: one trace, plus
-one more for every four decision points beyond the first.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed" data-name="ownrowsowed">
+<h3><code>pure OwnRowsOwed(isPublic: Boolean): Integer</code></h3>
+<p>The verify rows a function owes of its own: one for a public function,
+none for a private one.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>Scaling thresholds</strong> <em>[verified]</em>
+<li><strong>Own rows per visibility</strong> <em>[verified]</em>
 <ul>
-<li><code>1</code> == 1</li>
-<li><code>4</code> == 1</li>
-<li><code>5</code> == 2</li>
-<li><code>8</code> == 2</li>
-<li><code>9</code> == 3</li>
+<li><code>true</code> == 1</li>
+<li><code>false</code> == 0</li>
 </ul>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces" data-name="requiredtraces" data-trust="acceptedsurvivor">
-<h3><code>pure RequiredTraces(tcc: Integer, hasTables: Boolean, tableComplexity: Integer): Integer</code></h3>
-<p>Required distinct happy-path traces for a function, combining both
-complexity axes: a pure decision table (tables at TCC 1) owes one
-trace per distinct outcome; a mixed shape owes whichever axis asks
-for more; a table-free body owes the TCC-scaled count.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows" data-name="judgeownrows">
+<h3><code>pure JudgeOwnRows(isPublic: Boolean, ownHappyPaths: Integer): HappyPathObligation</code></h3>
+<p>The judgement before any row runs: a function with fewer happy-path
+rows of its own than it owes has nothing guarding it.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>Axis combination</strong> <em>[verified]</em>
+<li><strong>Own rows before the run</strong> <em>[verified]</em>
 <ul>
-<li><code>(1, false, 0)</code> == 1</li>
-<li><code>(5, false, 0)</code> == 2</li>
-<li><code>(1, true, 3)</code> == 3</li>
-<li><code>(6, true, 1)</code> == 2</li>
-<li><code>(5, true, 7)</code> == 7</li>
-<li><code>(9, true, 3)</code> == 3</li>
+<li><code>(true, 0)</code> == HappyPathObligation.MissingHappyPath</li>
+<li><code>(true, 1)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(true, 3)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(false, 0)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(false, 2)</code> == HappyPathObligation.Satisfied</li>
 </ul>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths" data-name="judgehappypaths">
-<h3><code>pure JudgeHappyPaths(happyPaths: Integer, required: Integer): TraceObligation</code></h3>
-<p>Judge a function's happy-path verify rows against its requirement.
-No rows at all is its own obligation (TRULIC3001) — a body without a
-single happy-path verify has nothing guarding it against drift; too
-few rows cannot reach the required distinct traces (TRULIC3005).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun" data-name="judgerun">
+<h3><code>pure JudgeRun(isPublic: Boolean, rowsThatRanIt: Integer, untakenOutcomes: Integer): HappyPathObligation</code></h3>
+<p>The judgement after the rows ran, over the rows that ran the body,
+its own and its callers', and the outcomes whose evidence does not meet
+the obligation. A private function no row ran owes one report, not one
+per outcome. A public function's missing row of its own is judged
+before the run.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>Obligation outcomes</strong> <em>[verified]</em>
+<li><strong>Obligation after the rows ran</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 1)</code> == TraceObligation.MissingHappyPath</li>
-<li><code>(1, 2)</code> == TraceObligation.InsufficientTraces(2)</li>
-<li><code>(2, 2)</code> == TraceObligation.Satisfied</li>
-<li><code>(3, 2)</code> == TraceObligation.Satisfied</li>
+<li><code>(false, 0, 0)</code> == HappyPathObligation.MissingHappyPath</li>
+<li><code>(false, 0, 2)</code> == HappyPathObligation.MissingHappyPath</li>
+<li><code>(false, 1, 0)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(false, 1, 2)</code> == HappyPathObligation.UntakenOutcomes(2)</li>
+<li><code>(true, 0, 0)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(true, 0, 3)</code> == HappyPathObligation.UntakenOutcomes(3)</li>
+<li><code>(true, 2, 0)</code> == HappyPathObligation.Satisfied</li>
+<li><code>(true, 2, 1)</code> == HappyPathObligation.UntakenOutcomes(1)</li>
 </ul>
 </li>
 </ul>
 </div>
 <h2>Trust</h2>
-<table>
-<thead>
-<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
-</thead>
-<tbody>
-<tr><td>accepted survivor</td><td><code>RequiredTraces</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
-</tbody>
-</table>
+<p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy</h1>
@@ -3724,7 +3636,6 @@ statement that no value of any type is denoted, not "unknown".</p>
 <h3><code>pure WidthOf(name: String): NumericWidth</code></h3>
 <p>The width of a numeric scalar name, and the single owner of which names
 are numbers.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric widths</strong> <em>[verified]</em>
@@ -3740,7 +3651,6 @@ are numbers.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric" data-name="isnumeric">
 <h3><code>pure IsNumeric(name: String): Boolean</code></h3>
 <p>Whether the name is one of the numeric scalars.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric names</strong> <em>[verified]</em>
@@ -3756,7 +3666,6 @@ are numbers.</p>
 <h3><code>pure IsOrderingOperator(op: String): Boolean</code></h3>
 <p>The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>ordering operators</strong> <em>[verified]</em>
@@ -3778,7 +3687,6 @@ carries +, -, *, / and ordering, because the host widens an Integer
 beside a Decimal and section 3.1 says the same. / is real division and
 denotes a Decimal whatever the operands (section 4.8). A sum, difference
 or product over a Decimal is a Decimal, and otherwise an Integer.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric arithmetic</strong> <em>[verified]</em>
@@ -3800,7 +3708,6 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" data-name="sumresult" data-trust="acceptedsurvivor">
 <h3><code>pure SumResult(left: String, right: String): ArithmeticResult</code></h3>
 <p>The type a sum, difference or product over two numbers denotes.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>sum result</strong> <em>[verified]</em>
@@ -3815,7 +3722,6 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult" data-name="orderingresult">
 <h3><code>pure OrderingResult(op: String): ArithmeticResult</code></h3>
 <p>Boolean for an ordering, refused for every other operator.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>ordering result</strong> <em>[verified]</em>
@@ -3830,7 +3736,6 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <h3><code>pure TextResult(op: String): ArithmeticResult</code></h3>
 <p>What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>text arithmetic</strong> <em>[verified]</em>
@@ -3850,7 +3755,6 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.</p>
 Instant and Duration do, and so do two values of ONE civil name
 (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 no date (#798).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>timeline order</strong> <em>[verified]</em>
@@ -3874,7 +3778,6 @@ subtract to a Duration, a Duration scales by a whole number on either
 side, and two values of one timeline name order. Everything else with a
 temporal operand is refused: Duration + Instant has no meaning, and
 Duration / Integer would round with no rounding mode named.</p>
-<p><strong>Obligations:</strong> Happy paths 5/5</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>temporal arithmetic</strong> <em>[verified]</em>
@@ -3909,7 +3812,6 @@ other operator. No row of TemporalResult's table names an ordering
 operator, so the table's last row is the only way here. The table does not
 sit under <code>if (IsOrderingOperator(op))</code>: a table below a guard the
 decision-table encoder cannot read refuses its reachability claims (#751).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>timeline order result</strong> <em>[verified]</em>
@@ -3926,7 +3828,6 @@ decision-table encoder cannot read refuses its reachability claims (#751).</p>
 <h3><code>pure ScaledDuration(factor: String): ArithmeticResult</code></h3>
 <p>A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>duration factor</strong> <em>[verified]</em>
@@ -3973,7 +3874,6 @@ bootstrap snapshot (ADR-0018).</p>
 <h3><code>pure ForeignSpellingAdvice(name: String): String</code></h3>
 <p>The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>whole-number spellings</strong> <em>[verified]</em>
@@ -4017,7 +3917,6 @@ Only DateTime has one: it was a Trulic name, and LocalDateTime means
 what it meant. Int64, Int32 and Byte were Trulic names too, but the
 bound a check clause states is the author's. The other spellings never
 compiled, so no source needs them migrated.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>the one rename</strong> <em>[verified]</em>
@@ -4056,7 +3955,6 @@ snapshot (ADR-0018).</p>
 <div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType" data-name="cstype">
 <h3><code>pure CsType(name: String): String</code></h3>
 <p>The C# type a Trulic scalar type name emits as.</p>
-<p><strong>Obligations:</strong> Happy paths 5/5</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Scalar ABI mapping</strong> <em>[verified]</em>
@@ -4086,7 +3984,6 @@ snapshot (ADR-0018).</p>
 <h3><code>pure IsOrderable(name: String): Boolean</code></h3>
 <p>Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>orderable runtime scalars</strong> <em>[verified]</em>
@@ -4170,7 +4067,6 @@ anything else adjusts its severity.</p>
 <div class="decl" id="d-Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken" data-name="parseseveritytoken">
 <h3><code>pure ParseSeverityToken(token: String): SeverityParse</code></h3>
 <p>Parse a lowercased trulic.json severity token.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Recognized tokens</strong> <em>[verified]</em>
@@ -4189,7 +4085,6 @@ anything else adjusts its severity.</p>
 <p>How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Severity rendering</strong> <em>[verified]</em>
@@ -4205,7 +4100,6 @@ maps to the weakest severity to keep the function total.</p>
 <div class="decl" id="d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride" data-name="applyoverride">
 <h3><code>pure ApplyOverride(o: ConfigSeverity): OverrideEffect</code></h3>
 <p>What applying a configured override does to a diagnostic.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Override effect</strong> <em>[verified]</em>
@@ -4245,7 +4139,6 @@ nothing (#1276): TRULIC0001 (the generated C# does not compile),
 TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 (a rejection outside the declared set, which emits C# that does not
 compile).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Override bands</strong> <em>[verified]</em>
@@ -4361,7 +4254,6 @@ switch — the toolchain is its own first adopter.</p>
 <h3><code>pure CompletionRendering(kind: CompletionKind): LspCompletionKind</code></h3>
 <p>How a completion suggestion renders in the LSP vocabulary. Types map
 to Class — the closest protocol kind for shapes/entities/unions alike.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Completion kind rendering</strong> <em>[verified]</em>
@@ -4382,7 +4274,6 @@ to Class — the closest protocol kind for shapes/entities/unions alike.</p>
 error sets are enums (closed variant sets), traits are interfaces,
 aliases borrow TypeParameter and tags borrow Key — the protocol has no
 closer kinds for those two.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Outline symbol rendering</strong> <em>[verified]</em>
@@ -4526,7 +4417,6 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.</p>
 undischargeable and must not be masked as an ordinary refusal, so it
 keeps its own outcome (surfaced downstream as Unverified/TRULIC3013);
 every widenable refusal reports the documented encoder boundary.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Refusal classification</strong> <em>[verified]</em>
@@ -4544,7 +4434,6 @@ every widenable refusal reports the documented encoder boundary.</p>
 a reader of a row learns which partial operation the run reached, and every
 tier that names a defect reads the same phrase: the sampler's failed row
 and the Z3 tier's refusal both render from here.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>the phrase per defect kind</strong> <em>[verified]</em>
@@ -4563,7 +4452,6 @@ reports an unproven claim as green; Refused maps to NotExecuted so TRX
 consumers treat a documented refusal as skipped, not build-breaking. TRX
 has no state for an unproven claim, so TestNodeOutcome keeps it separate
 where the platform allows it.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>TRX outcome per state</strong> <em>[verified]</em>
@@ -4581,7 +4469,6 @@ where the platform allows it.</p>
 <p>JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
 pass carries no child element, failure covers Failed and Unverified,
 skipped covers Refused.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>JUnit outcome per state</strong> <em>[verified]</em>
@@ -4602,7 +4489,6 @@ Unverified row is a defect or a timeout, not a broken assertion, and TRX
 collapses the two only because it has no better state. MTP has one, so
 the platform shows the distinction the four-state model already makes.
 Error still fails the run.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Test node outcome per state</strong> <em>[verified]</em>
@@ -4619,7 +4505,6 @@ Error still fails the run.</p>
 <h3><code>pure CountsAsFailure(state: VerificationState): Boolean</code></h3>
 <p>Whether a state counts as a failure in export counters and summary
 outcomes (TRX failed counter, JUnit failures attribute).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Failure counting per state</strong> <em>[verified]</em>
@@ -4636,7 +4521,6 @@ outcomes (TRX failed counter, JUnit failures attribute).</p>
 <h3><code>pure CountsAsSkipped(state: VerificationState): Boolean</code></h3>
 <p>Whether a state counts as skipped in export counters (TRX notExecuted,
 JUnit skipped).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Skip counting per state</strong> <em>[verified]</em>
@@ -4652,7 +4536,6 @@ JUnit skipped).</p>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.DocBadge" data-name="docbadge">
 <h3><code>pure DocBadge(state: VerificationState): String</code></h3>
 <p>Documentation badge rendered for a claim status (#407).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Doc badge per state</strong> <em>[verified]</em>
@@ -4670,7 +4553,6 @@ JUnit skipped).</p>
 <p>Documentation badge rendered for a forall claim. A Verified claim is
 "proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
 held; the renderer appends the case count to "sampled".</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Forall badge per state</strong> <em>[verified]</em>
@@ -4691,7 +4573,6 @@ held; the renderer appends the case count to "sampled".</p>
 <h3><code>pure SeverityRank(state: VerificationState): Integer</code></h3>
 <p>Badge precedence when folding several assertion outcomes into one
 block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Precedence ranks</strong> <em>[verified]</em>
@@ -4707,7 +4588,6 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.WorstOf" data-name="worstof">
 <h3><code>pure WorstOf(a: VerificationState, b: VerificationState): VerificationState</code></h3>
 <p>Fold two outcomes into the one that dominates the block badge.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Worst outcome wins</strong> <em>[verified]</em>
@@ -4725,7 +4605,6 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <p>Map a proof-discharge engine outcome onto the four-state model.
 ExternTainted is exactly Unverified's documented meaning (ADR-0002):
 the claim is not discharged and never will be by this route.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Engine outcome classification</strong> <em>[verified]</em>
@@ -4746,7 +4625,6 @@ The sampler can only add evidence: a held sample makes the claim
 Verified (its badge reads sampled, not proven), and a counterexample
 makes it Failed. A sampler that refuses or cannot finish leaves Z3's
 refusal standing, so the claim stays Refused and still warns.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Sampler outcome after a Z3 refusal</strong> <em>[verified]</em>
@@ -4765,7 +4643,6 @@ refusal standing, so the claim stays Refused and still warns.</p>
 excluded: it can be transient (a Z3 timeout under load), and freezing
 it under the logic-hash key would stop an idle machine ever retrying
 until the logic changes (#392).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Cache eligibility per state</strong> <em>[verified]</em>
@@ -4791,7 +4668,6 @@ render through the result-failure path. <code>transient</code> splits an Unverif
 caused by a Z3 resource/time abort (retriable — reported at warning as
 TRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).
 Extern taint dominates both.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Diagnostic selection</strong> <em>[verified]</em>
@@ -4821,7 +4697,6 @@ executes the kind is a concrete witness (no solver). Otherwise: a missing
 construction site is dead by the always-sound syntactic pre-pass; a present
 site is discharged symbolically — SAT is live, UNSAT is a dead contract
 member, unknown is refused with the reason recorded.</p>
-<p><strong>Obligations:</strong> Happy paths 5/5</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Rejection discharge tiers</strong> <em>[verified]</em>
@@ -4839,7 +4714,6 @@ member, unknown is refused with the reason recorded.</p>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.RejectionState" data-name="rejectionstate">
 <h3><code>pure RejectionState(discharge: RejectionDischarge): VerificationState</code></h3>
 <p>The four-state verification outcome for a rejection discharge form.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Rejection discharge state</strong> <em>[verified]</em>
@@ -4859,7 +4733,6 @@ member, unknown is refused with the reason recorded.</p>
 treats as failing. Refused defaults to warning-level and only counts
 when explicitly opted in. A sampled claim holds on every case drawn,
 so it counts only when <code>"sampled"</code> is opted in too.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Fail-on selection</strong> <em>[verified]</em>
@@ -4880,7 +4753,6 @@ so it counts only when <code>"sampled"</code> is opted in too.</p>
 <h3><code>pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer</code></h3>
 <p>The <code>trulic compile</code> process exit code: non-zero iff any state counted
 by the <code>verify.failOn</code> policy occurred.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Exit code decision</strong> <em>[verified]</em>
@@ -4938,7 +4810,6 @@ first.</p>
 before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Evidence precedence over every combination</strong> <em>[verified]</em>
@@ -4983,7 +4854,6 @@ row, any of them before a dead path, and a dead path before nothing
 <h3><code>pure CountsInReport(evidence: OutcomeEvidence): Boolean</code></h3>
 <p>Whether a coverage report counts an outcome or a line with this
 evidence as covered: what ran, ran.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Report credit per evidence kind</strong> <em>[verified]</em>
@@ -5002,7 +4872,6 @@ evidence as covered: what ran, ran.</p>
 <h3><code>pure MeetsObligation(evidence: OutcomeEvidence): Boolean</code></h3>
 <p>Whether evidence of this kind meets a coverage obligation. An Unverified
 row meets none: a crash is no evidence of the outcome's result.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Obligation credit per evidence kind</strong> <em>[verified]</em>
@@ -5127,7 +4996,6 @@ its job; an Unverified row with a defect reason is the variant crashing
 where the original did not; an Unverified row lost to the harness — and
 a Refused row, which declined rather than judged — is evidence of
 nothing.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Row signal per state and reason</strong> <em>[verified]</em>
@@ -5154,7 +5022,6 @@ nothing.</p>
 row separates the variant no matter what the others did — and an
 evidence loss dominates agreement, because the lost row might have
 distinguished. The fold's identity is Agrees.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Signal fold precedence</strong> <em>[verified]</em>
@@ -5180,7 +5047,6 @@ finding of its own (the mirroring tautology made visible); otherwise
 the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Variant classification</strong> <em>[verified]</em>
@@ -5203,7 +5069,6 @@ baseline-Verified self, distinguishes the variant: a flip to Failed or
 Refused is evidence (the claim no longer holds, or no longer even
 encodes); a flip to Unverified is solver loss, evidence of nothing;
 Verified is no flip at all.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Proof flip per variant outcome</strong> <em>[verified]</em>
@@ -5222,7 +5087,6 @@ Verified is no flip at all.</p>
 can only upgrade an Indistinguishable variant — every other outcome is
 already decided by a stronger channel, or by the absence of any
 entitled channel.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Proof tier application</strong> <em>[verified]</em>
@@ -5241,7 +5105,6 @@ entitled channel.</p>
 <p>Fold the equivalence verdict into an outcome. Only a proved
 equivalence reclassifies, and only an Indistinguishable candidate is
 ever submitted; a disproof or refusal leaves the finding standing.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Equivalence application</strong> <em>[verified]</em>
@@ -5260,7 +5123,6 @@ ever submitted; a disproof or refusal leaves the finding standing.</p>
 <p>Whether a distinguishing channel enters the distinguishing-power
 denominator: analysis rejection is evidence about the type system, not
 the rows, so it is reported separately and excluded (ADR-0019).</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Channel denominator membership</strong> <em>[verified]</em>
@@ -5289,7 +5151,6 @@ doing the work, and a proved-equivalent variant carries a certificate —
 so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Measurement loss</strong> <em>[verified]</em>
@@ -5312,7 +5173,6 @@ diagnostic (TRULIC3017): only an indistinguishable variant on a public
 declaration — the under-constraint finding on an exported surface.
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Contract diagnostic surface</strong> <em>[verified]</em>
@@ -5335,7 +5195,6 @@ Analysis-rejected variants are evidence about the type system, not the
 rows; proved-equivalent variants compute the same function; a variant
 with no independent oracle, or one lost to infrastructure, asserts
 nothing either way.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Denominator membership</strong> <em>[verified]</em>
@@ -5474,7 +5333,6 @@ uninterpreted sort carries its own value. Arithmetic and ordering refuse.</p>
 <p>Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
 encoder has arithmetic for it. <code>Zone</code> holds an ABI row and no arithmetic.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Sort classification</strong> <em>[verified]</em>
@@ -5515,7 +5373,6 @@ whose declared equality this module cannot read refuses. The built-in
 scalar table is reached only for a name nothing declares — deciding by
 name alone would let a hidden entity or a trait borrow the exact <code>=</code> of a
 same-named built-in.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Declared equality by declaration kind</strong> <em>[verified]</em>
@@ -5540,7 +5397,6 @@ same-named built-in.</p>
 <p>Equality for a name nothing in the parsed module set declares: the
 built-in opaque scalars carry their value in the sort element, everything
 else falls to its sort family.</p>
-<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Opaque scalars compare by value</strong> <em>[verified]</em>
@@ -5589,7 +5445,6 @@ equality. Z3 would happily equate two sequences of the same sort, and the
 element sort is opaque and shared, so that answer would relate two lists
 whose Trulic types differ. Refusing keeps the sort change to the claims it
 was made for (#729, ADR-0028).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Primitive sorts compare by value</strong> <em>[verified]</em>
@@ -5614,7 +5469,6 @@ integer slot has a width to lose, so there is no obligation for a non-Int
 slot to block. A Decimal result does carry an obligation, against the
 type's value bound rather than a width, and the encoder records that one
 from the RESULT's sort without asking here (#910).</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>An integer slot records its obligation only against a whole number</strong> <em>[verified]</em>
@@ -5649,7 +5503,6 @@ conversion is not linear integer arithmetic (ADR-0029), and a claim over an
 unbounded domain must not promise defect-freedom the runtime does not give
 (ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>A missing expression case is the encoder's</strong> <em>[verified]</em>
@@ -6197,7 +6050,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
@@ -6221,7 +6073,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>ParameterTransposition (left: String, right: String) -&gt; (right: String, left: String) #1</code></td><td>A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>When scaled equals tableComplexity both branches return the same number, so &gt; and &gt;= agree.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #1</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #2</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td><code>ArgumentTransposition SumResult(left, right) -&gt; SumResult(right, left) #3</code></td><td>SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.</td></tr>
@@ -6261,166 +6112,26 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </section>
 <section id="obligation-map" class="page">
 <h1>Obligation map</h1>
-<p>Every function with a body: its happy-path rows against the paths it owes, and the rejection kinds it can produce against those a row demonstrates.</p>
+<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>
 <table>
 <thead>
 <tr><th>Module</th><th>Function</th><th>Obligations</th></tr>
 </thead>
 <tbody>
-<tr><td>Examples.AdvancedPatterns</td><td><a href="#d-Examples.AdvancedPatterns.AttachmentSize"><code>AttachmentSize</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.AdvancedPatterns</td><td><a href="#d-Examples.AdvancedPatterns.DiscountTier"><code>DiscountTier</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.AdvancedPatterns</td><td><a href="#d-Examples.AdvancedPatterns.CreateAuditStamp"><code>CreateAuditStamp</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.AdvancedPatterns</td><td><a href="#d-Examples.AdvancedPatterns.FirstPage"><code>FirstPage</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.IsInternalSwedish"><code>IsInternalSwedish</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.CountryField"><code>CountryField</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.FinalTag"><code>FinalTag</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.UniqueTags"><code>UniqueTags</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.AllTags"><code>AllTags</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.CodedDispatch</td><td><a href="#d-Examples.CodedDispatch.WithoutDestination"><code>WithoutDestination</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Collation</td><td><a href="#d-Examples.Collation.SortNames"><code>SortNames</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ChannelLabel"><code>ChannelLabel</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.AddItem"><code>AddItem</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.MarkPriority"><code>MarkPriority</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ApplyDiscount"><code>ApplyDiscount</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitEvenly"><code>SplitEvenly</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.CompletionRatio"><code>CompletionRatio</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.PageCount"><code>PageCount</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitBill"><code>SplitBill</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ShippingFee"><code>ShippingFee</code></a></td><td>Happy paths 4/4</td></tr>
-<tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.DiscountedTotal"><code>DiscountedTotal</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.SubmitOrder"><code>SubmitOrder</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.FunctionImports</td><td><a href="#d-Examples.FunctionImports.BoundedValue"><code>BoundedValue</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.FunctionImports</td><td><a href="#d-Examples.FunctionImports.BoundedValueQualified"><code>BoundedValueQualified</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Governance</td><td><a href="#d-Examples.Governance.ExtractEmailDomain"><code>ExtractEmailDomain</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Governance</td><td><a href="#d-Examples.Governance.RedactEmail"><code>RedactEmail</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Governance</td><td><a href="#d-Examples.Governance.RedactName"><code>RedactName</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Governance</td><td><a href="#d-Examples.Governance.SanitizeForPublic"><code>SanitizeForPublic</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.Placeholder"><code>Placeholder</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.Row"><code>Row</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.GroupingKey"><code>GroupingKey</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.Counts"><code>Counts</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.TotalFor"><code>TotalFor</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.Accumulate"><code>Accumulate</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.Totals"><code>Totals</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.GroupAndRank</td><td><a href="#d-Examples.GroupAndRank.TopMedia"><code>TopMedia</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.MutationStrengthened</td><td><a href="#d-Examples.MutationStrengthened.ParcelFee"><code>ParcelFee</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Commerce.Orders</td><td><a href="#d-Commerce.Orders.AmountDue"><code>AmountDue</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Commerce.Orders</td><td><a href="#d-Commerce.Orders.IsOverdue"><code>IsOverdue</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Double"><code>Double</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Sum"><code>Sum</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.ApplyDiscount"><code>ApplyDiscount</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Shared</td><td><a href="#d-Examples.Shared.Clamp"><code>Clamp</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.TrustEntries</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Subtract"><code>Subtract</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Multiply"><code>Multiply</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.LessThan"><code>LessThan</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.GreaterThan"><code>GreaterThan</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Allocate"><code>Allocate</code></a></td><td>Happy paths 2/2 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocateEvenly"><code>AllocateEvenly</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocationDrift"><code>AllocationDrift</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Detected"><code>Detected</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Scored"><code>Scored</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MatrixComplete"><code>MatrixComplete</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.FloorFault"><code>FloorFault</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MayWrite"><code>MayWrite</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Complete"><code>Complete</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ReportFault"><code>ReportFault</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ReportComplete"><code>ReportComplete</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MarkerValid"><code>MarkerValid</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.ShardsComplete"><code>ShardsComplete</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.HasScore"><code>HasScore</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.MarkersComplete"><code>MarkersComplete</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Badge"><code>Badge</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.Overlaps"><code>Overlaps</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.BuildTools.MutationReportPolicy</td><td><a href="#d-Trulic.BuildTools.MutationReportPolicy.TargetMet"><code>TargetMet</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Cli.CliPolicy</td><td><a href="#d-Trulic.Cli.CliPolicy.ReportKindOf"><code>ReportKindOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Cli.CliPolicy</td><td><a href="#d-Trulic.Cli.CliPolicy.ProofArtifactIsChecked"><code>ProofArtifactIsChecked</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities"><code>DeclaredCapabilities</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"><code>DeclaredCapability</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"><code>SlotType</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"><code>IsCapabilityOnlyType</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf"><code>RankOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf"><code>StepOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills"><code>Fills</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf"><code>JoinOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"><code>CaseFitOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"><code>Judge</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"><code>Lookup</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"><code>CollectionOperationOf</code></a></td><td>Happy paths 7/7</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"><code>IsCollatedSort</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"><code>ArgumentsOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"><code>ResultOf</code></a></td><td>Happy paths 9/9</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"><code>ClassOfType</code></a></td><td>Happy paths 4/4</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral"><code>ClassOfLiteral</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"><code>ClassifyLiteralPattern</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard"><code>ClosableByWildcard</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor"><code>RemediesFor</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"><code>TccScaledTraces</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"><code>JudgeHappyPaths</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"><code>WidthOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"><code>IsNumeric</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"><code>IsOrderingOperator</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult"><code>OrderingResult</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"><code>TextResult</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"><code>OrdersOnTimeline</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td>Happy paths 5/5</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"><code>ScaledDuration</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"><code>ForeignSpellingAdvice</code></a></td><td>Happy paths 4/4</td></tr>
-<tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"><code>FixedSpelling</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"><code>CsType</code></a></td><td>Happy paths 5/5</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"><code>IsOrderable</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"><code>ParseSeverityToken</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"><code>RenderSeverity</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"><code>IsOverridable</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.CompletionRendering"><code>CompletionRendering</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Lsp.LspPolicy</td><td><a href="#d-Trulic.Lsp.LspPolicy.SymbolRendering"><code>SymbolRendering</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RefusalOutcome"><code>RefusalOutcome</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.DefectLabel"><code>DefectLabel</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.TrxOutcome"><code>TrxOutcome</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.JUnitOutcome"><code>JUnitOutcome</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.TestNodeOutcome"><code>TestNodeOutcome</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.CountsAsFailure"><code>CountsAsFailure</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.CountsAsSkipped"><code>CountsAsSkipped</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.DocBadge"><code>DocBadge</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.ForallDocBadge"><code>ForallDocBadge</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.SeverityRank"><code>SeverityRank</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.ProofOutcomeState"><code>ProofOutcomeState</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.SampledForallState"><code>SampledForallState</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.IsCacheable"><code>IsCacheable</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.DiagnosticFor"><code>DiagnosticFor</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RejectionVerdict"><code>RejectionVerdict</code></a></td><td>Happy paths 5/5</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.RejectionState"><code>RejectionState</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.FailingCount"><code>FailingCount</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.VerifyExitCode"><code>VerifyExitCode</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.CoveragePolicy</td><td><a href="#d-Trulic.Verification.CoveragePolicy.EvidenceOf"><code>EvidenceOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.CoveragePolicy</td><td><a href="#d-Trulic.Verification.CoveragePolicy.CountsInReport"><code>CountsInReport</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.CoveragePolicy</td><td><a href="#d-Trulic.Verification.CoveragePolicy.MeetsObligation"><code>MeetsObligation</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.SignalOf"><code>SignalOf</code></a></td><td>Happy paths 4/4</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.CombineSignals"><code>CombineSignals</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.Classify"><code>Classify</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.ProofFlipDistinguishes"><code>ProofFlipDistinguishes</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.ApplyProofTier"><code>ApplyProofTier</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.ApplyEquivalence"><code>ApplyEquivalence</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.ChannelCountsInDenominator"><code>ChannelCountsInDenominator</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.MutateMeasurementLoss"><code>MutateMeasurementLoss</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic"><code>SurfacesContractDiagnostic</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.MutationPolicy</td><td><a href="#d-Trulic.Verification.MutationPolicy.CountsInDenominator"><code>CountsInDenominator</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.SortFamily"><code>SortFamily</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor"><code>EqualityEncodingFor</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality"><code>UndeclaredEquality</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality"><code>PrimitiveEquality</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation"><code>CanCarrySlotObligation</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Verification.SmtEncodingPolicy</td><td><a href="#d-Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf"><code>RefusalOwnershipOf</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.AddItem"><code>AddItem</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.CompletionRatio"><code>CompletionRatio</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.PageCount"><code>PageCount</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.SubmitOrder"><code>SubmitOrder</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.FunctionImports</td><td><a href="#d-Examples.FunctionImports.BoundedValue"><code>BoundedValue</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.FunctionImports</td><td><a href="#d-Examples.FunctionImports.BoundedValueQualified"><code>BoundedValueQualified</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Examples.Shared</td><td><a href="#d-Examples.Shared.Clamp"><code>Clamp</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Subtract"><code>Subtract</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.LessThan"><code>LessThan</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.GreaterThan"><code>GreaterThan</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Allocate"><code>Allocate</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocateEvenly"><code>AllocateEvenly</code></a></td><td>Rejections 1/1</td></tr>
+<tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.AllocationDrift"><code>AllocationDrift</code></a></td><td>Rejections 1/1</td></tr>
 </tbody>
 </table>
 </section>

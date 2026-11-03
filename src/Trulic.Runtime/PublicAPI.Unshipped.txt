@@ -374,6 +374,14 @@ static Trulic.Runtime.Verification.VerificationContext.EnterCall(string! functio
 static Trulic.Runtime.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
 static Trulic.Runtime.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
+Trulic.Runtime.Verification.IVerificationSubjectRecorder
+Trulic.Runtime.Verification.IVerificationSubjectRecorder.BeginSubject(string? function) -> void
+Trulic.Runtime.Verification.IVerificationSubjectRecorder.EndSubject() -> void
+Trulic.Runtime.Verification.IVerificationSubjectRecorder.TransitionBegins(bool pins) -> void
+static Trulic.Runtime.Verification.VerificationContext.BeginSubject(string? function) -> bool
+static Trulic.Runtime.Verification.VerificationContext.EndSubject<T>(bool begun, T value) -> T
+static Trulic.Runtime.Verification.VerificationContext.ReplayBegins() -> void
+static Trulic.Runtime.Verification.VerificationContext.TransitionBegins() -> void
 Trulic.Runtime.RecordValidationException
 Trulic.Runtime.RecordValidationException.RecordValidationException(Trulic.Runtime.ValidationError! error, string! rejectionKind, string? checkLabel, string? paramName = null, string? message = null, object? rejection = null) -> void
 Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?

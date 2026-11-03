@@ -39,6 +39,17 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
+    /// The run's errors are exactly the untaken outcomes listed (TRULIC3005,
+    /// #302): the fixture leaves them untaken on purpose.
+    /// </summary>
+    private static void AssertErrorsAreTheUntakenOutcomes(VerifyRun run, params string[] untaken) =>
+        Assert.Equal(
+            untaken,
+            run.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
+
+    /// <summary>
     /// RETIRED, and kept as the fixed claim. <c>Inc(0)</c> is 1 and the row
     /// states 42, so the claim is false for every non-positive input. The
     /// encoder decided whether to assume callee checks from the ENCLOSING
@@ -133,7 +144,9 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        AssertErrorsAreTheUntakenOutcomes(
+            run,
+            "TRULIC3005 (17,15): F: then branch of `if (n == 1)` (line 17) is reached by no verify row. The inputs (n = 1) reach it: `trulic compile fix` adds the row `(1) == ___`, and the expected value is yours to state");
         var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
         Assert.Equal(3, rows.Count);
 

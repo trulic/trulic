@@ -10,15 +10,13 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// #403 — guard outcomes on the runtime trace fingerprint.
+/// #403 — guard outcomes on the runtime branch path.
 /// <para>
-/// A <c>match</c>-arm guard inflates TCC (<c>+1</c> for the guard, <c>+1</c>
-/// per <c>&amp;&amp;</c>/<c>||</c> inside it), so the TCC-derived distinct-trace
-/// obligation (TRULIC3005) can demand more fingerprints than arm-index
-/// recording alone can ever produce: a 2-arm match yields 2 fingerprints
-/// however many rows are written. Recording the guard's short-circuit outcome
-/// path makes the demand satisfiable — rows that fail the guard at different
-/// conjuncts now produce different fingerprints.
+/// A <c>match</c>-arm guard is a decision of its own: each leaf of its
+/// <c>&amp;&amp;</c>/<c>||</c> chain has a false and a true side, and the
+/// outcome obligation (TRULIC3005, #302) asks a row for each side a row can
+/// take. Recording the guard's short-circuit outcome path is what lets rows
+/// that fail the guard at different leaves take different outcomes.
 /// </para>
 /// </summary>
 public class GuardTraceCoverageTests : IDisposable
@@ -55,8 +53,11 @@ public class GuardTraceCoverageTests : IDisposable
     private static string Render(IEnumerable<Diagnostic> diagnostics) =>
         string.Join("\n", diagnostics.Select(d => $"  {d.Code}: {d.Message}"));
 
-    // The issue's exact shape. TCC = 1 + 1 (second arm) + 1 (guard) + 6 (&&)
-    // = 9 → 3 required distinct traces, against a 2-arm match.
+    private static string[] Rendered(IEnumerable<Diagnostic> diagnostics) =>
+        [.. diagnostics.Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}")];
+
+    // The #403 shape: a 2-arm match whose first arm carries a seven-leaf
+    // guard, and three rows that veto the guard at `a`, at `b`, or not at all.
     private const string GuardHeavySource = """
         module Test.GuardTrace
 
@@ -75,23 +76,20 @@ public class GuardTraceCoverageTests : IDisposable
         """;
 
     [Fact]
-    public void GuardHeavyMatch_ProducesEnoughDistinctTraces_ToSatisfyTRULIC3005()
+    public void GuardHeavyMatch_NamesEachGuardLeafSide_NoRowTakes()
     {
         var run = RunSource("GuardTrace.trulic", GuardHeavySource);
-        var func = Function(run, "Pick");
 
-        // The obligation side: unchanged by #403 — guards still count toward TCC.
-        Assert.Equal(9, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
-
-        // The achievable side: 3 rows that differ only in *where the guard
-        // failed* must produce 3 distinct fingerprints. Without guard
-        // recording they collapse to 2 (one per arm) and no set of rows can
-        // ever reach 3.
-        Assert.Equal(3, DistinctFingerprints(run, "Test.GuardTrace.Pick"));
-
-        var errors = Errors(run);
-        Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
+        // Both arms, both sides of `a` and `b`, and the true side of every
+        // other leaf are taken; the false sides of `c` to `g` are not.
+        Assert.Equal(new[]
+        {
+            "TRULIC3005 (11,22): Pick: the false side of guard `c` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = false, d = false, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, false, false, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,27): Pick: the false side of guard `d` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = false, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, false, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,32): Pick: the false side of guard `e` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = false, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, false, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,37): Pick: the false side of guard `f` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = true, f = false, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, true, false, false) == ___`, and the expected value is yours to state",
+            "TRULIC3005 (11,42): Pick: the false side of guard `g` (line 11) is reached by no verify row. The inputs (a = true, b = true, c = true, d = true, e = true, f = true, g = false) reach it: `trulic compile fix` adds the row `(true, true, true, true, true, true, false) == ___`, and the expected value is yours to state",
+        }, Rendered(Errors(run)));
     }
 
     [Fact]
@@ -117,8 +115,7 @@ public class GuardTraceCoverageTests : IDisposable
     }
 
     // Every outcome path of the same guard, one row each: the all-true path
-    // plus one veto per conjunct. The static model says 8 are achievable; this
-    // makes all 8 run.
+    // plus one veto per conjunct.
     private const string AllGuardPathsSource = """
         module Test.GuardPaths
 
@@ -142,17 +139,12 @@ public class GuardTraceCoverageTests : IDisposable
         """;
 
     [Fact]
-    public void EveryGuardOutcomePath_ProducesItsOwnFingerprint()
+    public void EveryGuardOutcomePath_MeetsTheObligation()
     {
-        // Round-trip check on the static model: BranchSites says 8 distinct
-        // fingerprints are achievable for this shape, and the emitted code
-        // produces exactly 8 when every path is exercised.
+        // One row per veto and the all-true row take every side of every leaf.
         var run = RunSource("GuardPaths.trulic", AllGuardPathsSource);
         var errors = Errors(run);
         Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
-
-        var func = Function(run, "Pick");
-        Assert.Equal(8, BranchSites.AchievableDistinctTraces(func));
         Assert.Equal(8, DistinctFingerprints(run, "Test.GuardPaths.Pick"));
     }
 
@@ -176,29 +168,19 @@ public class GuardTraceCoverageTests : IDisposable
     }
 
     [Fact]
-    public void ModelledLimit_IsReported_AsAPossibility_NotAnImpossibilityClaim()
+    public void AndOperatorsInAnIfCondition_OweOnlyTheIfsTwoSides()
     {
-        // The blind spot #403 does not close: `&&` inside an `if` condition is
-        // charged to TCC but never recorded. Eight of them make the function
-        // owe 3 distinct traces while its single `if` records only 2, whatever
-        // the rows do. Enough rows are present to clear the analyze-time count
-        // precondition, so the runtime checker speaks.
-        //
-        // What it may NOT say is that no rows can satisfy the requirement:
-        // AchievableDistinctTraces is a model of the recorded decision points,
-        // not a bound on them (see
-        // ModelledLimit_CanUndercount_WhatTheRuntimeActuallyRecords), so an
-        // impossibility claim would sometimes tell an author to rewrite working
-        // code. Nor may it name `if` conditions as the cause: the same shortfall
-        // arises with no `if` in the function at all.
-        var run = RunSource("Unreachable.trulic", """
-            module Test.Unreachable
+        // `&&` inside an `if` condition is not recorded (#1279 joins its
+        // leaves later), so the `if`'s then and else sides are its outcomes:
+        // two rows that take them meet the obligation, however many operands
+        // the condition has.
+        var run = RunSource("IfCondition.trulic", """
+            module Test.IfCondition
 
             pure Gate(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean, h: Boolean, i: Boolean): Integer
-              verify "three rows, two recorded traces" {
+              verify "both sides" {
                 (true, true, true, true, true, true, true, true, true) == 1
                 (false, true, true, true, true, true, true, true, true) == 0
-                (true, false, true, true, true, true, true, true, true) == 0
               }
             {
               if (a && b && c && d && e && f && g && h && i) {
@@ -208,48 +190,29 @@ public class GuardTraceCoverageTests : IDisposable
             }
             """);
 
-        var func = Function(run, "Gate");
-        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
-        Assert.Equal(2, BranchSites.AchievableDistinctTraces(func));
-
-        var diagnostic = Assert.Single(
-            run.Diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
-        // The modelled limit is surfaced as the model's own count...
-        Assert.Contains("account for 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
-        // ...hedged, never as a fact — and never as a bound, which "at most"
-        // would claim just as surely as "no set of rows can satisfy".
-        Assert.Contains("may not be reachable", diagnostic.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("no set of rows can satisfy", diagnostic.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("at most", diagnostic.Message, StringComparison.Ordinal);
-        // ...without blaming a construct the checker never looked for...
-        Assert.DoesNotContain("&&", diagnostic.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("condition", diagnostic.Message, StringComparison.Ordinal);
-        // ...and the actionable advice survives.
-        Assert.Contains("add row(s) that exercise different paths", diagnostic.Message, StringComparison.Ordinal);
+        var errors = Errors(run);
+        Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
     }
 
     [Fact]
-    public void ModelledLimit_CanUndercount_WhatTheRuntimeActuallyRecords()
+    public void APatternMiss_TakesTheNextArm_AndOwesNoOutcomeOfItsOwn()
     {
-        // Why the message may not claim impossibility: the model charges a
-        // guarded arm only its guard's true/false paths, but a guarded arm with
-        // a NON-TOTAL pattern also has a pattern-miss path that records nothing
-        // from the guard — a reachable fingerprint the model never counts. Here
-        // the requirement (4) exceeds the modelled count (3), yet four rows
-        // really do produce four distinct traces and the function verifies
-        // clean.
-        var run = RunSource("Undercount.trulic", """
-            module Test.Undercount
+        // A guarded arm with a non-total pattern can be left by a pattern miss
+        // that records nothing from the guard. The miss takes the next arm,
+        // which is an outcome; it is not an outcome of the guard. Four rows
+        // take every arm, every guard side and both sides of the `if`.
+        var run = RunSource("PatternMiss.trulic", """
+            module Test.PatternMiss
 
-            pure Pick(n: Integer, z: Boolean, a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean, h: Boolean, i: Boolean, j: Boolean, k: Boolean, l: Boolean): Integer
-              verify "four reachable traces" {
-                (0, true, true, true, true, true, true, true, true, true, true, true, true, true) == 1
-                (0, false, true, true, true, true, true, true, true, true, true, true, true, true) == 2
-                (5, true, true, true, true, true, true, true, true, true, true, true, true, true) == 2
-                (5, true, false, true, true, true, true, true, true, true, true, true, true, true) == 3
+            pure Pick(n: Integer, z: Boolean, a: Boolean, b: Boolean): Integer
+              verify "every outcome" {
+                (0, true, true, true) == 1
+                (0, false, true, true) == 2
+                (5, true, true, true) == 2
+                (5, true, false, true) == 3
               }
             {
-              if (a && b && c && d && e && f && g && h && i && j && k && l) {
+              if (a && b) {
                 return match n {
                   0 when z => 1
                   _ => 2
@@ -259,13 +222,6 @@ public class GuardTraceCoverageTests : IDisposable
             }
             """);
 
-        var func = Function(run, "Pick");
-        Assert.Equal(15, ComplexityAnalyzer.ComputeTCC(func));
-        Assert.Equal(4, ComplexityAnalyzer.RequiredDistinctTraces(func));
-        Assert.Equal(3, BranchSites.AchievableDistinctTraces(func));
-
-        // Four rows, four distinct fingerprints — the model undercounted.
-        Assert.Equal(4, DistinctFingerprints(run, "Test.Undercount.Pick"));
         var errors = Errors(run);
         Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
     }

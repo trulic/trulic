@@ -129,7 +129,7 @@ internal sealed class MutationRunner : IMutationRunner
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, _lifetime.Token);
-            var ordered = OrderedVariants(baseline, new MutationRunOptions { TargetFilter = targets });
+            var ordered = OrderedVariants(baseline, new MutationRunOptions { TargetFilter = targets }, new MutationOracleIndex(baseline));
             var chosen = pick(ordered.Select(o => o.Variant).ToList())
                 .ToHashSet(ReferenceEqualityComparer.Instance);
             var results = new List<(MutationVariant, EquivalenceAssessment)>();
@@ -183,8 +183,8 @@ internal sealed class MutationRunner : IMutationRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var ordered = OrderedVariants(baseline, options);
         var oracle = new MutationOracleIndex(baseline);
+        var ordered = OrderedVariants(baseline, options, oracle);
         var references = VerificationPipeline.BuildReferences();
         var variantConfig = VariantAnalysisConfig(baseline.Config);
 
@@ -277,9 +277,11 @@ internal sealed class MutationRunner : IMutationRunner
     /// <summary>Every variant of every module — scoped to
     /// <see cref="MutationRunOptions.TargetFqn"/> when set — pre-ordered
     /// deterministically: module order, then edited-site location, then
-    /// generation order.</summary>
+    /// generation order. A variant inside an outcome TRULIC3005 names is left
+    /// out (<see cref="MutationBaseline.UntakenOutcomes"/>): no row reaches
+    /// it, which that diagnostic already says.</summary>
     private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
-        MutationBaseline baseline, MutationRunOptions options)
+        MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle)
     {
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
@@ -294,6 +296,11 @@ internal sealed class MutationRunner : IMutationRunner
                 }
                 if (options.TargetFilter?.Invoke(variants[i].TargetFqn) == false
                     || baseline.SkippedTargets.Contains(variants[i].TargetFqn))
+                {
+                    continue;
+                }
+                if (baseline.UntakenOutcomes.TryGetValue(variants[i].TargetFqn, out var untaken)
+                    && oracle.RequiredOutcomes(variants[i]).Any(untaken.Contains))
                 {
                     continue;
                 }

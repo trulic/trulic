@@ -21,8 +21,9 @@ Issue #82 proposed native mutation testing: perturb the user's `.trulic` logic
 and check that their `verify` blocks notice, so a reviewer can tell whether
 AI-authored verifications actually defend the code. An eight-persona review and
 grilling (2026-08-05) established that the technique is genuinely native to
-Trulic — it is the missing third instrument beside the TCC obligation
-(quantity) and TRULIC3005 trace distinctness (path coverage), measuring
+Trulic — it is the missing third instrument beside the trace-count
+obligation (quantity, since replaced by the outcome obligation, #302) and
+TRULIC3005 trace distinctness (path coverage, now: every outcome taken), measuring
 semantic *sensitivity* — but that Stryker's model (binary oracle,
 killed/survived vocabulary, percentage threshold) cannot be transplanted onto
 the four-state verification model. This ADR records the native re-derivation.
@@ -109,8 +110,8 @@ artifact of seed drift. The report always names the excluded tiers: a result
 against a partial oracle is a different claim and must say so.
 
 Pipeline consequence: the per-variant stage is emit → compile → load → execute
-(`VerifyRunner` phases 3–6). The SMT phases and `TraceCoverageChecker` never
-run per variant by default, and the proof cache is neither read nor written
+(`VerifyRunner` phases 3–6). The SMT phases and the outcome obligation
+(TRULIC3005) never run per variant by default, and the proof cache is neither read nor written
 during variant runs (`cacheRoot: null`) — every variant's Logic Hash is fresh,
 so cached entries would be permanent garbage. ADR-0037 adds one load for
 every variant that splices into a schema, and a separate variant outcome

@@ -299,6 +299,154 @@ public sealed class MutationGateTests : IDisposable
             AfterSummary(output));
     }
 
+    // An else arm no row takes. The project makes TRULIC3005 a warning, so the
+    // build passes and `--update-baseline` may write.
+    private static readonly string UntakenArmSource = """
+        module Examples.MutationUntakenArm
+
+        pure Step(n: Integer, up: Boolean): Integer
+          verify "step" {
+            (1, true) == 2
+          }
+        {
+          if (up) {
+            return n + 1;
+          } else {
+            return n - 1;
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// The variant inside the else arm TRULIC3005 names is not mutated (#302),
+    /// so no survivor is reported for it, and the written baseline records
+    /// nothing for it: the declaration's entry is its two hashes, with no
+    /// acceptance, and its rows hash folds in the untaken else arm. Only the then arm's `+` is mutated, and its row kills it.
+    /// </summary>
+    [Fact]
+    public void AVariantOnAnUntakenArm_IsNotMutated_AndTheBaselineRecordsNothingForIt()
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+
+        var (exit, output) = Compile("--update-baseline");
+
+        Assert.True(exit == 0, output);
+        Assert.Contains(
+            "  WRN TRULIC3005 Untaken.trulic(10,10): Step: else branch of `if (up)` (line 10) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            Flat($"Mutation baseline written to {BaselinePath}.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n"),
+            Flat(AfterSummary(output)));
+        Assert.Equal(
+            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
+            + "    \"Examples.MutationUntakenArm.Step\": {\n"
+            + "      \"Logic\": \"b8e0efcc793c1f00\",\n"
+            + "      \"Rows\": \"bbfd99d2c9dfa0bc\"\n"
+            + "    }\n  }\n}\n",
+            File.ReadAllText(BaselinePath));
+    }
+
+    /// <summary>
+    /// A declaration measured without the variants of an untaken outcome is
+    /// measured again when the set of outcomes TRULIC3005 names for it
+    /// changes, though its code and rows do not (review r4438976672): the
+    /// project turns TRULIC3005 off, so the else arm is no longer left out,
+    /// and its `-` is mutated and survives. The baseline stored both hashes
+    /// unchanged, so the declaration was never measured again.
+    /// </summary>
+    [Fact]
+    public void ADeclarationMeasuredWithoutAnUntakenArm_IsMeasuredAgain_WhenTheArmIsNoLongerLeftOut()
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        var (written, writtenOutput) = Compile("--update-baseline");
+        Assert.True(written == 0, writtenOutput);
+
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "none" } }""");
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            Flat("  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
+            + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
+            + "Z3 found an input that tells it apart (n = 0, up = false): add the row `(0, false) == -1` to a verify block of `Step`. "
+            + "Its expected side is read from the code, so check it against the rule first.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Build failed.\n"),
+            Flat(AfterSummary(output)));
+    }
+
+    /// <summary>
+    /// An edit above a declaration with untaken outcomes moves their lines
+    /// but not the outcomes, so the declaration is not measured again (review
+    /// N18): the untaken keys enter its rows hash by their line within the
+    /// declaration. Hashed at their absolute line, the two comment lines
+    /// above `Step` changed its rows hash, and it was mutated again.
+    /// </summary>
+    [Fact]
+    public void AnEditAboveADeclarationWithAnUntakenArm_DoesNotMeasureItAgain()
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        var (written, writtenOutput) = Compile("--update-baseline");
+        Assert.True(written == 0, writtenOutput);
+        var stored = File.ReadAllText(BaselinePath);
+
+        Write("Untaken.trulic", UntakenArmSource.Replace(
+            "module Examples.MutationUntakenArm\n",
+            "module Examples.MutationUntakenArm\n\n// A note.\n// Another.\n",
+            StringComparison.Ordinal));
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "  WRN TRULIC3005 Untaken.trulic(13,10): Step: else branch of `if (up)` (line 13) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+        Assert.Equal(stored, File.ReadAllText(BaselinePath));
+    }
+
+    /// <summary>
+    /// A comment line inside a declaration with an untaken outcome does not
+    /// measure it again either (review N22): an untaken key enters its rows
+    /// hash by the decision's place among the declaration's syntax, not by
+    /// its line. Counted from the declaration's first line, a comment in the
+    /// body above the `if`, or in its verify block, moved the key, and Step
+    /// was mutated again.
+    /// </summary>
+    [Theory]
+    [InlineData("{\n  if (up) {", "{\n  // A note.\n  if (up) {", 11)]
+    [InlineData("verify \"step\" {\n    (1, true) == 2", "verify \"step\" {\n    // A note.\n    (1, true) == 2", 11)]
+    public void ACommentInsideADeclarationWithAnUntakenArm_DoesNotMeasureItAgain(string at, string with, int line)
+    {
+        Write("Untaken.trulic", UntakenArmSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3005": "warning" } }""");
+        var (written, writtenOutput) = Compile("--update-baseline");
+        Assert.True(written == 0, writtenOutput);
+        var stored = File.ReadAllText(BaselinePath);
+
+        var edited = UntakenArmSource.Replace(at, with, StringComparison.Ordinal);
+        Assert.NotEqual(UntakenArmSource, edited);
+        Write("Untaken.trulic", edited);
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            $"  WRN TRULIC3005 Untaken.trulic({line},10): Step: else branch of `if (up)` (line {line}) is reached by no verify row",
+            output, StringComparison.Ordinal);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+        Assert.Equal(stored, File.ReadAllText(BaselinePath));
+    }
+
     // The two hashes of StrengthenedSource's ParcelFee, as the baseline stores them.
     private const string StrengthenedLogic = "1ffe730ce36fea5c";
     private const string StrengthenedRows = "ee312d92920b2c4b";
@@ -999,7 +1147,9 @@ public sealed class MutationGateTests : IDisposable
     {
         // An empty failing set passes the build, but the failing row still
         // measured nothing: the baseline would accept the logic it judges.
-        Write("trulic.json", """{ "verify": { "failOn": [] } }""");
+        // A failed row takes no outcome, so TRULIC3005 names both sides of
+        // the `if`; as a warning it leaves the build to the failing set.
+        Write("trulic.json", """{ "verify": { "failOn": [] }, "diagnostics": { "TRULIC3005": "warning" } }""");
         Write("Failing.trulic", FailingRowSource);
 
         var (exit, output) = Compile("--update-baseline");

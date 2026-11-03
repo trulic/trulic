@@ -130,16 +130,20 @@ The `verify "Name" { ... }` construct attached to a function, alias, or `transit
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
-A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least `1 + floor((TCC - 1) / 4)` happy-path verifications, and (b) at least one verification per declared rejection kind. Unmet obligations fail the build — the rule; `docs/language-reference.md` §6.6.1 says what the toolchain reports today.
+A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least one happy-path verification of its own, (b) at least one verification per declared rejection kind, and (c) evidence for every outcome of its body (the **outcome obligation**). Unmet obligations fail the build — the rule; `docs/language-reference.md` §6.6.1 says what the toolchain reports today.
 _Avoid_: coverage requirement, test obligation.
 
 **Obligation map**:
-The per-function line that states how far its verification obligation is met (#204): `Happy paths 1/1 · Rejections 2/3 (missing: TooLarge)`. The docs pages, `docs.json` and a CodeLens above each function show the same count, which is the one the obligation diagnostics judge.
+The per-function counts of the verification obligation (#204), judged by the obligation diagnostics. The CodeLens shows the complete counts; documentation presents the summary described in [§2.2.5](docs/language-reference.md#225-what-the-rendered-pages-add).
 _Avoid_: coverage report, coverage percentage.
 
-**TCC** (Trulic Cyclomatic Complexity):
-The complexity metric computed from the Trulic AST/IR (ignoring binding/guards), used to scale the number of required happy-path verifications.
-_Avoid_: cyclomatic complexity (qualify as TCC — it is computed on Trulic IR, not on emitted C#).
+**Outcome obligation**:
+The rule that every outcome of every decision in a function body (an `if`'s sides, a `match` arm, a `when` guard leaf, a `table` row) is taken by a `Verified` verify row, reached by a proven `forall` claim, or run by a sampled one (#302). A row counts in every function its path runs, so a caller's row takes a callee's outcomes. An outcome with none is `TRULIC3005`, which names the row `trulic compile fix` adds; an outcome Z3 proves no input reaches is dead (`TRULIC3022`) and owes nothing. See [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
+_Avoid_: trace distinctness, distinct traces (the retired count).
+
+**Cyclomatic complexity** (CC):
+Strict McCabe over the Trulic source of a function: 1, plus one per `if`, `else if`, `when` guard and `&&` / `||`, plus `arms − 1` per `match` and `rows − 1` per `table` ([§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc)). It measures paths and sets no number of rows.
+_Avoid_: TCC (the retired name).
 
 **Forall claim**:
 A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses (for example `Decimal` rounding — see issue #268), the sampler answers it with randomized inputs. Its badge is one of **Proven**, **Sampled(N)**, **Failed** or **Refused** (#922).
@@ -373,8 +377,8 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **B:** Check the routes too — if anything goes `Refunded => Draft`, the claim fails with `TRULIC2026` and prints the route. Also, add a `because` on the claim — auditors read those.
 >
-> **A:** Verify block — one happy path is enough? TCC is 2.
+> **A:** Verify block — one happy path is enough? There's one `if`.
 >
-> **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
+> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. And you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
 >
 > **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.
