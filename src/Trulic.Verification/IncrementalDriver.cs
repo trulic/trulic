@@ -692,6 +692,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         foreach (var block in fn.VerifyBlocks)
             foreach (var assertion in block.Assertions)
                 hash = LogicHasher.FoldReferencedDependencies(hash, assertion, targetFunction, targetHashes);
+        if (!fn.Visibility.EmitsPublic())
+            hash = LogicHasher.Combine(hash, (ulong)fn.Visibility);
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
     }
 
