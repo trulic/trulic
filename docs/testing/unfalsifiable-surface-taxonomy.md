@@ -24,6 +24,11 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+A scan of built solution outputs can pass over fewer projects after a scoped build.
+`WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
+pins the full E2E solution build so `DocCommentOwnershipTests` retains its population
+on the same runner.
+
 A coverage merge can pass thresholds over an incomplete set of downloaded reports.
 `WorkflowCoverageMergeTests.CoverageInputs_RequireEveryProducerReportAndRejectExtras`
 derives the required files from all coverage uploads and runs the input check

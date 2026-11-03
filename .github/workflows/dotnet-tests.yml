@@ -182,11 +182,12 @@ jobs:
         # target directory to exist before a native test-host fault (#524).
         run: mkdir -p dumps
 
+      # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
-        run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+        run: dotnet restore src/Trulic.sln
 
       - name: Build
-        run: dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
+        run: dotnet build src/Trulic.sln --no-restore -c Release
 
       - name: E2E Tests
         # The UTC control of the `timezone` matrix below, pinned rather than

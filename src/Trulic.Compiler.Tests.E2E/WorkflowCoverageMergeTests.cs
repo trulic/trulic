@@ -46,6 +46,10 @@ public class WorkflowCoverageMergeTests
         var e2e = WorkflowYaml.Child(jobs, "e2e");
         Assert.NotNull(e2e);
         var suites = WorkflowYaml.Child(jobs, "suites")!;
+        Assert.Equal("dotnet restore src/Trulic.sln", WorkflowYaml.Scalar(
+            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Restore dependencies"), "run"));
+        Assert.Equal("dotnet build src/Trulic.sln --no-restore -c Release", WorkflowYaml.Scalar(
+            Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "Build"), "run"));
         foreach (var lane in new[] { suites, e2e })
         {
             Assert.Equal("github.event.pull_request.draft == false", WorkflowYaml.Scalar(lane, "if"));
