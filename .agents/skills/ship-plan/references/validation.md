@@ -62,7 +62,7 @@ and run the steps of each job that the change can affect:
 - Build and test in Release (`-c Release`), not Debug. IL-reading gates can
   differ between the two.
 - Set `TRULIC_GRIDS=sampled`, as CI does on a pull request.
-- Always run the `dotnet-tests.yml` `suites` job's test projects, and the
+- Always run the `dotnet-tests.yml` `suites` and `e2e` jobs' test projects, and the
   `workflow-gates` filter.
 - Run the analyzer, extension, `trulic` (docs and baseline drift), and platform jobs
   (`windows-collation`, `timezone`) when the change touches their inputs.
