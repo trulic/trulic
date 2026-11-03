@@ -153,13 +153,13 @@ public class ProjectionMergeFixTests
     public void AProjectionsRejectsRowWithoutAContract_IsLeftAsWritten_NamingTheUndeclaredRejection()
     {
         var source = Dashboard.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace("module M\n", "module M\n\nerror DashError {\n  Late\n}\n", StringComparison.Ordinal)
-            .Replace("""
+            .ReplaceOnce("module M\n", "module M\n\nerror DashError {\n  Late\n}\n")
+            .ReplaceOnce("""
                     [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5)] is { OrdersSubmitted: 1, TotalPaid: 5 }
-                """.TrimEnd('\n'), """
+                """.ReplaceLineEndings("\n").TrimEnd('\n'), """
                     [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5)] is { OrdersSubmitted: 1, TotalPaid: 5 }
                     [OrderEvent.Reserved] rejects DashError.Late
-                """.TrimEnd('\n'), StringComparison.Ordinal);
+                """.ReplaceLineEndings("\n").TrimEnd('\n'));
 
         var result = Rewrite(source);
 

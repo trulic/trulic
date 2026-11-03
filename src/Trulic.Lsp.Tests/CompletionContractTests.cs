@@ -128,7 +128,7 @@ public class CompletionContractTests
                 $"completion suggests keyword '{kw}' that is not a lexer keyword");
     }
 
-    private const string TransitionsSource = """
+    private static readonly string TransitionsSource = """
         module Test.Contract
 
         union Door {
@@ -140,7 +140,7 @@ public class CompletionContractTests
 
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void TransitionsBlock_SuggestsItsMembersAndStates_NotTypes()
@@ -162,29 +162,35 @@ public class CompletionContractTests
         Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
     }
 
-    [Fact]
-    public void TransitionsBlock_AfterAnArrowColon_SuggestsStates()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void TransitionsBlock_AfterAnArrowColon_SuggestsStates(string newline)
     {
+        Assert.Equal(1, TransitionsSource.Split("Close: Open => Closed\n", StringSplitOptions.None).Length - 1);
         // A colon in a transitions block starts an arrow, not a type: the
         // cursor sits right after `Reopen: `.
         var source = TransitionsSource.Replace("Close: Open => Closed\n", "Close: Open => Closed\n    Reopen: Closed => Open");
-        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var workspace = WorkspaceWith("file:///t.trulic", source.ReplaceLineEndings(newline));
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 13);
 
         Assert.Contains(completions, c => c.Label == "Closed" && c.Kind == CompKind.EnumMember);
         Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
     }
 
-    [Fact]
-    public void InsideAFactGroup_SuggestsTheVariantsOfItsUnion()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void InsideAFactGroup_SuggestsTheVariantsOfItsUnion(string newline)
     {
+        Assert.Equal(1, TransitionsSource.Split("Close: Open => Closed\n\n", StringSplitOptions.None).Length - 1);
         // A fact group (#744) holds one member per variant of the union that
         // heads it, so its variants are offered there, before the states its
         // arrows name.
         var source = TransitionsSource
             .Replace("union Door {", "union Bell {\n  Rang\n  Hushed\n}\n\nunion Door {", StringComparison.Ordinal)
             .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
-        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var workspace = WorkspaceWith("file:///t.trulic", source.ReplaceLineEndings(newline));
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 16, 7);
 
         Assert.Equal(
@@ -192,16 +198,19 @@ public class CompletionContractTests
             completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => (c.Label, c.Detail)));
     }
 
-    [Fact]
-    public void InsideAFactGroup_SuggestsTypeCases_AsMembersAndAsStates()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void InsideAFactGroup_SuggestsTypeCases_AsMembersAndAsStates(string newline)
     {
+        Assert.Equal(1, TransitionsSource.Split("Close: Open => Closed\n\n", StringSplitOptions.None).Length - 1);
         // A type case (#744 with #1241, D8) is a member of a group over its
         // union and a state of a block over its union, named by its type in
         // both, so it is offered with the inline cases, type cases first.
         var source = TransitionsSource
             .Replace("union Door {", "shape Card {\n  Number: Integer\n}\n\nshape Chime {\n  Tone: Integer\n}\n\nunion Bell(Chime) {\n  Rang\n}\n\nunion Door(Card) {", StringComparison.Ordinal)
             .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
-        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var workspace = WorkspaceWith("file:///t.trulic", source.ReplaceLineEndings(newline));
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 23, 7);
 
         Assert.Equal(

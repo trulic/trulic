@@ -139,7 +139,7 @@ public class TransitionHandlesSyntaxTests
     [Fact]
     public void TheIssuesReadModel_FormatsAsWritten()
     {
-        var formatted = Formatter.FormatOrThrow(Profile);
+        var formatted = Formatter.FormatOrThrow(Profile.ReplaceLineEndings("\n"));
 
         Assert.Contains("""
                 transitions {
@@ -186,7 +186,7 @@ public class TransitionHandlesSyntaxTests
             .Transitions!.Handles.Single().Facts;
         Assert.Equal(["lock", "relock"], facts.Select(f => f.Binding));
         Assert.All(facts, f => Assert.Equal("Locked", f.Name));
-        Assert.Equal(source.Replace("\r\n", "\n", StringComparison.Ordinal), Formatter.FormatOrThrow(source).TrimEnd('\n'));
+        Assert.Equal(source.Replace("\r\n", "\n", StringComparison.Ordinal), Formatter.FormatOrThrow(source.ReplaceLineEndings("\n")).TrimEnd('\n'));
     }
 
     [Fact]

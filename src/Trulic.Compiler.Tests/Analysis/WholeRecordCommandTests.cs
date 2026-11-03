@@ -69,7 +69,7 @@ public class WholeRecordCommandTests
         """;
 
     private static string Without(params string[] rows) =>
-        Profile(string.Join("\n", Rows.Split('\n').Where(line => !rows.Contains(line))));
+        Profile(rows.Aggregate(Rows.ReplaceLineEndings("\n") + "\n", (source, row) => source.ReplaceOnce(row + "\n", "")).TrimEnd('\n'));
 
     [Fact]
     public void TheFixture_AnalysesClean()

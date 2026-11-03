@@ -1,3 +1,5 @@
+using Trulic.Compiler.Formatting;
+
 namespace Trulic.Lsp.Refactoring;
 
 /// <summary>
@@ -6,6 +8,7 @@ namespace Trulic.Lsp.Refactoring;
 /// joins the function's last verify block, after its last row and at that
 /// row's indentation; a function with no verify block gets a
 /// <c>verify "boundary"</c> block just before its body.
+/// Generated newlines follow <see cref="Formatter.DetectNewline"/>.
 /// </summary>
 internal static class VerifyRowInsertion
 {
@@ -22,6 +25,7 @@ internal static class VerifyRowInsertion
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(row);
+        var newline = Formatter.DetectNewline(source);
         var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         string LineAt(int line) => line >= 1 && line <= lines.Count ? lines[line - 1] : "";
         var functionIndent = Indentation(LineAt(function.Location.Line));
@@ -35,9 +39,9 @@ internal static class VerifyRowInsertion
                 ? Indentation(LineAt(block.Assertions[^1].Location.Line))
                 : blockIndent + Unit(blockIndent, functionIndent);
             if (Indentation(LineAt(close.Line)).Length == close.Column - 1)
-                return new Edit(close.Line - 1, 0, close.Line - 1, 0, $"{rowIndent}{row}\n");
+                return new Edit(close.Line - 1, 0, close.Line - 1, 0, $"{rowIndent}{row}{newline}");
             // `}` shares its line with the block's rows: break before it.
-            return Before(LineAt(close.Line), close, $"\n{rowIndent}{row}\n{blockIndent}");
+            return Before(LineAt(close.Line), close, $"{newline}{rowIndent}{row}{newline}{blockIndent}");
         }
 
         if (function.Body is null) return null;
@@ -48,11 +52,11 @@ internal static class VerifyRowInsertion
             ? Indentation(LineAt(function.Checks[0].Location.Line))
             : functionIndent + "  ";
         var unit = Unit(clauseIndent, functionIndent);
-        var verify = $"{clauseIndent}verify \"boundary\" {{\n{clauseIndent}{unit}{row}\n{clauseIndent}}}\n";
+        var verify = $"{clauseIndent}verify \"boundary\" {{{newline}{clauseIndent}{unit}{row}{newline}{clauseIndent}}}{newline}";
         if (Indentation(LineAt(open.Line)).Length == open.Column - 1)
             return new Edit(open.Line - 1, 0, open.Line - 1, 0, verify);
         // `{` ends the header line: the block goes between them.
-        return Before(LineAt(open.Line), open, "\n" + verify + functionIndent);
+        return Before(LineAt(open.Line), open, newline + verify + functionIndent);
     }
 
     /// <summary>Replaces the blanks before <paramref name="brace"/> on its line with <paramref name="text"/>.</summary>

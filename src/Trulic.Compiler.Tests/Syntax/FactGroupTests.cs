@@ -41,7 +41,7 @@ public class FactGroupTests
         {{members}}
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     private const string Members = """
             Pay(amount: Integer): Draft => Paid

@@ -128,7 +128,7 @@ public class GuardedArrowTests
                 }
                 Retry(n: Integer): Failed => Candidate when n > 0
             """);
-        var once = Formatter.FormatOrThrow(source, new FormattingOptions(100, IndentStyle.Spaces2));
+        var once = Formatter.FormatOrThrow(source.ReplaceLineEndings("\n"), new FormattingOptions(100, IndentStyle.Spaces2));
         Assert.Contains("      Candidate => Manual when attempts >= 3\n", once);
         Assert.Contains("      Candidate => Failed when attempts == 2\n", once);
         Assert.Contains("      otherwise rejects DeletionError.GaveUp\n", once);

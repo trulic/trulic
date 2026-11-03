@@ -576,9 +576,9 @@ public class TypeUnionTests
     {
         var source = GenericContainer(caseType, value, pattern);
         if (extraArm.Length > 0)
-            source = source.Replace("    Card c => c.Number\n", extraArm + "    Card c => c.Number\n", StringComparison.Ordinal);
+            source = source.ReplaceOnce("    Card c => c.Number\n", extraArm + "    Card c => c.Number\n");
         if (pattern == "Card")
-            source = source.Replace("    Card xs => 1\n", "", StringComparison.Ordinal);
+            source = source.ReplaceOnce("    Card xs => 1\n", "");
 
         var reported = All(source).Where(d => d.Code == code).ToList();
 

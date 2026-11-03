@@ -139,6 +139,17 @@ from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures befor
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
 checks both newline conventions against the gate's exact refusal.
 
+`TransitionDecorationTests.FixtureEdit_RemovesExactlyTheRequiredRow` checks the
+required removal with LF and CRLF; `FixtureEdit_RefusesMissingOrRepeatedTargets`
+rejects a missing or repeated target. `TransitionHandlesTests.FactGroupPositions_KeepTheCompletePopulation_WithEitherNewline`
+and `TransitionExpressionLspTests.FixtureBlock_StopsAtItsOwnBrace_WithEitherNewline`
+pin complete line/group boundaries so a carriage return cannot extend the expected
+reference population into a later declaration.
+
+`DocArtifactGoldenTests` compares the emitted HTML without newline normalization.
+`DocumentationHtmlEmitterTests.EmbeddedAssets_UseLf_AndPreserveTheSuppliedMermaidBytes`
+separates stable embedded asset bytes from the supplied script's newline convention.
+
 `TransitionHandlesExecutionTests.AFieldMachineWithAStateSeed_HasNoReplay`
 exercises LF and CRLF fixtures so its source edit cannot depend on checkout
 line endings.

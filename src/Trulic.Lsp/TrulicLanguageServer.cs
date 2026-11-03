@@ -12,6 +12,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Formatting;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
@@ -1761,7 +1762,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                             new TextEdit
                             {
                                 Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(closingLine, 0, closingLine, 0),
-                                NewText = indent + text + "\n",
+                                NewText = indent + text + Formatter.DetectNewline(source),
                             },
                         ],
                     },
@@ -2038,7 +2039,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
                         start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-                    NewText = string.Join("\n", lines) + (originalBlock is null ? "\n" : ""),
+                    NewText = (string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
+                        .ReplaceLineEndings(Formatter.DetectNewline(source)),
                 };
             }
             else
@@ -2047,7 +2049,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 textEdit = new TextEdit
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                    NewText = insertion.Text,
+                    NewText = insertion.Text.ReplaceLineEndings(Formatter.DetectNewline(source)),
                 };
             }
             yield return new CommandOrCodeAction(new CodeAction

@@ -175,13 +175,17 @@ public class TransitionRowExpectedValueTests
     public void AnExpectedValueOfAnotherType_IsRefusedByAnalysis(string block, string row, string code, string result)
     {
         Assert.Equal([], Errors(Kinds()).Select(d => $"{d.Code} {d.Message}"));
-        var source = With(block, row);
+        var fixture = With(block, row);
 
-        var error = Assert.Single(Errors(source));
-        Assert.True(error.Code == code, $"{error.Code} {error.Message}");
-        Assert.Contains($"`{result}`", error.Message.Replace($"'{result}'", $"`{result}`", StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.Contains("expected value", error.Message, StringComparison.Ordinal);
-        Assert.Equal(source.Split('\n').ToList().FindIndex(l => l == "      " + row) + 1, error.Location.Line);
+        foreach (var newline in new[] { "\n", "\r\n" })
+        {
+            var source = fixture.ReplaceLineEndings(newline);
+            var error = Assert.Single(Errors(source));
+            Assert.True(error.Code == code, $"{error.Code} {error.Message}");
+            Assert.Contains($"`{result}`", error.Message.Replace($"'{result}'", $"`{result}`", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.Contains("expected value", error.Message, StringComparison.Ordinal);
+            Assert.Equal(source.ReplaceLineEndings("\n").Split('\n').ToList().FindIndex(l => l == "      " + row) + 1, error.Location.Line);
+        }
     }
 
     /// <summary>A text at a whole number in a pattern stays the one refusal
