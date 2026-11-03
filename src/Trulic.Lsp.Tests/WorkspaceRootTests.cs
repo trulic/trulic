@@ -10,6 +10,48 @@ namespace Trulic.Lsp.Tests;
 /// </summary>
 public class WorkspaceRootTests
 {
+    [Fact]
+    public void DiskAndProtocolUris_ShareOneDocumentThroughItsLifecycle()
+    {
+        var root = Directory.CreateTempSubdirectory("trulic-uri-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "Source with spaces.trulic");
+            File.WriteAllText(path, ProviderModule);
+            var uri = OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(path).ToString();
+            var workspace = new TrulicWorkspace();
+            Assert.Empty(workspace.InitializeRoot(root.FullName));
+            Assert.Equal(new[] { uri }, workspace.GetAllDocumentUris());
+            Assert.Equal(ProviderModule, workspace.GetDocumentContent(uri));
+
+            workspace.OpenDocument(uri, ConsumerModule, version: 1);
+            workspace.UpdateDocument(uri, ProviderModule + "\n", version: 2);
+            Assert.Empty(workspace.InitializeRoot(root.FullName));
+            Assert.Equal(new[] { uri }, workspace.GetAllDocumentUris());
+            Assert.Equal(2, workspace.GetDocumentVersion(uri));
+            Assert.Equal(ProviderModule + "\n", workspace.GetDocumentContent(uri));
+            Assert.Empty(workspace.GetDiagnostics(uri));
+            workspace.CloseDocument(uri);
+            Assert.False(workspace.IsOpenDocument(uri));
+            Assert.Equal(ProviderModule, workspace.GetDocumentContent(uri));
+
+            workspace.OpenDocument(uri, ProviderModule + "\n", version: 3);
+            workspace.MarkDocumentSaved(uri);
+            workspace.CloseDocument(uri);
+            Assert.Equal(ProviderModule + "\n", workspace.GetDocumentContent(uri));
+            var diskUri = TrulicWorkspace.PathToUri(path);
+            workspace.LoadDiskDocument(diskUri, ProviderModule);
+            Assert.Equal(new[] { uri }, workspace.GetAllDocumentUris());
+            Assert.Equal(ProviderModule, workspace.GetDocumentContent(uri));
+            workspace.DeleteDocument(diskUri);
+            Assert.Empty(workspace.GetAllDocumentUris());
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private const string ProviderModule = """
         module Test.Provider
 
@@ -399,7 +441,8 @@ public class WorkspaceRootTests
         {
             var path = Path.Combine(root, "Test.trulic");
             var uri = TrulicWorkspace.PathToUri(path);
-            Assert.Equal(Path.GetFullPath(path), TrulicWorkspace.UriToPath(uri));
+            Assert.Equal(Path.GetFullPath(path), TrulicWorkspace.UriToPath(uri),
+                StringComparer.FromComparison(Trulic.Lsp.Refactoring.PathComparison.ForPaths));
         }
         finally
         {

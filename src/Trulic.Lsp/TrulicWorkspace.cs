@@ -216,8 +216,9 @@ public sealed class TrulicWorkspace
         return Path.GetFullPath(parsed.LocalPath);
     }
 
-    /// <summary>Converts a local filesystem path to a file URI.</summary>
-    public static string PathToUri(string path) => new Uri(Path.GetFullPath(path)).AbsoluteUri;
+    /// <summary>Converts a local filesystem path to the protocol's canonical file URI.</summary>
+    public static string PathToUri(string path) =>
+        OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(Path.GetFullPath(path)).ToString();
 
     public void OpenDocument(string uri, string content, int? version = null)
     {

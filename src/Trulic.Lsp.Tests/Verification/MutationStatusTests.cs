@@ -75,6 +75,7 @@ public sealed class MutationStatusTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, ".trulic"));
         File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
         var path = Path.Combine(_root, "Weak.trulic");
+        File.WriteAllText(path, WeakSource);
         _uri = DocumentUri.From(path).ToString();
     }
 
