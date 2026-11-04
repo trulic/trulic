@@ -17,22 +17,31 @@ spec.loader.exec_module(selection)
 class SelectionTests(unittest.TestCase):
     def test_exact_lanes(self):
         cases = {
-            "src/Trulic.Compiler/Parser.cs": (True, False, False),
+            "src/Trulic.Compiler/Parser.cs": (True, False, True),
+            "src/Trulic.Compiler/Syntax/Token.cs": (True, False, True),
+            "src/Trulic.Compiler/Analysis/SymbolTable.cs": (True, False, True),
+            "src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs": (True, False, True),
+            "src/Trulic.Compiler/Syntax/RetiredTransitionSpellings.cs": (True, False, True),
             "src/Directory.Packages.props": (True, False, False),
             "src/Trulic.Compiler.Tests/snapshot.md": (True, False, False),
             "global.json": (True, False, False),
-            "examples/new.trulic": (True, False, False),
-            ".agents/skills/new/fixture.trulic": (True, False, False),
+            "examples/new.trulic": (True, False, True),
+            ".agents/skills/new/fixture.trulic": (True, False, True),
+            "stdlib/new.trulic": (True, False, True),
+            "patterns/new.trulic": (True, False, True),
+            "samples/bad/new.trulic": (True, False, True),
             "docs/generated/index.html": (True, False, False),
             "docs/generated/module.md": (True, False, False),
             "docs/spec/doc-artifact.schema.json": (True, False, False),
             "docs/language-reference.md": (False, True, False),
+            "README.md": (False, True, True),
             ".agents/skills/review/SKILL.md": (False, True, False),
             "AGENTS.md": (False, True, False),
             "skills-lock.json": (False, False, False),
             ".agents/skills/review/settings.json": (False, False, False),
             "vscode-extension/src/extension.ts": (False, False, True),
             "vscode-extension/README.md": (False, True, True),
+            "vscode-extension/schemas/trulic.schema.json": (True, False, True),
             ".github/workflows/extension.yml": (True, False, True),
             ".github/ci/select-changes.py": (True, False, True),
             ".github/actions/select-changes/action.yml": (True, False, True),
@@ -50,7 +59,7 @@ class SelectionTests(unittest.TestCase):
     def test_manual_and_unknown_events_run_all(self):
         for event in ("workflow_dispatch", "unknown"):
             self.assertEqual((True, True, True), selection.select([], event))
-        self.assertEqual((False, True, False), selection.select(["README.md"], "push"))
+        self.assertEqual((False, True, True), selection.select(["README.md"], "push"))
 
     def test_deleted_and_renamed_inputs_are_in_diff(self):
         self.assertEqual(["old.cs", "new.md", "line\nbreak.md"],

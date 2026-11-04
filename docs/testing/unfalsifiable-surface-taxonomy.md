@@ -33,6 +33,11 @@ reports arrive and after a newer workspace edit makes those reports stale.
 counts analysis input reads for one and twelve helpers; it does not measure
 other work or wall-clock performance.
 
+CI selection can omit readers of shared inputs while each selected test passes.
+`CiChangeSelectionTests.DocumentationSelection_CoversMarkdownAndTestingDocumentsReaders`
+checks direct Markdown readers and callers of `TestingDocuments` against the
+documentation filter. Its class summary states the limits of that reader scan.
+
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
 pins the full E2E solution build so `DocCommentOwnershipTests` retains its population

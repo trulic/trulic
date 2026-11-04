@@ -2,10 +2,14 @@ using YamlDotNet.RepresentationModel;
 
 namespace Trulic.Compiler.Tests.E2E;
 
+/// <summary>
+/// The workflow list and reader spellings are hand-kept; a new workflow or a reader through another helper needs a case.
+/// These tests do not prove the full dependency graph.
+/// </summary>
 public class CiChangeSelectionTests
 {
     [Fact]
-    public void DocumentationSelection_CoversDirectMarkdownReaders()
+    public void DocumentationSelection_CoversMarkdownAndTestingDocumentsReaders()
     {
         var jobs = WorkflowYaml.Child(WorkflowYaml.Root(".github/workflows/dotnet-tests.yml"), "jobs");
         var steps = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(WorkflowYaml.Child(jobs, "e2e"), "steps"));
@@ -22,7 +26,8 @@ public class CiChangeSelectionTests
                 var source = File.ReadAllText(path);
                 return source.Contains("\"docs\"", StringComparison.Ordinal)
                     || source.Contains("\"docs/", StringComparison.Ordinal)
-                    || source.Contains(".md\"", StringComparison.Ordinal);
+                    || source.Contains(".md\"", StringComparison.Ordinal)
+                    || TestingDocuments.ReachedTypesIn(path).Contains(nameof(TestingDocuments));
             }).Select(Path.GetFileNameWithoutExtension).ToArray();
         Assert.NotEmpty(readers);
         foreach (var reader in readers)

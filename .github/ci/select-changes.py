@@ -9,8 +9,10 @@ def select(paths, event="pull_request"):
         return True, True, True
     net = docs = extension = False
     for path in paths:
-        extension |= path.startswith("vscode-extension/")
+        extension |= path.startswith(("vscode-extension/", "src/Trulic.Compiler/")) or path == "README.md"
         if path.endswith(".trulic"):
+            net = extension = True
+        elif path == "vscode-extension/schemas/trulic.schema.json":
             net = True
         elif path.startswith(("src/", "eng/", "docs/generated/")):
             net = True
