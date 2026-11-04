@@ -220,6 +220,37 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
     }
 
+    [Theory]
+    [InlineData("Status", "Draft", "Paid")]
+    [InlineData("Integer", "1.Double()", "2.Double()")]
+    public void RowLabelFix_PreservesGroupedReplacementInputs_AndIsIdempotent(string type, string left, string right)
+    {
+        var source = $$"""
+            module M
+            union Status {
+              Draft
+              Paid
+            }
+            pure Double(n: Integer): Integer
+              verify "row" { (1) == 2 }
+            { return n * 2; }
+            pure Pick(left: {{type}}, right: {{type}}): {{type}}
+              verify "row" { ((({{left}})), (({{right}}))) == {{left}} }
+            { return left; }
+            """;
+        var intended = source.Replace($"((({left})), (({right})))",
+            $"(left: (({left})), right: (({right})))", StringComparison.Ordinal);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(intended);
+        Assert.Empty(expected.Diagnostics);
+        Assert.NotNull(expected.Output);
+        var path = Write("grouped.trulic", source);
+
+        Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal(expected.Output.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
     [Fact]
     public void CapabilityCaseFix_UsesTheDeclaredSpelling()
     {

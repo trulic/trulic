@@ -63,7 +63,7 @@ public class RowLabelQuickFixTests
     }
 
     [Fact]
-    public async Task AdvisoryFix_LabelsBeforeNestedMultilineGrouping_AndPreservesComments()
+    public async Task AdvisoryFix_LabelsBeforeNestedGrouping_AndPreservesComments()
     {
         const string source = """
             module Test.GroupedLabels
@@ -91,6 +91,45 @@ public class RowLabelQuickFixTests
         workspace.OpenDocument(Uri, fixedSource);
         Assert.DoesNotContain(workspace.GetDiagnostics(Uri), diagnostic =>
             diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("Status", "Draft", "Paid")]
+    [InlineData("Status", "Status.Draft", "Status.Paid")]
+    [InlineData("Integer", "1.Double()", "2.Double()")]
+    [InlineData("Integer", "Double(1)", "Double(2)")]
+    [InlineData("Integer", "2", "4")]
+    public async Task AdvisoryFix_PreservesWrittenStartsAcrossInputReplacementRoutes(string type, string left, string right)
+    {
+        foreach (var groups in Enumerable.Range(0, 4))
+        {
+            var writtenLeft = (groups & 1) == 0 ? left : $"((/* left */ {left}))";
+            var writtenRight = (groups & 2) == 0 ? right : $"((/* right */ {right}))";
+            var source = $$"""
+                module Test.WrittenInputRoutes
+                union Status {
+                  Draft
+                  Paid
+                }
+                pure Double(n: Integer): Integer
+                  verify "row" { (1) == 2 }
+                { return n * 2; }
+                pure Pick(left: {{type}}, right: {{type}}): {{type}}
+                  verify "row" { ({{writtenLeft}}, {{writtenRight}}) == {{writtenLeft}} }
+                { return left; }
+                """;
+            var expected = source.Replace($"({writtenLeft}, {writtenRight})",
+                $"(left: {writtenLeft}, right: {writtenRight})", StringComparison.Ordinal);
+
+            var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+
+            Assert.Equal(expected, fixedSource);
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(Uri, fixedSource);
+            Assert.DoesNotContain(workspace.GetDiagnostics(Uri), d =>
+                d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                    || d.Code == DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+        }
     }
 
     [Fact]
@@ -161,7 +200,8 @@ public class RowLabelQuickFixTests
             Range = lsp.Range,
             Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(lsp) },
         }, CancellationToken.None);
-        var action = Assert.Single(result!.Where(item => item.IsCodeAction).Select(item => item.CodeAction!));
+        var action = Assert.Single(result!.Where(item => item.IsCodeAction).Select(item => item.CodeAction!),
+            action => action.Kind == CodeActionKind.QuickFix);
         var edits = Assert.Single(action.Edit!.Changes!).Value.ToList();
         var lines = source.Split('\n');
         int Offset(Position position) => lines.Take(position.Line).Sum(line => line.Length + 1) + position.Character;

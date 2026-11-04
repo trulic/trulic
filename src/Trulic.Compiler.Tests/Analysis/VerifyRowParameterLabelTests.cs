@@ -179,6 +179,50 @@ public class VerifyRowParameterLabelTests
             VerifyRowLabelRewriter.Rewrite([expected]).Single().Applied));
     }
 
+    public static IEnumerable<object[]> WrittenInputRoutes()
+    {
+        (string Type, string Left, string Right)[] routes =
+        [
+            ("Status", "Draft", "Paid"),
+            ("Status", "Status.Draft", "Status.Paid"),
+            ("Integer", "1.Double()", "2.Double()"),
+            ("Integer", "Double(1)", "Double(2)"),
+            ("Integer", "2", "4"),
+        ];
+        foreach (var (type, left, right) in routes)
+            for (var groups = 0; groups < 4; groups++)
+                yield return [type,
+                    (groups & 1) == 0 ? left : $"((/* left */ {left}))",
+                    (groups & 2) == 0 ? right : $"((/* right */ {right}))"];
+    }
+
+    [Theory]
+    [MemberData(nameof(WrittenInputRoutes))]
+    public void Rewrite_PreservesWrittenStartsAcrossInputReplacementRoutes(string type, string left, string right)
+    {
+        var source = $$"""
+            module Probe.WrittenInputRoutes
+            union Status {
+              Draft
+              Paid
+            }
+            pure Double(n: Integer): Integer
+              verify "row" { (1) == 2 }
+            { return n * 2; }
+            pure Pick(left: {{type}}, right: {{type}}): {{type}}
+              verify "row" { ({{left}}, {{right}}) == {{left}} }
+            { return left; }
+            """;
+        var expected = source.Replace($"({left}, {right})", $"(left: {left}, right: {right})", StringComparison.Ordinal);
+
+        Assert.DoesNotContain(Analyze(source).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var rewritten = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal((expected, 2), (rewritten.Output, rewritten.Applied));
+        Assert.DoesNotContain(Analyze(expected).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var repeated = Assert.Single(VerifyRowLabelRewriter.Rewrite([rewritten.Output]));
+        Assert.Equal((expected, 0), (repeated.Output, repeated.Applied));
+    }
+
     [Theory]
     [InlineData("Draft", "Paid")]
     [InlineData("Status.Draft", "Status.Paid")]

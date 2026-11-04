@@ -934,7 +934,8 @@ internal static class UfcsRewriter
         // bodies pass a populated `scope` so UFCS calls receiving a forall
         // binding (e.g. `n.Double()`) can lower too.
         var inputs = assertion.Inputs
-            .Select(i => RewriteExpr(i, scope, functionsByName, typeFieldsByName))
+            .Select(i => RewriteExpr(i, scope, functionsByName, typeFieldsByName)
+                with { WrittenLocation = i.WrittenLocation })
             .ToList();
         var expected = RewriteVerifyExpectation(assertion.Expected, scope, functionsByName, typeFieldsByName);
         return assertion with { Inputs = inputs, Expected = expected };

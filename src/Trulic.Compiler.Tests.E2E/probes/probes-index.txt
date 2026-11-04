@@ -242,6 +242,8 @@
 748-capability-input-overflow-not-silently-proved
 748-extra-row-input-capability-tail
 748-extra-row-input-empty-signature
+748-grouped-ufcs-label-fix
+748-grouped-variant-label-fix
 753-alias-rejection-inherited-path
 753-alias-rejection-named-payload
 753-alias-rejection-owner-identity
