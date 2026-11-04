@@ -72,10 +72,10 @@ public class IfRejectPreconditionE2ETests
         pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
           rejects MoneyError
           verify "Same currency adds" {
-            (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
+            (a: MoneyValue.TenUsd, b: MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
           }
           verify "Different currency rejects" {
-            (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+            (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
           }
         {
           if (a.Currency != b.Currency) {

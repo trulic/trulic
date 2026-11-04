@@ -76,14 +76,14 @@ widens to a Decimal; every other pair of distinct names is refused.
 **Verified behaviors:**
 
 - **scalar steps** _[verified]_
-  - `("Integer", "Integer")` == Step.Identity
-  - `("String", "String")` == Step.Identity
-  - `("Integer", "Decimal")` == Step.Widen
-  - `("Decimal", "Integer")` == Step.Refused
-  - `("String", "Integer")` == Step.Refused
-  - `("Integer", "String")` == Step.Refused
-  - `("LocalDateTime", "Instant")` == Step.Refused
-  - `("String", "Uuid")` == Step.Refused
+  - `(value: "Integer", slot: "Integer")` == Step.Identity
+  - `(value: "String", slot: "String")` == Step.Identity
+  - `(value: "Integer", slot: "Decimal")` == Step.Widen
+  - `(value: "Decimal", slot: "Integer")` == Step.Refused
+  - `(value: "String", slot: "Integer")` == Step.Refused
+  - `(value: "Integer", slot: "String")` == Step.Refused
+  - `(value: "LocalDateTime", slot: "Instant")` == Step.Refused
+  - `(value: "String", slot: "Uuid")` == Step.Refused
 
 ### `pure StepOf(relation: Relation): Step`
 
@@ -124,12 +124,12 @@ it is on (#1120). An empty name is no join.
 **Verified behaviors:**
 
 - **numeric joins** _[verified]_
-  - `("Integer", "Integer")` == "Integer"
-  - `("Integer", "Decimal")` == "Decimal"
-  - `("Decimal", "Integer")` == "Decimal"
-  - `("String", "Integer")` == ""
-  - `("Integer", "String")` == ""
-  - `("String", "String")` == "String"
+  - `(left: "Integer", right: "Integer")` == "Integer"
+  - `(left: "Integer", right: "Decimal")` == "Decimal"
+  - `(left: "Decimal", right: "Integer")` == "Decimal"
+  - `(left: "String", right: "Integer")` == ""
+  - `(left: "Integer", right: "String")` == ""
+  - `(left: "String", right: "String")` == "String"
 
 ### `pure JoinOf(candidates: Integer): JoinOutcome`
 
@@ -157,11 +157,11 @@ case is the value's own type.
 **Verified behaviors:**
 
 - **case fits** _[verified]_
-  - `(1, 0)` == CaseFit.OwnType
-  - `(1, 2)` == CaseFit.OwnType
-  - `(0, 1)` == CaseFit.Converted
-  - `(0, 2)` == CaseFit.Ambiguous
-  - `(0, 0)` == CaseFit.NoCase
+  - `(ownType: 1, converting: 0)` == CaseFit.OwnType
+  - `(ownType: 1, converting: 2)` == CaseFit.OwnType
+  - `(ownType: 0, converting: 1)` == CaseFit.Converted
+  - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
+  - `(ownType: 0, converting: 0)` == CaseFit.NoCase
 
 ## Trust
 

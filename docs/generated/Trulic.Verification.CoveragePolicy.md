@@ -41,38 +41,38 @@ row, any of them before a dead path, and a dead path before nothing
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_
-  - `(true, true, true, true, true)` == OutcomeEvidence.ByExample
-  - `(true, true, true, true, false)` == OutcomeEvidence.ByExample
-  - `(true, true, true, false, true)` == OutcomeEvidence.ByExample
-  - `(true, true, true, false, false)` == OutcomeEvidence.ByExample
-  - `(true, true, false, true, true)` == OutcomeEvidence.ByExample
-  - `(true, true, false, true, false)` == OutcomeEvidence.ByExample
-  - `(true, true, false, false, true)` == OutcomeEvidence.ByExample
-  - `(true, true, false, false, false)` == OutcomeEvidence.ByExample
-  - `(true, false, true, true, true)` == OutcomeEvidence.ByExample
-  - `(true, false, true, true, false)` == OutcomeEvidence.ByExample
-  - `(true, false, true, false, true)` == OutcomeEvidence.ByExample
-  - `(true, false, true, false, false)` == OutcomeEvidence.ByExample
-  - `(true, false, false, true, true)` == OutcomeEvidence.ByExample
-  - `(true, false, false, true, false)` == OutcomeEvidence.ByExample
-  - `(true, false, false, false, true)` == OutcomeEvidence.ByExample
-  - `(true, false, false, false, false)` == OutcomeEvidence.ByExample
-  - `(false, true, true, true, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, true, true, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, true, false, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, true, false, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, true, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, true, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, false, true)` == OutcomeEvidence.ByProofOnly
-  - `(false, true, false, false, false)` == OutcomeEvidence.ByProofOnly
-  - `(false, false, true, true, true)` == OutcomeEvidence.SampledOnly
-  - `(false, false, true, true, false)` == OutcomeEvidence.SampledOnly
-  - `(false, false, true, false, true)` == OutcomeEvidence.SampledOnly
-  - `(false, false, true, false, false)` == OutcomeEvidence.SampledOnly
-  - `(false, false, false, true, true)` == OutcomeEvidence.UnverifiedOnly
-  - `(false, false, false, true, false)` == OutcomeEvidence.UnverifiedOnly
-  - `(false, false, false, false, true)` == OutcomeEvidence.Dead
-  - `(false, false, false, false, false)` == OutcomeEvidence.Unestablished
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByExample
+  - `(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByExample
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.ByProofOnly
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)` == OutcomeEvidence.SampledOnly
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)` == OutcomeEvidence.SampledOnly
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)` == OutcomeEvidence.SampledOnly
+  - `(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)` == OutcomeEvidence.SampledOnly
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)` == OutcomeEvidence.UnverifiedOnly
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)` == OutcomeEvidence.UnverifiedOnly
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)` == OutcomeEvidence.Dead
+  - `(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)` == OutcomeEvidence.Unestablished
 
 ### `pure CountsInReport(evidence: OutcomeEvidence): Boolean`
 

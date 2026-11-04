@@ -147,6 +147,7 @@ compile).
   - `(3, "TRULIC3019")` == true
   - `(3, "TRULIC3005")` == true
   - `(3, "TRULIC3018")` == true
+  - `(6, "TRULIC6006")` == true
   - `(9, "TRULIC9001")` == true
 
 ## Trust

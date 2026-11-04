@@ -38,10 +38,10 @@ public class TraitArgumentConformanceE2ETests
     /// <summary>A shape that carries the trait's member but does not declare
     /// the trait is refused at the argument, in a verify row and in a body.</summary>
     [Theory]
-    [InlineData("verify row", "(Bill.Ex) is { Total: 5 }", "return t;", 17, 28)]
-    [InlineData("body call", "() is { Total: 5 }", "return EchoTotalled(Bill.Ex);", 19, 23)]
+    [InlineData("verify row", "Totalled", "(Bill.Ex) is { Total: 5 }", "return t;", 17, 28)]
+    [InlineData("body call", "Bill", "(Bill.Ex) is { Total: 5 }", "return EchoTotalled(Bill.Ex);", 19, 23)]
     public void AnUndeclaredShapeAtATraitArgument_IsRefused(
-        string position, string row, string body, int line, int column)
+        string position, string probeParameter, string row, string body, int line, int column)
     {
         _ = position;
         var errors = Errors($$"""
@@ -58,7 +58,7 @@ public class TraitArgumentConformanceE2ETests
             {
               return t;
             }
-            pure Probe(t: Totalled): Totalled
+            pure Probe(t: {{probeParameter}}): Totalled
               verify "the position" { {{row}} }
             {
               {{body}}

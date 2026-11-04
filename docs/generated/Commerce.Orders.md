@@ -131,10 +131,10 @@ flowchart LR
 **Verified behaviors:**
 
 - **overdue is judged against the supplied clock** _[verified]_
-  - `(Order.Draft, moment: "2026-03-02T00:00:00Z")` == true
-  - `(Order.Draft, moment: "2026-03-01T00:00:00Z")` == false
-  - `(Order.Draft, moment: "2026-02-01T00:00:00Z")` == false
-  - `(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")` == false
+  - `(Order.Draft, Moment: "2026-03-02T00:00:00Z")` == true
+  - `(Order.Draft, Moment: "2026-03-01T00:00:00Z")` == false
+  - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
+  - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false
 
 ## Trust
 

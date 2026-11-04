@@ -126,15 +126,15 @@ distinguished. The fold's identity is Agrees.
 **Verified behaviors:**
 
 - **Signal fold precedence** _[verified]_
-  - `(RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowSignal.Distinguishes(DistinguishedBy.ByDefect), RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - `(RowSignal.NoEvidence, RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-  - `(RowSignal.NoEvidence, RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - `(RowSignal.NoEvidence, RowSignal.Agrees)` == RowSignal.NoEvidence
-  - `(RowSignal.Agrees, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-  - `(RowSignal.Agrees, RowSignal.NoEvidence)` == RowSignal.NoEvidence
-  - `(RowSignal.Agrees, RowSignal.Agrees)` == RowSignal.Agrees
+  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - `(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+  - `(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+  - `(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
+  - `(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)` == RowSignal.NoEvidence
+  - `(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+  - `(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
+  - `(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees
 
 ### `pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome`
 
@@ -148,13 +148,13 @@ Indistinguishable.
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_
-  - `(true, false, RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(true, true, RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-  - `(false, true, RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
-  - `(false, false, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-  - `(false, false, RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-  - `(false, false, RowSignal.NoEvidence)` == MutationOutcome.Unassessed
-  - `(false, false, RowSignal.Agrees)` == MutationOutcome.Indistinguishable
+  - `(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - `(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+  - `(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)` == MutationOutcome.NoIndependentOracle
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))` == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
+  - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
 
 ### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
 
@@ -237,13 +237,13 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
-  - `(0, 0, 0, 0)` == MutationLoss.NothingDerived
-  - `(0, 0, 1, 1)` == MutationLoss.NoLoss
-  - `(1, 0, 0, 1)` == MutationLoss.VariantsLost
-  - `(0, 1, 0, 1)` == MutationLoss.NothingAssessed
-  - `(0, 1, 1, 2)` == MutationLoss.NoLoss
-  - `(1, 1, 0, 2)` == MutationLoss.VariantsLost
-  - `(0, 0, 0, 1)` == MutationLoss.NoLoss
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)` == MutationLoss.NothingDerived
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)` == MutationLoss.NoLoss
+  - `(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.VariantsLost
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)` == MutationLoss.NothingAssessed
+  - `(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)` == MutationLoss.NoLoss
+  - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
+  - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
 
 ### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
 

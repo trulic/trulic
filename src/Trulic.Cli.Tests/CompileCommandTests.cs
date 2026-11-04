@@ -175,6 +175,36 @@ public sealed class CompileCommandTests
         });
     }
 
+    [Theory]
+    [InlineData("info", 0, "INF TRULIC6006")]
+    [InlineData("none", 0, null)]
+    [InlineData("error", 1, "ERR TRULIC6006")]
+    public void RowLabelAdvisory_RespectsConfiguredSeverity(
+        string severity, int expectedExit, string? rendered)
+    {
+        InTempWorkspace("""
+            module Test.RowLabels
+
+            pure Margin(revenue: Decimal, cost: Decimal): Decimal
+              verify "row" { (1000.0, 600.0) == 400.0 }
+            {
+              return revenue - cost;
+            }
+            """, dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "trulic.json"),
+                $$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""");
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(expectedExit, exit);
+            if (rendered is null)
+                Assert.DoesNotContain("TRULIC6006", output, StringComparison.Ordinal);
+            else
+                Assert.Contains(rendered, output, StringComparison.Ordinal);
+        });
+    }
+
     /// <summary>
     /// Two verify blocks on one type alias with one label once ran as two rows
     /// under one entry name, `type_Small_bounds`, and both printed PASS. The

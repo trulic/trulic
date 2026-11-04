@@ -178,13 +178,17 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // function keep their spelling.
         var members = MemberSpellingRewriter.Rewrite(
             valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
-        // Phase 2d, over the system: a decision outcome Z3 proves no legal
+        // Phase 2d: exact-case capability labels and the same-type positional
+        // row lint both have mechanical label rewrites (#1305, #748).
+        var rowLabels = VerifyRowLabelRewriter.Rewrite(
+            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        // Phase 2e, over the system: a decision outcome Z3 proves no legal
         // input reaches (#1276, TRULIC3022) is removed where the system still
         // analyzes without a new error: a dead `else` (the last `else if`
         // becomes `else`), a dead `then` without an `else`, a dead match arm.
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
-            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
-        // Phase 2e, over the system: a verify row for each outcome no row
+            rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, cancellationToken);
+        // Phase 2f, over the system: a verify row for each outcome no row
         // takes (#1276 Q2, TRULIC3005), with the inputs Z3 finds and `___`
         // as its expected value, which the author states: the build stays
         // red until they do. The rows run, so this phase asks what
@@ -203,6 +207,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             spellingByPath[systemPaths[i]] =
                 (rows[i].Output,
                  spellings[i].Applied + valueNames[i].Applied + members[i].Applied + deadOutcomes[i].Applied
+                 + rowLabels[i].Applied
                  + rows[i].Applied);
 
         // Phase 3, per file: the canonical format, then the write.

@@ -2269,6 +2269,24 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InconsistentVisibility = "TRULIC2177";
 
+    /// <summary>A verify-row capability label differs from its declared spelling only by case.</summary>
+    public const string CapabilityLabelCaseMismatch = "TRULIC2178";
+
+    /// <summary>A positional function-row input follows a labelled input.</summary>
+    public const string PositionalRowInputAfterLabel = "TRULIC2179";
+
+    /// <summary>A function row does not fill one of its declared parameters.</summary>
+    public const string MissingRowParameter = "TRULIC2180";
+
+    /// <summary>A function row fills one parameter or capability more than once.</summary>
+    public const string DuplicateRowInput = "TRULIC2181";
+
+    /// <summary>A function-row label names neither a parameter nor a declared capability.</summary>
+    public const string UnknownRowLabel = "TRULIC2182";
+
+    /// <summary>A function row writes a positional input past its parameters and capabilities.</summary>
+    public const string ExtraPositionalRowInput = "TRULIC2183";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -2435,6 +2453,13 @@ public static class DiagnosticCodes
     /// <c>warning</c>; overridable via <c>trulic.json</c>.
     /// </summary>
     public const string FilenameDoesNotMatchModuleLeaf = "TRULIC6005";
+
+    /// <summary>
+    /// A function row passes two parameters with the same declared type
+    /// positionally. Labels make the specification readable at the call site.
+    /// Default severity <c>warning</c>; overridable via <c>trulic.json</c>.
+    /// </summary>
+    public const string SameTypedRowInputsShouldBeLabelled = "TRULIC6006";
 
     // Tool-internal errors (TRULIC0xxx) — the generated-code channel, distinct
     // from the encoder channel (8xxx). Reported when the C# the compiler emitted

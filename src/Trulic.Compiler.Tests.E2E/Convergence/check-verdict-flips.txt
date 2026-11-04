@@ -137,3 +137,82 @@
 + probe:1304-private-foreign-error-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-shape-channel	Error TRULIC2176 3:45 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 + probe:1304-private-foreign-shape-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
+// #748 adds the same-type positional-row advisory. These flips enumerate every corpus diagnostic the
+// independent current-verdict oracle adds; the frozen pre-typed-table baseline remains unchanged.
++ doc:docs/language-reference.md#block-f362f902	Warning TRULIC6006 5:6 # #748 advises the exact-type positional row input
++ doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 5:6 # #748 advises the first exact-type positional row input
++ doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 6:6 # #748 advises the second exact-type positional row input
++ doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 7:6 # #748 advises the third exact-type positional row input
++ doc:docs/language-reference.md#Docs.PatternOperand	Warning TRULIC6006 5:6 # #748 advises the first exact-type positional row input
++ doc:docs/language-reference.md#Docs.PatternOperand	Warning TRULIC6006 6:6 # #748 advises the second exact-type positional row input
++ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 4:35 # #748 advises the first exact-type positional row input
++ doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 5:32 # #748 advises the second exact-type positional row input
++ doc:docs/usage-guide.md#block-4461c073	Warning TRULIC6006 4:27 # #748 advises the exact-type positional row input
++ probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 9:6 # #748 advises the first exact-type positional row input
++ probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 10:6 # #748 advises the second exact-type positional row input
++ probe:602-boolean-match-statement-shaped	Warning TRULIC6006 8:6 # #748 advises the first exact-type positional row input
++ probe:602-boolean-match-statement-shaped	Warning TRULIC6006 9:6 # #748 advises the second exact-type positional row input
++ probe:625-repeated-binder-across-table-columns	Warning TRULIC6006 16:6 # #748 advises the first exact-type positional row input
++ probe:625-repeated-binder-across-table-columns	Warning TRULIC6006 17:6 # #748 advises the second exact-type positional row input
++ probe:733-a-module-qualified-call-spelled-like-a-local-variant	Warning TRULIC6006 4:19 # #748 advises the exact-type positional row input
++ probe:748-bare-variant-label-help	Warning TRULIC6006 9:19 # #748 advises the exact-type positional row input
++ probe:791-nonscalar-relational-operand	Warning TRULIC6006 9:6 # #748 advises the exact-type positional row input
++ probe:793-civil-subtraction-into-an-unnamed-type	Warning TRULIC6006 23:6 # #748 advises the first exact-type positional row input
++ probe:793-civil-subtraction-into-an-unnamed-type	Warning TRULIC6006 32:6 # #748 advises the second exact-type positional row input
++ probe:796-alias-over-a-timeline-type	Warning TRULIC6006 33:6 # #748 advises the exact-type positional row input
++ probe:796-date-division-and-addition	Warning TRULIC6006 24:6 # #748 advises the exact-type positional row input
++ probe:796-date-span-over-the-whole-domain	Warning TRULIC6006 27:6 # #748 advises the exact-type positional row input
++ probe:796-instant-shift-past-the-host-range	Warning TRULIC6006 26:6 # #748 advises the exact-type positional row input
++ probe:798-a-measured-span-read-through-its-value-receiver	Warning TRULIC6006 53:6 # #748 advises the first exact-type positional row input
++ probe:798-a-measured-span-read-through-its-value-receiver	Warning TRULIC6006 54:6 # #748 advises the second exact-type positional row input
++ probe:798-match-handles-a-calendar-shift	Warning TRULIC6006 38:6 # #748 advises the first exact-type positional row input
++ probe:798-match-handles-a-calendar-shift	Warning TRULIC6006 41:6 # #748 advises the second exact-type positional row input
++ probe:798-match-handles-a-calendar-shift	Warning TRULIC6006 53:6 # #748 advises the third exact-type positional row input
++ probe:798-match-handles-a-calendar-shift	Warning TRULIC6006 56:6 # #748 advises the fourth exact-type positional row input
++ probe:828-a-duration-literal-in-a-where-clause	Warning TRULIC6006 33:6 # #748 advises the exact-type positional row input
++ probe:839-transition-row-namesake-function	Warning TRULIC6006 16:20 # #748 advises the exact-type positional row input
++ probe:860-match-handles-a-rejecting-call	Warning TRULIC6006 35:56 # #748 advises the first exact-type positional row input
++ probe:860-match-handles-a-rejecting-call	Warning TRULIC6006 36:57 # #748 advises the second exact-type positional row input
++ probe:874-a-pattern-division-needs-a-constant	Warning TRULIC6006 30:25 # #748 advises the first exact-type positional row input
++ probe:874-a-pattern-division-needs-a-constant	Warning TRULIC6006 33:25 # #748 advises the second exact-type positional row input
++ probe:880-a-pattern-minus-needs-a-constant	Warning TRULIC6006 18:25 # #748 advises the first exact-type positional row input
++ probe:880-a-pattern-minus-needs-a-constant	Warning TRULIC6006 21:19 # #748 advises the second exact-type positional row input
++ probe:880-a-pattern-plus-needs-a-constant	Warning TRULIC6006 18:25 # #748 advises the first exact-type positional row input
++ probe:880-a-pattern-plus-needs-a-constant	Warning TRULIC6006 21:19 # #748 advises the second exact-type positional row input
++ probe:880-a-pattern-times-needs-a-constant	Warning TRULIC6006 18:25 # #748 advises the first exact-type positional row input
++ probe:880-a-pattern-times-needs-a-constant	Warning TRULIC6006 21:19 # #748 advises the second exact-type positional row input
++ probe:887-division-in-a-check-clause	Warning TRULIC6006 13:6 # #748 advises the first exact-type positional row input
++ probe:887-division-in-a-check-clause	Warning TRULIC6006 16:6 # #748 advises the second exact-type positional row input
++ probe:952-a-row-expectation-names-an-input	Warning TRULIC6006 9:6 # #748 advises the exact-type positional row input
++ probe:979-short-circuit-guard-not-threaded	Warning TRULIC6006 9:18 # #748 advises the first exact-type positional row input
++ probe:979-short-circuit-guard-not-threaded	Warning TRULIC6006 10:20 # #748 advises the second exact-type positional row input
++ snapshot:expressions	Warning TRULIC6006 12:6 # #748 advises the first exact-type positional row input
++ snapshot:expressions	Warning TRULIC6006 20:6 # #748 advises the second exact-type positional row input
++ snapshot:expressions	Warning TRULIC6006 36:6 # #748 advises the third exact-type positional row input
++ snapshot:function-plain	Warning TRULIC6006 8:6 # #748 advises the exact-type positional row input
++ snapshot:function-rejects	Warning TRULIC6006 14:6 # #748 advises the first exact-type positional row input
++ snapshot:function-rejects	Warning TRULIC6006 17:6 # #748 advises the second exact-type positional row input
++ snapshot:match-arm-shadow	Warning TRULIC6006 68:10 # #748 advises the first exact-type positional row input
++ snapshot:match-arm-shadow	Warning TRULIC6006 69:10 # #748 advises the second exact-type positional row input
++ snapshot:match-arm-shadow	Warning TRULIC6006 70:10 # #748 advises the third exact-type positional row input
++ snapshot:match-arm-shadow	Warning TRULIC6006 247:10 # #748 advises the fourth exact-type positional row input
++ snapshot:match-arm-shadow	Warning TRULIC6006 248:10 # #748 advises the fifth exact-type positional row input
++ snapshot:match-boolean-exhaustive	Warning TRULIC6006 24:6 # #748 advises the first exact-type positional row input
++ snapshot:match-boolean-exhaustive	Warning TRULIC6006 25:6 # #748 advises the second exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 10:6 # #748 advises the first exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 11:6 # #748 advises the second exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 12:6 # #748 advises the third exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 28:6 # #748 advises the fourth exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 29:6 # #748 advises the fifth exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 30:6 # #748 advises the sixth exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 42:6 # #748 advises the seventh exact-type positional row input
++ snapshot:match-guard	Warning TRULIC6006 43:6 # #748 advises the eighth exact-type positional row input
+// #1305 makes capability labels exact-case, and #748 rejects row arity before emission.
++ probe:839-a-capability-label-in-any-casing	Error TRULIC2178 12:16 # #1305 rejects the first incorrectly cased capability label
++ probe:839-a-capability-label-in-any-casing	Error TRULIC2178 13:16 # #1305 rejects the second incorrectly cased capability label
++ probe:839-a-capability-label-in-any-casing	Error TRULIC2178 13:48 # #1305 rejects the incorrectly cased capability suffix
++ probe:748-extra-row-input-capability-tail	Error TRULIC2183 8:33 # #748 rejects the excess row input before the capability tail
++ probe:748-extra-row-input-empty-signature	Error TRULIC2183 5:6 # #748 rejects a row input for an empty signature before emission
++ probe:748-grouped-ufcs-label-fix	Error TRULIC3001 3:1 # #748 preserves the review probe's helper without verification
++ probe:748-grouped-ufcs-label-fix	Warning TRULIC6006 8:7 # #748 advises the grouped UFCS input pair
++ probe:748-grouped-variant-label-fix	Warning TRULIC6006 7:21 # #748 advises the grouped variant input pair

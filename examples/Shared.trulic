@@ -57,19 +57,19 @@ pure Clamp(value: Integer, min: Integer, max: Integer): Integer
   rejects ClampError
   check min <= max rejects ClampError.BoundsCrossed
   verify "below minimum is clamped up" {
-    (0, 10, 100) == 10
+    (value: 0, min: 10, max: 100) == 10
   }
   verify "above maximum is clamped down" {
-    (200, 0, 100) == 100
+    (value: 200, min: 0, max: 100) == 100
   }
   verify "value in range is unchanged" {
-    (50, 0, 100) == 50
+    (value: 50, min: 0, max: 100) == 50
   }
   verify "equal bounds give that bound" {
-    (0, 0, 0) == 0
+    (value: 0, min: 0, max: 0) == 0
   }
   verify "crossed bounds are rejected" {
-    (1, 1, 0) rejects ClampError.BoundsCrossed
+    (value: 1, min: 1, max: 0) rejects ClampError.BoundsCrossed
   }
 {
   if (value < min) {

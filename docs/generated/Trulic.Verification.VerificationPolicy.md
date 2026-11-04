@@ -256,10 +256,10 @@ Fold two outcomes into the one that dominates the block badge.
 **Verified behaviors:**
 
 - **Worst outcome wins** _[verified]_
-  - `(VerificationState.Verified, VerificationState.Failed)` == VerificationState.Failed
-  - `(VerificationState.Unverified, VerificationState.Refused)` == VerificationState.Unverified
-  - `(VerificationState.Refused, VerificationState.Verified)` == VerificationState.Refused
-  - `(VerificationState.Verified, VerificationState.Verified)` == VerificationState.Verified
+  - `(a: VerificationState.Verified, b: VerificationState.Failed)` == VerificationState.Failed
+  - `(a: VerificationState.Unverified, b: VerificationState.Refused)` == VerificationState.Unverified
+  - `(a: VerificationState.Refused, b: VerificationState.Verified)` == VerificationState.Refused
+  - `(a: VerificationState.Verified, b: VerificationState.Verified)` == VerificationState.Verified
 
 ### `pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState`
 
@@ -324,20 +324,20 @@ Extern taint dominates both.
 **Verified behaviors:**
 
 - **Diagnostic selection** _[verified]_
-  - `(ClaimKind.Forall, VerificationState.Verified, false, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Forall, VerificationState.Verified, false, false, false, true, false)` == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }
-  - `(ClaimKind.Forall, VerificationState.Verified, false, false, false, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Verified, false, false, true, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Forall, VerificationState.Refused, false, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Refused, false, false, true, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Refused, false, false, false, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Unverified, true, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
-  - `(ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
-  - `(ClaimKind.Forall, VerificationState.Unverified, false, true, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, true)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Verify, VerificationState.Failed, false, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }
+  - `(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)` == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
+  - `(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
+  - `(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
 
 ### `pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge`
 
@@ -350,12 +350,12 @@ member, unknown is refused with the reason recorded.
 **Verified behaviors:**
 
 - **Rejection discharge tiers** _[verified]_
-  - `(true, true, Producibility.Producible)` == RejectionDischarge.Witnessed
-  - `(true, false, Producibility.Dead)` == RejectionDischarge.Witnessed
-  - `(false, false, Producibility.Dead)` == RejectionDischarge.DeadNoSite
-  - `(false, true, Producibility.Producible)` == RejectionDischarge.SymbolicLive
-  - `(false, true, Producibility.Dead)` == RejectionDischarge.DeadUnsat
-  - `(false, true, Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
+  - `(hasWitness: true, hasSite: true, prod: Producibility.Producible)` == RejectionDischarge.Witnessed
+  - `(hasWitness: true, hasSite: false, prod: Producibility.Dead)` == RejectionDischarge.Witnessed
+  - `(hasWitness: false, hasSite: false, prod: Producibility.Dead)` == RejectionDischarge.DeadNoSite
+  - `(hasWitness: false, hasSite: true, prod: Producibility.Producible)` == RejectionDischarge.SymbolicLive
+  - `(hasWitness: false, hasSite: true, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat
+  - `(hasWitness: false, hasSite: true, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
 
 ### `pure RejectionState(discharge: RejectionDischarge): VerificationState`
 
@@ -380,14 +380,14 @@ so it counts only when `"sampled"` is opted in too.
 **Verified behaviors:**
 
 - **Fail-on selection** _[verified]_
-  - `(2, 1, 3, 4, true, true, false, false)` == 3
-  - `(2, 1, 3, 4, true, true, true, false)` == 6
-  - `(2, 1, 3, 4, true, true, true, true)` == 10
-  - `(2, 1, 3, 4, false, false, false, false)` == 0
-  - `(0, 0, 5, 0, true, true, false, false)` == 0
-  - `(0, 0, 0, 2, false, false, false, true)` == 2
-  - `(2, 1, 0, 0, true, false, false, false)` == 2
-  - `(2, 1, 0, 0, false, true, false, false)` == 1
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 3
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 6
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true)` == 10
+  - `(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 0, unverified: 0, refused: 5, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 0, unverified: 0, refused: 0, sampled: 2, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: true)` == 2
+  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 2
+  - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
 
 ### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
@@ -397,14 +397,14 @@ by the `verify.failOn` policy occurred.
 **Verified behaviors:**
 
 - **Exit code decision** _[verified]_
-  - `(0, 0, 0, 0, true, true, false, false)` == 0
-  - `(1, 0, 0, 0, true, true, false, false)` == 1
-  - `(0, 0, 4, 0, true, true, false, false)` == 0
-  - `(0, 0, 4, 0, true, true, true, false)` == 1
-  - `(0, 0, 0, 3, true, true, false, false)` == 0
-  - `(0, 0, 0, 3, true, true, false, true)` == 1
-  - `(0, 1, 0, 0, true, false, false, false)` == 0
-  - `(0, 1, 0, 0, false, true, false, false)` == 1
+  - `(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
+  - `(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)` == 1
+  - `(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)` == 1
+  - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
+  - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
 
 ## Trust
 

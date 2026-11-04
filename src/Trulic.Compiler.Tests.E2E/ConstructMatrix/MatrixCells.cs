@@ -1739,15 +1739,13 @@ internal static class MatrixCells
             }
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
-        // Ordering axis: a NAMED capability input does not consume a parameter
-        // position (the emitter moves capabilities after the positional
-        // arguments), so the value that follows it is still the FIRST
-        // argument.
+        // Ordering axis: the capability is named before the parameter, so the
+        // parameter must be named too; positionals form a prefix.
         yield return new MatrixCell("value/verify-input-named-capability/same-union", Module("""
             contextual F(s: Status): Integer
               using [Moment]
               verify "smoke" {
-                (moment: "2026-01-20T12:00:00Z", Status.Draft) is 1
+                (Moment: "2026-01-20T12:00:00Z", s: Status.Draft) is 1
               }
             {
               return 1;
@@ -1758,7 +1756,7 @@ internal static class MatrixCells
             contextual F(s: Status): Integer
               using [Moment]
               verify "smoke" {
-                (moment: "2026-01-20T12:00:00Z", Other.Nix) is 1
+                (Moment: "2026-01-20T12:00:00Z", s: Other.Nix) is 1
               }
             {
               return 1;

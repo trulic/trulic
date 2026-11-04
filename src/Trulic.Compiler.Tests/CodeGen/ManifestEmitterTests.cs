@@ -787,7 +787,7 @@ public class ManifestEmitterTests
             contextual Process(box: Box): Integer
               using [Moment, CauseId]
               verify "moment supplied, causeId omitted" {
-                (Box { Id: 1 }, moment: "2026-01-20T12:00:00Z") == 1
+                (Box { Id: 1 }, Moment: "2026-01-20T12:00:00Z") == 1
               }
             {
               return box.Id;
@@ -810,7 +810,7 @@ public class ManifestEmitterTests
 
             contextual Rank(value: String): String
               using [Collation]
-              verify "named" { ("a", collation: "en") == "a" }
+              verify "named" { ("a", Collation: "en") == "a" }
               verify "positional" { ("a", "sv-SE") == "a" }
             { return value; }
             """);
@@ -831,7 +831,7 @@ public class ManifestEmitterTests
               transitions on Status {
                 using [Collation]
                 Finish() { Draft => Done }
-                verify "named" { Finish(Doc.D, collation: "en") is { Status: State.Done } }
+                verify "named" { Finish(Doc.D, Collation: "en") is { Status: State.Done } }
                 verify "positional" { Finish(Doc.D, "sv-SE") is { Status: State.Done } }
               }
             }

@@ -297,7 +297,7 @@ Name: "Widget"
 <ul>
 <li><strong>Audit stamp</strong> <em>[verified]</em>
 <ul>
-<li><code>("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")</code> == "user-1"</li>
+<li><code>("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")</code> == "user-1"</li>
 </ul>
 </li>
 </ul>
@@ -1129,12 +1129,12 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <ul>
 <li><strong>Submit emits OrderSubmitted</strong> <em>[verified]</em>
 <ul>
-<li><code>(Order.Draft, moment: "2026-01-20T12:00:00Z")</code> == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]</li>
+<li><code>(Order.Draft, Moment: "2026-01-20T12:00:00Z")</code> == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]</li>
 </ul>
 </li>
 <li><strong>Submitting an order that is not a draft is refused</strong> <em>[verified]</em>
 <ul>
-<li><code>(Order.Submitted, moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
+<li><code>(Order.Submitted, Moment: "2026-01-20T12:00:00Z")</code> rejects OrderError.InvalidStateTransition</li>
 </ul>
 </li>
 </ul>
@@ -1165,27 +1165,27 @@ first argument.</p>
 <ul>
 <li><strong>below range is clamped up</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 10, 100)</code> == 10</li>
+<li><code>(raw: 0, lo: 10, hi: 100)</code> == 10</li>
 </ul>
 </li>
 <li><strong>above range is clamped down</strong> <em>[verified]</em>
 <ul>
-<li><code>(200, 0, 100)</code> == 100</li>
+<li><code>(raw: 200, lo: 0, hi: 100)</code> == 100</li>
 </ul>
 </li>
 <li><strong>value in range is unchanged</strong> <em>[verified]</em>
 <ul>
-<li><code>(50, 0, 100)</code> == 50</li>
+<li><code>(raw: 50, lo: 0, hi: 100)</code> == 50</li>
 </ul>
 </li>
 <li><strong>equal bounds give that bound</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 0, 0)</code> == 0</li>
+<li><code>(raw: 0, lo: 0, hi: 0)</code> == 0</li>
 </ul>
 </li>
 <li><strong>crossed bounds are rejected</strong> <em>[verified]</em>
 <ul>
-<li><code>(1, 1, 0)</code> rejects ClampError.BoundsCrossed</li>
+<li><code>(raw: 1, lo: 1, hi: 0)</code> rejects ClampError.BoundsCrossed</li>
 </ul>
 </li>
 </ul>
@@ -1203,14 +1203,14 @@ first argument.</p>
 <ul>
 <li><strong>qualified call below range</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 10, 100)</code> == 10</li>
-<li><code>(0, 0, 0)</code> == 0</li>
-<li><code>(1, 1, 0)</code> rejects ClampError.BoundsCrossed</li>
+<li><code>(raw: 0, lo: 10, hi: 100)</code> == 10</li>
+<li><code>(raw: 0, lo: 0, hi: 0)</code> == 0</li>
+<li><code>(raw: 1, lo: 1, hi: 0)</code> rejects ClampError.BoundsCrossed</li>
 </ul>
 </li>
 <li><strong>qualified call above range</strong> <em>[verified]</em>
 <ul>
-<li><code>(200, 0, 100)</code> == 100</li>
+<li><code>(raw: 200, lo: 0, hi: 100)</code> == 100</li>
 </ul>
 </li>
 </ul>
@@ -1687,10 +1687,10 @@ flowchart LR
 <ul>
 <li><strong>overdue is judged against the supplied clock</strong> <em>[verified]</em>
 <ul>
-<li><code>(Order.Draft, moment: "2026-03-02T00:00:00Z")</code> == true</li>
-<li><code>(Order.Draft, moment: "2026-03-01T00:00:00Z")</code> == false</li>
-<li><code>(Order.Draft, moment: "2026-02-01T00:00:00Z")</code> == false</li>
-<li><code>(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")</code> == false</li>
+<li><code>(Order.Draft, Moment: "2026-03-02T00:00:00Z")</code> == true</li>
+<li><code>(Order.Draft, Moment: "2026-03-01T00:00:00Z")</code> == false</li>
+<li><code>(Order.Draft, Moment: "2026-02-01T00:00:00Z")</code> == false</li>
+<li><code>(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -1808,7 +1808,7 @@ hold would read as that law in the rendered docs.</p>
 <ul>
 <li><strong>concrete case</strong> <em>[verified]</em>
 <ul>
-<li><code>(1.50, 2.50)</code> == 4.00</li>
+<li><code>(a: 1.50, b: 2.50)</code> == 4.00</li>
 </ul>
 </li>
 </ul>
@@ -1860,7 +1860,7 @@ surfaces on reruns.</p>
 <ul>
 <li><strong>10% off 100</strong> <em>[verified]</em>
 <ul>
-<li><code>(100.00, 0.10)</code> == 90.00</li>
+<li><code>(amount: 100.00, rate: 0.10)</code> == 90.00</li>
 </ul>
 </li>
 </ul>
@@ -2020,27 +2020,27 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>below minimum is clamped up</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 10, 100)</code> == 10</li>
+<li><code>(value: 0, min: 10, max: 100)</code> == 10</li>
 </ul>
 </li>
 <li><strong>above maximum is clamped down</strong> <em>[verified]</em>
 <ul>
-<li><code>(200, 0, 100)</code> == 100</li>
+<li><code>(value: 200, min: 0, max: 100)</code> == 100</li>
 </ul>
 </li>
 <li><strong>value in range is unchanged</strong> <em>[verified]</em>
 <ul>
-<li><code>(50, 0, 100)</code> == 50</li>
+<li><code>(value: 50, min: 0, max: 100)</code> == 50</li>
 </ul>
 </li>
 <li><strong>equal bounds give that bound</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 0, 0)</code> == 0</li>
+<li><code>(value: 0, min: 0, max: 0)</code> == 0</li>
 </ul>
 </li>
 <li><strong>crossed bounds are rejected</strong> <em>[verified]</em>
 <ul>
-<li><code>(1, 1, 0)</code> rejects ClampError.BoundsCrossed</li>
+<li><code>(value: 1, min: 1, max: 0)</code> rejects ClampError.BoundsCrossed</li>
 </ul>
 </li>
 </ul>
@@ -2074,7 +2074,7 @@ Trust section names; the second states it.</p>
 </li>
 <li><strong>the deadline itself is not past</strong> <em>[verified]</em>
 <ul>
-<li><code>("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z")</code> == false</li>
+<li><code>("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -2167,12 +2167,12 @@ Currency: "USD"
 <ul>
 <li><strong>same currency adds</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.TenUsd)</code> is { Amount: 20.00, Currency: "USD" }</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)</code> is { Amount: 20.00, Currency: "USD" }</li>
 </ul>
 </li>
 <li><strong>different currency rejects</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
 </ul>
 </li>
 </ul>
@@ -2189,12 +2189,12 @@ Currency: "USD"
 <ul>
 <li><strong>subtraction may go negative (signed amounts)</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.UsdRefund, MoneyValue.TenUsd)</code> is { Amount: -12.50, Currency: "USD" }</li>
+<li><code>(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)</code> is { Amount: -12.50, Currency: "USD" }</li>
 </ul>
 </li>
 <li><strong>different currency rejects</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
 </ul>
 </li>
 </ul>
@@ -2222,13 +2222,13 @@ Currency: "USD"
 <ul>
 <li><strong>orders by amount</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.UsdRefund, MoneyValue.TenUsd)</code> == true</li>
-<li><code>(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })</code> == false</li>
+<li><code>(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)</code> == true</li>
+<li><code>(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })</code> == false</li>
 </ul>
 </li>
 <li><strong>different currency rejects</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
 </ul>
 </li>
 </ul>
@@ -2245,13 +2245,13 @@ Currency: "USD"
 <ul>
 <li><strong>orders by amount</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.UsdRefund)</code> == true</li>
-<li><code>(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })</code> == false</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)</code> == true</li>
+<li><code>(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })</code> == false</li>
 </ul>
 </li>
 <li><strong>different currency rejects</strong> <em>[verified]</em>
 <ul>
-<li><code>(MoneyValue.TenUsd, MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
+<li><code>(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)</code> rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }</li>
 </ul>
 </li>
 </ul>
@@ -2429,10 +2429,10 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Floor precedence</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 64.0, 65.0)</code> == true</li>
-<li><code>(0, 65.0, 65.0)</code> == false</li>
-<li><code>(0, 66.0, 65.0)</code> == false</li>
-<li><code>(1, 64.0, 65.0)</code> == false</li>
+<li><code>(0, score: 64.0, floor: 65.0)</code> == true</li>
+<li><code>(0, score: 65.0, floor: 65.0)</code> == false</li>
+<li><code>(0, score: 66.0, floor: 65.0)</code> == false</li>
+<li><code>(1, score: 64.0, floor: 65.0)</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -2475,11 +2475,11 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Report precedence</strong> <em>[verified]</em>
 <ul>
-<li><code>(true, 0, 0)</code> == "empty"</li>
-<li><code>(false, 1, 0)</code> == "incomplete"</li>
-<li><code>(false, 2, 1)</code> == "incomplete"</li>
-<li><code>(true, 1, 0)</code> == "unscored"</li>
-<li><code>(true, 1, 1)</code> == ""</li>
+<li><code>(true, mutants: 0, scored: 0)</code> == "empty"</li>
+<li><code>(false, mutants: 1, scored: 0)</code> == "incomplete"</li>
+<li><code>(false, mutants: 2, scored: 1)</code> == "incomplete"</li>
+<li><code>(true, mutants: 1, scored: 0)</code> == "unscored"</li>
+<li><code>(true, mutants: 1, scored: 1)</code> == ""</li>
 </ul>
 </li>
 </ul>
@@ -2503,10 +2503,10 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Marker halves</strong> <em>[verified]</em>
 <ul>
-<li><code>(true, 1, 1)</code> == true</li>
-<li><code>(false, 1, 1)</code> == false</li>
-<li><code>(true, 2, 1)</code> == false</li>
-<li><code>(true, 1, 2)</code> == false</li>
+<li><code>(true, starts: 1, ends: 1)</code> == true</li>
+<li><code>(false, starts: 1, ends: 1)</code> == false</li>
+<li><code>(true, starts: 2, ends: 1)</code> == false</li>
+<li><code>(true, starts: 1, ends: 2)</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -2517,12 +2517,12 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Shard population</strong> <em>[verified]</em>
 <ul>
-<li><code>(20, 20, 20, true)</code> == true</li>
-<li><code>(20, 20, 20, false)</code> == false</li>
-<li><code>(19, 20, 20, true)</code> == false</li>
-<li><code>(21, 20, 21, true)</code> == false</li>
-<li><code>(20, 20, 21, true)</code> == false</li>
-<li><code>(20, 20, 19, true)</code> == false</li>
+<li><code>(actual: 20, expected: 20, reports: 20, namesMatch: true)</code> == true</li>
+<li><code>(actual: 20, expected: 20, reports: 20, namesMatch: false)</code> == false</li>
+<li><code>(actual: 19, expected: 20, reports: 20, namesMatch: true)</code> == false</li>
+<li><code>(actual: 21, expected: 20, reports: 21, namesMatch: true)</code> == false</li>
+<li><code>(actual: 20, expected: 20, reports: 21, namesMatch: true)</code> == false</li>
+<li><code>(actual: 20, expected: 20, reports: 19, namesMatch: true)</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -2572,11 +2572,11 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Marker overlap</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 1, 0, 0)</code> == false</li>
-<li><code>(0, 4, 3, 7)</code> == true</li>
-<li><code>(0, 4, 4, 7)</code> == false</li>
-<li><code>(4, 7, 0, 3)</code> == false</li>
-<li><code>(0, 7, 2, 4)</code> == true</li>
+<li><code>(start: 0, end: 1, otherStart: 0, otherEnd: 0)</code> == false</li>
+<li><code>(start: 0, end: 4, otherStart: 3, otherEnd: 7)</code> == true</li>
+<li><code>(start: 0, end: 4, otherStart: 4, otherEnd: 7)</code> == false</li>
+<li><code>(start: 4, end: 7, otherStart: 0, otherEnd: 3)</code> == false</li>
+<li><code>(start: 0, end: 7, otherStart: 2, otherEnd: 4)</code> == true</li>
 </ul>
 </li>
 </ul>
@@ -2587,9 +2587,9 @@ Kept in the template so the property survives every local edit.</p>
 <ul>
 <li><strong>Shard target</strong> <em>[verified]</em>
 <ul>
-<li><code>(89.0, 90.0)</code> == false</li>
-<li><code>(90.0, 90.0)</code> == true</li>
-<li><code>(91.0, 90.0)</code> == true</li>
+<li><code>(score: 89.0, target: 90.0)</code> == false</li>
+<li><code>(score: 90.0, target: 90.0)</code> == true</li>
+<li><code>(score: 91.0, target: 90.0)</code> == true</li>
 </ul>
 </li>
 </ul>
@@ -2680,8 +2680,9 @@ CLOSED, so a spelling outside it answers with the empty name — a decline
 the seam reads as "no capability" rather than as a slot named after
 whatever was written — <code>using [Seed]</code> reaches the unknown-capability
 diagnostic like any other typo (ADR-0017). A verify row labels its
-capability inputs freely, so a spelling is matched case-insensitively and
-every consumer reads the DECLARED name back. Compiled into
+capability inputs by their declared spelling. Labels match exactly, so the
+lowercase parameter namespace and PascalCase capability namespace do not
+collide. Compiled into
 Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</p>
 </blockquote>
 <h2>Functions</h2>
@@ -2706,12 +2707,12 @@ which is the order a row's positional capability inputs pair against.</p>
 <li><strong>a spelling resolves to the declared name</strong> <em>[verified]</em>
 <ul>
 <li><code>"Moment"</code> == "Moment"</li>
-<li><code>"moment"</code> == "Moment"</li>
-<li><code>"MOMENT"</code> == "Moment"</li>
+<li><code>"moment"</code> == ""</li>
+<li><code>"MOMENT"</code> == ""</li>
 <li><code>"CauseId"</code> == "CauseId"</li>
-<li><code>"causeid"</code> == "CauseId"</li>
+<li><code>"causeid"</code> == ""</li>
 <li><code>"Collation"</code> == "Collation"</li>
-<li><code>"collation"</code> == "Collation"</li>
+<li><code>"collation"</code> == ""</li>
 <li><code>"Seed"</code> == ""</li>
 <li><code>"NotACapability"</code> == ""</li>
 </ul>
@@ -2728,7 +2729,7 @@ parameter's host type is the mapping of.</p>
 <li><strong>a capability's slot type</strong> <em>[verified]</em>
 <ul>
 <li><code>"Moment"</code> == "Instant"</li>
-<li><code>"moment"</code> == "Instant"</li>
+<li><code>"moment"</code> == ""</li>
 <li><code>"CauseId"</code> == "Uuid"</li>
 <li><code>"Collation"</code> == "Collation"</li>
 <li><code>"NotACapability"</code> == ""</li>
@@ -2837,14 +2838,14 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <ul>
 <li><strong>scalar steps</strong> <em>[verified]</em>
 <ul>
-<li><code>("Integer", "Integer")</code> == Step.Identity</li>
-<li><code>("String", "String")</code> == Step.Identity</li>
-<li><code>("Integer", "Decimal")</code> == Step.Widen</li>
-<li><code>("Decimal", "Integer")</code> == Step.Refused</li>
-<li><code>("String", "Integer")</code> == Step.Refused</li>
-<li><code>("Integer", "String")</code> == Step.Refused</li>
-<li><code>("LocalDateTime", "Instant")</code> == Step.Refused</li>
-<li><code>("String", "Uuid")</code> == Step.Refused</li>
+<li><code>(value: "Integer", slot: "Integer")</code> == Step.Identity</li>
+<li><code>(value: "String", slot: "String")</code> == Step.Identity</li>
+<li><code>(value: "Integer", slot: "Decimal")</code> == Step.Widen</li>
+<li><code>(value: "Decimal", slot: "Integer")</code> == Step.Refused</li>
+<li><code>(value: "String", slot: "Integer")</code> == Step.Refused</li>
+<li><code>(value: "Integer", slot: "String")</code> == Step.Refused</li>
+<li><code>(value: "LocalDateTime", slot: "Instant")</code> == Step.Refused</li>
+<li><code>(value: "String", slot: "Uuid")</code> == Step.Refused</li>
 </ul>
 </li>
 </ul>
@@ -2894,12 +2895,12 @@ it is on (#1120). An empty name is no join.</p>
 <ul>
 <li><strong>numeric joins</strong> <em>[verified]</em>
 <ul>
-<li><code>("Integer", "Integer")</code> == "Integer"</li>
-<li><code>("Integer", "Decimal")</code> == "Decimal"</li>
-<li><code>("Decimal", "Integer")</code> == "Decimal"</li>
-<li><code>("String", "Integer")</code> == ""</li>
-<li><code>("Integer", "String")</code> == ""</li>
-<li><code>("String", "String")</code> == "String"</li>
+<li><code>(left: "Integer", right: "Integer")</code> == "Integer"</li>
+<li><code>(left: "Integer", right: "Decimal")</code> == "Decimal"</li>
+<li><code>(left: "Decimal", right: "Integer")</code> == "Decimal"</li>
+<li><code>(left: "String", right: "Integer")</code> == ""</li>
+<li><code>(left: "Integer", right: "String")</code> == ""</li>
+<li><code>(left: "String", right: "String")</code> == "String"</li>
 </ul>
 </li>
 </ul>
@@ -2933,11 +2934,11 @@ case is the value's own type.</p>
 <ul>
 <li><strong>case fits</strong> <em>[verified]</em>
 <ul>
-<li><code>(1, 0)</code> == CaseFit.OwnType</li>
-<li><code>(1, 2)</code> == CaseFit.OwnType</li>
-<li><code>(0, 1)</code> == CaseFit.Converted</li>
-<li><code>(0, 2)</code> == CaseFit.Ambiguous</li>
-<li><code>(0, 0)</code> == CaseFit.NoCase</li>
+<li><code>(ownType: 1, converting: 0)</code> == CaseFit.OwnType</li>
+<li><code>(ownType: 1, converting: 2)</code> == CaseFit.OwnType</li>
+<li><code>(ownType: 0, converting: 1)</code> == CaseFit.Converted</li>
+<li><code>(ownType: 0, converting: 2)</code> == CaseFit.Ambiguous</li>
+<li><code>(ownType: 0, converting: 0)</code> == CaseFit.NoCase</li>
 </ul>
 </li>
 </ul>
@@ -2981,10 +2982,10 @@ representable literal can only make a boundary comparison dead.</p>
 <ul>
 <li><strong>Range outcomes</strong> <em>[verified]</em>
 <ul>
-<li><code>(false, false)</code> == RangeJudgment.Accepted</li>
-<li><code>(false, true)</code> == RangeJudgment.DeadBoundary</li>
-<li><code>(true, false)</code> == RangeJudgment.Unrepresentable</li>
-<li><code>(true, true)</code> == RangeJudgment.Unrepresentable</li>
+<li><code>(outsideHostRange: false, deadBoundary: false)</code> == RangeJudgment.Accepted</li>
+<li><code>(outsideHostRange: false, deadBoundary: true)</code> == RangeJudgment.DeadBoundary</li>
+<li><code>(outsideHostRange: true, deadBoundary: false)</code> == RangeJudgment.Unrepresentable</li>
+<li><code>(outsideHostRange: true, deadBoundary: true)</code> == RangeJudgment.Unrepresentable</li>
 </ul>
 </li>
 </ul>
@@ -3221,34 +3222,34 @@ kind does not carry, or one whose argument is a callback, is Unknown.</p>
 <ul>
 <li><strong>every argument-taking member of every kind</strong> <em>[verified]</em>
 <ul>
-<li><code>("String", "contains")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
-<li><code>("String", "startsWith")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
-<li><code>("String", "endsWith")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
-<li><code>("String", "slice")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])</li>
-<li><code>("String", "split")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
-<li><code>("String", "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("String", "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("String", "toLower")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])</li>
-<li><code>("String", "toUpper")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])</li>
-<li><code>("List", "add")</code> == ArgumentLookup.Found([ArgumentContract.Element])</li>
-<li><code>("List", "contains")</code> == ArgumentLookup.Found([ArgumentContract.Element])</li>
-<li><code>("List", "get")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("List", "set")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])</li>
-<li><code>("List", "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("List", "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("Map", "containsKey")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
-<li><code>("Map", "get")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
-<li><code>("Map", "set")</code> == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])</li>
-<li><code>("Map", "remove")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
-<li><code>("Map", "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("Map", "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
-<li><code>("Instant", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
-<li><code>("LocalDateTime", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
-<li><code>("Time", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
-<li><code>("Duration", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
-<li><code>("Map", "contains")</code> == ArgumentLookup.Unknown</li>
-<li><code>("List", "map")</code> == ArgumentLookup.Unknown</li>
-<li><code>("Bytes", "take")</code> == ArgumentLookup.Unknown</li>
+<li><code>(kind: "String", member: "contains")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
+<li><code>(kind: "String", member: "startsWith")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
+<li><code>(kind: "String", member: "endsWith")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
+<li><code>(kind: "String", member: "slice")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "String", member: "split")</code> == ArgumentLookup.Found([ArgumentContract.Exact("String")])</li>
+<li><code>(kind: "String", member: "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "String", member: "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "String", member: "toLower")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])</li>
+<li><code>(kind: "String", member: "toUpper")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])</li>
+<li><code>(kind: "List", member: "add")</code> == ArgumentLookup.Found([ArgumentContract.Element])</li>
+<li><code>(kind: "List", member: "contains")</code> == ArgumentLookup.Found([ArgumentContract.Element])</li>
+<li><code>(kind: "List", member: "get")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "List", member: "set")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])</li>
+<li><code>(kind: "List", member: "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "List", member: "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "Map", member: "containsKey")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
+<li><code>(kind: "Map", member: "get")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
+<li><code>(kind: "Map", member: "set")</code> == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])</li>
+<li><code>(kind: "Map", member: "remove")</code> == ArgumentLookup.Found([ArgumentContract.MapKey])</li>
+<li><code>(kind: "Map", member: "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "Map", member: "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
+<li><code>(kind: "Instant", member: "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
+<li><code>(kind: "LocalDateTime", member: "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
+<li><code>(kind: "Time", member: "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
+<li><code>(kind: "Duration", member: "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
+<li><code>(kind: "Map", member: "contains")</code> == ArgumentLookup.Unknown</li>
+<li><code>(kind: "List", member: "map")</code> == ArgumentLookup.Unknown</li>
+<li><code>(kind: "Bytes", member: "take")</code> == ArgumentLookup.Unknown</li>
 </ul>
 </li>
 </ul>
@@ -3262,19 +3263,19 @@ collection operation states one. A member a kind does not carry is Unknown.</p>
 <ul>
 <li><strong>every result the keyed rows state</strong> <em>[verified]</em>
 <ul>
-<li><code>("String", "contains")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
-<li><code>("String", "toLower")</code> == ResultLookup.Found(ResultContract.Exact("String"))</li>
-<li><code>("String", "toUpper")</code> == ResultLookup.Found(ResultContract.Exact("String"))</li>
-<li><code>("List", "contains")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
-<li><code>("List", "get")</code> == ResultLookup.Found(ResultContract.OptionOfElement)</li>
-<li><code>("Map", "containsKey")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
-<li><code>("Map", "get")</code> == ResultLookup.Found(ResultContract.OptionOfMapValue)</li>
-<li><code>("Instant", "add")</code> == ResultLookup.Found(ResultContract.Exact("Instant"))</li>
-<li><code>("LocalDateTime", "add")</code> == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))</li>
-<li><code>("Time", "add")</code> == ResultLookup.Found(ResultContract.Exact("Time"))</li>
-<li><code>("Duration", "add")</code> == ResultLookup.Found(ResultContract.Exact("Duration"))</li>
-<li><code>("Map", "contains")</code> == ResultLookup.Unknown</li>
-<li><code>("String", "get")</code> == ResultLookup.Unknown</li>
+<li><code>(kind: "String", member: "contains")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
+<li><code>(kind: "String", member: "toLower")</code> == ResultLookup.Found(ResultContract.Exact("String"))</li>
+<li><code>(kind: "String", member: "toUpper")</code> == ResultLookup.Found(ResultContract.Exact("String"))</li>
+<li><code>(kind: "List", member: "contains")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
+<li><code>(kind: "List", member: "get")</code> == ResultLookup.Found(ResultContract.OptionOfElement)</li>
+<li><code>(kind: "Map", member: "containsKey")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
+<li><code>(kind: "Map", member: "get")</code> == ResultLookup.Found(ResultContract.OptionOfMapValue)</li>
+<li><code>(kind: "Instant", member: "add")</code> == ResultLookup.Found(ResultContract.Exact("Instant"))</li>
+<li><code>(kind: "LocalDateTime", member: "add")</code> == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))</li>
+<li><code>(kind: "Time", member: "add")</code> == ResultLookup.Found(ResultContract.Exact("Time"))</li>
+<li><code>(kind: "Duration", member: "add")</code> == ResultLookup.Found(ResultContract.Exact("Duration"))</li>
+<li><code>(kind: "Map", member: "contains")</code> == ResultLookup.Unknown</li>
+<li><code>(kind: "String", member: "get")</code> == ResultLookup.Unknown</li>
 </ul>
 </li>
 </ul>
@@ -3437,42 +3438,42 @@ second answer, rather than per-width classes squaring this table.</p>
 <ul>
 <li><strong>Literal pattern fit, all 36 pairs</strong> <em>[verified]</em>
 <ul>
-<li><code>(ScalarClass.Bool, ScalarClass.Bool)</code> == LiteralPatternFit.Compatible</li>
-<li><code>(ScalarClass.Bool, ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Bool, ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Bool, ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Bool, ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Bool, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Integral)</code> == LiteralPatternFit.Compatible</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Fractional)</code> == LiteralPatternFit.Compatible</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Integral, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Fractional)</code> == LiteralPatternFit.Compatible</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Fractional, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Text, ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Text, ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Text, ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Text, ScalarClass.Text)</code> == LiteralPatternFit.Compatible</li>
-<li><code>(ScalarClass.Text, ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Text, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
-<li><code>(ScalarClass.Opaque, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Bool)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Integral)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Fractional)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Text)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Opaque)</code> == LiteralPatternFit.Undetermined</li>
-<li><code>(ScalarClass.Unclassified, ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Compatible</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Compatible</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Compatible</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Compatible</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Text)</code> == LiteralPatternFit.Compatible</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Text)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Incompatible</li>
+<li><code>(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)</code> == LiteralPatternFit.Undetermined</li>
+<li><code>(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)</code> == LiteralPatternFit.Undetermined</li>
 </ul>
 </li>
 </ul>
@@ -3712,16 +3713,16 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <ul>
 <li><strong>numeric arithmetic</strong> <em>[verified]</em>
 <ul>
-<li><code>("/", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("+", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
-<li><code>("-", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
-<li><code>("*", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
-<li><code>("+", "Decimal", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("-", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("*", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("&lt;", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Boolean")</li>
-<li><code>("&gt;=", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Boolean")</li>
-<li><code>("%", "Integer", "Integer")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "/", left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(op: "+", left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>(op: "-", left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>(op: "*", left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>(op: "+", left: "Decimal", right: "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(op: "-", left: "Integer", right: "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(op: "*", left: "Integer", right: "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(op: "&lt;", left: "Integer", right: "Decimal")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>(op: "&gt;=", left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>(op: "%", left: "Integer", right: "Integer")</code> == ArithmeticResult.Refused</li>
 </ul>
 </li>
 </ul>
@@ -3733,9 +3734,9 @@ or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <ul>
 <li><strong>sum result</strong> <em>[verified]</em>
 <ul>
-<li><code>("Decimal", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>(left: "Decimal", right: "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(left: "Integer", right: "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>(left: "Integer", right: "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
 </ul>
 </li>
 </ul>
@@ -3803,25 +3804,25 @@ Duration / Integer would round with no rounding mode named.</p>
 <ul>
 <li><strong>temporal arithmetic</strong> <em>[verified]</em>
 <ul>
-<li><code>("+", "Instant", "Duration")</code> == ArithmeticResult.Denotes("Instant")</li>
-<li><code>("-", "Instant", "Duration")</code> == ArithmeticResult.Denotes("Instant")</li>
-<li><code>("+", "Duration", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("-", "Duration", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("-", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Duration", "Integer")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Integer", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("&lt;", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
-<li><code>("&gt;=", "Date", "Date")</code> == ArithmeticResult.Denotes("Boolean")</li>
-<li><code>("&lt;", "Date", "Time")</code> == ArithmeticResult.Refused</li>
-<li><code>("&lt;", "CalendarDuration", "CalendarDuration")</code> == ArithmeticResult.Refused</li>
-<li><code>("+", "Duration", "Instant")</code> == ArithmeticResult.Refused</li>
-<li><code>("+", "Instant", "Instant")</code> == ArithmeticResult.Refused</li>
-<li><code>("-", "Duration", "Instant")</code> == ArithmeticResult.Refused</li>
-<li><code>("*", "Duration", "Decimal")</code> == ArithmeticResult.Refused</li>
-<li><code>("*", "Duration", "Duration")</code> == ArithmeticResult.Refused</li>
-<li><code>("*", "Decimal", "Duration")</code> == ArithmeticResult.Refused</li>
-<li><code>("/", "Duration", "Integer")</code> == ArithmeticResult.Refused</li>
-<li><code>("-", "Time", "Time")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "+", left: "Instant", right: "Duration")</code> == ArithmeticResult.Denotes("Instant")</li>
+<li><code>(op: "-", left: "Instant", right: "Duration")</code> == ArithmeticResult.Denotes("Instant")</li>
+<li><code>(op: "+", left: "Duration", right: "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
+<li><code>(op: "-", left: "Duration", right: "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
+<li><code>(op: "-", left: "Instant", right: "Instant")</code> == ArithmeticResult.Denotes("Duration")</li>
+<li><code>(op: "*", left: "Duration", right: "Integer")</code> == ArithmeticResult.Denotes("Duration")</li>
+<li><code>(op: "*", left: "Integer", right: "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
+<li><code>(op: "&lt;", left: "Instant", right: "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>(op: "&gt;=", left: "Date", right: "Date")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>(op: "&lt;", left: "Date", right: "Time")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "&lt;", left: "CalendarDuration", right: "CalendarDuration")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "+", left: "Duration", right: "Instant")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "+", left: "Instant", right: "Instant")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "-", left: "Duration", right: "Instant")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "*", left: "Duration", right: "Decimal")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "*", left: "Duration", right: "Duration")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "*", left: "Decimal", right: "Duration")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "/", left: "Duration", right: "Integer")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "-", left: "Time", right: "Time")</code> == ArithmeticResult.Refused</li>
 </ul>
 </li>
 </ul>
@@ -3837,10 +3838,10 @@ decision-table encoder cannot read refuses its reachability claims (#751).</p>
 <ul>
 <li><strong>timeline order result</strong> <em>[verified]</em>
 <ul>
-<li><code>("&lt;", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
-<li><code>("&lt;", "Date", "Time")</code> == ArithmeticResult.Refused</li>
-<li><code>("&lt;", "CalendarDuration", "CalendarDuration")</code> == ArithmeticResult.Refused</li>
-<li><code>("%", "Instant", "Instant")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "&lt;", left: "Instant", right: "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>(op: "&lt;", left: "Date", right: "Time")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "&lt;", left: "CalendarDuration", right: "CalendarDuration")</code> == ArithmeticResult.Refused</li>
+<li><code>(op: "%", left: "Instant", right: "Instant")</code> == ArithmeticResult.Refused</li>
 </ul>
 </li>
 </ul>
@@ -4270,6 +4271,7 @@ compile).</p>
 <li><code>(3, "TRULIC3019")</code> == true</li>
 <li><code>(3, "TRULIC3005")</code> == true</li>
 <li><code>(3, "TRULIC3018")</code> == true</li>
+<li><code>(6, "TRULIC6006")</code> == true</li>
 <li><code>(9, "TRULIC9001")</code> == true</li>
 </ul>
 </li>
@@ -4690,10 +4692,10 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 <ul>
 <li><strong>Worst outcome wins</strong> <em>[verified]</em>
 <ul>
-<li><code>(VerificationState.Verified, VerificationState.Failed)</code> == VerificationState.Failed</li>
-<li><code>(VerificationState.Unverified, VerificationState.Refused)</code> == VerificationState.Unverified</li>
-<li><code>(VerificationState.Refused, VerificationState.Verified)</code> == VerificationState.Refused</li>
-<li><code>(VerificationState.Verified, VerificationState.Verified)</code> == VerificationState.Verified</li>
+<li><code>(a: VerificationState.Verified, b: VerificationState.Failed)</code> == VerificationState.Failed</li>
+<li><code>(a: VerificationState.Unverified, b: VerificationState.Refused)</code> == VerificationState.Unverified</li>
+<li><code>(a: VerificationState.Refused, b: VerificationState.Verified)</code> == VerificationState.Refused</li>
+<li><code>(a: VerificationState.Verified, b: VerificationState.Verified)</code> == VerificationState.Verified</li>
 </ul>
 </li>
 </ul>
@@ -4770,20 +4772,20 @@ Extern taint dominates both.</p>
 <ul>
 <li><strong>Diagnostic selection</strong> <em>[verified]</em>
 <ul>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, false, false, false, false, false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, false, false, false, true, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, false, false, false, false, true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, false, false, true, false, true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false, false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, false, false, false, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, false, false, true, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, false, false, false, false, true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, true, false, false, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, false, true, false, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, true)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Verify, VerificationState.Failed, false, false, false, false, false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }</li>
 </ul>
 </li>
 </ul>
@@ -4799,12 +4801,12 @@ member, unknown is refused with the reason recorded.</p>
 <ul>
 <li><strong>Rejection discharge tiers</strong> <em>[verified]</em>
 <ul>
-<li><code>(true, true, Producibility.Producible)</code> == RejectionDischarge.Witnessed</li>
-<li><code>(true, false, Producibility.Dead)</code> == RejectionDischarge.Witnessed</li>
-<li><code>(false, false, Producibility.Dead)</code> == RejectionDischarge.DeadNoSite</li>
-<li><code>(false, true, Producibility.Producible)</code> == RejectionDischarge.SymbolicLive</li>
-<li><code>(false, true, Producibility.Dead)</code> == RejectionDischarge.DeadUnsat</li>
-<li><code>(false, true, Producibility.Unknown)</code> == RejectionDischarge.RefusedUnknown</li>
+<li><code>(hasWitness: true, hasSite: true, prod: Producibility.Producible)</code> == RejectionDischarge.Witnessed</li>
+<li><code>(hasWitness: true, hasSite: false, prod: Producibility.Dead)</code> == RejectionDischarge.Witnessed</li>
+<li><code>(hasWitness: false, hasSite: false, prod: Producibility.Dead)</code> == RejectionDischarge.DeadNoSite</li>
+<li><code>(hasWitness: false, hasSite: true, prod: Producibility.Producible)</code> == RejectionDischarge.SymbolicLive</li>
+<li><code>(hasWitness: false, hasSite: true, prod: Producibility.Dead)</code> == RejectionDischarge.DeadUnsat</li>
+<li><code>(hasWitness: false, hasSite: true, prod: Producibility.Unknown)</code> == RejectionDischarge.RefusedUnknown</li>
 </ul>
 </li>
 </ul>
@@ -4835,14 +4837,14 @@ so it counts only when <code>"sampled"</code> is opted in too.</p>
 <ul>
 <li><strong>Fail-on selection</strong> <em>[verified]</em>
 <ul>
-<li><code>(2, 1, 3, 4, true, true, false, false)</code> == 3</li>
-<li><code>(2, 1, 3, 4, true, true, true, false)</code> == 6</li>
-<li><code>(2, 1, 3, 4, true, true, true, true)</code> == 10</li>
-<li><code>(2, 1, 3, 4, false, false, false, false)</code> == 0</li>
-<li><code>(0, 0, 5, 0, true, true, false, false)</code> == 0</li>
-<li><code>(0, 0, 0, 2, false, false, false, true)</code> == 2</li>
-<li><code>(2, 1, 0, 0, true, false, false, false)</code> == 2</li>
-<li><code>(2, 1, 0, 0, false, true, false, false)</code> == 1</li>
+<li><code>(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 3</li>
+<li><code>(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)</code> == 6</li>
+<li><code>(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true)</code> == 10</li>
+<li><code>(failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 0, unverified: 0, refused: 5, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 2, failOnFailed: false, failOnUnverified: false, failOnRefused: false, failOnSampled: true)</code> == 2</li>
+<li><code>(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)</code> == 2</li>
+<li><code>(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -4855,14 +4857,14 @@ by the <code>verify.failOn</code> policy occurred.</p>
 <ul>
 <li><strong>Exit code decision</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 0, 0, 0, true, true, false, false)</code> == 0</li>
-<li><code>(1, 0, 0, 0, true, true, false, false)</code> == 1</li>
-<li><code>(0, 0, 4, 0, true, true, false, false)</code> == 0</li>
-<li><code>(0, 0, 4, 0, true, true, true, false)</code> == 1</li>
-<li><code>(0, 0, 0, 3, true, true, false, false)</code> == 0</li>
-<li><code>(0, 0, 0, 3, true, true, false, true)</code> == 1</li>
-<li><code>(0, 1, 0, 0, true, false, false, false)</code> == 0</li>
-<li><code>(0, 1, 0, 0, false, true, false, false)</code> == 1</li>
+<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 1, unverified: 0, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
+<li><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 0, unverified: 0, refused: 4, sampled: 0, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false)</code> == 1</li>
+<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 0, unverified: 0, refused: 0, sampled: 3, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: true)</code> == 1</li>
+<li><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)</code> == 0</li>
+<li><code>(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)</code> == 1</li>
 </ul>
 </li>
 </ul>
@@ -4912,38 +4914,38 @@ row, any of them before a dead path, and a dead path before nothing
 <ul>
 <li><strong>Evidence precedence over every combination</strong> <em>[verified]</em>
 <ul>
-<li><code>(true, true, true, true, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, true, true, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, true, false, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, true, false, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, false, true, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, false, true, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, false, false, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, true, false, false, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, true, true, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, true, true, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, true, false, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, true, false, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, false, true, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, false, true, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, false, false, true)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(true, false, false, false, false)</code> == OutcomeEvidence.ByExample</li>
-<li><code>(false, true, true, true, true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, true, true, false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, true, false, true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, true, false, false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, false, true, true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, false, true, false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, false, false, true)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, true, false, false, false)</code> == OutcomeEvidence.ByProofOnly</li>
-<li><code>(false, false, true, true, true)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(false, false, true, true, false)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(false, false, true, false, true)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(false, false, true, false, false)</code> == OutcomeEvidence.SampledOnly</li>
-<li><code>(false, false, false, true, true)</code> == OutcomeEvidence.UnverifiedOnly</li>
-<li><code>(false, false, false, true, false)</code> == OutcomeEvidence.UnverifiedOnly</li>
-<li><code>(false, false, false, false, true)</code> == OutcomeEvidence.Dead</li>
-<li><code>(false, false, false, false, false)</code> == OutcomeEvidence.Unestablished</li>
+<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: true, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByExample</li>
+<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: true, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.ByProofOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: true, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: true)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: true, byUnverified: false, dead: false)</code> == OutcomeEvidence.SampledOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: true)</code> == OutcomeEvidence.UnverifiedOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: true, dead: false)</code> == OutcomeEvidence.UnverifiedOnly</li>
+<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: true)</code> == OutcomeEvidence.Dead</li>
+<li><code>(byRow: false, byProof: false, bySample: false, byUnverified: false, dead: false)</code> == OutcomeEvidence.Unestablished</li>
 </ul>
 </li>
 </ul>
@@ -5124,15 +5126,15 @@ distinguished. The fold's identity is Agrees.</p>
 <ul>
 <li><strong>Signal fold precedence</strong> <em>[verified]</em>
 <ul>
-<li><code>(RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.Agrees)</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
-<li><code>(RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.NoEvidence)</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
-<li><code>(RowSignal.Distinguishes(DistinguishedBy.ByDefect), RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == RowSignal.Distinguishes(DistinguishedBy.ByDefect)</li>
-<li><code>(RowSignal.NoEvidence, RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == RowSignal.Distinguishes(DistinguishedBy.ByDefect)</li>
-<li><code>(RowSignal.NoEvidence, RowSignal.NoEvidence)</code> == RowSignal.NoEvidence</li>
-<li><code>(RowSignal.NoEvidence, RowSignal.Agrees)</code> == RowSignal.NoEvidence</li>
-<li><code>(RowSignal.Agrees, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
-<li><code>(RowSignal.Agrees, RowSignal.NoEvidence)</code> == RowSignal.NoEvidence</li>
-<li><code>(RowSignal.Agrees, RowSignal.Agrees)</code> == RowSignal.Agrees</li>
+<li><code>(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees)</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
+<li><code>(acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence)</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
+<li><code>(acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == RowSignal.Distinguishes(DistinguishedBy.ByDefect)</li>
+<li><code>(acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == RowSignal.Distinguishes(DistinguishedBy.ByDefect)</li>
+<li><code>(acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence)</code> == RowSignal.NoEvidence</li>
+<li><code>(acc: RowSignal.NoEvidence, next: RowSignal.Agrees)</code> == RowSignal.NoEvidence</li>
+<li><code>(acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)</li>
+<li><code>(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)</code> == RowSignal.NoEvidence</li>
+<li><code>(acc: RowSignal.Agrees, next: RowSignal.Agrees)</code> == RowSignal.Agrees</li>
 </ul>
 </li>
 </ul>
@@ -5149,13 +5151,13 @@ Indistinguishable.</p>
 <ul>
 <li><strong>Variant classification</strong> <em>[verified]</em>
 <ul>
-<li><code>(true, false, RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
-<li><code>(true, true, RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
-<li><code>(false, true, RowSignal.Agrees)</code> == MutationOutcome.NoIndependentOracle</li>
-<li><code>(false, false, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)</li>
-<li><code>(false, false, RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)</li>
-<li><code>(false, false, RowSignal.NoEvidence)</code> == MutationOutcome.Unassessed</li>
-<li><code>(false, false, RowSignal.Agrees)</code> == MutationOutcome.Indistinguishable</li>
+<li><code>(analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
+<li><code>(analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)</li>
+<li><code>(analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees)</code> == MutationOutcome.NoIndependentOracle</li>
+<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)</li>
+<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect))</code> == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)</li>
+<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)</code> == MutationOutcome.Unassessed</li>
+<li><code>(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)</code> == MutationOutcome.Indistinguishable</li>
 </ul>
 </li>
 </ul>
@@ -5253,13 +5255,13 @@ reads it, and the build fails on VariantsLost and NothingAssessed.</p>
 <ul>
 <li><strong>Measurement loss</strong> <em>[verified]</em>
 <ul>
-<li><code>(0, 0, 0, 0)</code> == MutationLoss.NothingDerived</li>
-<li><code>(0, 0, 1, 1)</code> == MutationLoss.NoLoss</li>
-<li><code>(1, 0, 0, 1)</code> == MutationLoss.VariantsLost</li>
-<li><code>(0, 1, 0, 1)</code> == MutationLoss.NothingAssessed</li>
-<li><code>(0, 1, 1, 2)</code> == MutationLoss.NoLoss</li>
-<li><code>(1, 1, 0, 2)</code> == MutationLoss.VariantsLost</li>
-<li><code>(0, 0, 0, 1)</code> == MutationLoss.NoLoss</li>
+<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0)</code> == MutationLoss.NothingDerived</li>
+<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1)</code> == MutationLoss.NoLoss</li>
+<li><code>(unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.VariantsLost</li>
+<li><code>(unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1)</code> == MutationLoss.NothingAssessed</li>
+<li><code>(unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2)</code> == MutationLoss.NoLoss</li>
+<li><code>(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)</code> == MutationLoss.VariantsLost</li>
+<li><code>(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)</code> == MutationLoss.NoLoss</li>
 </ul>
 </li>
 </ul>
@@ -5402,6 +5404,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodedListMember</code></strong> — A member only a <code>List</code> carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.</li>
 <li><strong><code>UnencodedMapMember</code></strong> — A member only a <code>Map</code> carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.</li>
 <li><strong><code>UnencodedCollectionMember</code></strong> — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.</li>
+<li><strong><code>UnencodedCapabilityInput</code></strong> — A verify row supplies a capability value that the proof tier does not encode. The tier refuses the whole row instead of dropping that value.</li>
 <li><strong><code>UnencodableTableColumn</code></strong> — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.</li>
 <li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.Length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
 <li><strong><code>NonExactDecimalDivision</code></strong> — <code>/</code> whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).</li>
@@ -5619,6 +5622,7 @@ answer wrong rather than better.</p>
 <li><code>RefusalCause.UnencodedListMember</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodedMapMember</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodedCollectionMember</code> == RefusalOwnership.EncoderOwned</li>
+<li><code>RefusalCause.UnencodedCapabilityInput</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodableTableColumn</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.StringRefinementBeyondEquality</code> == RefusalOwnership.EncoderOwned</li>
 </ul>
@@ -5973,7 +5977,7 @@ Used for message authentication and API key generation.</p>
 <ul>
 <li><strong>RFC 4231 test case 1</strong> <em>[verified]</em>
 <ul>
-<li><code>(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))</code> == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")</li>
+<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")</li>
 </ul>
 </li>
 </ul>
@@ -5988,7 +5992,7 @@ Used for enhanced message authentication.</p>
 <ul>
 <li><strong>RFC 4231 test case 1</strong> <em>[verified]</em>
 <ul>
-<li><code>(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))</code> == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")</li>
+<li><code>(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))</code> == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")</li>
 </ul>
 </li>
 </ul>
@@ -6063,8 +6067,8 @@ must remain verifiable; the floors apply where new hashes are created.</p>
 <ul>
 <li><strong>matching hash accepts, mismatching hash rejects</strong> <em>[verified]</em>
 <ul>
-<li><code>(Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == true</li>
-<li><code>(Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)</code> == false</li>
+<li><code>(storedHash: Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == true</li>
+<li><code>(storedHash: Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)</code> == false</li>
 </ul>
 </li>
 </ul>

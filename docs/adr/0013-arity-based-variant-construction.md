@@ -1,7 +1,7 @@
 ---
 status: accepted (the pattern bullet superseded in part by ADR-0040)
 date: 2026-07-15
-amended: 2026-10-24
+amended: 2026-11-04
 ---
 
 # Variant construction and patterns: named-record required at two or more fields
@@ -11,6 +11,10 @@ amended: 2026-10-24
 > and a payload pattern. A field's pattern no longer always binds: a
 > lowercase name binds and a PascalCase name is a case, so `{ St: Draft }`
 > matches the case `Draft` and `{ St: s }` binds.
+
+> **Amendment 2026-11-04 (#748).** Function verify rows can label parameters
+> with `name: value`. This syntax identifies call inputs; it does not construct
+> a variant. Multi-field variants continue to use the record form below.
 
 A union/error variant with named payload fields could be constructed both
 positionally (`OrderSubmitted(order.Id, order.CustomerId, Moment)`) and as a
@@ -44,5 +48,6 @@ fields-bind-by-colon surface.
 
 - Breaking for multi-field positional sites; `compile fix` migrates them and
   the examples corpus is swept in the same change.
-- C#-style named *arguments* (`TooManyItems(count: x, max: 10)`) are
-  deliberately not introduced — the record form is the one named syntax.
+- Variant construction does not accept C#-style named arguments
+  (`TooManyItems(count: x, max: 10)`). Function verify rows use labelled call
+  inputs, while variants use the record form.

@@ -8,7 +8,7 @@ import Probe.TraitShadowsScalar
 contextual RelayAcrossModules(x: Integer): Decimal
   using [Moment]
   verify "relay across modules" {
-    (Coin.Penny, moment: "2026-02-01T10:00:00Z") == 0.01
+    (Coin.Penny, Moment: "2026-02-01T10:00:00Z") == 0.01
   }
 {
   return x.ViaShadowed();

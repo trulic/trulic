@@ -603,8 +603,10 @@ public class DocsSnippetsCompilationTests
         // 19 -> 18 and 57 -> 56 with #1249: §3.15.2's `Docs.SubjectInAGuard`,
         // the guard written for a member a pattern could not read, is gone
         // now that the pattern reads it.
-        Assert.Equal(18, checkedOnly);
-        Assert.Equal(56, unexecuted.Count);
+        // 18 -> 19 and 56 -> 57 with #748: §6.1's labelled-row example is
+        // checked, while the executable parity tests run the behavior.
+        Assert.Equal(19, checkedOnly);
+        Assert.Equal(57, unexecuted.Count);
     }
 
     /// <summary>

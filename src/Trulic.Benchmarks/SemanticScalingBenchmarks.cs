@@ -127,7 +127,7 @@ public class SemanticScalingBenchmarks
                 || !lines.Where(line => line.StartsWith("verify ", StringComparison.Ordinal))
                     .SequenceEqual(["verify \"add\" {", "verify \"both branches\" {"], StringComparer.Ordinal)
                 || !lines.Where(line => line.StartsWith('('))
-                    .SequenceEqual(["(0) == 1", "(5) == 6", "(3, 1) == 4", "(1, 2) == 2"], StringComparer.Ordinal))
+                    .SequenceEqual(["(0) == 1", "(5) == 6", "(a: 3, b: 1) == 4", "(a: 1, b: 2) == 2"], StringComparer.Ordinal))
                 throw new InvalidOperationException(SourcePopulationFailure);
         }
     }
@@ -266,8 +266,8 @@ public class SemanticScalingBenchmarks
 
         pure Compute{{index}}(a: Integer, b: Integer): Integer
           verify "both branches" {
-            (3, 1) == 4
-            (1, 2) == 2
+            (a: 3, b: 1) == 4
+            (a: 1, b: 2) == 2
           }
         {
           if (a > b) {

@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Verification.Coverage;
 
@@ -94,6 +95,27 @@ internal sealed class CallSiteSecrets
         for (var i = 0; i < decl.Params.Count; i++)
             if (DocRedaction.ShouldRedact(decl.Params[i].Tags, _redacting))
                 positions.Add(i);
+        return positions;
+    }
+
+    /// <summary>The written input positions that the typed row binds to
+    /// redacting parameters.</summary>
+    public HashSet<int> Declared(
+        FunctionDecl? decl, VerifyAssertion row, TypedModule? typed)
+    {
+        if (decl is null || typed is null)
+            return Declared(decl);
+        var names = decl.Params
+            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, _redacting))
+            .Select(parameter => parameter.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var positions = new HashSet<int>();
+        for (var i = 0; i < row.Inputs.Count; i++)
+        {
+            if (typed.RowSlotOf(row.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
+                && names.Contains(slot.Name))
+                positions.Add(i);
+        }
         return positions;
     }
 

@@ -362,8 +362,8 @@
                 {
                   "inputs": [
                     "\"user-1\"",
-                    "moment: \"2026-02-01T10:00:00Z\"",
-                    "causeId: \"10000000-0000-0000-0000-000000000001\""
+                    "Moment: \"2026-02-01T10:00:00Z\"",
+                    "CauseId: \"10000000-0000-0000-0000-000000000001\""
                   ],
                   "inputTypes": [
                     "String",
@@ -3439,7 +3439,7 @@
                 {
                   "inputs": [
                     "Order.Draft",
-                    "moment: \"2026-01-20T12:00:00Z\""
+                    "Moment: \"2026-01-20T12:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -3463,7 +3463,7 @@
                 {
                   "inputs": [
                     "Order.Submitted",
-                    "moment: \"2026-01-20T12:00:00Z\""
+                    "Moment: \"2026-01-20T12:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -3552,9 +3552,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "10",
-                    "100"
+                    "raw: 0",
+                    "lo: 10",
+                    "hi: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3575,9 +3575,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "200",
-                    "0",
-                    "100"
+                    "raw: 200",
+                    "lo: 0",
+                    "hi: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3598,9 +3598,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "50",
-                    "0",
-                    "100"
+                    "raw: 50",
+                    "lo: 0",
+                    "hi: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3621,9 +3621,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0"
+                    "raw: 0",
+                    "lo: 0",
+                    "hi: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3644,9 +3644,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "1",
-                    "1",
-                    "0"
+                    "raw: 1",
+                    "lo: 1",
+                    "hi: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3710,9 +3710,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "10",
-                    "100"
+                    "raw: 0",
+                    "lo: 10",
+                    "hi: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3727,9 +3727,9 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0"
+                    "raw: 0",
+                    "lo: 0",
+                    "hi: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3744,9 +3744,9 @@
                 },
                 {
                   "inputs": [
-                    "1",
-                    "1",
-                    "0"
+                    "raw: 1",
+                    "lo: 1",
+                    "hi: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -3767,9 +3767,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "200",
-                    "0",
-                    "100"
+                    "raw: 200",
+                    "lo: 0",
+                    "hi: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -5306,7 +5306,7 @@
                 {
                   "inputs": [
                     "Order.Draft",
-                    "moment: \"2026-03-02T00:00:00Z\""
+                    "Moment: \"2026-03-02T00:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -5321,7 +5321,7 @@
                 {
                   "inputs": [
                     "Order.Draft",
-                    "moment: \"2026-03-01T00:00:00Z\""
+                    "Moment: \"2026-03-01T00:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -5336,7 +5336,7 @@
                 {
                   "inputs": [
                     "Order.Draft",
-                    "moment: \"2026-02-01T00:00:00Z\""
+                    "Moment: \"2026-02-01T00:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -5351,7 +5351,7 @@
                 {
                   "inputs": [
                     "Order.Draft with { Status: OrderStatus.Paid }",
-                    "moment: \"2026-03-02T00:00:00Z\""
+                    "Moment: \"2026-03-02T00:00:00Z\""
                   ],
                   "inputTypes": [
                     "Order",
@@ -5567,8 +5567,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "1.50",
-                    "2.50"
+                    "a: 1.50",
+                    "b: 2.50"
                   ],
                   "inputTypes": [
                     "Decimal",
@@ -5740,8 +5740,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "100.00",
-                    "0.10"
+                    "amount: 100.00",
+                    "rate: 0.10"
                   ],
                   "inputTypes": [
                     "Decimal",
@@ -6211,9 +6211,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "10",
-                    "100"
+                    "value: 0",
+                    "min: 10",
+                    "max: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -6234,9 +6234,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "200",
-                    "0",
-                    "100"
+                    "value: 200",
+                    "min: 0",
+                    "max: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -6257,9 +6257,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "50",
-                    "0",
-                    "100"
+                    "value: 50",
+                    "min: 0",
+                    "max: 100"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -6280,9 +6280,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0"
+                    "value: 0",
+                    "min: 0",
+                    "max: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -6303,9 +6303,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "1",
-                    "1",
-                    "0"
+                    "value: 1",
+                    "min: 1",
+                    "max: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -6388,7 +6388,7 @@
                 {
                   "inputs": [
                     "\"2026-03-01T00:00:00Z\"",
-                    "moment: \"2026-03-01T00:00:00Z\""
+                    "Moment: \"2026-03-01T00:00:00Z\""
                   ],
                   "inputTypes": [
                     "Instant",
@@ -6588,8 +6588,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.TenUsd"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.TenUsd"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6617,8 +6617,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.FiveEur"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6676,8 +6676,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.UsdRefund",
-                    "MoneyValue.TenUsd"
+                    "a: MoneyValue.UsdRefund",
+                    "b: MoneyValue.TenUsd"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6705,8 +6705,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.FiveEur"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6818,8 +6818,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.UsdRefund",
-                    "MoneyValue.TenUsd"
+                    "a: MoneyValue.UsdRefund",
+                    "b: MoneyValue.TenUsd"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6833,8 +6833,8 @@
                 },
                 {
                   "inputs": [
-                    "MoneyValue { Amount: 0.0, Currency: \"A\" }",
-                    "MoneyValue { Amount: 0.0, Currency: \"A\" }"
+                    "a: MoneyValue { Amount: 0.0, Currency: \"A\" }",
+                    "b: MoneyValue { Amount: 0.0, Currency: \"A\" }"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6854,8 +6854,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.FiveEur"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6913,8 +6913,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.UsdRefund"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.UsdRefund"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6928,8 +6928,8 @@
                 },
                 {
                   "inputs": [
-                    "MoneyValue { Amount: 0.0, Currency: \"A\" }",
-                    "MoneyValue { Amount: 0.0, Currency: \"A\" }"
+                    "a: MoneyValue { Amount: 0.0, Currency: \"A\" }",
+                    "b: MoneyValue { Amount: 0.0, Currency: \"A\" }"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -6949,8 +6949,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
+                    "a: MoneyValue.TenUsd",
+                    "b: MoneyValue.FiveEur"
                   ],
                   "inputTypes": [
                     "MoneyValue",
@@ -7751,8 +7751,8 @@
                 {
                   "inputs": [
                     "0",
-                    "64.0",
-                    "65.0"
+                    "score: 64.0",
+                    "floor: 65.0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -7768,8 +7768,8 @@
                 {
                   "inputs": [
                     "0",
-                    "65.0",
-                    "65.0"
+                    "score: 65.0",
+                    "floor: 65.0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -7785,8 +7785,8 @@
                 {
                   "inputs": [
                     "0",
-                    "66.0",
-                    "65.0"
+                    "score: 66.0",
+                    "floor: 65.0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -7802,8 +7802,8 @@
                 {
                   "inputs": [
                     "1",
-                    "64.0",
-                    "65.0"
+                    "score: 64.0",
+                    "floor: 65.0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8052,8 +8052,8 @@
                 {
                   "inputs": [
                     "true",
-                    "0",
-                    "0"
+                    "mutants: 0",
+                    "scored: 0"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8069,8 +8069,8 @@
                 {
                   "inputs": [
                     "false",
-                    "1",
-                    "0"
+                    "mutants: 1",
+                    "scored: 0"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8086,8 +8086,8 @@
                 {
                   "inputs": [
                     "false",
-                    "2",
-                    "1"
+                    "mutants: 2",
+                    "scored: 1"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8103,8 +8103,8 @@
                 {
                   "inputs": [
                     "true",
-                    "1",
-                    "0"
+                    "mutants: 1",
+                    "scored: 0"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8120,8 +8120,8 @@
                 {
                   "inputs": [
                     "true",
-                    "1",
-                    "1"
+                    "mutants: 1",
+                    "scored: 1"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8248,8 +8248,8 @@
                 {
                   "inputs": [
                     "true",
-                    "1",
-                    "1"
+                    "starts: 1",
+                    "ends: 1"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8265,8 +8265,8 @@
                 {
                   "inputs": [
                     "false",
-                    "1",
-                    "1"
+                    "starts: 1",
+                    "ends: 1"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8282,8 +8282,8 @@
                 {
                   "inputs": [
                     "true",
-                    "2",
-                    "1"
+                    "starts: 2",
+                    "ends: 1"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8299,8 +8299,8 @@
                 {
                   "inputs": [
                     "true",
-                    "1",
-                    "2"
+                    "starts: 1",
+                    "ends: 2"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -8354,10 +8354,10 @@
               "assertions": [
                 {
                   "inputs": [
-                    "20",
-                    "20",
-                    "20",
-                    "true"
+                    "actual: 20",
+                    "expected: 20",
+                    "reports: 20",
+                    "namesMatch: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8373,10 +8373,10 @@
                 },
                 {
                   "inputs": [
-                    "20",
-                    "20",
-                    "20",
-                    "false"
+                    "actual: 20",
+                    "expected: 20",
+                    "reports: 20",
+                    "namesMatch: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8392,10 +8392,10 @@
                 },
                 {
                   "inputs": [
-                    "19",
-                    "20",
-                    "20",
-                    "true"
+                    "actual: 19",
+                    "expected: 20",
+                    "reports: 20",
+                    "namesMatch: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8411,10 +8411,10 @@
                 },
                 {
                   "inputs": [
-                    "21",
-                    "20",
-                    "21",
-                    "true"
+                    "actual: 21",
+                    "expected: 20",
+                    "reports: 21",
+                    "namesMatch: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8430,10 +8430,10 @@
                 },
                 {
                   "inputs": [
-                    "20",
-                    "20",
-                    "21",
-                    "true"
+                    "actual: 20",
+                    "expected: 20",
+                    "reports: 21",
+                    "namesMatch: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8449,10 +8449,10 @@
                 },
                 {
                   "inputs": [
-                    "20",
-                    "20",
-                    "19",
-                    "true"
+                    "actual: 20",
+                    "expected: 20",
+                    "reports: 19",
+                    "namesMatch: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8705,10 +8705,10 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "1",
-                    "0",
-                    "0"
+                    "start: 0",
+                    "end: 1",
+                    "otherStart: 0",
+                    "otherEnd: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8724,10 +8724,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "4",
-                    "3",
-                    "7"
+                    "start: 0",
+                    "end: 4",
+                    "otherStart: 3",
+                    "otherEnd: 7"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8743,10 +8743,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "4",
-                    "4",
-                    "7"
+                    "start: 0",
+                    "end: 4",
+                    "otherStart: 4",
+                    "otherEnd: 7"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8762,10 +8762,10 @@
                 },
                 {
                   "inputs": [
-                    "4",
-                    "7",
-                    "0",
-                    "3"
+                    "start: 4",
+                    "end: 7",
+                    "otherStart: 0",
+                    "otherEnd: 3"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8781,10 +8781,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "7",
-                    "2",
-                    "4"
+                    "start: 0",
+                    "end: 7",
+                    "otherStart: 2",
+                    "otherEnd: 4"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -8831,8 +8831,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "89.0",
-                    "90.0"
+                    "score: 89.0",
+                    "target: 90.0"
                   ],
                   "inputTypes": [
                     "Decimal",
@@ -8846,8 +8846,8 @@
                 },
                 {
                   "inputs": [
-                    "90.0",
-                    "90.0"
+                    "score: 90.0",
+                    "target: 90.0"
                   ],
                   "inputTypes": [
                     "Decimal",
@@ -8861,8 +8861,8 @@
                 },
                 {
                   "inputs": [
-                    "91.0",
-                    "90.0"
+                    "score: 91.0",
+                    "target: 90.0"
                   ],
                   "inputTypes": [
                     "Decimal",
@@ -9219,7 +9219,7 @@
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
       "isExtern": false,
-      "rationale": "The contextual-capability vocabulary: which names a `using [...]` clause\nmay declare, and what Trulic type each one's slot holds. The set is\nCLOSED, so a spelling outside it answers with the empty name — a decline\nthe seam reads as \"no capability\" rather than as a slot named after\nwhatever was written — `using [Seed]` reaches the unknown-capability\ndiagnostic like any other typo (ADR-0017). A verify row labels its\ncapability inputs freely, so a spelling is matched case-insensitively and\nevery consumer reads the DECLARED name back. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
+      "rationale": "The contextual-capability vocabulary: which names a `using [...]` clause\nmay declare, and what Trulic type each one's slot holds. The set is\nCLOSED, so a spelling outside it answers with the empty name — a decline\nthe seam reads as \"no capability\" rather than as a slot named after\nwhatever was written — `using [Seed]` reaches the unknown-capability\ndiagnostic like any other typo (ADR-0017). A verify row labels its\ncapability inputs by their declared spelling. Labels match exactly, so the\nlowercase parameter namespace and PascalCase capability namespace do not\ncollide. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
       "types": [],
@@ -9308,7 +9308,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"Moment\"",
+                    "value": "\"\"",
                     "valueType": "String"
                   }
                 },
@@ -9321,7 +9321,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"Moment\"",
+                    "value": "\"\"",
                     "valueType": "String"
                   }
                 },
@@ -9347,7 +9347,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"CauseId\"",
+                    "value": "\"\"",
                     "valueType": "String"
                   }
                 },
@@ -9373,7 +9373,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"Collation\"",
+                    "value": "\"\"",
                     "valueType": "String"
                   }
                 },
@@ -9453,7 +9453,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"Instant\"",
+                    "value": "\"\"",
                     "valueType": "String"
                   }
                 },
@@ -9926,8 +9926,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "value: \"Integer\"",
+                    "slot: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -9941,8 +9941,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"String\""
+                    "value: \"String\"",
+                    "slot: \"String\""
                   ],
                   "inputTypes": [
                     "String",
@@ -9956,8 +9956,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "value: \"Integer\"",
+                    "slot: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -9971,8 +9971,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Decimal\"",
-                    "\"Integer\""
+                    "value: \"Decimal\"",
+                    "slot: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -9986,8 +9986,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"Integer\""
+                    "value: \"String\"",
+                    "slot: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10001,8 +10001,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"String\""
+                    "value: \"Integer\"",
+                    "slot: \"String\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10016,8 +10016,8 @@
                 },
                 {
                   "inputs": [
-                    "\"LocalDateTime\"",
-                    "\"Instant\""
+                    "value: \"LocalDateTime\"",
+                    "slot: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10031,8 +10031,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"Uuid\""
+                    "value: \"String\"",
+                    "slot: \"Uuid\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10329,8 +10329,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10344,8 +10344,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "left: \"Integer\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10359,8 +10359,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Decimal\"",
-                    "\"Integer\""
+                    "left: \"Decimal\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10374,8 +10374,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"Integer\""
+                    "left: \"String\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10389,8 +10389,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"String\""
+                    "left: \"Integer\"",
+                    "right: \"String\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10404,8 +10404,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"String\""
+                    "left: \"String\"",
+                    "right: \"String\""
                   ],
                   "inputTypes": [
                     "String",
@@ -10531,8 +10531,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "1",
-                    "0"
+                    "ownType: 1",
+                    "converting: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -10546,8 +10546,8 @@
                 },
                 {
                   "inputs": [
-                    "1",
-                    "2"
+                    "ownType: 1",
+                    "converting: 2"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -10561,8 +10561,8 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "1"
+                    "ownType: 0",
+                    "converting: 1"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -10576,8 +10576,8 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "2"
+                    "ownType: 0",
+                    "converting: 2"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -10591,8 +10591,8 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0"
+                    "ownType: 0",
+                    "converting: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -10704,8 +10704,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "false",
-                    "false"
+                    "outsideHostRange: false",
+                    "deadBoundary: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -10719,8 +10719,8 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true"
+                    "outsideHostRange: false",
+                    "deadBoundary: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -10734,8 +10734,8 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false"
+                    "outsideHostRange: true",
+                    "deadBoundary: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -10749,8 +10749,8 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true"
+                    "outsideHostRange: true",
+                    "deadBoundary: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -12056,8 +12056,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"contains\""
+                    "kind: \"String\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12071,8 +12071,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"startsWith\""
+                    "kind: \"String\"",
+                    "member: \"startsWith\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12086,8 +12086,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"endsWith\""
+                    "kind: \"String\"",
+                    "member: \"endsWith\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12101,8 +12101,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"slice\""
+                    "kind: \"String\"",
+                    "member: \"slice\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12116,8 +12116,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"split\""
+                    "kind: \"String\"",
+                    "member: \"split\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12131,8 +12131,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"take\""
+                    "kind: \"String\"",
+                    "member: \"take\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12146,8 +12146,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"drop\""
+                    "kind: \"String\"",
+                    "member: \"drop\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12161,8 +12161,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"toLower\""
+                    "kind: \"String\"",
+                    "member: \"toLower\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12176,8 +12176,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"toUpper\""
+                    "kind: \"String\"",
+                    "member: \"toUpper\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12191,8 +12191,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"add\""
+                    "kind: \"List\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12206,8 +12206,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"contains\""
+                    "kind: \"List\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12221,8 +12221,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"get\""
+                    "kind: \"List\"",
+                    "member: \"get\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12236,8 +12236,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"set\""
+                    "kind: \"List\"",
+                    "member: \"set\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12251,8 +12251,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"take\""
+                    "kind: \"List\"",
+                    "member: \"take\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12266,8 +12266,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"drop\""
+                    "kind: \"List\"",
+                    "member: \"drop\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12281,8 +12281,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"containsKey\""
+                    "kind: \"Map\"",
+                    "member: \"containsKey\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12296,8 +12296,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"get\""
+                    "kind: \"Map\"",
+                    "member: \"get\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12311,8 +12311,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"set\""
+                    "kind: \"Map\"",
+                    "member: \"set\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12326,8 +12326,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"remove\""
+                    "kind: \"Map\"",
+                    "member: \"remove\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12341,8 +12341,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"take\""
+                    "kind: \"Map\"",
+                    "member: \"take\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12356,8 +12356,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"drop\""
+                    "kind: \"Map\"",
+                    "member: \"drop\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12371,8 +12371,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Instant\"",
-                    "\"add\""
+                    "kind: \"Instant\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12386,8 +12386,8 @@
                 },
                 {
                   "inputs": [
-                    "\"LocalDateTime\"",
-                    "\"add\""
+                    "kind: \"LocalDateTime\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12401,8 +12401,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Time\"",
-                    "\"add\""
+                    "kind: \"Time\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12416,8 +12416,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Duration\"",
-                    "\"add\""
+                    "kind: \"Duration\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12431,8 +12431,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"contains\""
+                    "kind: \"Map\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12446,8 +12446,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"map\""
+                    "kind: \"List\"",
+                    "member: \"map\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12461,8 +12461,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Bytes\"",
-                    "\"take\""
+                    "kind: \"Bytes\"",
+                    "member: \"take\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12508,8 +12508,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"contains\""
+                    "kind: \"String\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12523,8 +12523,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"toLower\""
+                    "kind: \"String\"",
+                    "member: \"toLower\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12538,8 +12538,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"toUpper\""
+                    "kind: \"String\"",
+                    "member: \"toUpper\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12553,8 +12553,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"contains\""
+                    "kind: \"List\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12568,8 +12568,8 @@
                 },
                 {
                   "inputs": [
-                    "\"List\"",
-                    "\"get\""
+                    "kind: \"List\"",
+                    "member: \"get\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12583,8 +12583,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"containsKey\""
+                    "kind: \"Map\"",
+                    "member: \"containsKey\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12598,8 +12598,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"get\""
+                    "kind: \"Map\"",
+                    "member: \"get\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12613,8 +12613,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Instant\"",
-                    "\"add\""
+                    "kind: \"Instant\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12628,8 +12628,8 @@
                 },
                 {
                   "inputs": [
-                    "\"LocalDateTime\"",
-                    "\"add\""
+                    "kind: \"LocalDateTime\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12643,8 +12643,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Time\"",
-                    "\"add\""
+                    "kind: \"Time\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12658,8 +12658,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Duration\"",
-                    "\"add\""
+                    "kind: \"Duration\"",
+                    "member: \"add\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12673,8 +12673,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Map\"",
-                    "\"contains\""
+                    "kind: \"Map\"",
+                    "member: \"contains\""
                   ],
                   "inputTypes": [
                     "String",
@@ -12688,8 +12688,8 @@
                 },
                 {
                   "inputs": [
-                    "\"String\"",
-                    "\"get\""
+                    "kind: \"String\"",
+                    "member: \"get\""
                   ],
                   "inputTypes": [
                     "String",
@@ -13264,8 +13264,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13279,8 +13279,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13294,8 +13294,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13309,8 +13309,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13324,8 +13324,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13339,8 +13339,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Bool",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13354,8 +13354,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13369,8 +13369,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13384,8 +13384,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13399,8 +13399,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13414,8 +13414,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13429,8 +13429,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Integral",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13444,8 +13444,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13459,8 +13459,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13474,8 +13474,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13489,8 +13489,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13504,8 +13504,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13519,8 +13519,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Fractional",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13534,8 +13534,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13549,8 +13549,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13564,8 +13564,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13579,8 +13579,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13594,8 +13594,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13609,8 +13609,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Text",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13624,8 +13624,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13639,8 +13639,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13654,8 +13654,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13669,8 +13669,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13684,8 +13684,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13699,8 +13699,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Opaque",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13714,8 +13714,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Bool"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Bool"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13729,8 +13729,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Integral"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Integral"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13744,8 +13744,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Fractional"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Fractional"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13759,8 +13759,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Text"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Text"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13774,8 +13774,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Opaque"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Opaque"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -13789,8 +13789,8 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Unclassified",
-                    "ScalarClass.Unclassified"
+                    "literal: ScalarClass.Unclassified",
+                    "subject: ScalarClass.Unclassified"
                   ],
                   "inputTypes": [
                     "ScalarClass",
@@ -14682,9 +14682,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"/\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \"/\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14699,9 +14699,9 @@
                 },
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \"+\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14716,9 +14716,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \"-\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14733,9 +14733,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \"*\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14750,9 +14750,9 @@
                 },
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Decimal\"",
-                    "\"Integer\""
+                    "op: \"+\"",
+                    "left: \"Decimal\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14767,9 +14767,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "op: \"-\"",
+                    "left: \"Integer\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14784,9 +14784,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "op: \"*\"",
+                    "left: \"Integer\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14801,9 +14801,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "op: \"<\"",
+                    "left: \"Integer\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14818,9 +14818,9 @@
                 },
                 {
                   "inputs": [
-                    "\">=\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \">=\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14835,9 +14835,9 @@
                 },
                 {
                   "inputs": [
-                    "\"%\"",
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "op: \"%\"",
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14884,8 +14884,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Decimal\"",
-                    "\"Integer\""
+                    "left: \"Decimal\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14899,8 +14899,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
+                    "left: \"Integer\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -14914,8 +14914,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Integer\"",
-                    "\"Integer\""
+                    "left: \"Integer\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15231,9 +15231,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Instant\"",
-                    "\"Duration\""
+                    "op: \"+\"",
+                    "left: \"Instant\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15248,9 +15248,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Instant\"",
-                    "\"Duration\""
+                    "op: \"-\"",
+                    "left: \"Instant\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15265,9 +15265,9 @@
                 },
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Duration\"",
-                    "\"Duration\""
+                    "op: \"+\"",
+                    "left: \"Duration\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15282,9 +15282,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Duration\"",
-                    "\"Duration\""
+                    "op: \"-\"",
+                    "left: \"Duration\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15299,9 +15299,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Instant\"",
-                    "\"Instant\""
+                    "op: \"-\"",
+                    "left: \"Instant\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15316,9 +15316,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Duration\"",
-                    "\"Integer\""
+                    "op: \"*\"",
+                    "left: \"Duration\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15333,9 +15333,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Integer\"",
-                    "\"Duration\""
+                    "op: \"*\"",
+                    "left: \"Integer\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15350,9 +15350,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"Instant\"",
-                    "\"Instant\""
+                    "op: \"<\"",
+                    "left: \"Instant\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15367,9 +15367,9 @@
                 },
                 {
                   "inputs": [
-                    "\">=\"",
-                    "\"Date\"",
-                    "\"Date\""
+                    "op: \">=\"",
+                    "left: \"Date\"",
+                    "right: \"Date\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15384,9 +15384,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"Date\"",
-                    "\"Time\""
+                    "op: \"<\"",
+                    "left: \"Date\"",
+                    "right: \"Time\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15401,9 +15401,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"CalendarDuration\"",
-                    "\"CalendarDuration\""
+                    "op: \"<\"",
+                    "left: \"CalendarDuration\"",
+                    "right: \"CalendarDuration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15418,9 +15418,9 @@
                 },
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Duration\"",
-                    "\"Instant\""
+                    "op: \"+\"",
+                    "left: \"Duration\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15435,9 +15435,9 @@
                 },
                 {
                   "inputs": [
-                    "\"+\"",
-                    "\"Instant\"",
-                    "\"Instant\""
+                    "op: \"+\"",
+                    "left: \"Instant\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15452,9 +15452,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Duration\"",
-                    "\"Instant\""
+                    "op: \"-\"",
+                    "left: \"Duration\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15469,9 +15469,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Duration\"",
-                    "\"Decimal\""
+                    "op: \"*\"",
+                    "left: \"Duration\"",
+                    "right: \"Decimal\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15486,9 +15486,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Duration\"",
-                    "\"Duration\""
+                    "op: \"*\"",
+                    "left: \"Duration\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15503,9 +15503,9 @@
                 },
                 {
                   "inputs": [
-                    "\"*\"",
-                    "\"Decimal\"",
-                    "\"Duration\""
+                    "op: \"*\"",
+                    "left: \"Decimal\"",
+                    "right: \"Duration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15520,9 +15520,9 @@
                 },
                 {
                   "inputs": [
-                    "\"/\"",
-                    "\"Duration\"",
-                    "\"Integer\""
+                    "op: \"/\"",
+                    "left: \"Duration\"",
+                    "right: \"Integer\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15537,9 +15537,9 @@
                 },
                 {
                   "inputs": [
-                    "\"-\"",
-                    "\"Time\"",
-                    "\"Time\""
+                    "op: \"-\"",
+                    "left: \"Time\"",
+                    "right: \"Time\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15590,9 +15590,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"Instant\"",
-                    "\"Instant\""
+                    "op: \"<\"",
+                    "left: \"Instant\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15607,9 +15607,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"Date\"",
-                    "\"Time\""
+                    "op: \"<\"",
+                    "left: \"Date\"",
+                    "right: \"Time\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15624,9 +15624,9 @@
                 },
                 {
                   "inputs": [
-                    "\"<\"",
-                    "\"CalendarDuration\"",
-                    "\"CalendarDuration\""
+                    "op: \"<\"",
+                    "left: \"CalendarDuration\"",
+                    "right: \"CalendarDuration\""
                   ],
                   "inputTypes": [
                     "String",
@@ -15641,9 +15641,9 @@
                 },
                 {
                   "inputs": [
-                    "\"%\"",
-                    "\"Instant\"",
-                    "\"Instant\""
+                    "op: \"%\"",
+                    "left: \"Instant\"",
+                    "right: \"Instant\""
                   ],
                   "inputTypes": [
                     "String",
@@ -17859,6 +17859,21 @@
                 },
                 {
                   "inputs": [
+                    "6",
+                    "\"TRULIC6006\""
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
                     "9",
                     "\"TRULIC9001\""
                   ],
@@ -19663,8 +19678,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "VerificationState.Verified",
-                    "VerificationState.Failed"
+                    "a: VerificationState.Verified",
+                    "b: VerificationState.Failed"
                   ],
                   "inputTypes": [
                     "VerificationState",
@@ -19678,8 +19693,8 @@
                 },
                 {
                   "inputs": [
-                    "VerificationState.Unverified",
-                    "VerificationState.Refused"
+                    "a: VerificationState.Unverified",
+                    "b: VerificationState.Refused"
                   ],
                   "inputTypes": [
                     "VerificationState",
@@ -19693,8 +19708,8 @@
                 },
                 {
                   "inputs": [
-                    "VerificationState.Refused",
-                    "VerificationState.Verified"
+                    "a: VerificationState.Refused",
+                    "b: VerificationState.Verified"
                   ],
                   "inputTypes": [
                     "VerificationState",
@@ -19708,8 +19723,8 @@
                 },
                 {
                   "inputs": [
-                    "VerificationState.Verified",
-                    "VerificationState.Verified"
+                    "a: VerificationState.Verified",
+                    "b: VerificationState.Verified"
                   ],
                   "inputTypes": [
                     "VerificationState",
@@ -20030,11 +20045,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Verified",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20055,11 +20070,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Verified",
-                    "false",
-                    "false",
-                    "false",
-                    "true",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: true",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20080,11 +20095,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Verified",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: true"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20105,11 +20120,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Verified",
-                    "false",
-                    "false",
-                    "true",
-                    "false",
-                    "true"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: true",
+                    "assumptionEvidence: false",
+                    "sampled: true"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20130,11 +20145,11 @@
                   "inputs": [
                     "ClaimKind.ModuleVc",
                     "VerificationState.Failed",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20155,11 +20170,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Refused",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20180,11 +20195,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Refused",
-                    "false",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: true",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20205,11 +20220,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Refused",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: true"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20230,11 +20245,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Unverified",
-                    "true",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: true",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20255,11 +20270,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Unverified",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20280,11 +20295,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Unverified",
-                    "false",
-                    "true",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: true",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20305,11 +20320,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Failed",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20330,11 +20345,11 @@
                   "inputs": [
                     "ClaimKind.Forall",
                     "VerificationState.Failed",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: true"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20355,11 +20370,11 @@
                   "inputs": [
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "externTaint: false",
+                    "transient: false",
+                    "defectReachable: false",
+                    "assumptionEvidence: false",
+                    "sampled: false"
                   ],
                   "inputTypes": [
                     "ClaimKind",
@@ -20414,9 +20429,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "Producibility.Producible"
+                    "hasWitness: true",
+                    "hasSite: true",
+                    "prod: Producibility.Producible"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20431,9 +20446,9 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "Producibility.Dead"
+                    "hasWitness: true",
+                    "hasSite: false",
+                    "prod: Producibility.Dead"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20448,9 +20463,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "Producibility.Dead"
+                    "hasWitness: false",
+                    "hasSite: false",
+                    "prod: Producibility.Dead"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20465,9 +20480,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "Producibility.Producible"
+                    "hasWitness: false",
+                    "hasSite: true",
+                    "prod: Producibility.Producible"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20482,9 +20497,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "Producibility.Dead"
+                    "hasWitness: false",
+                    "hasSite: true",
+                    "prod: Producibility.Dead"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20499,9 +20514,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "Producibility.Unknown"
+                    "hasWitness: false",
+                    "hasSite: true",
+                    "prod: Producibility.Unknown"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -20665,14 +20680,14 @@
               "assertions": [
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "3",
-                    "4",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 3",
+                    "sampled: 4",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20692,14 +20707,14 @@
                 },
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "3",
-                    "4",
-                    "true",
-                    "true",
-                    "true",
-                    "false"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 3",
+                    "sampled: 4",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: true",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20719,14 +20734,14 @@
                 },
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "3",
-                    "4",
-                    "true",
-                    "true",
-                    "true",
-                    "true"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 3",
+                    "sampled: 4",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: true",
+                    "failOnSampled: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20746,14 +20761,14 @@
                 },
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "3",
-                    "4",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 3",
+                    "sampled: 4",
+                    "failOnFailed: false",
+                    "failOnUnverified: false",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20773,14 +20788,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "5",
-                    "0",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 5",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20800,14 +20815,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "2",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 0",
+                    "sampled: 2",
+                    "failOnFailed: false",
+                    "failOnUnverified: false",
+                    "failOnRefused: false",
+                    "failOnSampled: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20827,14 +20842,14 @@
                 },
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "0",
-                    "0",
-                    "true",
-                    "false",
-                    "false",
-                    "false"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: false",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20854,14 +20869,14 @@
                 },
                 {
                   "inputs": [
-                    "2",
-                    "1",
-                    "0",
-                    "0",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 2",
+                    "unverified: 1",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: false",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20937,14 +20952,14 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "0",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20964,14 +20979,14 @@
                 },
                 {
                   "inputs": [
-                    "1",
-                    "0",
-                    "0",
-                    "0",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 1",
+                    "unverified: 0",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -20991,14 +21006,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "4",
-                    "0",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 4",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21018,14 +21033,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "4",
-                    "0",
-                    "true",
-                    "true",
-                    "true",
-                    "false"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 4",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: true",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21045,14 +21060,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "3",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 0",
+                    "sampled: 3",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21072,14 +21087,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "3",
-                    "true",
-                    "true",
-                    "false",
-                    "true"
+                    "failed: 0",
+                    "unverified: 0",
+                    "refused: 0",
+                    "sampled: 3",
+                    "failOnFailed: true",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: true"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21099,14 +21114,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "1",
-                    "0",
-                    "0",
-                    "true",
-                    "false",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 1",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: true",
+                    "failOnUnverified: false",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21126,14 +21141,14 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "1",
-                    "0",
-                    "0",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
+                    "failed: 0",
+                    "unverified: 1",
+                    "refused: 0",
+                    "sampled: 0",
+                    "failOnFailed: false",
+                    "failOnUnverified: true",
+                    "failOnRefused: false",
+                    "failOnSampled: false"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21278,11 +21293,11 @@
               "assertions": [
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "true",
-                    "true",
-                    "true"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21299,11 +21314,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "true",
-                    "true",
-                    "false"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21320,11 +21335,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "true",
-                    "false",
-                    "true"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21341,11 +21356,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21362,11 +21377,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "false",
-                    "true",
-                    "true"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21383,11 +21398,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "false",
-                    "true",
-                    "false"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21404,11 +21419,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "false",
-                    "false",
-                    "true"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21425,11 +21440,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "false",
-                    "false",
-                    "false"
+                    "byRow: true",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21446,11 +21461,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "true",
-                    "true",
-                    "true"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21467,11 +21482,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "true",
-                    "true",
-                    "false"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21488,11 +21503,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "true",
-                    "false",
-                    "true"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21509,11 +21524,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21530,11 +21545,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "false",
-                    "true",
-                    "true"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21551,11 +21566,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "false",
-                    "true",
-                    "false"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21572,11 +21587,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21593,11 +21608,11 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "byRow: true",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21614,11 +21629,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "true",
-                    "true",
-                    "true"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21635,11 +21650,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "true",
-                    "true",
-                    "false"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21656,11 +21671,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "true",
-                    "false",
-                    "true"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21677,11 +21692,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "true",
-                    "false",
-                    "false"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21698,11 +21713,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "false",
-                    "true",
-                    "true"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21719,11 +21734,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "false",
-                    "true",
-                    "false"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21740,11 +21755,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "false",
-                    "false",
-                    "true"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21761,11 +21776,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "false",
-                    "false",
-                    "false"
+                    "byRow: false",
+                    "byProof: true",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21782,11 +21797,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "true",
-                    "true",
-                    "true"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21803,11 +21818,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "true",
-                    "true",
-                    "false"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21824,11 +21839,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "true",
-                    "false",
-                    "true"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21845,11 +21860,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: true",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21866,11 +21881,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "false",
-                    "true",
-                    "true"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21887,11 +21902,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "false",
-                    "true",
-                    "false"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: true",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21908,11 +21923,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: true"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -21929,11 +21944,11 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "false"
+                    "byRow: false",
+                    "byProof: false",
+                    "bySample: false",
+                    "byUnverified: false",
+                    "dead: false"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -22751,8 +22766,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
-                    "RowSignal.Agrees"
+                    "acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
+                    "next: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22766,8 +22781,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
-                    "RowSignal.NoEvidence"
+                    "acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
+                    "next: RowSignal.NoEvidence"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22781,8 +22796,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)",
-                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                    "acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect)",
+                    "next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22796,8 +22811,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.NoEvidence",
-                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                    "acc: RowSignal.NoEvidence",
+                    "next: RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22811,8 +22826,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.NoEvidence",
-                    "RowSignal.NoEvidence"
+                    "acc: RowSignal.NoEvidence",
+                    "next: RowSignal.NoEvidence"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22826,8 +22841,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.NoEvidence",
-                    "RowSignal.Agrees"
+                    "acc: RowSignal.NoEvidence",
+                    "next: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22841,8 +22856,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.Agrees",
-                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                    "acc: RowSignal.Agrees",
+                    "next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22856,8 +22871,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.Agrees",
-                    "RowSignal.NoEvidence"
+                    "acc: RowSignal.Agrees",
+                    "next: RowSignal.NoEvidence"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22871,8 +22886,8 @@
                 },
                 {
                   "inputs": [
-                    "RowSignal.Agrees",
-                    "RowSignal.Agrees"
+                    "acc: RowSignal.Agrees",
+                    "next: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "RowSignal",
@@ -22922,9 +22937,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "true",
-                    "false",
-                    "RowSignal.Agrees"
+                    "analysisRejected: true",
+                    "oracleEmpty: false",
+                    "folded: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -22939,9 +22954,9 @@
                 },
                 {
                   "inputs": [
-                    "true",
-                    "true",
-                    "RowSignal.Agrees"
+                    "analysisRejected: true",
+                    "oracleEmpty: true",
+                    "folded: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -22956,9 +22971,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "RowSignal.Agrees"
+                    "analysisRejected: false",
+                    "oracleEmpty: true",
+                    "folded: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -22973,9 +22988,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                    "analysisRejected: false",
+                    "oracleEmpty: false",
+                    "folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -22990,9 +23005,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                    "analysisRejected: false",
+                    "oracleEmpty: false",
+                    "folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -23007,9 +23022,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "RowSignal.NoEvidence"
+                    "analysisRejected: false",
+                    "oracleEmpty: false",
+                    "folded: RowSignal.NoEvidence"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -23024,9 +23039,9 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "false",
-                    "RowSignal.Agrees"
+                    "analysisRejected: false",
+                    "oracleEmpty: false",
+                    "folded: RowSignal.Agrees"
                   ],
                   "inputTypes": [
                     "Boolean",
@@ -23455,10 +23470,10 @@
               "assertions": [
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "0"
+                    "unassessed: 0",
+                    "noIndependentOracle: 0",
+                    "denominator: 0",
+                    "derived: 0"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23474,10 +23489,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "1",
-                    "1"
+                    "unassessed: 0",
+                    "noIndependentOracle: 0",
+                    "denominator: 1",
+                    "derived: 1"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23493,10 +23508,10 @@
                 },
                 {
                   "inputs": [
-                    "1",
-                    "0",
-                    "0",
-                    "1"
+                    "unassessed: 1",
+                    "noIndependentOracle: 0",
+                    "denominator: 0",
+                    "derived: 1"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23512,10 +23527,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "1",
-                    "0",
-                    "1"
+                    "unassessed: 0",
+                    "noIndependentOracle: 1",
+                    "denominator: 0",
+                    "derived: 1"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23531,10 +23546,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "1",
-                    "1",
-                    "2"
+                    "unassessed: 0",
+                    "noIndependentOracle: 1",
+                    "denominator: 1",
+                    "derived: 2"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23550,10 +23565,10 @@
                 },
                 {
                   "inputs": [
-                    "1",
-                    "1",
-                    "0",
-                    "2"
+                    "unassessed: 1",
+                    "noIndependentOracle: 1",
+                    "denominator: 0",
+                    "derived: 2"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -23569,10 +23584,10 @@
                 },
                 {
                   "inputs": [
-                    "0",
-                    "0",
-                    "0",
-                    "1"
+                    "unassessed: 0",
+                    "noIndependentOracle: 0",
+                    "denominator: 0",
+                    "derived: 1"
                   ],
                   "inputTypes": [
                     "Integer",
@@ -24082,6 +24097,10 @@
               "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
             },
             {
+              "name": "UnencodedCapabilityInput",
+              "docs": "A verify row supplies a capability value that the proof tier does not\nencode. The tier refuses the whole row instead of dropping that value."
+            },
+            {
               "name": "UnencodableTableColumn",
               "docs": "A decision-table column whose declared type reaches no encodable sort — a\nunion, an enum, a date. A datatype sort for the column closes it."
             },
@@ -24146,6 +24165,11 @@
               "name": "UnencodedCollectionMember",
               "kind": "inline",
               "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
+            },
+            {
+              "name": "UnencodedCapabilityInput",
+              "kind": "inline",
+              "docs": "A verify row supplies a capability value that the proof tier does not\nencode. The tier refuses the whole row instead of dropping that value."
             },
             {
               "name": "UnencodableTableColumn",
@@ -25306,6 +25330,19 @@
                 },
                 {
                   "inputs": [
+                    "RefusalCause.UnencodedCapabilityInput"
+                  ],
+                  "inputTypes": [
+                    "RefusalCause"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned",
+                    "valueType": "RefusalOwnership"
+                  }
+                },
+                {
+                  "inputs": [
                     "RefusalCause.UnencodableTableColumn"
                   ],
                   "inputTypes": [
@@ -26417,8 +26454,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Bytes.FromHex(\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\")",
-                    "Bytes.FromString(\"Hi There\")"
+                    "key: Bytes.FromHex(\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\")",
+                    "data: Bytes.FromString(\"Hi There\")"
                   ],
                   "inputTypes": [
                     "Bytes",
@@ -26462,8 +26499,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Bytes.FromHex(\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\")",
-                    "Bytes.FromString(\"Hi There\")"
+                    "key: Bytes.FromHex(\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\")",
+                    "data: Bytes.FromString(\"Hi There\")"
                   ],
                   "inputTypes": [
                     "Bytes",
@@ -26783,11 +26820,11 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Bytes.FromHex(\"0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547\")",
-                    "\"password\"",
-                    "Bytes.FromString(\"saltsalt\")",
-                    "100000",
-                    "HashAlgorithm.SHA256"
+                    "storedHash: Bytes.FromHex(\"0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547\")",
+                    "password: \"password\"",
+                    "salt: Bytes.FromString(\"saltsalt\")",
+                    "iterations: 100000",
+                    "hashAlgorithm: HashAlgorithm.SHA256"
                   ],
                   "inputTypes": [
                     "Bytes",
@@ -26804,11 +26841,11 @@
                 },
                 {
                   "inputs": [
-                    "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")",
-                    "\"password\"",
-                    "Bytes.FromString(\"saltsalt\")",
-                    "100000",
-                    "HashAlgorithm.SHA256"
+                    "storedHash: Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")",
+                    "password: \"password\"",
+                    "salt: Bytes.FromString(\"saltsalt\")",
+                    "iterations: 100000",
+                    "hashAlgorithm: HashAlgorithm.SHA256"
                   ],
                   "inputTypes": [
                     "Bytes",

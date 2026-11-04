@@ -85,6 +85,7 @@ that kind rather than that the census cannot see it.
 - **`UnencodedListMember`** — A member only a `List` carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.
 - **`UnencodedMapMember`** — A member only a `Map` carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.
 - **`UnencodedCollectionMember`** — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.
+- **`UnencodedCapabilityInput`** — A verify row supplies a capability value that the proof tier does not encode. The tier refuses the whole row instead of dropping that value.
 - **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.Length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
 - **`NonExactDecimalDivision`** — `/` whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
@@ -272,6 +273,7 @@ answer wrong rather than better.
   - `RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
   - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
 - **The language intends an answer a wider encoder would make wrong** _[verified]_

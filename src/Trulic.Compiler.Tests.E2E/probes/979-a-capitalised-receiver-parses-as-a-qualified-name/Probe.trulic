@@ -19,7 +19,7 @@ shape Config {
 }
 
 contextual Read(settings: Config): Boolean using [Moment]
-  verify "reads" { (Config.One, moment: "2026-01-01T00:00:00Z") == true }
+  verify "reads" { (Config.One, Moment: "2026-01-01T00:00:00Z") == true }
 {
   return settings.N > 0;
 }

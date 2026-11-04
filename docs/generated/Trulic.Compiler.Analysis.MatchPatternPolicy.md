@@ -149,42 +149,42 @@ second answer, rather than per-width classes squaring this table.
 **Verified behaviors:**
 
 - **Literal pattern fit, all 36 pairs** _[verified]_
-  - `(ScalarClass.Bool, ScalarClass.Bool)` == LiteralPatternFit.Compatible
-  - `(ScalarClass.Bool, ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Bool, ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Bool, ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Bool, ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Bool, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Integral, ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Integral, ScalarClass.Integral)` == LiteralPatternFit.Compatible
-  - `(ScalarClass.Integral, ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - `(ScalarClass.Integral, ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Integral, ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Integral, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Fractional, ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Fractional, ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Fractional, ScalarClass.Fractional)` == LiteralPatternFit.Compatible
-  - `(ScalarClass.Fractional, ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Fractional, ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Fractional, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Text, ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Text, ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Text, ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Text, ScalarClass.Text)` == LiteralPatternFit.Compatible
-  - `(ScalarClass.Text, ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Text, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Opaque, ScalarClass.Bool)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Opaque, ScalarClass.Integral)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Opaque, ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Opaque, ScalarClass.Text)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Opaque, ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
-  - `(ScalarClass.Opaque, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Bool)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Integral)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Fractional)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Text)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
-  - `(ScalarClass.Unclassified, ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Bool)` == LiteralPatternFit.Compatible
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Bool, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Integral)` == LiteralPatternFit.Compatible
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Integral, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Fractional)` == LiteralPatternFit.Compatible
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Fractional, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Text)` == LiteralPatternFit.Compatible
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Text, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Bool)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Integral)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Fractional)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Text)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Opaque)` == LiteralPatternFit.Incompatible
+  - `(literal: ScalarClass.Opaque, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Bool)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Integral)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Fractional)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Text)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Opaque)` == LiteralPatternFit.Undetermined
+  - `(literal: ScalarClass.Unclassified, subject: ScalarClass.Unclassified)` == LiteralPatternFit.Undetermined
 
 ### `pure ClosableByWildcard(subject: ScalarClass): Boolean`
 

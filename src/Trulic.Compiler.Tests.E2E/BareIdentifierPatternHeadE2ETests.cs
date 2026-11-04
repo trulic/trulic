@@ -284,7 +284,7 @@ public class BareIdentifierPatternHeadE2ETests
     public void LegalArm_IsSilent_AndSelectsTheArm(LegalHead head, PatternSite site)
     {
         var family = Legal(head);
-        var app = App(family, family.Arms, site, extraParam: "k: Integer", rowsSuffix: ", 1");
+        var app = App(family, family.Arms, site, extraParam: "k: Integer", rowsSuffix: ", k: 1");
         var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
 
         var diagnostics = Analyze(sources);
@@ -309,7 +309,7 @@ public class BareIdentifierPatternHeadE2ETests
         var family = NoVariants(type);
         var name = binding == BindingName.Fresh ? "m" : "k";
         var app = App(family, [$"{name} => 1"], site,
-            extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 1, expectMiss: 1);
+            extraParam: "k: Integer", rowsSuffix: ", k: 1", expectHit: 1, expectMiss: 1);
         var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
 
         var diagnostics = Analyze(sources);
@@ -333,7 +333,7 @@ public class BareIdentifierPatternHeadE2ETests
         var name = bare == CaseName.Fresh ? "Nope" : "Ping";
         var decls = family.Decls + "\n\nunion Signal {\n  Ping\n  Pong\n}";
         var app = App(family with { Decls = decls }, [$"{name} => 1", "_ => 0"], site,
-            extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 0, expectMiss: 0);
+            extraParam: "k: Integer", rowsSuffix: ", k: 1", expectHit: 0, expectMiss: 0);
         var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
 
         AssertSoleRefusal(Analyze(sources), app, name,
@@ -356,7 +356,7 @@ public class BareIdentifierPatternHeadE2ETests
     {
         var family = NoVariants(type);
         var app = App(family, [$"{name} => 1", "_ => 0"], site,
-            extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 0, expectMiss: 0);
+            extraParam: "k: Integer", rowsSuffix: ", k: 1", expectHit: 0, expectMiss: 0);
         var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
 
         var diagnostics = Analyze(sources);
@@ -538,8 +538,8 @@ public class BareIdentifierPatternHeadE2ETests
 
             pure Classify(s: {{family.Type}}, {{extraParam}}): Integer
               verify "rows" {
-                (Make(4){{rowsSuffix}}) == {{expectHit ?? family.Hit}}
-                (Make(0){{rowsSuffix}}) == {{expectMiss ?? family.Miss}}
+                (s: Make(4){{rowsSuffix}}) == {{expectHit ?? family.Hit}}
+                (s: Make(0){{rowsSuffix}}) == {{expectMiss ?? family.Miss}}
               }
             {
               {{body}}

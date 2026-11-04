@@ -140,11 +140,11 @@ contextual Submit(order: Order): Order
   rejects OrderError
   using [Moment, CauseId]
   verify "emits on submit" {
-    (Order.Draft, moment: "2026-01-20T12:00:00Z") == Order.Draft emits [
+    (Order.Draft, Moment: "2026-01-20T12:00:00Z") == Order.Draft emits [
       OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111" },
     ]
-    (Order.Draft, moment: "t") == Order.Draft emits [OrderEvent.Pinged { At: "x" }]
-    (Order.Draft, moment: "u") == Order.Draft emits []
+    (Order.Draft, Moment: "t") == Order.Draft emits [OrderEvent.Pinged { At: "x" }]
+    (Order.Draft, Moment: "u") == Order.Draft emits []
   }
 {
   emit OrderEvent.OrderSubmitted { OrderId: order.Id };
