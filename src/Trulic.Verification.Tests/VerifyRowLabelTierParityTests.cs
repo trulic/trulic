@@ -197,6 +197,67 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
         });
     }
 
+    [Fact]
+    public void CapabilityBearingClaims_AreRefusedInsteadOfDiscardingSafeOverflowOrFailingInputs()
+    {
+        var run = Run("""
+            module Probe.CapabilityInputObligations
+
+            contextual Identity(n: Integer): Integer using [Moment]
+              verify "concrete" {
+                (n: 0, Moment: "2026-01-01T00:00:00Z") == 0
+              }
+              verify "safe positional" forall (n: Integer, at: Instant, delta: Duration) {
+                (n, at) == n
+              }
+              verify "safe labelled" forall (n: Integer, at: Instant, delta: Duration) {
+                (n: n, Moment: at) == n
+              }
+              verify "safe reordered" forall (n: Integer, at: Instant, delta: Duration) {
+                (Moment: at, n: n) == n
+              }
+              verify "overflow positional" forall (n: Integer, at: Instant, delta: Duration) {
+                (n, at + delta) == n
+              }
+              verify "overflow labelled" forall (n: Integer, at: Instant, delta: Duration) {
+                (n: n, Moment: at + delta) == n
+              }
+              verify "overflow reordered" forall (n: Integer, at: Instant, delta: Duration) {
+                (Moment: at + delta, n: n) == n
+              }
+              verify "failing positional" forall (n: Integer, at: Instant, delta: Duration) {
+                (n, at) == n + 1
+              }
+              verify "failing labelled" forall (n: Integer, at: Instant, delta: Duration) {
+                (n: n, Moment: at) == n + 1
+              }
+              verify "failing reordered" forall (n: Integer, at: Instant, delta: Duration) {
+                (Moment: at, n: n) == n + 1
+              }
+            { return n; }
+            """);
+
+        Assert.DoesNotContain(run.Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var subject = run.Results.Where(result =>
+            result.TargetFunction == "Probe.CapabilityInputObligations.Identity").ToList();
+        Assert.Equal(10, subject.Count);
+        Assert.Equal(1, subject.Count(result => result.State == VerificationState.Verified));
+        var claims = subject.Where(result =>
+            result.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(9, claims.Count);
+        Assert.Equal(9, claims.Count(result => result.State == VerificationState.Refused));
+        Assert.All(claims, result =>
+        {
+            Assert.Null(result.Tier);
+            Assert.Equal(0, result.SampledCases);
+            Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+            Assert.Null(result.ProofEvidence);
+            Assert.Contains("capability-bearing verify rows are not encoded", result.Message,
+                StringComparison.Ordinal);
+        });
+    }
+
     private VerifyRun Run(string source, bool collectProofEvidence = false)
     {
         var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".trulic");

@@ -1754,7 +1754,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                         var edits = VerifyRowLabelFixPlan.Suffix(row, first, analysis.Typed)
                             .Select(edit => new TextEdit
                             {
-                                Range = At(edit.Input.Location),
+                                Range = At(edit.Location),
                                 NewText = edit.Label + ": ",
                             }).ToList();
                         if (edits.Count == 0)

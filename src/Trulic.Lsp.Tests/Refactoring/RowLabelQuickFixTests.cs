@@ -63,6 +63,37 @@ public class RowLabelQuickFixTests
     }
 
     [Fact]
+    public async Task AdvisoryFix_LabelsBeforeNestedMultilineGrouping_AndPreservesComments()
+    {
+        const string source = """
+            module Test.GroupedLabels
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (((1 + /* keep this comment */ 2)), ((3))) == 6
+              }
+            { return left + right; }
+            """;
+        const string expected = """
+            module Test.GroupedLabels
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (left: ((1 + /* keep this comment */ 2)), right: ((3))) == 6
+              }
+            { return left + right; }
+            """;
+
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+
+        Assert.Equal(expected, fixedSource);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, fixedSource);
+        Assert.DoesNotContain(workspace.GetDiagnostics(Uri), diagnostic =>
+            diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public async Task CapabilityFix_UsesExactDeclaredSpelling()
     {
         const string source = """

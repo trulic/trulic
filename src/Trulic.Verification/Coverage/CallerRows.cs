@@ -183,7 +183,11 @@ public static class CallerRows
             : at.Row with
             {
                 Inputs = [.. at.Row.Inputs.Select((input, i) =>
-                    secret.Contains(i) ? new IdentifierExpr(DocRedaction.Placeholder, input.Location) : input)],
+                    secret.Contains(i)
+                        ? input is FieldAssignment named
+                            ? named with { Value = new IdentifierExpr(DocRedaction.Placeholder, named.Value.Location) }
+                            : new IdentifierExpr(DocRedaction.Placeholder, input.Location)
+                        : input)],
             };
         return Formatter.FormatVerifyRow(secrets.TaggedFields.Redact(assertion), at.Function);
     }

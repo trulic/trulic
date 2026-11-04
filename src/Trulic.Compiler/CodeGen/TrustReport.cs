@@ -68,12 +68,15 @@ public static class TrustReport
     /// </summary>
     public static IReadOnlyList<TrustEntry> For(
         ModuleDecl module,
+        IReadOnlyList<ModuleDecl> visibleModules,
         ExternTaintAnalyzer externTaint,
         IReadOnlyList<ModuleTrustEntry>? buildEntries)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
+        if (visibleModules is null) throw new ArgumentNullException(nameof(visibleModules));
         if (externTaint is null) throw new ArgumentNullException(nameof(externTaint));
 
+        var typed = ModuleAnalysis.Build(module, visibleModules).Typed;
         var entries = new List<TrustEntry>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
@@ -81,7 +84,7 @@ public static class TrustReport
             foreach (var reached in externTaint.ReachedExterns(fqn))
                 entries.Add(new TrustEntry(TrustKind.ExternReached, function.Name, reached, externTaint.JustificationOf(reached)));
             if (function.Kind == FunctionKind.Contextual)
-                entries.AddRange(ContextualDefaults(function));
+                entries.AddRange(ContextualDefaults(function, typed));
         }
         if (buildEntries is not null)
             entries.AddRange(buildEntries.Where(e => e.Module == module.Name).Select(e => e.Entry));
@@ -104,22 +107,18 @@ public static class TrustReport
     /// row leaves a declared capability to the canonical default the run
     /// context supplies (ADR-0002), naming those capabilities.
     /// </summary>
-    private static IEnumerable<TrustEntry> ContextualDefaults(FunctionDecl function)
+    private static IEnumerable<TrustEntry> ContextualDefaults(FunctionDecl function, TypedModule typed)
     {
         foreach (var block in function.VerifyBlocks)
         {
             var defaulted = new SortedSet<string>(StringComparer.Ordinal);
             foreach (var assertion in block.Assertions)
             {
-                var provided = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var position = 0;
-                foreach (var input in assertion.Inputs)
-                {
-                    if (input is FieldAssignment named)
-                        provided.Add(named.Path[0]);
-                    else if (Typer.PositionalRowSlot(function, position++) is { Kind: RowSlotKind.Capability } slot)
-                        provided.Add(slot.Name);
-                }
+                var provided = new HashSet<string>(
+                    typed.RowSlotsOf(assertion)
+                        .Where(slot => slot.Kind == RowSlotKind.Capability)
+                        .Select(slot => slot.Name),
+                    StringComparer.Ordinal);
                 foreach (var capability in function.Capabilities)
                 {
                     if (!provided.Contains(capability) && ManifestEmitter.CapabilityContextAccess(capability) is not null)

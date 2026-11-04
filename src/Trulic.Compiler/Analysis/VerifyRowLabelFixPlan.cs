@@ -10,7 +10,10 @@ namespace Trulic.Compiler.Analysis;
 /// parameter-or-capability identity for each written input.</summary>
 internal static class VerifyRowLabelFixPlan
 {
-    internal sealed record Edit(AstNode Input, string Label);
+    internal sealed record Edit(AstNode Input, string Label)
+    {
+        internal SourceLocation Location => Input.WrittenLocation ?? Input.Location;
+    }
 
     internal static IReadOnlyList<Edit> Suffix(
         VerifyAssertion row, AstNode first, TypedModule typed)

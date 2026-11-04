@@ -446,7 +446,7 @@ public static class DocumentationMarkdownEmitter
             WriteDeclarations(DeclarationHeadings.PrivateOnes);
         }
 
-        WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
+        WriteTrustSection(sb, TrustReport.For(module, visibleModules, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
 
         return sb.ToString();
     }

@@ -24097,6 +24097,10 @@
               "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
             },
             {
+              "name": "UnencodedCapabilityInput",
+              "docs": "A verify row supplies a capability value that the proof tier does not\nencode. The tier refuses the whole row instead of dropping that value."
+            },
+            {
               "name": "UnencodableTableColumn",
               "docs": "A decision-table column whose declared type reaches no encodable sort — a\nunion, an enum, a date. A datatype sort for the column closes it."
             },
@@ -24161,6 +24165,11 @@
               "name": "UnencodedCollectionMember",
               "kind": "inline",
               "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
+            },
+            {
+              "name": "UnencodedCapabilityInput",
+              "kind": "inline",
+              "docs": "A verify row supplies a capability value that the proof tier does not\nencode. The tier refuses the whole row instead of dropping that value."
             },
             {
               "name": "UnencodableTableColumn",
@@ -25309,6 +25318,19 @@
                 {
                   "inputs": [
                     "RefusalCause.UnencodedCollectionMember"
+                  ],
+                  "inputTypes": [
+                    "RefusalCause"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned",
+                    "valueType": "RefusalOwnership"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.UnencodedCapabilityInput"
                   ],
                   "inputTypes": [
                     "RefusalCause"

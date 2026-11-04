@@ -32,26 +32,36 @@ public static class VerifyRowLabelRewriter
         }
 
         var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
-        var diagnostics = analysis.ModuleDiagnostics
-            .Where(item => item.ModuleName is not null)
-            .GroupBy(item => item.ModuleName, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key!,
-                group => group.Select(item => item.Diagnostic)
-                    .Where(diagnostic => config is null
-                        || TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out _))
-                    .ToList(),
-                StringComparer.Ordinal);
+        var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
+        var shared = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < analysis.Modules.Count; i++)
+        {
+            var name = analysis.Modules[i].Name;
+            if (indexOf.ContainsKey(name))
+                shared.Add(name);
+            else
+                indexOf[name] = i;
+        }
+
+        var diagnostics = sources.Select(_ => new List<Diagnostic>()).ToList();
+        foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
+        {
+            if (moduleName is null || shared.Contains(moduleName)
+                || !indexOf.TryGetValue(moduleName, out var index)
+                || (config is not null
+                    && !TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out _)))
+                continue;
+            diagnostics[index].Add(diagnostic);
+        }
         var results = new List<RewriteResult>(sources.Count);
         for (var i = 0; i < sources.Count; i++)
         {
-            diagnostics.TryGetValue(analysis.Modules[i].Name, out var moduleDiagnostics);
             var analyzedModule = analysis.Analyses!.Modules[i];
             results.Add(Apply(
                 sources[i],
                 analyzedModule,
                 analysis.Analyses.For(analyzedModule).Typed,
-                moduleDiagnostics ?? []));
+                diagnostics[i]));
         }
         return results;
     }
@@ -85,7 +95,7 @@ public static class VerifyRowLabelRewriter
                         continue;
                     foreach (var edit in VerifyRowLabelFixPlan.Suffix(row, first, typed))
                     {
-                        if (OffsetOf(source, edit.Input.Location) is var offset && offset >= 0)
+                        if (OffsetOf(source, edit.Location) is var offset && offset >= 0)
                         {
                             if (!edits.ContainsKey(offset))
                                 edits[offset] = (0, edit.Label + ": ");

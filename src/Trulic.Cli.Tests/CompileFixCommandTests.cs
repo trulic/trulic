@@ -191,6 +191,36 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void RowLabelFix_LabelsBeforeGroupedArguments_AndIsCleanAndIdempotent()
+    {
+        var path = Write("grouped.trulic", """
+            module M
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (((1 + /* keep this comment */ 2)), ((3))) == 6
+              }
+            { return left + right; }
+            """);
+
+        Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal("""
+            module M
+
+            pure Add(left: Integer, right: Integer): Integer
+                verify "row" {
+                    (left: 1 + 2, right: 3) == 6  /* keep this comment */
+                }
+            {
+                return left + right;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    [Fact]
     public void CapabilityCaseFix_UsesTheDeclaredSpelling()
     {
         var path = Write("case.trulic", """

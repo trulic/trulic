@@ -112,6 +112,73 @@ public class VerifyRowParameterLabelTests
             warning.Help);
     }
 
+    [Fact]
+    public void Rewrite_SkipsDuplicateModuleIdentities_ButStillFixesAUniqueModule()
+    {
+        const string firstDuplicate = """
+            module Probe.Duplicate
+
+            contextual At(n: Integer): Instant using [Moment]
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+            { return Moment; }
+            """;
+        const string shortDuplicate = """
+            module Probe.Duplicate
+
+            // Intentionally shorter than the other source's reported site.
+            """;
+        const string unique = """
+            module Probe.Unique
+
+            contextual At(n: Integer): Instant using [Moment]
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+            { return Moment; }
+            """;
+
+        var rewritten = VerifyRowLabelRewriter.Rewrite([firstDuplicate, shortDuplicate, unique]);
+
+        Assert.Equal(3, rewritten.Count);
+        Assert.Equal((firstDuplicate, 0), (rewritten[0].Output, rewritten[0].Applied));
+        Assert.Equal((shortDuplicate, 0), (rewritten[1].Output, rewritten[1].Applied));
+        Assert.Equal(1, rewritten[2].Applied);
+        Assert.Equal(unique.Replace("moment:", "Moment:", StringComparison.Ordinal), rewritten[2].Output);
+    }
+
+    [Fact]
+    public void Rewrite_LabelsBeforeTheEntireGroupedArgument_AndPreservesItsSource()
+    {
+        const string source = """
+            module Probe.GroupedLabels
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (((1 + /* keep the nested expression */ 2)), ((3))) == 6
+              }
+            { return left + right; }
+            """;
+        const string expected = """
+            module Probe.GroupedLabels
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (left: ((1 + /* keep the nested expression */ 2)), right: ((3))) == 6
+              }
+            { return left + right; }
+            """;
+
+        var analysis = Analyze(source);
+        var warning = Assert.Single(analysis.Diagnostics, diagnostic =>
+            diagnostic.Code == DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+        Assert.Equal("write (left: 1 + 2, right: 3)", warning.Help);
+
+        var rewritten = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal((expected, 2), (rewritten.Output, rewritten.Applied));
+        Assert.DoesNotContain(Analyze(rewritten.Output).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Equal((expected, 0), (VerifyRowLabelRewriter.Rewrite([expected]).Single().Output,
+            VerifyRowLabelRewriter.Rewrite([expected]).Single().Applied));
+    }
+
     [Theory]
     [InlineData("Draft", "Paid")]
     [InlineData("Status.Draft", "Status.Paid")]

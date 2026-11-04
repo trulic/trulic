@@ -313,7 +313,7 @@ public static class DocumentationJsonEmitter
 
         // #1047: what the module's claims rest on, empty or not.
         w.WriteStartArray("trust");
-        foreach (var entry in TrustReport.For(module, externTaint, buildTrust))
+        foreach (var entry in TrustReport.For(module, modules, externTaint, buildTrust))
         {
             w.WriteStartObject();
             w.WriteString("kind", entry.Kind);

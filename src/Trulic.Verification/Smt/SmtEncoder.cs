@@ -1407,7 +1407,14 @@ internal sealed partial class SmtEncoder : IDisposable
         // function's body with each parameter substituted by the
         // corresponding tuple expression.
         var paramCount = Function.Params.Count;
-        var typedInputs = _analysis.Typed.RowSlotsOf(assertion)
+        var rowInputs = _analysis.Typed.RowSlotsOf(assertion).ToList();
+        if (rowInputs.Any(slot => slot.Kind == RowSlotKind.Capability))
+        {
+            throw new EncoderRefusalException(
+                "capability-bearing verify rows are not encoded",
+                VerificationFailureReason.RefusedOperator);
+        }
+        var typedInputs = rowInputs
             .Where(slot => slot.Kind == RowSlotKind.Parameter)
             .ToList();
         var parameterInputs = assertion.Inputs.Count == paramCount

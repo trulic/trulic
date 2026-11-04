@@ -1903,16 +1903,17 @@ public sealed partial class Parser
     /// <summary>A verify input: a named input (<c>Moment: "..."</c>) or an expression.</summary>
     private AstNode ParseVerifyInput()
     {
+        var writtenLocation = Loc;
         if (IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
         {
-            var loc = Loc;
             var name = Advance().Value;
             Advance(); // colon
             var value = ParseExpr();
-            return Spanned(new FieldAssignment([name], value, loc));
+            return Spanned(new FieldAssignment([name], value, writtenLocation))
+                with { WrittenLocation = writtenLocation };
         }
 
-        return ParseExpr();
+        return ParseExpr() with { WrittenLocation = writtenLocation };
     }
 
     private VerifyExpectation ParseVerifyExpectation(

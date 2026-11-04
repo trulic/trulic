@@ -1119,16 +1119,16 @@
       "Rows": "5aa8d0db4a11e2e2"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalCause": {
-      "Logic": "2631b3a2ad5e80c9",
-      "Rows": "8c74bc5550aca5ee"
+      "Logic": "3a334a0ad04b8da5",
+      "Rows": "a83d27b68aec5ba9"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalOwnership": {
       "Logic": "da845a4fe309a611",
-      "Rows": "8c74bc5550aca5ee"
+      "Rows": "a83d27b68aec5ba9"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf": {
-      "Logic": "ee9d86ca955777bc",
-      "Rows": "8c74bc5550aca5ee"
+      "Logic": "5da93d86469d5dd8",
+      "Rows": "a83d27b68aec5ba9"
     },
     "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
       "Logic": "920bbbdad1d4cb35",

@@ -5404,6 +5404,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodedListMember</code></strong> — A member only a <code>List</code> carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.</li>
 <li><strong><code>UnencodedMapMember</code></strong> — A member only a <code>Map</code> carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.</li>
 <li><strong><code>UnencodedCollectionMember</code></strong> — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.</li>
+<li><strong><code>UnencodedCapabilityInput</code></strong> — A verify row supplies a capability value that the proof tier does not encode. The tier refuses the whole row instead of dropping that value.</li>
 <li><strong><code>UnencodableTableColumn</code></strong> — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.</li>
 <li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.Length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
 <li><strong><code>NonExactDecimalDivision</code></strong> — <code>/</code> whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).</li>
@@ -5621,6 +5622,7 @@ answer wrong rather than better.</p>
 <li><code>RefusalCause.UnencodedListMember</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodedMapMember</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodedCollectionMember</code> == RefusalOwnership.EncoderOwned</li>
+<li><code>RefusalCause.UnencodedCapabilityInput</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.UnencodableTableColumn</code> == RefusalOwnership.EncoderOwned</li>
 <li><code>RefusalCause.StringRefinementBeyondEquality</code> == RefusalOwnership.EncoderOwned</li>
 </ul>
