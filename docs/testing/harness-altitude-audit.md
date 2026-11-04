@@ -85,7 +85,7 @@ remediation guidance below is where it is named.
 | `RejectionWitnessIndexTests` | 5 | none | high | Same exposure as the row above, over the witness index |
 | `ListSequenceSortTests` | 1 | none | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on ungated fixtures — the outcome pair production computes from analyzed modules |
 | `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
-| `ClaimScopeTierAgreementTests` | 4 | named | medium | Runs each discharge tier and asserts which names resolved; the retyped-shadow fixture is analysis-clean, while the older fixtures have no gate |
+| `ClaimScopeTierAgreementTests` | 5 | named | medium | Runs each discharge tier and asserts which names resolved; the retyped-shadow fixtures are analysis-clean, while the older fixtures have no gate |
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
@@ -132,7 +132,7 @@ remediation guidance below is where it is named.
 | `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |
 | `EncoderTypeContextTests` | 1 | named | low | Same |
 | `EncoderTypeMessageTests` | 1 | named | low | Gates the production message fixture with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`, and pins the analysis refusal of list arithmetic; its direct tests use hand-built expressions |
-| `ForallBindingTypeTests` | 1 | named | low | Same |
+| `ForallBindingTypeTests` | 3 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
 | `DecoratedClauseVcTests` | 3 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` and runs the generator on the analysed modules, the expanded decorating block included, as the pipeline does |
 | `AliasValueProjectionTests` | 1 | named | low | Gates each fixture with `SemanticAnalyzer.Analyze`, which may report only the missing happy-path row, before it discharges a claim over an alias's `.Value` (#751) |

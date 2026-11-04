@@ -99,7 +99,7 @@ internal sealed partial class SmtEncoder
             var inputs = new List<(string Name, TypeRef Type)>();
             foreach (var binding in claim?.Bindings ?? [])
             {
-                var type = ResolveBindingType(binding)
+                var type = ForallBindingTypes.Resolved(binding, _analysis.Typed)
                     ?? throw new EncoderUnknownException($"binding `{binding.Name}` has no resolvable type");
                 inputs.Add((binding.Name, type));
             }
@@ -306,14 +306,14 @@ internal sealed partial class SmtEncoder
     /// (<see cref="ModuleAnalysis.MemberTypeOf"/>), so a declaration this
     /// module gives the same name is never read in its place. A type that
     /// does not bind, a record whose checks read a name of another module
-    /// (a call, a constant, a variant), a check that does not encode and a
-    /// nesting deeper than three records stop the encoding, so no outcome is
-    /// credited over a value no run holds.
+    /// (a call, a constant, a variant), and a nesting deeper than three
+    /// records stop the encoding. A check that does not encode contributes
+    /// no fact, as for an input-domain record check.
     /// </para>
     /// </summary>
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
-        List<(BoolExpr, string)> aliases, int depth)
+        List<(BoolExpr, string)> aliases, int depth, bool includeNested = true)
     {
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
@@ -333,14 +333,15 @@ internal sealed partial class SmtEncoder
             && checks.Any(check => ReadsBeyond(check.Condition, fields)))
             throw new EncoderUnknownException($"the checks of `{name}` read names of `{declared.Module.Name}`");
         var fieldEnv = new Environment();
-        var mark = _exprEncoder.OverflowObligations.Count;
+        var fieldMark = _exprEncoder.OverflowObligations.Count;
         foreach (var field in fields)
         {
             var access = new MemberAccessExpr(receiver, field.Name, receiver.Location);
-            AssumeRecordChecks(access,
-                _analysis.MemberTypeOf(record, field.Name)
-                    ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
-                env, aliases, depth + 1);
+            if (includeNested)
+                AssumeRecordChecks(access,
+                    _analysis.MemberTypeOf(record, field.Name)
+                        ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
+                    env, aliases, depth + 1);
             if (checks.Count == 0) continue;
             try
             {
@@ -352,14 +353,28 @@ internal sealed partial class SmtEncoder
             }
         }
         // Reading a field is not a claim: its obligations belong to no row.
-        _exprEncoder.DropObligationsSince(mark);
+        _exprEncoder.DropObligationsSince(fieldMark);
         if (checks.Count == 0) return;
-        var stated = new List<BoolExpr>();
-        AssumeChecks(checks, fieldEnv, stated);
-        for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
-            stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
-        _exprEncoder.DropObligationsSince(mark);
-        aliases.AddRange(stated.Select(c => (c, name)));
+        foreach (var check in checks)
+        {
+            var mark = _exprEncoder.OverflowObligations.Count;
+            try
+            {
+                var stated = new List<BoolExpr>();
+                AssumeChecks([check], fieldEnv, stated);
+                for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
+                    stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+                aliases.AddRange(stated.Select(c => (c, name)));
+            }
+            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+            {
+                // A check Z3 does not read is no fact about the record.
+            }
+            finally
+            {
+                _exprEncoder.DropObligationsSince(mark);
+            }
+        }
     }
 
     private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>

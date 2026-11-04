@@ -470,9 +470,9 @@ internal static class ExpressionRootEnumerator
     /// </para>
     /// <para>
     /// An untyped binding INHERITS the same-named parameter's type — read off
-    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c> and
-    /// the sampler's own <c>b.Type ?? enclosingFunction.Params…</c> both do, so
-    /// a preceding binding of the same name cannot stand in for it.
+    /// the parameter list, exactly as <see cref="ForallBindingTypes"/> records
+    /// for every consumer, so a preceding binding of the same name cannot stand
+    /// in for it.
     /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it. A
     /// binding that names no parameter and writes no type is BOUND but not
     /// typed — an empty string, which
@@ -492,21 +492,13 @@ internal static class ExpressionRootEnumerator
         }
         foreach (var binding in bindings)
         {
-            var declaredType = binding.Type ?? ParameterTypeRef(owner, binding.Name);
+            var declaredType = ForallBindingTypes.BeforeTyping(binding, owner);
             var declared = declaredType?.Name;
             scope[binding.Name] = declared ?? "";
             if (declaredType is not null) types[binding.Name] = declaredType;
             else types.Remove(binding.Name);
         }
         return (scope, types);
-    }
-
-    private static TypeRef? ParameterTypeRef(FunctionDecl owner, string name)
-    {
-        foreach (var param in owner.Params)
-            if (string.Equals(param.Name, name, StringComparison.Ordinal))
-                return param.Type;
-        return null;
     }
 
     /// <summary>

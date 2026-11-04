@@ -5033,7 +5033,7 @@ pure Bad(): Integer
 
 A `forall` binding that writes a type has it, even when it names a parameter.
 One that writes no type inherits the type of a same-named parameter. A binding
-that does neither takes its type
+that writes no type and names no parameter takes its type
 from its uses in the block's rows and its `where` clause, as a `let` takes
 its type from its uses (§3.15.3): a row input at a parameter, an argument
 of a call, the other operand of `==` or `!=`. A binding is one unknown
@@ -7776,8 +7776,8 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 ```
 
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
-- A binding that writes a type uses it, even when its name matches a parameter. Otherwise, a binding by name (`item`) inherits the matching parameter's type; one with no match takes its type from its uses or writes it explicitly (`x: Bytes`).
-- A parameter the `forall` list omits is still universally quantified — Z3 introduces every parameter the bindings did not claim, and the sampler draws every parameter a row reads, so a row may reference it, and a binding that names a parameter shadows it.
+- A binding that writes a type uses it, even when its name matches a parameter. A binding without a written type inherits a same-named parameter's type or, with no match, takes its type from its uses. Write a type to state it explicitly (`x: Bytes`).
+- A parameter the `forall` list omits is still universally quantified — Z3 introduces every parameter the bindings did not claim, and the sampler draws every parameter a row reads, so a row may reference it.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
@@ -7816,7 +7816,7 @@ The enclosing function's OWN `check` preconditions are not conditional on anythi
 
 A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg; } return i;` and `check i >= 0 rejects E.Neg` get one verdict. A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
-The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. Both tiers therefore answer under the same precondition.
+The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
 One shape parts them. Where the guards leave **no** input, Z3's goal is
 vacuously true and the claim is `proven`. With proof evidence enabled, the

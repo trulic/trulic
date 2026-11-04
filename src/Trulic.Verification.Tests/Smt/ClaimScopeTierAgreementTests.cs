@@ -136,6 +136,46 @@ public class ClaimScopeTierAgreementTests
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
     }
 
+    [Fact]
+    public void ARetypedShadow_LandsOnTheSameParameterDomainInBothTiers()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RetypedLanding
+
+            union PositiveError {
+              NotPositive
+            }
+
+            type Positive: Integer
+              check value > 0 rejects PositiveError.NotPositive
+              verify "boundary" {
+                (0) rejects PositiveError.NotPositive
+              }
+
+            pure Echo(q: Positive): Integer
+              verify "concrete" {
+                (1) == 1
+              }
+              verify "positive slot" forall (q: Integer) {
+                (q) > 0
+              }
+            {
+              return q;
+            }
+            """);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks.Single();
+
+        var z3 = ProofDischargeEngine.Discharge(claim, fn, module);
+        var sampled = ConjectureSampler.Sample(claim, fn, module, seed: 0xC0FFEE, caseCount: 25);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, z3.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, sampled.Outcome);
+    }
+
     /// <summary>
     /// The sampler draws the parameter, so a claim that is false for some
     /// value of it fails on the sampler as it fails on Z3. A sampler that read

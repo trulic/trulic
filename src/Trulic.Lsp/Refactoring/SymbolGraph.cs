@@ -492,7 +492,8 @@ internal sealed class DocumentSymbolWalker
 
             foreach (var forall in function.ForallBlocks)
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
-                    forall.Location, function.ReturnType.Name);
+                    forall.Location, function.ReturnType.Name,
+                    binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
@@ -653,7 +654,7 @@ internal sealed class DocumentSymbolWalker
             WithLocals(entityName, [], () =>
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
                     forall.Location, entityName,
-                    binding => TransitionClaims.BindingType(binding, entry, host)));
+                    binding => ForallBindingTypes.Resolved(binding, _analysis.Typed)));
         }
     }
 
@@ -850,7 +851,7 @@ internal sealed class DocumentSymbolWalker
         var locals = new Dictionary<string, BoundType?>();
         foreach (var binding in bindings)
         {
-            locals[binding.Name] = (binding.Type ?? inferredType?.Invoke(binding)) is { } type
+            locals[binding.Name] = inferredType?.Invoke(binding) is { } type
                 ? _analysis.BindType(type)
                 : null;
             if (binding.Type is not null)
