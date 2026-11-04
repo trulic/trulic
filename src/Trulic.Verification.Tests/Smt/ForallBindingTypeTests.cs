@@ -176,6 +176,84 @@ public class ForallBindingTypeTests : IDisposable
     }
 
     [Fact]
+    public void EachRowUsesOnlyItsOwnParameterLandingChecks()
+    {
+        var run = Run("""
+            module Test.RowLandingScope
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Echo(q: Positive): Integer
+              verify "concrete" {
+                (1) == 1
+              }
+              verify "rows stay local" forall (q: Integer) {
+                (q) > 0
+                (q + 1) > 1
+              }
+            {
+              return q;
+            }
+            """);
+
+        var result = Single(run, "rows_stay_local");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal("assertion row 2 (line 18) is falsifiable — counter-example: q = 0", result.Message);
+    }
+
+    [Fact]
+    public void RejectsRow_ExcludesAnInputRejectedByTheParameterLanding()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RejectsRowLanding
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Echo(q: Positive): Integer
+              rejects E
+              verify "concrete" {
+                (1) == 1
+                (0) rejects E.NotPositive
+              }
+              verify "rejected landing stays outside" forall (q: Integer) where q == 0 {
+                (q) == q
+              }
+            {
+              return q;
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks.Single();
+        var rejected = fn.VerifyBlocks.Single().Assertions
+            .Single(assertion => assertion.Expected.RejectsValue is not null);
+        var proof = claim with
+        {
+            Assertions = [claim.Assertions.Single() with { Expected = rejected.Expected }],
+        };
+
+        Assert.Equal(
+            ProofDischargeEngine.Outcome.Verified,
+            ProofDischargeEngine.Discharge(proof, fn, module).Outcome);
+    }
+
+    [Fact]
     public void AWrittenIntegerBinding_UsesTheIntegerSort()
     {
         var run = Run("""

@@ -64,6 +64,70 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
+    public void RetypedClaim_CreditsOnlyOutcomesItsParameterSlotAdmits()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.RetypedLandingCredit
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Inv(q: Positive): Integer
+              verify "concrete" {
+                (1) == 1
+              }
+              verify "positive branch" forall (q: Integer) {
+                (q) == 1
+              }
+            {
+              if (q > 0) {
+                return 1;
+              }
+              return 0;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void RecordCheckTheWitnessEncoderCannotRead_CreditsNoOutcome()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.UnreadRecordCheck
+
+            error E { Negative }
+
+            shape Bag {
+              Count: Integer
+
+              check [Count, 0][0] >= 0 rejects E.Negative
+            }
+
+            pure Size(q: Bag): Integer
+              verify "non-negative" forall (q: Bag) {
+                (q) >= 0
+              }
+            {
+              if (q.Count < 0) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
     public void ClaimWhoseWhereExcludesEveryInput_ReachesNothing()
     {
         var (module, fn, analysis) = Parse(AbsSource.Replace("where n >= 0", "where n > n"));

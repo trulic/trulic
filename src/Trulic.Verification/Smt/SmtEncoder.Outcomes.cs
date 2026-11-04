@@ -133,7 +133,14 @@ internal sealed partial class SmtEncoder
                 // built. The proof may range over more; credit may not.
                 if (_analysis.IsAmbiguousAggregate(type.Name))
                     throw new EncoderUnknownException($"`{type.Name}` names two records");
-                AssumeRecordChecks(new IdentifierExpr(name, type.Location), _analysis.BindType(type), env, aliases, 0);
+                AssumeRecordChecks(
+                    new IdentifierExpr(name, type.Location),
+                    _analysis.BindType(type),
+                    env,
+                    aliases,
+                    depth: 0,
+                    includeNested: true,
+                    tolerateUnknownChecks: false);
                 // A union input is one of its variants and not two of them,
                 // as the proof asserts of it (UnionInputs).
                 // The variants are read by the union's name here, as the
@@ -204,6 +211,8 @@ internal sealed partial class SmtEncoder
                         RefuseSlotMismatch(value, slot, $"row input {i + 1}");
                         BindIntoSlot(value, slot.Type, slot.Name);
                         callEnv.Bind(slot.Name, value);
+                        checks.AddRange(EncodeRowSlotLandingChecks(slot, value, callEnv)
+                            .Select(landing => (landing.Term, slot.Location.Line)));
                     }
                 }
                 else
@@ -307,13 +316,15 @@ internal sealed partial class SmtEncoder
     /// module gives the same name is never read in its place. A type that
     /// does not bind, a record whose checks read a name of another module
     /// (a call, a constant, a variant), and a nesting deeper than three
-    /// records stop the encoding. A check that does not encode contributes
-    /// no fact, as for an input-domain record check.
+    /// records stop the encoding. A caller that only re-states a row landing
+    /// can tolerate a check that does not encode; a witness-domain caller
+    /// cannot credit outcomes over that unknown domain.
     /// </para>
     /// </summary>
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
-        List<(BoolExpr, string)> aliases, int depth, bool includeNested = true)
+        List<(BoolExpr, string)> aliases, int depth, bool includeNested,
+        bool tolerateUnknownChecks)
     {
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
@@ -341,7 +352,8 @@ internal sealed partial class SmtEncoder
                 AssumeRecordChecks(access,
                     _analysis.MemberTypeOf(record, field.Name)
                         ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
-                    env, aliases, depth + 1);
+                    env, aliases, depth + 1, includeNested: true,
+                    tolerateUnknownChecks: tolerateUnknownChecks);
             if (checks.Count == 0) continue;
             try
             {
@@ -349,7 +361,8 @@ internal sealed partial class SmtEncoder
             }
             catch (EncoderUnknownException)
             {
-                // Unbound: a check that reads this field stops the encoding.
+                // A strict caller stops if a check reads this field. A row
+                // landing caller drops only that check's unavailable fact.
             }
         }
         // Reading a field is not a claim: its obligations belong to no row.
@@ -360,15 +373,28 @@ internal sealed partial class SmtEncoder
             var mark = _exprEncoder.OverflowObligations.Count;
             try
             {
-                var stated = new List<BoolExpr>();
-                AssumeChecks([check], fieldEnv, stated);
-                for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
-                    stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
-                aliases.AddRange(stated.Select(c => (c, name)));
-            }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
-            {
-                // A check Z3 does not read is no fact about the record.
+                void EncodeCheck()
+                {
+                    var stated = new List<BoolExpr>();
+                    AssumeChecks([check], fieldEnv, stated);
+                    for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
+                        stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+                    aliases.AddRange(stated.Select(c => (c, name)));
+                }
+
+                if (!tolerateUnknownChecks)
+                {
+                    EncodeCheck();
+                    continue;
+                }
+                try
+                {
+                    EncodeCheck();
+                }
+                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                {
+                    // A row landing check Z3 does not read contributes no fact.
+                }
             }
             finally
             {

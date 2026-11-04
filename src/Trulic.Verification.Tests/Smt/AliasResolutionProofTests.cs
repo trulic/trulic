@@ -83,6 +83,47 @@ public sealed class AliasResolutionProofTests : IDisposable
           }
         """;
 
+    [Fact]
+    public void RetypedClaimOverAnImportedRecord_DoesNotReencodeItsForeignCheck()
+    {
+        var run = Run("""
+            module Test.Lib
+
+            error E { Bad }
+
+            pure IsSmall(n: Integer): Boolean
+              verify "zero" {
+                (0) == true
+              }
+            {
+              return n >= 0;
+            }
+
+            shape Bag {
+              Quantity: Integer
+
+              check IsSmall(Quantity) rejects E.Bad
+            }
+            """, """
+            module Test.App
+
+            import Test.Lib { Bag }
+
+            pure One(q: Bag): Integer
+              verify "concrete" {
+                (Bag { Quantity: 1 }) == 1
+              }
+              verify "always one" forall (q) {
+                (q) == 1
+              }
+            {
+              return 1;
+            }
+            """);
+
+        Assert.Equal("forall_One_always_one Verified ", Answer(run, "forall_One_always_one"));
+    }
+
     private string StockClaim(string claim, string row, string body) => Answer(Run(Library, $$"""
         module Test.App
 

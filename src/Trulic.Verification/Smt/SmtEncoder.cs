@@ -1399,6 +1399,68 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
+    private sealed record RowSlotLandingCheck(
+        BoolExpr Term,
+        ProofAssumption Evidence,
+        int ObligationStart,
+        int ObligationEnd);
+
+    private List<RowSlotLandingCheck> EncodeRowSlotLandingChecks(
+        ParamDecl parameter,
+        Expr input,
+        Environment callEnv)
+    {
+        var encoded = new List<RowSlotLandingCheck>();
+        if (_analysis.BindType(parameter.Type) is not { } bound)
+            return encoded;
+        var aliasEnv = new Environment();
+        aliasEnv.Bind("value", input);
+        foreach (var check in _analysis.AliasChecksOf(bound))
+        {
+            var mark = _exprEncoder.OverflowObligations.Count;
+            var stated = new List<BoolExpr>();
+            AssumeChecks([check], aliasEnv, stated);
+            var end = _exprEncoder.OverflowObligations.Count;
+            encoded.AddRange(stated.Select(term => new RowSlotLandingCheck(
+                term,
+                new ProofAssumption(
+                    check.Label is null ? "check clause" : $"check '{check.Label}'",
+                    check.Location.Line,
+                    check.Location.Column),
+                mark,
+                end)));
+        }
+
+        var recordChecks = new List<(BoolExpr Term, string TypeName)>();
+        var recordMark = _exprEncoder.OverflowObligations.Count;
+        try
+        {
+            AssumeRecordChecks(
+                new IdentifierExpr(parameter.Name, parameter.Location),
+                bound,
+                callEnv,
+                recordChecks,
+                depth: 0,
+                includeNested: false,
+                tolerateUnknownChecks: true);
+        }
+        catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+        {
+            _exprEncoder.DropObligationsSince(recordMark);
+            recordChecks.Clear();
+        }
+        foreach (var (term, typeName) in recordChecks)
+            encoded.Add(new RowSlotLandingCheck(
+                term,
+                new ProofAssumption(
+                    $"check of `{typeName}`",
+                    parameter.Location.Line,
+                    parameter.Location.Column),
+                recordMark,
+                recordMark));
+        return encoded;
+    }
+
     private void AssumeRowSlotLandingChecks(
         ParamDecl parameter,
         Expr input,
@@ -1407,39 +1469,19 @@ internal sealed partial class SmtEncoder : IDisposable
         List<UnsatCoreAssumption> tracked,
         List<DefectRegion> regions)
     {
-        var bound = _analysis.BindType(parameter.Type)
-            ?? throw new EncoderUnknownException($"the type of parameter `{parameter.Name}` does not bind");
-        var aliasEnv = new Environment();
-        aliasEnv.Bind("value", input);
-        foreach (var check in _analysis.AliasChecksOf(bound))
+        foreach (var check in EncodeRowSlotLandingChecks(parameter, input, callEnv))
         {
             var earlier = new List<BoolExpr>(assumptions);
-            var mark = _exprEncoder.OverflowObligations.Count;
-            AssumeChecks([check], aliasEnv, assumptions, tracked: tracked);
-            regions.Add(new DefectRegion(
-                mark,
-                _exprEncoder.OverflowObligations.Count,
-                earlier,
-                Array.Empty<GatedCheck>()));
-        }
-
-        var recordChecks = new List<(BoolExpr Term, string TypeName)>();
-        AssumeRecordChecks(
-            new IdentifierExpr(parameter.Name, parameter.Location),
-            bound,
-            callEnv,
-            recordChecks,
-            depth: 0,
-            includeNested: false);
-        foreach (var (term, typeName) in recordChecks)
-        {
-            assumptions.Add(term);
+            assumptions.Add(check.Term);
             tracked.Add(new UnsatCoreAssumption(
-                term,
-                new ProofAssumption(
-                    $"check of `{typeName}`",
-                    parameter.Location.Line,
-                    parameter.Location.Column)));
+                check.Term,
+                check.Evidence));
+            if (check.ObligationStart != check.ObligationEnd)
+                regions.Add(new DefectRegion(
+                    check.ObligationStart,
+                    check.ObligationEnd,
+                    earlier,
+                    Array.Empty<GatedCheck>()));
         }
     }
 
@@ -1494,12 +1536,11 @@ internal sealed partial class SmtEncoder : IDisposable
             // that width onto the bound argument (ADR-0009): a literal row input
             // carries no width of its own.
             // The SLOT owns the host range, and a row may write any expression
-            // into it. A `verify` row is emitted, so Roslyn rejects a row that
-            // fills a `long` slot with a `DateTimeOffset`. A `verify … forall` row is
-            // never emitted, and the analyzer does not type-check it either. So
-            // a proof could put an `Instant` binding in an `Integer` slot, and
-            // the body then computed with a term carrying the `Instant` host
-            // range, a false `Verified` (ADR-0029).
+            // into it. Analysis reports TRULIC2115 when the value cannot fill
+            // the slot, and emitted rows retain Roslyn's check. The encoder
+            // repeats the rule for direct and below-analysis consumers so the
+            // body never computes with the binding's incompatible host range
+            // (ADR-0029).
             RefuseSlotMismatch(inputExpr, Function.Params[i], $"row input {i + 1}");
             BindIntoSlot(inputExpr, Function.Params[i].Type, Function.Params[i].Name);
             callEnv.Bind(Function.Params[i].Name, inputExpr);
