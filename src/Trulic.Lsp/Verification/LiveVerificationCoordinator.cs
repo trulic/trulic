@@ -673,7 +673,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 current[report.TargetFunction] = report;
         RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
-        var module = closure[0];
+        var semanticClosure = TransitionDecoration.Expand(closure).ToList();
+        var module = semanticClosure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
         foreach (var fn in CheckOwners.Functions(module))
@@ -715,7 +716,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             judged.Add(host);
             claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
             {
-                Modules = closure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
+                Modules = semanticClosure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
             }));
         }
         if (judged.Count == 0) return null;
@@ -732,7 +733,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // A row credits a judged function only when the build it ran against
         // put that function's decisions where they are now; otherwise its
         // keys name other text, and the function waits for the row to run again.
-        var hosts = closure.SelectMany(TransitionOwners.Of).GroupBy(owner => owner.Target, StringComparer.Ordinal)
+        var hosts = semanticClosure.SelectMany(TransitionOwners.Of).GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var rows = new List<RowOutcomes>();
         foreach (var report in current.Values)
@@ -766,7 +767,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             }
         }
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
-        var coverage = TrulicCoverage.Compute(closure, paths, rows, sites, claims, dead)
+        var coverage = TrulicCoverage.Compute(semanticClosure, paths, rows, sites, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
         return (coverage, hashes);

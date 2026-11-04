@@ -15,13 +15,234 @@ public sealed class TransitionOutcomeReachabilityTests : IDisposable
 
     public void Dispose() { Directory.Delete(_dir, recursive: true); GC.SuppressFinalize(this); }
 
-    private VerifyRun Run(string source)
+    private VerifyRun Run(params string[] sources)
     {
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList()).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        var path = Path.Combine(_dir, "Owner.trulic");
-        File.WriteAllText(path, source);
-        return VerifyRunner.RunFiles([path]);
+        var paths = sources.Select((source, index) =>
+        {
+            var path = Path.Combine(_dir, "Owner" + index + ".trulic");
+            File.WriteAllText(path, source);
+            return path;
+        }).ToList();
+        return VerifyRunner.RunFiles(paths);
+    }
+
+    [Fact]
+    public void ReviewProbe_DelegatedSuccessGatesTheDecoratorCheck()
+    {
+        var source = File.ReadAllText(Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(),
+            "src", "Trulic.Compiler.Tests.E2E", "probes", "1277-decorator-delegated-entry-domain", "Module.trulic"));
+        var run = Run(source);
+        Assert.Equal(5, run.Results.Count);
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+        var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Review.Decorator.Item.Go");
+        Assert.Equal(new[] { "Check/0" }, owner.Outcomes.Where(o => o.Evidence == CoverageEvidence.Dead)
+            .Select(o => o.Key.Kind + "/" + o.Key.OutcomeId));
+        Assert.Empty(owner.UnmetObligations());
+        Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
+    public static TheoryData<bool, string, bool, bool, bool> DelegatedDomains
+    {
+        get
+        {
+            var cases = new TheoryData<bool, string, bool, bool, bool>();
+            foreach (var imported in new[] { false, true })
+                foreach (var gate in new[] { "unconditional", "source", "guard", "check" })
+                    foreach (var independent in new[] { false, true })
+                        foreach (var entity in new[] { false, true })
+                            foreach (var nested in new[] { false, true }) cases.Add(imported, gate, independent, entity, nested);
+            return cases;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(DelegatedDomains))]
+    public void InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks(bool imported, string gate, bool independent, bool entity, bool nested)
+    {
+        var transition = gate == "guard" ? "Open => Paid when n > 0\n otherwise rejects Fault.Bad"
+            : "Open => Paid" + (gate == "check" ? "\n check n > 0 rejects Fault.Bad" : "");
+        var state = $$"""
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Go(n: Integer) { {{transition}} }
+                verify "union" { Go(Open, 2) == Paid
+                  Go(Open, 0) {{(gate is "unconditional" or "source" ? "== Paid" : "rejects Fault.Bad")}} }
+              }
+            }
+            """;
+        var implied = gate != "unconditional" && !independent;
+        var input = "Item { " + (entity ? "Id: 1, " : "") + "State: Status.Open }";
+        var rejected = independent ? 1 : 0;
+        var condition = gate == "source" && !independent ? "State == Status.Open" : "n > " + (independent ? 1 : 0);
+        if (nested) condition = "if (" + condition + ") { true } else { false }";
+        var consumer = "module Test.Delegated\n" + (imported ? "import Test.State { Status, Fault }\n" : state) + $$"""
+
+            {{(entity ? "entity" : "shape")}} Item {
+              {{(entity ? "Id: Integer" : "")}}
+              State: Status
+              transitions on State {
+                Go
+                  check {{condition}} rejects Fault.Bad
+                verify "own" { Go({{input}}, 2) is { State: Status.Paid }
+                  {{(implied ? "" : "Go(" + input + ", " + rejected + ") rejects Fault.Bad")}} }
+              }
+            }
+            """;
+        var run = imported ? Run("module Test.State\n" + state, consumer) : Run(consumer);
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Equal(implied ? 3 : 4, run.Results.Count(RowOutcomes.Ran));
+        var owners = TrulicCoverage.Compute(run);
+        var owner = Assert.Single(owners, o => o.Target == "Test.Delegated.Item.Go");
+        Assert.Equal(nested ? 5 : 3, owner.Outcomes.Count());
+        Assert.Equal(implied ? nested ? new[] { "Check/0", "If/0" } : new[] { "Check/0" } : [],
+            owner.Outcomes.Where(o => o.Evidence == CoverageEvidence.Dead)
+                .Select(o => o.Key.Kind + "/" + o.Key.OutcomeId).OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(implied ? nested ? 3 : 2 : nested ? 5 : 3, owner.Outcomes.Count(o => o.MeetsObligation));
+        Assert.Empty(owner.UnmetObligations());
+        Assert.Equal(implied ? nested ? new[] { "TRULIC3022", "TRULIC3022" } : new[] { "TRULIC3022" } : [],
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        var module = run.Modules.Single(m => m.Name == "Test.Delegated");
+        var block = module.Declarations.OfType<Compiler.Ast.ShapeDecl>().Select(s => s.Transitions)
+            .Concat(module.Declarations.OfType<Compiler.Ast.EntityDecl>().Select(e => e.Transitions)).Single()!;
+        var check = block.Entries.Single().Arrows[0].Checks.Single();
+        Assert.All(owner.Outcomes.Where(o => o.Key.Kind == Compiler.CodeGen.BranchSiteKind.Check),
+            outcome => Assert.Equal(check.Condition.Location, new Compiler.Ast.SourceLocation(outcome.Key.Line, outcome.Key.Column)));
+        Assert.Equal(Path.Combine(_dir, imported ? "Owner1.trulic" : "Owner0.trulic"), owner.SourceFile);
+        var union = Assert.Single(owners, o => o.Target == (imported ? "Test.State" : "Test.Delegated") + ".Status.Go");
+        Assert.All(union.Outcomes, o => Assert.NotEqual(CoverageEvidence.Dead, o.Evidence));
+    }
+
+    [Fact]
+    public void AnImportedUnionHelper_IsNotReboundToTheDecoratorsNamesake()
+    {
+        var run = Run("""
+            module Test.ForeignDomain
+            error Fault { Bad }
+            pure Allowed(n: Integer): Boolean verify "row" { (2) == true } { return n > 0; }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Go(n: Integer) { Open => Paid when Allowed(n)
+                  otherwise rejects Fault.Bad }
+                verify "union" { Go(Open, 2) == Paid
+                  Go(Open, 0) rejects Fault.Bad }
+              }
+            }
+            """, """
+            module Test.ForeignOwner
+            import Test.ForeignDomain { Status, Fault }
+            pure Allowed(n: Integer): Boolean verify "row" { (2) == false } { return false; }
+            shape Item {
+              State: Status
+              transitions on State {
+                Go check n > 0 rejects Fault.Bad
+                verify "row" { Go(Item { State: Status.Open }, 2) is { State: Status.Paid } }
+              }
+            }
+            """);
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Equal(5, run.Results.Count(RowOutcomes.Ran));
+        var owner = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Test.ForeignOwner.Item.Go");
+        Assert.Equal(3, owner.Outcomes.Count());
+        Assert.DoesNotContain(owner.Outcomes, o => o.Evidence == CoverageEvidence.Dead);
+        Assert.Equal(new[] { "Check/0" }, owner.UnmetObligations().Select(o => o.Key.Kind + "/" + o.Key.OutcomeId));
+        Assert.Equal(new[] { "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DelegatedOverloads_KeepTheirChecksAndLentParameterPrefix(bool imported)
+    {
+        const string state = """
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Go(n: Integer) { Open => Paid when n > 0
+                  otherwise rejects Fault.Bad }
+                Go(n: Integer, flag: Boolean): Open => Paid
+                  check n < 0 rejects Fault.Bad
+                verify "union" { Go(Open, 2) == Paid
+                  Go(Open, 0) rejects Fault.Bad
+                  Go(Open, -1, true) == Paid
+                  Go(Open, 0, true) rejects Fault.Bad }
+              }
+            }
+            """;
+        var owner = "module Test.OverloadOwner\n" + (imported ? "import Test.OverloadState { Status, Fault }\n" : state) + """
+
+            shape Item {
+              State: Status
+              transitions on State {
+                Go(m: Integer) check n > 1 rejects Fault.Bad
+                verify "own" { Go(Item { State: Status.Open }, 2, 123) is { State: Status.Paid }
+                  Go(Item { State: Status.Open }, -1, true, 123) rejects Fault.Bad }
+              }
+            }
+            """;
+        var sources = imported ? new[] { "module Test.OverloadState\n" + state, owner } : new[] { owner };
+        var run = Run(sources);
+        Assert.All(run.Results, result => Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Equal(6, run.Results.Count(RowOutcomes.Ran));
+        var parsed = sources.Select(TrulicParser.Parse).ToList();
+        var coverage = TrulicCoverage.Compute(parsed, run.ModulePaths, run.Results, run.BranchTables,
+            TrulicCoverage.ClaimCredits(run), run.DeadOutcomes);
+        var owners = coverage.Where(o => o.Target.StartsWith("Test.OverloadOwner.Item.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(new[] { "Test.OverloadOwner.Item.Go_0", "Test.OverloadOwner.Item.Go_1" }, owners.Select(o => o.Target));
+        Assert.Equal(new[] { 3, 3 }, owners.Select(o => o.Outcomes.Count()));
+        Assert.DoesNotContain(owners[0].Outcomes, outcome => outcome.Evidence == CoverageEvidence.Dead);
+        Assert.Equal(1, Assert.Single(owners[1].Outcomes, outcome => outcome.Evidence == CoverageEvidence.Dead).Key.OutcomeId);
+        Assert.Equal(new[] { "Check/0" }, owners[0].UnmetObligations().Select(outcome => outcome.Key.Kind + "/" + outcome.Key.OutcomeId));
+        Assert.Empty(owners[1].UnmetObligations());
+        Assert.Equal(new[] { "Test.OverloadOwner.Item.Go_0: Check outcome 0 is reached by no verify row" },
+            OutcomeObligationRule.Check(parsed, coverage).Select(finding => finding.Diagnostic.Message));
+        Assert.Equal(new[] { "TRULIC3022", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnUnencodedDelegate_LeavesOwnOutcomesUndecided(bool imported)
+    {
+        const string state = """
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Go(label: String) { Open => Paid when label < "m"
+                  otherwise rejects Fault.Bad }
+                verify "union" { Go(Open, "a") == Paid
+                  Go(Open, "z") rejects Fault.Bad }
+              }
+            }
+            """;
+        var owner = "module Test.UnencodedOwner\n" + (imported ? "import Test.UnencodedState { Status, Fault }\n" : state) + """
+
+            shape Item {
+              State: Status
+              transitions on State {
+                Go check true rejects Fault.Bad
+                verify "own" { Go(Item { State: Status.Open }, "a") is { State: Status.Paid } }
+              }
+            }
+            """;
+        var run = imported ? Run("module Test.UnencodedState\n" + state, owner) : Run(owner);
+        Assert.Equal(3, run.Results.Count(RowOutcomes.Ran));
+        Assert.All(run.Results.Where(RowOutcomes.Ran), result => Assert.Equal(VerificationState.Verified, result.State));
+        var covered = Assert.Single(TrulicCoverage.Compute(run), o => o.Target == "Test.UnencodedOwner.Item.Go");
+        Assert.Equal(3, covered.Outcomes.Count());
+        Assert.DoesNotContain(covered.Outcomes, o => o.Evidence == CoverageEvidence.Dead);
+        Assert.Equal(new[] { "Check/0" }, covered.UnmetObligations().Select(o => o.Key.Kind + "/" + o.Key.OutcomeId));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableOutcome);
     }
 
     [Theory]

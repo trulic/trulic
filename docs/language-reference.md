@@ -7411,7 +7411,7 @@ one zero-based `CheckClause`; they enter no function body and imply no progress
 through earlier clauses. Display names and source locations stay as written.
 A body's outcomes assume its parameter types' checks, the function's checks,
 and the conditions, callee checks and earlier rejections on the path.
-A check's own condition is never an entry assumption for its outcomes.
+A check's own condition is never an entry assumption for its outcomes. A decorating command reaches its own outcomes only after its union entry succeeds (`TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks`).
 The compiler's code-root enumerator supplies the guards of each evaluation route:
 function checks and alias conversion, `Create` and `Validate` checks sequence;
 alias boundary parsers accumulate checks independently. Record parsers also

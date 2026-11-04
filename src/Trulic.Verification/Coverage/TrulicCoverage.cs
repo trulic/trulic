@@ -436,6 +436,7 @@ public static class TrulicCoverage
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(sites);
