@@ -24,6 +24,18 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.12 — Independent check calls and owner namespaces
+
+`CallRecord.CheckClause` names the zero-based independently invoked checked-type
+clause. It is null for a sequential function call. Independent calls never enter
+a function body and do not credit earlier clauses. Owner keys follow
+[Outcome owners and entry domains](../language-reference.md#outcome-owners-and-entry-domains).
+Alias row targets and check call/branch-table keys use the checked-type namespace;
+function keys retain their function namespace. Runtime values remain rendered text.
+`BoundaryParserCoercionTests.RecordParser_ChecksKeepAvailabilityAccumulationAndDraft`
+and `TrulicCoverageTests.SameNamedCheckedDeclarationAndFunction_KeepSeparateOwners`
+check the route and namespace boundaries.
+
 ## 0.11 — Check-owner subjects
 
 Alias rows mark their conversion as the subject after their input evaluates.

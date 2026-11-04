@@ -134,20 +134,18 @@ internal static class MutationRatchet
         var logic = LogicHasher.ComputeTargetHashes(modules);
         var rows = LogicHasher.ComputeRowHashes(modules);
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        var declarations = new Dictionary<string, FunctionDecl>(StringComparer.Ordinal);
-        foreach (var module in modules)
-            foreach (var fn in CheckOwners.Functions(module))
-                declarations.TryAdd($"{module.Name}.{fn.Name}", fn);
+        var declarations = modules.SelectMany(module => CheckOwners.Functions(module)
+            .Select(fn => (Target: CheckOwners.Target(module, fn), Function: fn)))
+            .ToLookup(owner => CheckOwners.DeclarationTarget(owner.Target), StringComparer.Ordinal);
         foreach (var (target, hash) in logic)
         {
             var rowsHash = rows.TryGetValue(target, out var r) ? r : 0UL;
-            if (declarations.TryGetValue(target, out var declaration) && !declaration.Visibility.EmitsPublic())
-                rowsHash = LogicHasher.Combine(rowsHash, (ulong)declaration.Visibility);
-            if (untakenOutcomes is not null
-                && untakenOutcomes.TryGetValue(target, out var untaken)
-                && untaken.Count > 0)
+            foreach (var owner in declarations[target])
             {
-                rowsHash = WithUntaken(rowsHash, untaken, declarations.GetValueOrDefault(target));
+                if (!owner.Function.Visibility.EmitsPublic())
+                    rowsHash = LogicHasher.Combine(rowsHash, (ulong)owner.Function.Visibility);
+                if (untakenOutcomes is not null && untakenOutcomes.TryGetValue(owner.Target, out var untaken) && untaken.Count > 0)
+                    rowsHash = WithUntaken(rowsHash, untaken, owner.Function);
             }
             current[target] = new Entry(FormatLogicHash(hash), FormatLogicHash(rowsHash));
         }

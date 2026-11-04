@@ -35,7 +35,7 @@ public sealed class RowSuggestionTests : IDisposable
             "TRULIC3005 3:9 Item: the false side of check `value > 0` (line 3) is reached by no verify row. The inputs (value = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
         }, Errors(run));
         var row = Assert.Single(run.SuggestedRows);
-        Assert.Equal(("Probe.AliasSuggestion.Item", Compiler.CodeGen.BranchSiteKind.Check, 0, "value = -992", "(-992) == ___"),
+        Assert.Equal(("check:Probe.AliasSuggestion.Item", Compiler.CodeGen.BranchSiteKind.Check, 0, "value = -992", "(-992) == ___"),
             (row.Target, row.Key.Kind, row.Key.OutcomeId, row.Inputs, row.Row));
         var rewritten = Assert.Single(RowSuggestion.Rewrite([source.ReplaceLineEndings("\n")]));
         Assert.Equal(1, rewritten.Applied);
@@ -56,7 +56,7 @@ public sealed class RowSuggestionTests : IDisposable
         var source = "module M\ntype Item: Integer check value > 0 rejects Bad(\"positive\")"
             + (existing ? " verify \"positive\" { (1) == 1 }" : "") + "\n";
         var module = TrulicParser.Parse(source);
-        var plan = RowSuggestion.PlanOne(source, module, "Item", ["(-992) == ___"]);
+        var plan = RowSuggestion.PlanOne(source, module, "check:Item", ["(-992) == ___"]);
         Assert.NotNull(plan);
         var output = RowSuggestion.Apply(plan.Value.Source, plan.Value.Insertion);
         var expected = existing ? """

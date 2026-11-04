@@ -484,13 +484,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         foreach (var descriptor in requested)
         {
             var findings = output.Findings
-                .Where(f => string.Equals($"{moduleList[f.ModuleIndex].Name}.{f.Function.Name}", descriptor.TargetFunction, StringComparison.Ordinal))
+                .Where(f => string.Equals(CheckOwners.Target(moduleList[f.ModuleIndex], f.Function), descriptor.TargetFunction, StringComparison.Ordinal))
                 .ToList();
             var function = moduleList
                 .Select((module, i) => (module, i))
                 .Where(m => string.Equals(pathList[m.i], descriptor.SourceFile, StringComparison.Ordinal))
                 .SelectMany(m => CheckOwners.Functions(m.module)
-                    .Where(f => string.Equals($"{m.module.Name}.{f.Name}", descriptor.TargetFunction, StringComparison.Ordinal)))
+                    .Where(f => string.Equals(CheckOwners.Target(m.module, f), descriptor.TargetFunction, StringComparison.Ordinal)))
                 .FirstOrDefault();
             reports.Add(new DeadOutcomeReport(
                 descriptor.Name, descriptor.TargetFunction, descriptor.SourceFile, descriptor.LogicHash,
@@ -508,6 +508,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     // may themselves contain dots, so strip only the final segment.
     private static string ModuleOf(string targetFunction)
     {
+        targetFunction = CheckOwners.DeclarationTarget(targetFunction);
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
     }
@@ -607,10 +608,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
             foreach (var fn in CheckOwners.Functions(snapshot.Module))
             {
                 if (fn.Body is null) continue;
-                var fqn = $"{snapshot.Module.Name}.{fn.Name}";
+                var fqn = CheckOwners.Target(snapshot.Module, fn);
                 functionEntries.TryAdd(fqn, entries.Count);
                 entries.Add(new EntryDescriptor(
-                    Name: DeadOutcomeEntryName(fn.Name),
+                    Name: DeadOutcomeEntryName(CheckOwners.LocalTarget(fqn)),
                     SourceFile: snapshot.FilePath,
                     Line: fn.Location.Line,
                     Column: fn.Location.Column,
@@ -682,7 +683,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         string targetFunction,
         FunctionDecl fn)
     {
-        targetHashes.TryGetValue(targetFunction, out var hash);
+        targetHashes.TryGetValue(CheckOwners.DeclarationTarget(targetFunction), out var hash);
         hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
         // The declarations the rows reference, as each row's own entry folds
         // them (AddVerifyEntries): a helper called only from a row's inputs
@@ -691,7 +692,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // (Codex r4441000745).
         foreach (var block in fn.VerifyBlocks)
             foreach (var assertion in block.Assertions)
-                hash = LogicHasher.FoldReferencedDependencies(hash, assertion, targetFunction, targetHashes);
+                hash = LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(targetFunction), targetHashes);
         if (!fn.Visibility.EmitsPublic())
             hash = LogicHasher.Combine(hash, (ulong)fn.Visibility);
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn));
@@ -714,7 +715,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             foreach (var fn in CheckOwners.Functions(module))
                 if (fn.Body is not null)
-                    hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(targetHashes, rowHashes, $"{module.Name}.{fn.Name}", fn));
+                    hashes.TryAdd(CheckOwners.Target(module, fn), DeadOutcomeHash(targetHashes, rowHashes, CheckOwners.Target(module, fn), fn));
             foreach (var (name, block, _) in TransitionRowOwners(module))
             {
                 // One entry with a function of the same name (review B8).
@@ -760,7 +761,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             var functions = modules
                 .SelectMany(m => CheckOwners.Functions(m)
                     .Where(f => f.Body is not null
-                        && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
+                        && string.Equals(CheckOwners.Target(m, f), targetFunction, StringComparison.Ordinal)))
                 .Take(2)
                 .ToList();
             if (functions.Count != 1) return null;
@@ -854,7 +855,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var assertion in block.Assertions)
                         hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
-                map[$"{module.Name}.{fn.Name}"] = hash;
+                map[CheckOwners.Target(module, fn)] = hash;
             }
         }
         return map;
@@ -918,7 +919,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // otherwise leave this descriptor unchanged and keep serving
                     // a stale result.
                     LogicHash: LogicHasher.Combine(
-                        LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
+                        LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
                         LogicHasher.NodeHash(assertion))));
             }
         }
@@ -928,8 +929,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         List<EntryDescriptor> entries, string file, string moduleName,
         TypeAliasDecl alias, IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        var fqn = $"{moduleName}.{alias.Name}";
-        targetHashes.TryGetValue(fqn, out var hash);
+        var fqn = CheckOwners.CheckTarget(moduleName, alias.Name);
+        targetHashes.TryGetValue(CheckOwners.DeclarationTarget(fqn), out var hash);
         foreach (var block in alias.VerifyBlocks)
         {
             for (var i = 0; i < block.Assertions.Count; i++)
@@ -945,7 +946,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     Kind: EntryKind.Verify,
                     Tier: VcTier.Instant,
                     LogicHash: LogicHasher.Combine(
-                        LogicHasher.FoldReferencedDependencies(hash, assertion, fqn, targetHashes),
+                        LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
                         LogicHasher.NodeHash(assertion))));
             }
         }

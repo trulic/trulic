@@ -250,7 +250,7 @@ internal sealed partial class SmtEncoder
                 {
                     var root = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser)
                         .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
-                            && root.TargetFqn == $"{_analysis.Module.Name}.{Function.Name}"
+                            && root.TargetFqn == CheckOwners.DeclarationTarget(CheckOwners.Target(_analysis.Module, Function))
                             && root.Node.Location == check.Condition.Location);
                     if (root.Node is null) throw new EncoderUnknownException("check has no code root");
                     var entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>

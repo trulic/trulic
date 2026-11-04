@@ -213,12 +213,12 @@ public class DocClaimStatusMapTests
         {
             new VerificationResult("type_Pick_boundary", "T.trulic",
                 assertion.Location.Line, assertion.Location.Column,
-                VerificationState.Verified, TargetFunction: "T.Pick"),
+                VerificationState.Verified, TargetFunction: "check:T.Pick"),
         };
 
         var map = DocClaimStatusMap.Build(new[] { module }, rows);
 
-        var key = DocVerificationStatus.KeyFor("T.Pick", DocVerificationStatus.Verify,
+        var key = DocVerificationStatus.KeyFor("check:T.Pick", DocVerificationStatus.Verify,
             block.Location.Line, block.Location.Column);
         Assert.Equal("verified", map[key]);
     }

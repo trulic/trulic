@@ -43,7 +43,7 @@ internal static class CheckOwnerEmitter
                 var signature = string.Join(", ", Parameters(check, parameters).Select(p => $"{p.Type} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}"));
                 sb.AppendLine($"    private static bool __Check{i}({signature})");
                 sb.AppendLine("    {");
-                sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(module + "." + name)}\", 0, new object[0]) : -1;");
+                sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCheckCall(\"{CommonEmitter.EscapeStringLiteral(Analysis.CheckOwners.CheckTarget(module, name))}\", {i}) : -1;");
                 sb.AppendLine("        try");
                 sb.AppendLine("        {");
                 sb.AppendLine($"            return {vc}.Exited<bool>(__call, 0, {check.Condition.End?.Line ?? check.Condition.Location.Line}, {condition});");
@@ -55,7 +55,7 @@ internal static class CheckOwnerEmitter
         }
         finally
         {
-            BranchTableCollector.EndFunction(module + "." + name);
+            BranchTableCollector.EndFunction(Analysis.CheckOwners.CheckTarget(module, name));
             ExpressionEmitter.SetBranchTrackingEnabled(tracking);
         }
     }

@@ -53,14 +53,14 @@ Supporting decisions:
   rather than implying otherwise.
 - **Stable identity.** `TestNodeUid` is `{TargetFunction}:{Name}`, falling back
   to `Name` when `TargetFunction` is empty. `TargetFunction` is
-  module-qualified, so it resolves the collision that `VerifyEntry.Name` alone
-  allows. The Logic Hash is never folded in — it changes on every logic edit,
+  an outcome-owner key under the [language reference](../language-reference.md#outcome-owners-and-entry-domains),
+  so it resolves the collision that `VerifyEntry.Name` alone allows. The Logic Hash is never folded in — it changes on every logic edit,
   which would orphan a row's history.
 - **The tree groups by module, then declaration.**
   `TestMethodIdentifierProperty` gives the IDE the namespace and the type it
   groups rows by. Without it Visual Studio invents `<Empty Namespace>` and
-  `<Empty Class>` levels. `TargetFunction` is module-qualified, and a
-  declaration name holds no dot, so the last dot splits the two. A row that
+  `<Empty Class>` levels. The adapter removes the outcome-owner tag before
+  it splits the module and declaration at the last dot. The UID retains the tag. A row that
   names no module groups under `Trulic.Testing`. The property does not move
   navigation: the platform serializes it to `location.type` and
   `location.method`, beside the file location's own `location.file` and

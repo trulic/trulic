@@ -240,17 +240,19 @@ public static class CallerRows
     private static (VerifyBlock Block, VerifyAssertion Row, bool Function)? Locate(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row)
     {
-        var dot = row.TargetFunction.LastIndexOf('.');
+        var target = CheckOwners.DeclarationTarget(row.TargetFunction);
+        var dot = target.LastIndexOf('.');
         if (dot < 0) return null;
-        var moduleName = row.TargetFunction[..dot];
-        var owner = row.TargetFunction[(dot + 1)..];
+        var moduleName = target[..dot];
+        var owner = target[(dot + 1)..];
         foreach (var module in modules.Where(m => m.Name == moduleName))
         {
             foreach (var declaration in module.Declarations)
             {
                 var (name, blocks, function) = declaration switch
                 {
-                    FunctionDecl f => (f.Name, f.VerifyBlocks, true),
+                    FunctionDecl f when !row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (f.Name, f.VerifyBlocks, true),
+                    TypeAliasDecl a when row.TargetFunction.StartsWith("check:", StringComparison.Ordinal) => (a.Name, a.VerifyBlocks, false),
                     ShapeDecl { Transitions: { } t } s => (s.Name, t.VerifyBlocks, false),
                     EntityDecl { Transitions: { } t } e => (e.Name, t.VerifyBlocks, false),
                     UnionDecl { Transitions: { } t } u => (u.Name, t.VerifyBlocks, false),

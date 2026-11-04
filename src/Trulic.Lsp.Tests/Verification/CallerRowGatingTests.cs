@@ -27,6 +27,42 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Theory]
+    [InlineData("type Item: Integer check value > 0 rejects Bad", 1)]
+    [InlineData("type Item: Integer check value > 0 rejects Bad", 2)]
+    [InlineData("type Item: Integer check value > 0 rejects Bad", 3)]
+    [InlineData("shape Item { N: Integer\n check N > 0 rejects Bad }", 1)]
+    [InlineData("shape Item { N: Integer\n check N > 0 rejects Bad }", 2)]
+    [InlineData("shape Item { N: Integer\n check N > 0 rejects Bad }", 3)]
+    [InlineData("entity Item { Id: Integer\n check Id > 0 rejects Bad }", 1)]
+    [InlineData("entity Item { Id: Integer\n check Id > 0 rejects Bad }", 2)]
+    [InlineData("entity Item { Id: Integer\n check Id > 0 rejects Bad }", 3)]
+    public async Task DuplicateCheckedEdit_PublishesDiagnostics(string declaration, int count)
+    {
+        const string uri = "file:///owners.trulic";
+        var workspace = new TrulicWorkspace();
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        string Source(int copies) => "module Edit.Owners\nerror Fault { Bad }\n"
+            + string.Join("\n", Enumerable.Repeat(declaration.Replace("rejects Bad", "rejects Fault.Bad", System.StringComparison.Ordinal), copies))
+            + "\npure F(): Integer verify \"ok\" { () == 1 } { return 1; }\n";
+        workspace.OpenDocument(uri, Source(1));
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        workspace.UpdateDocument(uri, Source(count));
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri);
+        var duplicates = diagnostics.Where(d => d.Code?.String == DiagnosticCodes.DuplicateDeclaration).ToArray();
+        var width = declaration.Count(character => character == '\n') + 1;
+        Assert.Equal(Enumerable.Range(1, count - 1).Select(index =>
+                ("TRULIC2003", 2 + width * index, 0, "Duplicate type declaration 'Item'", OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error)),
+            duplicates.Select(d => (d.Code!.Value.String!, d.Range.Start.Line, d.Range.Start.Character, d.Message, d.Severity!.Value)));
+        Assert.NotEmpty(publisher.Notifications);
+        workspace.UpdateDocument(uri, Source(1));
+        await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
+        Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
+            d => d.Code?.String == DiagnosticCodes.DuplicateDeclaration);
+    }
+
     [Fact]
     public async Task ACallerEdit_RefreshesCheckOwnerEvidence()
     {

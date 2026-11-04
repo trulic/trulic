@@ -184,15 +184,17 @@ describe("diff URI round-trip", () => {
 
 describe("obligation matching", () => {
   const decorationsByUri = new Map<string, LiveDecoration[]>([
-    ["file:///a.trulic", [row({ TargetFunction: "M.F", EntryName: "F_a" })]],
-    ["file:///b.trulic", [row({ TargetFunction: "Other.M.F", EntryName: "OF_a" })]],
+    ["file:///a.trulic", [row({ TargetFunction: "M.F", EntryName: "F_a" }), row({ TargetFunction: "check:M.F", EntryName: "type_F_a" })]],
+    ["file:///b.trulic", [row({ TargetFunction: "Other.M.F", EntryName: "OF_a" }), row({ TargetFunction: "check:Other.M.F", EntryName: "type_OF_a" })]],
   ]);
 
-  it("matches the exact FQN and does NOT mix modules sharing a tail", () => {
-    const rows = rowsForTarget(decorationsByUri, "M.F");
-    expect(rows.map((r) => r.EntryName)).toEqual(["F_a"]);
-    // Other.M.F shares the ".M.F" tail but must not be included.
-    expect(rows.some((r) => r.TargetFunction === "Other.M.F")).toBe(false);
+  it.each([
+    ["M.F", ["F_a"]],
+    ["check:M.F", ["type_F_a"]],
+    ["Other.M.F", ["OF_a"]],
+    ["check:Other.M.F", ["type_OF_a"]],
+  ])("matches the exact owner %s", (target, expected) => {
+    expect(rowsForTarget(decorationsByUri, target as string).map((r) => r.EntryName)).toEqual(expected);
   });
 
   it("returns nothing for an unknown target", () => {
@@ -201,6 +203,7 @@ describe("obligation matching", () => {
 
   it("shortName strips the module qualifier", () => {
     expect(shortName("Some.Module.F")).toBe("F");
+    expect(shortName("check:Some.Module.F")).toBe("F");
     expect(shortName("F")).toBe("F");
   });
 

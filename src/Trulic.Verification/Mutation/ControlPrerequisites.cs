@@ -43,7 +43,7 @@ internal static class ControlPrerequisites
                 var found = new List<Prerequisite>();
                 foreach (var check in fn.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
                 Visit(fn.Body, found);
-                if (found.Count > 0) all[$"{module.Name}.{fn.Name}"] = found;
+                if (found.Count > 0) all[CheckOwners.Target(module, fn)] = found;
             }
         return all;
     }

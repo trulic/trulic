@@ -13,7 +13,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
 {
     private static bool __Check0(long value)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Quantity", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.EmitOutcomes.Quantity", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (value > 0)));

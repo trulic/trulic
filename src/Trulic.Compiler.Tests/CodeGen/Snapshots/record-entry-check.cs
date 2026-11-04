@@ -421,7 +421,7 @@ public sealed record Account(
 
     private static bool __Check0(long Balance, long Limit)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Account", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.EntryCheck.Account", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 18, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, (Balance >= checked(0 - Limit))));
@@ -431,7 +431,7 @@ public sealed record Account(
     }
     private static bool __Check1(long Limit)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Account", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.EntryCheck.Account", 1) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 19, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (Limit <= 1000)));

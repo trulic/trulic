@@ -258,7 +258,7 @@ internal static class MutationGate
         // An acceptance of a declaration that was mutated again no longer
         // holds; one whose survivor is gone is stale, because nothing needs it.
         foreach (var target in current.Keys
-            .Where(t => Changed(t) && !baseline.SkippedTargets.Contains(t)).Order(StringComparer.Ordinal))
+            .Where(t => Changed(t) && !baseline.SkippedDeclarations.Contains(t)).Order(StringComparer.Ordinal))
         {
             if (!stored.TryGetValue(target, out var then) || then.Accepted is null) continue;
             foreach (var acceptance in then.Accepted)
@@ -314,7 +314,7 @@ internal static class MutationGate
             if (entry.Accepted is null || HashesChanged(target) && !updateBaseline) continue;
             if (!current.ContainsKey(target)) continue;
             // Its rows failed, so the step judged none of its acceptances.
-            if (baseline.SkippedTargets.Contains(target)) continue;
+            if (baseline.SkippedDeclarations.Contains(target)) continue;
             foreach (var acceptance in entry.Accepted)
             {
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;
@@ -345,9 +345,9 @@ internal static class MutationGate
 
         MutationResults.Record(
             system.Directory, report, identities, reported, answers, current, next,
-            target => Changed(target) && !baseline.SkippedTargets.Contains(target));
+            target => Changed(target) && !baseline.SkippedDeclarations.Contains(target));
 
-        var declarations = mutated.Count;
+        var declarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
         var skipped = baseline.SkippedTargets.Count > 0
             ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed"
             : "";
@@ -386,7 +386,7 @@ internal static class MutationGate
             .Where(p => p.Value.Accepted is { Count: > 0 }
                 && current.ContainsKey(p.Key)
                 && !changed(p.Key)
-                && !baseline.SkippedTargets.Contains(p.Key))
+                && !baseline.SkippedDeclarations.Contains(p.Key))
             .ToDictionary(p => p.Key, p => p.Value.Accepted!, StringComparer.Ordinal);
         if (rechecked.Count == 0) return withdrawn;
 

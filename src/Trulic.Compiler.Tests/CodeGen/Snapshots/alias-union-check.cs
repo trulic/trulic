@@ -20,7 +20,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
 {
     private static bool __Check0(Grade value)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.AliasUnionCheck.Accepted", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.AliasUnionCheck.Accepted", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(7, 0, 1, value switch

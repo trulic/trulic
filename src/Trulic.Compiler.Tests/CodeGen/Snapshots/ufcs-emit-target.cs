@@ -17,7 +17,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 {
     private static bool __Check0(Point value)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.PositivePoint", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.PositivePoint", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 93, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, UfcsEmitTargetFunctions.Validate(value)));
@@ -540,7 +540,7 @@ public sealed record Amount(
 
     private static bool __Check0(long V)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Amount", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.Amount", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 99, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, UfcsEmitTargetFunctions.Positive(V)));

@@ -13,7 +13,7 @@ public readonly record struct Money : global::System.IComparable<Money>
 {
     private static bool __Check0(decimal value)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Money", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.EntitySnapshot.Money", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 8, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(3, 0, 1, (value >= 0.0m)));

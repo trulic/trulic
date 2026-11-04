@@ -294,12 +294,13 @@ internal sealed class MutationRunner : IMutationRunner
                 {
                     continue;
                 }
+                var outcomeTarget = MutationOracleIndex.OutcomeTarget(variants[i]);
                 if (options.TargetFilter?.Invoke(variants[i].TargetFqn) == false
-                    || baseline.SkippedTargets.Contains(variants[i].TargetFqn))
+                    || oracle.RowsFailed(variants[i]))
                 {
                     continue;
                 }
-                if (baseline.UntakenOutcomes.TryGetValue(variants[i].TargetFqn, out var untaken)
+                if (baseline.UntakenOutcomes.TryGetValue(outcomeTarget, out var untaken)
                     && oracle.RequiredOutcomes(variants[i]).Any(untaken.Contains))
                 {
                     continue;

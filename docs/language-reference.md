@@ -7398,6 +7398,13 @@ and one row of a twelve-arm match leaves eleven arms owed
 #### Outcome owners and entry domains
 
 The report covers function bodies and function, alias, shape and entity checks.
+Outcome owner keys preserve the language's two declaration namespaces:
+`Module.Function` names a function and `check:Module.Type` names a checked alias,
+shape or entity. A checked type and a function may share a source name without
+sharing evidence, branch tables or cached outcome reports. The checked-type key
+is also the call graph's check-node key. Independent helper call records name
+one zero-based `CheckClause`; they enter no function body and imply no progress
+through earlier clauses. Display names and source locations stay as written.
 Transitions and fact groups remain outside this report (#1277).
 A body's outcomes assume its parameter types' checks, the function's checks,
 and the conditions, callee checks and earlier rejections on the path.

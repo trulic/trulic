@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.11", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.12", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -219,6 +219,21 @@ public class VerificationResultSchemaTests
             TargetFunction: "Billing.ApplyDiscount");
 
         AssertConformsToSchema(result);
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(2, null)]
+    [InlineData(0, Trulic.Runtime.Verification.CallExit.Returned)]
+    [InlineData(2, Trulic.Runtime.Verification.CallExit.Returned)]
+    [InlineData(0, Trulic.Runtime.Verification.CallExit.Threw)]
+    [InlineData(2, Trulic.Runtime.Verification.CallExit.Threw)]
+    public void IndependentCheckCall_ConformsToSchema(int clause, Trulic.Runtime.Verification.CallExit? exit)
+    {
+        AssertConformsToSchema(new VerificationResult("type_Item_rows", "Items.trulic", 3, 1,
+            VerificationState.Verified, TargetFunction: "check:Items.Item",
+            Calls: [new CallRecord("check:Items.Item", [], [], exit is null ? 0 : 1, false, 0, exit,
+                exit is null ? null : "False", 0, 0) { CheckClause = clause }], Subject: new CallSpan(0, 1)));
     }
 
     [Fact]

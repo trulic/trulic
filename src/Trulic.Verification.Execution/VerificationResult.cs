@@ -78,7 +78,7 @@ public sealed record ProofEvidenceReport(
 /// Part of the result's identity; source coverage and the outcome
 /// obligation read <paramref name="BranchPath"/> instead.
 /// </param>
-/// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
+/// <param name="TargetFunction">Outcome owner key; see Outcome owners and entry domains in the language reference.</param>
 /// <param name="Claim">
 /// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
 /// for verify and forall rows.

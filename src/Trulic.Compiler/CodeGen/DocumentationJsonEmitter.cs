@@ -396,7 +396,7 @@ public static class DocumentationJsonEmitter
             w.WriteString("name", v.Name);
             WriteDoc(w, v.Doc);
             WriteStatus(
-                w, verificationStatus, moduleName + "." + t.Name,
+                w, verificationStatus, CheckOwners.CheckTarget(moduleName, t.Name),
                 DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var assertion in v.Assertions)

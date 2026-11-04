@@ -77,6 +77,7 @@ internal sealed record MutationScope(
     public bool Holds(string targetFqn)
     {
         ArgumentNullException.ThrowIfNull(targetFqn);
+        targetFqn = Trulic.Compiler.Analysis.CheckOwners.DeclarationTarget(targetFqn);
         for (var dot = targetFqn.LastIndexOf('.'); dot > 0; dot = targetFqn.LastIndexOf('.', dot - 1))
         {
             var name = targetFqn[..dot];

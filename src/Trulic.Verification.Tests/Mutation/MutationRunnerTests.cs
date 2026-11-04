@@ -789,6 +789,55 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal(2, stage.Invocations);
     }
 
+    [Theory]
+    [InlineData("alias", false)]
+    [InlineData("alias", true)]
+    [InlineData("shape", false)]
+    [InlineData("entity", false)]
+    public void SkipFailedRows_PreservesTheOtherDeclarationNamespace(string kind, bool failedAlias)
+    {
+        var type = kind == "alias"
+            ? "type Item: Integer check value > 0 rejects Fault.Bad\n verify \"alias\" { (1) == " + (failedAlias ? "2" : "1") + "\n (0) rejects Fault.Bad }\n"
+            : kind + " Item { Id: Integer\n check Id > 0 rejects Fault.Bad }\n"
+                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n; }\n";
+        var source = "module Probe.SkipOwner\nerror Fault { Bad }\n" + type
+            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } { return 0; }\n";
+        var path = Path.Combine(_tempDir, "skip.trulic");
+        File.WriteAllText(path, source);
+        var run = VerifyRunner.RunFiles([path]);
+        var baseline = MutationBaseline.From(run, config: null, skipFailedDeclarations: true);
+        Assert.True(baseline.IsOk, baseline.IsError ? baseline.Error.ToString() : "");
+        var skipped = failedAlias ? MutationSubjectKind.TypeAlias : MutationSubjectKind.Function;
+        var expected = MutationVariantGenerator.Generate(baseline.Value.Modules.Single()).Where(variant => variant.SubjectKind != skipped || variant.TargetFqn != "Probe.SkipOwner.Item")
+            .Select(variant => (variant.SubjectKind, variant.Location, variant.Original, variant.Replacement)).OrderBy(item => item.Location.Line).ThenBy(item => item.Location.Column).ThenBy(item => item.Replacement, StringComparer.Ordinal).ToArray();
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline.Value);
+        Assert.Equal(expected, report.Variants.Select(result => (result.Variant.SubjectKind, result.Variant.Location, result.Variant.Original, result.Variant.Replacement))
+            .OrderBy(item => item.Location.Line).ThenBy(item => item.Location.Column).ThenBy(item => item.Replacement, StringComparer.Ordinal));
+        Assert.Equal(expected.Length, report.Variants.Count);
+    }
+
+    [Fact]
+    public void AliasVariantOnAnUntakenArm_IsNotInTheReport()
+    {
+        var baseline = Baseline("module Probe.AliasMutationCoverage\ntype Step: Integer\n"
+            + " check if (value > 0) { value < 10 } else { value > -10 } rejects Bad\n"
+            + " verify \"positive\" { (1) == 1\n (10) rejects Bad }\n");
+        var alias = baseline.Modules.Single().Declarations.OfType<TypeAliasDecl>().Single();
+        var conditional = Assert.IsType<IfExpr>(alias.Checks.Single().Condition);
+        var generated = MutationVariantGenerator.Generate(baseline.Modules.Single());
+        var omitted = generated.Where(variant => variant.Location.Column >= conditional.ElseBranch.Location.Column && variant.Location.Column < conditional.ElseBranch.End!.Column
+            && variant.Location.Line == conditional.ElseBranch.Location.Line).ToArray();
+        Assert.NotEmpty(omitted);
+        var wanted = generated.Except(omitted).Select(variant => (variant.Location, variant.Original, variant.Replacement))
+            .OrderBy(item => item.Location.Line).ThenBy(item => item.Location.Column).ThenBy(item => item.Original, StringComparer.Ordinal).ThenBy(item => item.Replacement, StringComparer.Ordinal).ToArray();
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+        Assert.Equal(wanted, report.Variants.Select(result => (result.Variant.Location, result.Variant.Original, result.Variant.Replacement))
+            .OrderBy(item => item.Location.Line).ThenBy(item => item.Location.Column).ThenBy(item => item.Original, StringComparer.Ordinal).ThenBy(item => item.Replacement, StringComparer.Ordinal));
+        Assert.Equal(wanted.Length, report.Variants.Count);
+    }
+
     // Rows run code inside outcomes no row takes: a guard leaf runs whichever
     // side it takes, and the guard and pattern of an arm, and the pattern of
     // a table row, run whenever the match or table tries it.

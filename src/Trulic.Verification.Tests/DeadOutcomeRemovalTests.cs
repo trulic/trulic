@@ -12,6 +12,29 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public sealed class DeadOutcomeRemovalTests
 {
+    public static System.Collections.Generic.IEnumerable<object[]> GroupedLeafCases =>
+        from op in new[] { "&&", "||" }
+        from grouping in new[] { "none", "left", "right", "both", "nested" }
+        from expression in new[] { false, true }
+        select new object[] { op, grouping, expression };
+
+    [Theory]
+    [MemberData(nameof(GroupedLeafCases))]
+    public void GroupedDeadLeaf_RewritesBalancedWholeSource(string op, string grouping, bool expression)
+    {
+        var left = op == "&&" ? "n > 0" : "n <= 0";
+        var right = op == "&&" ? "n >= 0" : "n < 0";
+        var groupedLeft = grouping is "left" or "both" ? "(" + left + ")" : grouping == "nested" ? "((" + left + "))" : left;
+        var groupedRight = grouping is "right" or "both" or "nested" ? "(" + right + ")" : right;
+        string Source(string condition) => "module Test.GroupedLeaf\npure Pick(n: Integer): Integer\n verify \"sides\" { (1) == "
+            + (op == "&&" ? "1" : "0") + "\n (0) == " + (op == "&&" ? "0" : "1") + " }\n{ "
+            + (expression ? "return if (" + condition + ") { 1 } else { 0 };" : "if (" + condition + ") { return 1; } return 0;") + " }\n";
+        var result = Fix(Source(groupedLeft + " " + op + " " + groupedRight));
+        Assert.Equal(1, result.Applied);
+        Assert.Equal(Formatted(Source(left)), result.Output);
+        Assert.Equal(0, Fix(result.Output).Applied);
+    }
+
     private static (string Output, int Applied) Fix(string source)
     {
         var result = DeadOutcomeRemoval.Rewrite([source], config: null).Single();

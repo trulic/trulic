@@ -393,3 +393,7 @@ Trulic.Runtime.IRechecked.Recheck() -> void
 Trulic.Runtime.EntryVerify
 static Trulic.Runtime.EntryVerify.For<T>() -> System.Action<T>?
 static Trulic.Runtime.EntryVerify.Value(object? value) -> void
+
+Trulic.Runtime.Verification.IVerificationCheckRecorder
+Trulic.Runtime.Verification.IVerificationCheckRecorder.EnterCheckCall(string! owner, int clause) -> int
+static Trulic.Runtime.Verification.VerificationContext.EnterCheckCall(string! owner, int clause) -> long

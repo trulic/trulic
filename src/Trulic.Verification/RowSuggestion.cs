@@ -71,20 +71,20 @@ public static class RowSuggestion
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             var asked = RowOwners(modules[i])
-                .Where(f => f.Body is not null && untaken.ContainsKey($"{name}.{f.Name}"))
-                .Select(f => f.Name)
+                .Where(f => f.Body is not null && untaken.ContainsKey(CheckOwners.Target(modules[i], f)))
+                .Select(f => CheckOwners.Target(modules[i], f))
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
             var functions = RowOwners(normalized)
-                .Where(f => f.Body is not null && asked.Contains(f.Name))
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
+                .Where(f => f.Body is not null && asked.Contains(CheckOwners.Target(normalized, f)))
+                .GroupBy(f => CheckOwners.Target(normalized, f), StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single());
             foreach (var fn in functions)
             {
-                var target = $"{name}.{fn.Name}";
+                var target = CheckOwners.Target(normalized, fn);
                 if (fn.Capabilities.Count > 0) continue;
                 var keys = untaken[target];
                 var found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys);
@@ -242,7 +242,7 @@ public static class RowSuggestion
     {
         var named = module.Declarations.Where(declaration => declaration switch {
             FunctionDecl function => function.Name == name,
-            TypeAliasDecl alias => alias.Name == name,
+            TypeAliasDecl alias => "check:" + alias.Name == name,
             _ => false,
         }).Take(2).ToList();
         return named.Count == 1 ? named[0] : null;
@@ -334,7 +334,7 @@ public static class RowSuggestion
             // written once.
             var byFunction = run.SuggestedRows
                 .Where(s => s.ModuleIndex == i)
-                .GroupBy(s => s.Target[(s.Target.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
+                .GroupBy(s => CheckOwners.LocalTarget(s.Target), StringComparer.Ordinal)
                 .Select(g => (Function: g.Key, Rows: (IReadOnlyList<string>)[.. g
                     .OrderBy(s => s.Key.Line).ThenBy(s => s.Key.Column).ThenBy(s => s.Key.OutcomeId)
                     .Select(s => s.Row)

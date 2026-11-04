@@ -77,8 +77,8 @@ public static class DeadOutcomeRule
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
-            bool Asked(string function) => targets is null || targets.Contains($"{name}.{function}");
-            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f.Name)))
+            bool Asked(FunctionDecl function) => targets is null || targets.Contains(CheckOwners.Target(modules[i], function));
+            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f)))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
@@ -87,11 +87,11 @@ public static class DeadOutcomeRule
             // declares twice (a module mid-edit) names neither, and both are
             // left out.
             var written = CheckOwners.Functions(modules[i])
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f.Name))
+                .GroupBy(f => CheckOwners.Target(modules[i], f), StringComparer.Ordinal)
+                .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f))
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(normalized))
-                if (fn.Body is not null && written.TryGetValue(fn.Name, out var original))
+                if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
                     work.Add((i, original, fn, normalized, analysis, gate));
         }
 
@@ -99,7 +99,7 @@ public static class DeadOutcomeRule
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
             var (module, _, fn, normalized, analysis, gate) = work[w];
-            var target = $"{modules[module].Name}.{fn.Name}";
+            var target = CheckOwners.Target(modules[module], fn);
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             lock (gate)
                 answers[w] = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint, known);
@@ -112,7 +112,7 @@ public static class DeadOutcomeRule
             if (answers[w].Count == 0) continue;
             var (module, written, _, _, _, _) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
-            dead[$"{modules[module].Name}.{written.Name}"] = keys;
+            dead[CheckOwners.Target(modules[module], written)] = keys;
             var sites = DecisionSites.Of(written);
             foreach (var outcome in answers[w])
             {

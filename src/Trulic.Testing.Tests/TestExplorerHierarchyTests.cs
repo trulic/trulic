@@ -61,6 +61,18 @@ public class TestExplorerHierarchyTests
         Assert.Equal(ManifestFixture.VerifiedName, identifier.MethodName);
     }
 
+    [Theory]
+    [InlineData("Fixture.Alpha.Compute")]
+    [InlineData("check:Fixture.Alpha.Compute")]
+    public void OutcomeOwnerNamespace_DoesNotChangeTheDisplayModule(string target)
+    {
+        var node = VerificationNodes.Discovered(Entry(target), Base);
+        var identifier = Identifier(node);
+        Assert.Equal(("Fixture.Alpha", "Compute", ManifestFixture.VerifiedName),
+            (identifier.Namespace, identifier.TypeName, identifier.MethodName));
+        Assert.Equal(target + ":" + ManifestFixture.VerifiedName, node.Uid.Value);
+    }
+
     [Fact]
     public void An_Undischarged_Claim_Groups_Under_Its_Module_And_Its_Declaration()
     {

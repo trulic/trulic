@@ -6639,6 +6639,8 @@ public static partial class ExpressionEmitter
         if (accepted.Count > 0)
         {
             _landingEmitted = true;
+            if (resolvedConstruct is not null)
+                typeName = CommonEmitter.SpellBoundType(inferred ?? resolvedConstruct, BoundTypeNamespace);
             assignments.Add($"__accepts: static (object __k) => __k is {string.Join(" or ", accepted)}");
             return $"{typeName}.__Land({string.Join(", ", assignments)})";
         }

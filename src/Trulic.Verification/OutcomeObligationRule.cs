@@ -71,13 +71,13 @@ public static class OutcomeObligationRule
         {
             var module = modules[i];
             var functions = CheckOwners.Functions(module)
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
+                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
                 .Where(f => f.Body is not null);
             foreach (var fn in functions)
             {
-                var target = $"{module.Name}.{fn.Name}";
+                var target = CheckOwners.Target(module, fn);
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
                 if (rejections.TryGetValue(target, out var rejectionObligations))
                     foreach (var missing in rejectionObligations.Missing)
@@ -126,7 +126,7 @@ public static class OutcomeObligationRule
                 Diagnostic = f.Diagnostic with
                 {
                     Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}",
-                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(f.Target[(f.Target.LastIndexOf('.') + 1)..], row.Row),
+                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), row.Row),
                 },
             };
         })];
@@ -146,7 +146,7 @@ public static class OutcomeObligationRule
         foreach (var module in modules)
         {
             var functions = module.Declarations.OfType<FunctionDecl>()
-                .GroupBy(f => f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
+                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
                 .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects is not null
                     && byTarget.ContainsKey($"{module.Name}.{f.Name}")).ToList();
             if (functions.Count == 0) continue;
@@ -256,7 +256,7 @@ public static class OutcomeObligationRule
                 return null;
             switch (node)
             {
-                case IfStatement s:
+                case IfStatement s when key.Kind == BranchSiteKind.If:
                     var condition = Condition(s.Condition);
                     return key.OutcomeId switch
                     {
@@ -264,15 +264,15 @@ public static class OutcomeObligationRule
                         _ when s.ElseBlock is { } e => ($"else branch of {condition}", e.Location),
                         _ => ($"the false side of {condition}", s.Location),
                     };
-                case IfExpr e:
+                case IfExpr e when key.Kind == BranchSiteKind.If:
                     var expression = Condition(e.Condition);
                     return key.OutcomeId == 1
                         ? ($"then branch of {expression}", e.ThenBranch.Location)
                         : ($"else branch of {expression}", e.ElseBranch.Location);
-                case MatchExpr match when key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
+                case MatchExpr match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
                     var arm = match.Arms[key.OutcomeId];
                     return ($"arm `{Formatter.FormatMatchArm(arm)}`", arm.Location);
-                case TableExpr table when key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
+                case TableExpr table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
                     var row = table.Rows[key.OutcomeId];
                     return ($"table row `{Formatter.FormatTableRow(row)}`", row.Location);
                 case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:

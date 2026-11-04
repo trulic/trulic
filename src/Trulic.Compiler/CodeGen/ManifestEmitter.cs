@@ -750,8 +750,8 @@ public static class ManifestEmitter
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         SiblingCallQualifier.Context siblingCalls)
     {
-        var target = $"{module.Name}.{alias.Name}";
-        var logicHash = HashFor(targetHashes, target);
+        var target = CheckOwners.CheckTarget(module.Name, alias.Name);
+        var logicHash = HashFor(targetHashes, CheckOwners.DeclarationTarget(target));
         foreach (var block in alias.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)

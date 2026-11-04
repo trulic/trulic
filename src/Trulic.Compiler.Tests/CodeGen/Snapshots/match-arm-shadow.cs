@@ -19,7 +19,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
 {
     private static bool __Check0(Shape value)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rating", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.MatchArmShadow.Rating", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 214, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, value switch
@@ -767,7 +767,7 @@ public sealed record Box(
 
     private static bool __Check0(Shape Content)
     {
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Box", 0, new object[0]) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.MatchArmShadow.Box", 0) : -1;
         try
         {
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 166, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, Content switch

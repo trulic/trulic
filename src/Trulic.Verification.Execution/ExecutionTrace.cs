@@ -23,7 +23,7 @@ public sealed record BindingValue(int BindingId, string Name, string RenderedVal
 public sealed record BranchStep(int BranchId, int OutcomeId);
 
 /// <summary>
-/// The body-entry record of one call of an instrumented function during a
+/// The record of one function call or independent checked-type clause during a
 /// verify entry's run (#1281): what the call was given, how far it got, and
 /// how it left. A row's records say which functions it ran, in call order, so
 /// that the body ran is observed, not inferred from a recorded branch.
@@ -33,18 +33,18 @@ public sealed record BranchStep(int BranchId, int OutcomeId);
 /// (review B3). The run's context renders each value once, when it builds the
 /// row's result.</para>
 /// </summary>
-/// <param name="Function">The function called, <c>Module.Function</c>.</param>
-/// <param name="Arguments">Each argument, rendered, in parameter order.</param>
+/// <param name="Function">The outcome owner; see Outcome owners and entry domains in the language reference.</param>
+/// <param name="Arguments">Each function argument, rendered, in parameter order; empty for an independent check clause.</param>
 /// <param name="Capabilities">A contextual function's capabilities, in
 /// declaration order, each with the value the call ran with, rendered; empty
 /// for any other function. With <paramref name="Arguments"/> they are all the
-/// call's inputs, so a call can be replayed from its record.</param>
+/// function call's inputs, so a function call can be replayed from its record.</param>
 /// <param name="ChecksReached">How many of the function's <c>check</c>
-/// clauses the call evaluated: all of them once the body began; the clause
+/// clauses the call evaluated (one for an independent <see cref="CallRecord.CheckClause"/> on exit): all of them once the body began; the clause
 /// that rejected or threw, and those before it, otherwise; 0 for a call with
 /// no exit.</param>
 /// <param name="BodyEntered">True when every <c>check</c> clause held and the
-/// body began; false for a call with no exit.</param>
+/// body began; false for an independent check or a call with no exit.</param>
 /// <param name="LastLine">The source line of the last body statement the call
 /// began, the one it left from; 0 when the body did not begin, or the call has
 /// no exit.</param>
@@ -80,6 +80,9 @@ public sealed record CallRecord(
     int PathTo,
     int Parent = -1)
 {
+    /// <summary>The zero-based independently invoked check clause; null for a sequential function call.</summary>
+    public int? CheckClause { get; init; }
+
     /// <summary>The full CLR type name of the rejected kind, with a rejection union unwrapped; null for other exits.</summary>
     public string? RejectionType { get; init; }
 }

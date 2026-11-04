@@ -45,10 +45,12 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
-    [Fact]
-    public void AliasCheck_CompileAndFix_KeepTheSuggestedExpectedSideBlank()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AliasCheck_CompileAndFix_KeepTheSuggestedExpectedSideBlank(bool collision)
     {
-        const string source = """
+        var source = """
             module M
 
             type Item: Integer
@@ -58,6 +60,8 @@ public sealed class CompileFixCommandTests : IDisposable
                 }
 
             """;
+        if (collision) source += "\npure Item(flag: Boolean): Integer\n    verify \"function\" {\n        (false) == 0\n    }\n{\n    return 0;\n}\n";
+        source = Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output);
         var path = Write("a.trulic", source);
         Write("trulic.json", "{}");
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
