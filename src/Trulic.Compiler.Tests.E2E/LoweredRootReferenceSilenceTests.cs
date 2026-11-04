@@ -242,7 +242,7 @@ public class LoweredRootReferenceSilenceTests
         """;
 
     /// <summary>A contextual capability, supplied by name in a row
-    /// (<c>moment: "…"</c>). The path is a capability label rather than a value,
+    /// (<c>Moment: "…"</c>). The path is a capability label rather than a value,
     /// and <c>ManifestEmitter.CapabilityArgumentName</c> turns it into the
     /// emitted argument name, so only the VALUE is a reference.</summary>
     private const string CapabilityArgument = """
@@ -252,8 +252,8 @@ public class LoweredRootReferenceSilenceTests
         contextual Fresh(n: Integer): Boolean
           using [Moment]
           verify "a capability supplied by name in a row" {
-            (1, moment: "2026-01-01T00:00:00Z") == true
-            (0, moment: "2026-01-01T00:00:00Z") == false
+            (1, Moment: "2026-01-01T00:00:00Z") == true
+            (0, Moment: "2026-01-01T00:00:00Z") == false
           }
         {
           return n > 0;

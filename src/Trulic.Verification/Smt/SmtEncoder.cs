@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Coverage;
@@ -1406,10 +1407,19 @@ internal sealed partial class SmtEncoder : IDisposable
         // function's body with each parameter substituted by the
         // corresponding tuple expression.
         var paramCount = Function.Params.Count;
-        if (assertion.Inputs.Count != paramCount)
+        var typedInputs = _analysis.Typed.RowSlotsOf(assertion)
+            .Where(slot => slot.Kind == RowSlotKind.Parameter)
+            .ToList();
+        var parameterInputs = assertion.Inputs.Count == paramCount
+            && (TransitionClaimFunctions.IsHidden(Function) || typedInputs.Count == 0)
+                ? assertion.Inputs.Select((input, index) => new RowSlot(
+                    input, Function.Params[index].Type, null,
+                    Function.Params[index].Name, RowSlotKind.Parameter)).ToList()
+                : typedInputs;
+        if (parameterInputs.Count != paramCount)
         {
             throw new EncoderUnknownException(
-                $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {paramCount}");
+                $"assertion tuple has {parameterInputs.Count} parameter input(s) but function expects {paramCount}");
         }
 
         var regions = new List<DefectRegion>();
@@ -1428,7 +1438,7 @@ internal sealed partial class SmtEncoder : IDisposable
         for (int i = 0; i < paramCount; i++)
         {
             var inputSlot = _analysis.BaseTypeName(Function.Params[i].Type);
-            var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
+            var inputExpr = Encode(parameterInputs[i].Input, env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009): a literal row input
             // carries no width of its own.

@@ -5,7 +5,7 @@ module Probe
 // the other half).
 
 contextual Stamp(s: String): String using [Moment]
-  verify "stamp" { ("x", moment: "2026-01-01T00:00:00Z") == "x" }
+  verify "stamp" { ("x", Moment: "2026-01-01T00:00:00Z") == "x" }
 {
   return s;
 }

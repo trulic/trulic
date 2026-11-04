@@ -67,13 +67,13 @@ public class TrustReportTests
             ("2000-01-01T00:00:00Z") == true
           }
           verify "named moment" {
-            ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+            ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
           }
           verify "positional moment" {
             ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z") == false
           }
           verify "one row of two defaults" {
-            ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+            ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
             ("2000-01-01T00:00:00Z") == true
           }
         {

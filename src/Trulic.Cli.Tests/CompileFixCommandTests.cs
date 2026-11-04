@@ -126,6 +126,87 @@ public sealed class CompileFixCommandTests : IDisposable
         }
         """;
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("info", true)]
+    [InlineData("error", true)]
+    [InlineData("none", false)]
+    public void RowLabelFix_LabelsTheFirstAmbiguousInputAndSuffix(
+        string? severity, bool changes)
+    {
+        var path = Write("labels.trulic", """
+            module M
+
+            pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
+              verify "row" {
+                (1000.0, 3, 600.0) == 400.0
+              }
+            {
+              return revenue - cost;
+            }
+            """);
+        if (severity is not null)
+            Write("trulic.json", $$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""");
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var output = File.ReadAllText(path);
+        Assert.Equal(changes, output.Contains("revenue: 1000.0", StringComparison.Ordinal));
+        Assert.Equal(changes, output.Contains("n: 3", StringComparison.Ordinal));
+        Assert.Equal(changes, output.Contains("cost: 600.0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CapabilityCaseFix_UsesTheDeclaredSpelling()
+    {
+        var path = Write("case.trulic", """
+            module M
+
+            contextual At(n: Integer): Instant using [Moment]
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+            {
+              return Moment;
+            }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TransitionCapabilityCaseFix_UsesTheDeclaredSpelling()
+    {
+        var path = Write("transition-case.trulic", """
+            module M
+
+            union Status {
+              Draft
+              Active
+            }
+
+            entity Job {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                using [Moment]
+                Activate: Draft => Active
+                verify "row" {
+                  Activate(Job.Fresh, moment: "2026-01-01T00:00:00Z") is { Status: Status.Active }
+                }
+              }
+              example Fresh { Id: 1, Status: Status.Draft }
+            }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Check_OnGuardedSource_ExitsOne_AndDoesNotWrite()
     {

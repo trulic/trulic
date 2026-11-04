@@ -21,6 +21,30 @@ public class FormatterTests
         Formatter.FormatOrThrow(src, new FormattingOptions(width, style));
 
     [Fact]
+    public void FunctionRowLabels_PreserveTheirWrittenOrderAndCase()
+    {
+        const string expected = """
+            module M
+
+            contextual F(left: Integer, right: Integer): Integer
+              using [Moment]
+              verify "labels" {
+                (right: 2, left: 1, Moment: "2026-01-01T00:00:00Z") == 3
+              }
+            {
+              return left + right;
+            }
+
+            """;
+        Assert.Equal(expected, Fmt("""
+            module M
+            contextual F(left: Integer,right: Integer): Integer using [Moment]
+            verify "labels"{(right:2,left:1,Moment:"2026-01-01T00:00:00Z")==3}
+            {return left+right;}
+            """));
+    }
+
+    [Fact]
     public void TypeAliasVerify_RoundTripsAsAttachedBlocks()
     {
         Assert.Equal(

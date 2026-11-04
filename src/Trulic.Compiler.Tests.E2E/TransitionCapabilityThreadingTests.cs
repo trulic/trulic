@@ -29,10 +29,10 @@ public class TransitionCapabilityThreadingTests
             }
             error GoError { Bad(At: Instant) }
             contextual Stamp(item: Item): Instant using [Moment]
-              verify "stamp" { (Item.Start, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+              verify "stamp" { (Item.Start, Moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
             { return Moment; }
             contextual Identify(n: Integer): Uuid using [CauseId]
-              verify "identify" { (1, causeId: "11111111-1111-1111-1111-111111111111") == "11111111-1111-1111-1111-111111111111" }
+              verify "identify" { (1, CauseId: "11111111-1111-1111-1111-111111111111") == "11111111-1111-1111-1111-111111111111" }
             { return CauseId; }
             {{host}} Item {
               {{(host == "entity" ? "Id: Uuid" : "")}}

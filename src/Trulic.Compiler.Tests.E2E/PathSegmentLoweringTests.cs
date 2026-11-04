@@ -575,7 +575,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
             contextual Rendered(n: Integer): Boolean
               using [Moment]
               verify "the path and the value agree" {
-                (1, moment: "2026-01-01T00:00:00Z") == true
+                (1, Moment: "2026-01-01T00:00:00Z") == true
               }
             {
               let m = Moment;

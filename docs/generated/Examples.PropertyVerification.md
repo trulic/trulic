@@ -103,7 +103,7 @@ hold would read as that law in the rendered docs.
 **Verified behaviors:**
 
 - **concrete case** _[verified]_
-  - `(1.50, 2.50)` == 4.00
+  - `(a: 1.50, b: 2.50)` == 4.00
 
 **Forall claims:**
 
@@ -140,7 +140,7 @@ surfaces on reruns.
 **Verified behaviors:**
 
 - **10% off 100** _[verified]_
-  - `(100.00, 0.10)` == 90.00
+  - `(amount: 100.00, rate: 0.10)` == 90.00
 
 **Forall claims:**
 

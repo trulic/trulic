@@ -8,8 +8,9 @@
 > the seam reads as "no capability" rather than as a slot named after
 > whatever was written — `using [Seed]` reaches the unknown-capability
 > diagnostic like any other typo (ADR-0017). A verify row labels its
-> capability inputs freely, so a spelling is matched case-insensitively and
-> every consumer reads the DECLARED name back. Compiled into
+> capability inputs by their declared spelling. Labels match exactly, so the
+> lowercase parameter namespace and PascalCase capability namespace do not
+> collide. Compiled into
 > Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
 ## Functions
@@ -32,12 +33,12 @@ The declared capability a written spelling names, or "" when it names none.
 
 - **a spelling resolves to the declared name** _[verified]_
   - `"Moment"` == "Moment"
-  - `"moment"` == "Moment"
-  - `"MOMENT"` == "Moment"
+  - `"moment"` == ""
+  - `"MOMENT"` == ""
   - `"CauseId"` == "CauseId"
-  - `"causeid"` == "CauseId"
+  - `"causeid"` == ""
   - `"Collation"` == "Collation"
-  - `"collation"` == "Collation"
+  - `"collation"` == ""
   - `"Seed"` == ""
   - `"NotACapability"` == ""
 
@@ -51,7 +52,7 @@ parameter's host type is the mapping of.
 
 - **a capability's slot type** _[verified]_
   - `"Moment"` == "Instant"
-  - `"moment"` == "Instant"
+  - `"moment"` == ""
   - `"CauseId"` == "Uuid"
   - `"Collation"` == "Collation"
   - `"NotACapability"` == ""

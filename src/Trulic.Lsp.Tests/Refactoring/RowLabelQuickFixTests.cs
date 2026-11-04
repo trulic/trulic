@@ -1,0 +1,107 @@
+using System.Threading;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+
+namespace Trulic.Lsp.Tests.Refactoring;
+
+public class RowLabelQuickFixTests
+{
+    private const string Uri = "file:///labels.trulic";
+
+    [Fact]
+    public async Task AdvisoryFix_LabelsTheFirstAmbiguousInputAndSuffix()
+    {
+        const string source = """
+            module Test.Labels
+
+            pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
+              verify "row" { (1000.0, 3, 600.0) == 400.0 }
+            {
+              return revenue - cost;
+            }
+            """;
+
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+
+        Assert.Contains("(revenue: 1000.0, n: 3, cost: 600.0)", fixedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CapabilityFix_UsesExactDeclaredSpelling()
+    {
+        const string source = """
+            module Test.Labels
+
+            contextual Now(n: Integer): Instant using [Moment]
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+            {
+              return Moment;
+            }
+            """;
+
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.CapabilityLabelCaseMismatch);
+
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", fixedSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TransitionCapabilityFix_UsesExactDeclaredSpelling()
+    {
+        const string source = """
+            module Test.TransitionLabels
+
+            union Status {
+              Draft
+              Active
+            }
+
+            entity Job {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                using [Moment]
+                Activate: Draft => Active
+                verify "row" {
+                  Activate(Job.Fresh, moment: "2026-01-01T00:00:00Z") is { Status: Status.Active }
+                }
+              }
+              example Fresh { Id: 1, Status: Status.Draft }
+            }
+            """;
+
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.CapabilityLabelCaseMismatch);
+
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", fixedSource, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ApplyOnlyFixAsync(string source, string code)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var diagnostic = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Code == code);
+        var lsp = new LspDiagnostic
+        {
+            Code = diagnostic.Code,
+            Message = diagnostic.Message,
+            Range = new LspRange(
+                new Position(diagnostic.Location.Line - 1, diagnostic.Location.Column - 1),
+                new Position(diagnostic.Location.Line - 1, diagnostic.Location.Column - 1 + diagnostic.Length)),
+        };
+        var handler = new TrulicCodeActionHandler(workspace);
+        var result = await handler.Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+            Range = lsp.Range,
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(lsp) },
+        }, CancellationToken.None);
+        var action = Assert.Single(result!.Where(item => item.IsCodeAction).Select(item => item.CodeAction!));
+        var edits = Assert.Single(action.Edit!.Changes!).Value.ToList();
+        var lines = source.Split('\n');
+        int Offset(Position position) => lines.Take(position.Line).Sum(line => line.Length + 1) + position.Character;
+        foreach (var edit in edits.OrderByDescending(edit => Offset(edit.Range.Start)))
+            source = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
+        return source;
+    }
+}

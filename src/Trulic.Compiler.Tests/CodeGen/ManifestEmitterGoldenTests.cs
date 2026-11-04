@@ -81,7 +81,7 @@ public class ManifestEmitterGoldenTests
     /// side — the parameter's type, its camel-cased name, and the
     /// <c>ToUniversalTime</c> normalization — and stops there, because
     /// <c>CSharpEmitter</c> does not emit the manifest. So the argument a verify
-    /// row's <c>moment:</c> becomes is pinned only here: a divergence
+    /// row's <c>Moment:</c> becomes is pinned only here: a divergence
     /// between the type analysis binds that input into and the type codegen
     /// coerces it to would otherwise reach the emitted C# unnoticed.
     /// <para>

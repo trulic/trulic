@@ -1,14 +1,7 @@
 module Probe.CapCase
 
-// A verify row's capability label is free text: analysis accepts every
-// casing, so every casing must reach the host. The emitted parameter is built
-// from the DECLARED name (`moment`), and codegen camel-cased the LABEL rather
-// than the declaration — `MOMENT:` became the C# named argument `mOMENT`, which
-// names no parameter, so analysis was clean and Roslyn refused the call.
-//
-// The slot's type is the same fact: the parameter is `DateTimeOffset`, which is
-// what Trulic's `Instant` maps to, so the row coerces through `Instant` and not
-// through `LocalDateTime`.
+// Capability labels match their declared spelling exactly. Other casing gets
+// a located Trulic diagnostic before the row reaches generated C# (#1305).
 
 type UserId: String
   check value.Length > 0 rejects InvalidUserId("User ID cannot be empty")

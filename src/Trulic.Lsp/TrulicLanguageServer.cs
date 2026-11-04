@@ -1675,6 +1675,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
+        actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(SuggestedRowActions(uri, module, request.Context?.Diagnostics));
 
@@ -1703,6 +1704,138 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+
+    private static IEnumerable<CommandOrCodeAction> RowLabelActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null)
+            yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            var code = diagnostic.Code?.String;
+            if (code is not (DiagnosticCodes.CapabilityLabelCaseMismatch
+                or DiagnosticCodes.SameTypedRowInputsShouldBeLabelled))
+                continue;
+            var line = (int)diagnostic.Range.Start.Line + 1;
+            var column = (int)diagnostic.Range.Start.Character + 1;
+            if (code == DiagnosticCodes.CapabilityLabelCaseMismatch)
+            {
+                foreach (var (named, capabilities) in CapabilityInputs(module))
+                {
+                    if (named.Location.Line != line || named.Location.Column != column
+                        || named.Path is not [var label])
+                        continue;
+                    var spelling = capabilities.FirstOrDefault(
+                        candidate => string.Equals(candidate, label, StringComparison.OrdinalIgnoreCase));
+                    if (spelling is null)
+                        continue;
+                    yield return ReplaceLabel(uri, diagnostic, named.Location, label.Length, spelling,
+                        $"Use capability label `{spelling}`");
+                    yield break;
+                }
+                continue;
+            }
+
+            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            {
+                var rows = function.VerifyBlocks.SelectMany(block => block.Assertions)
+                    .Concat(function.ForallBlocks.SelectMany(block => block.Assertions));
+                foreach (var row in rows)
+                {
+                    var positional = 0;
+                    var started = false;
+                    var edits = new List<TextEdit>();
+                    foreach (var input in row.Inputs)
+                    {
+                        if (input is FieldAssignment)
+                            continue;
+                        if (input.Location.Line == line && input.Location.Column == column)
+                            started = true;
+                        if (started && positional < function.Params.Count)
+                            edits.Add(new TextEdit
+                            {
+                                Range = At(input.Location),
+                                NewText = function.Params[positional].Name + ": ",
+                            });
+                        positional++;
+                    }
+                    if (edits.Count == 0)
+                        continue;
+                    yield return new CommandOrCodeAction(new CodeAction
+                    {
+                        Title = "Label this verify-row input and its suffix",
+                        Kind = CodeActionKind.QuickFix,
+                        IsPreferred = true,
+                        Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                        Edit = new WorkspaceEdit
+                        {
+                            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                            {
+                                [DocumentUri.From(uri)] = edits,
+                            },
+                        },
+                    });
+                    yield break;
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(FieldAssignment Input, IReadOnlyList<string> Capabilities)> CapabilityInputs(
+        ModuleDecl module)
+    {
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
+                .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
+                foreach (var input in row.Inputs.OfType<FieldAssignment>())
+                    yield return (input, function.Capabilities);
+        }
+        foreach (var transitions in module.Declarations.Select(declaration => declaration switch
+        {
+            ShapeDecl shape => shape.Transitions,
+            EntityDecl entity => entity.Transitions,
+            UnionDecl union => union.Transitions,
+            _ => null,
+        }).Where(block => block is not null))
+        {
+            foreach (var row in transitions!.VerifyBlocks.SelectMany(block => block.Assertions)
+                .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions)))
+                foreach (var input in row.TransitionHead()?.Arguments.OfType<FieldAssignment>() ?? [])
+                    yield return (input, transitions.Capabilities);
+        }
+    }
+
+    private static CommandOrCodeAction ReplaceLabel(
+        string uri, LspDiagnostic diagnostic, SourceLocation location, int length, string text, string title)
+    {
+        var start = new Position(location.Line - 1, location.Column - 1);
+        return new CommandOrCodeAction(new CodeAction
+        {
+            Title = title,
+            Kind = CodeActionKind.QuickFix,
+            IsPreferred = true,
+            Diagnostics = new Container<LspDiagnostic>(diagnostic),
+            Edit = new WorkspaceEdit
+            {
+                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                {
+                    [DocumentUri.From(uri)] =
+                    [
+                        new TextEdit
+                        {
+                            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                start, new Position(start.Line, start.Character + length)),
+                            NewText = text,
+                        },
+                    ],
+                },
+            },
+        });
+    }
+
+    private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
+        new(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
 
     /// <summary>
     /// The quick fix on TRULIC2029 (#744): a fact group that leaves a variant

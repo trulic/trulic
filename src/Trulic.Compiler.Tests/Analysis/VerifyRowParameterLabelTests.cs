@@ -1,0 +1,148 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+public class VerifyRowParameterLabelTests
+{
+    private static AnalysisResult Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+
+    [Fact]
+    public void ReorderedLabels_RecordOneParameterOrderedView()
+    {
+        var result = Analyze("""
+            module Test.Labels
+
+            pure Margin(revenue: Decimal, cost: Decimal, n: Integer): Decimal
+              verify "labelled" {
+                (cost: 600.0, revenue: 1000.0, n: 3) == 400.0
+              }
+            {
+              return revenue - cost;
+            }
+            """);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var module = result.Analyses!.Modules.Single();
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var row = function.VerifyBlocks.Single().Assertions.Single();
+        var slots = result.Analyses.For(module).Typed.RowSlotsOf(row);
+
+        Assert.Equal(["revenue", "cost", "n"], slots.Select(slot => slot.Name));
+        Assert.Equal(["1000.0", "600.0", "3"], slots.Select(slot => TrulicExpressionFormatter.Format(slot.Input)));
+    }
+
+    [Theory]
+    [InlineData("(a: 1, 2)", "TRULIC2179")]
+    [InlineData("(a: 1)", "TRULIC2180")]
+    [InlineData("(1, a: 2)", "TRULIC2181")]
+    [InlineData("(wat: 1, b: 2)", "TRULIC2182")]
+    public void InvalidLabelShapes_ReportLocatedErrors(string row, string code)
+    {
+        var result = Analyze($$"""
+            module Test.InvalidLabels
+
+            pure Sum(a: Integer, b: Integer): Integer
+              verify "row" {
+                {{row}} == 3
+              }
+            {
+              return a + b;
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.True(diagnostic.Location.Line > 0);
+        Assert.True(diagnostic.Location.Column > 0);
+    }
+
+    [Fact]
+    public void SameDeclaredTypePositionals_WarnAtAnyDistance_ButMatchingEchoesDoNot()
+    {
+        var result = Analyze("""
+            module Test.LabelLint
+
+            type Sek: Decimal
+
+            pure Margin(revenue: Sek, n: Integer, cost: Sek): Decimal
+              verify "worked" {
+                (1000.0, 3, 600.0) == 400.0
+              }
+              verify "echo" forall (revenue: Sek, n: Integer, cost: Sek) {
+                (revenue, n, cost) >= 0.0
+              }
+            {
+              return revenue - cost;
+            }
+            """);
+
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC6006");
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("revenue", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("cost", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("revenue: 1000.0", warning.Help, StringComparison.Ordinal);
+        Assert.Contains("n: 3", warning.Help, StringComparison.Ordinal);
+        Assert.Contains("cost: 600.0", warning.Help, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CapabilityLabel_CaseMismatch_NamesTheDeclaredSpelling()
+    {
+        var result = Analyze("""
+            module Test.CapabilityCase
+
+            contextual Before(deadline: Instant): Boolean using [Moment]
+              verify "row" {
+                (deadline: "2026-01-02T00:00:00Z", moment: "2026-01-01T00:00:00Z") == false
+              }
+            {
+              return Moment < deadline;
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC2178");
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("Moment", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("replace `moment` with `Moment`", diagnostic.Help);
+    }
+
+    [Fact]
+    public void TransitionCapabilityLabel_CaseMismatch_IsCheckedWithoutAFunctionDeclaration()
+    {
+        var result = Analyze("""
+            module Test.TransitionCapabilityCase
+
+            union Status {
+              Draft
+              Active
+            }
+
+            entity Job {
+              Id: Integer
+              Status: Status
+
+              transitions on Status {
+                using [Moment]
+                Activate: Draft => Active
+
+                verify "row" {
+                  Activate(Job.Fresh, moment: "2026-01-01T00:00:00Z") is { Status: Status.Active }
+                }
+              }
+
+              example Fresh { Id: 1, Status: Status.Draft }
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC2178");
+        Assert.Equal("replace `moment` with `Moment`", diagnostic.Help);
+        Assert.DoesNotContain(result.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC2178");
+    }
+}

@@ -45,7 +45,7 @@ entity Doc {
     }
 
     verify "finish" {
-      Finish(Doc.Started, moment: "2026-01-20T12:00:00") is { Status: DocState.Done }
+      Finish(Doc.Started, Moment: "2026-01-20T12:00:00") is { Status: DocState.Done }
       Finish(Doc.Started, "2026-01-20T12:00:00") is { Status: DocState.Done }
     }
   }

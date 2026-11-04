@@ -16,8 +16,8 @@ union Signal {
 contextual Read(n: Integer): Boolean
   using [Moment]
   verify "reads" {
-    (1, moment: "2026-01-01T00:00:00Z") == true
-    (0, moment: "2026-01-01T00:00:00Z") == false
+    (1, Moment: "2026-01-01T00:00:00Z") == true
+    (0, Moment: "2026-01-01T00:00:00Z") == false
   }
 {
   return n > 0;
@@ -26,7 +26,7 @@ contextual Read(n: Integer): Boolean
 contextual Wrap(n: Integer): Signal
   using [Moment]
   verify "the qualified spelling constructs and threads nothing" {
-    (3, moment: "2026-01-01T00:00:00Z") == Signal.Read(3)
+    (3, Moment: "2026-01-01T00:00:00Z") == Signal.Read(3)
   }
 {
   return Signal.Read(n);

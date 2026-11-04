@@ -422,6 +422,26 @@ internal sealed class TypedModule
             ? slots
             : _rowsAt.TryGetValue(SiteKey.Of(assertion), out slots) ? slots : [];
 
+    /// <summary>The ordered row slots with the expressions from
+    /// <paramref name="assertion"/>. An emission rewrite can replace an input
+    /// AST after typing; slot identity still comes from this table.</summary>
+    internal IReadOnlyList<RowSlot> WrittenRowSlotsOf(VerifyAssertion assertion)
+    {
+        var ordered = RowSlotsOf(assertion);
+        if (ordered.Count == 0)
+            return ordered;
+        var written = new Dictionary<(RowSlotKind Kind, string Name), AstNode>();
+        foreach (var argument in assertion.Inputs)
+        {
+            if (RowSlotOf(argument) is not { } slot)
+                continue;
+            written[(slot.Kind, slot.Name)] = argument is FieldAssignment named ? named.Value : argument;
+        }
+        return [.. ordered.Select(slot => written.TryGetValue((slot.Kind, slot.Name), out var input)
+            ? slot with { Input = input }
+            : slot)];
+    }
+
     /// <summary>The slot a row argument binds into: the positional input, or
     /// the named capability input whose value <see cref="RowSlot.Input"/>
     /// is. Null for an argument that binds into no slot.</summary>

@@ -14,19 +14,19 @@ pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
   check lo <= hi rejects ClampError.BoundsCrossed
   verify "below range is clamped up" {
-    (0, 10, 100) == 10
+    (raw: 0, lo: 10, hi: 100) == 10
   }
   verify "above range is clamped down" {
-    (200, 0, 100) == 100
+    (raw: 200, lo: 0, hi: 100) == 100
   }
   verify "value in range is unchanged" {
-    (50, 0, 100) == 50
+    (raw: 50, lo: 0, hi: 100) == 50
   }
   verify "equal bounds give that bound" {
-    (0, 0, 0) == 0
+    (raw: 0, lo: 0, hi: 0) == 0
   }
   verify "crossed bounds are rejected" {
-    (1, 1, 0) rejects ClampError.BoundsCrossed
+    (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
   }
 {
   return raw.Clamp(lo, hi);
@@ -37,12 +37,12 @@ pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
   check lo <= hi rejects ClampError.BoundsCrossed
   verify "qualified call below range" {
-    (0, 10, 100) == 10
-    (0, 0, 0) == 0
-    (1, 1, 0) rejects ClampError.BoundsCrossed
+    (raw: 0, lo: 10, hi: 100) == 10
+    (raw: 0, lo: 0, hi: 0) == 0
+    (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
   }
   verify "qualified call above range" {
-    (200, 0, 100) == 100
+    (raw: 200, lo: 0, hi: 100) == 100
   }
 {
   return Shared.Clamp(raw, lo, hi);

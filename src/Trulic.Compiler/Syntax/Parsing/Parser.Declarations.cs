@@ -1900,7 +1900,7 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion(inputs, expectation, loc) { SubjectExplicit = explicitSubject });
     }
 
-    /// <summary>A verify input: a named input (<c>moment: "..."</c>) or an expression.</summary>
+    /// <summary>A verify input: a named input (<c>Moment: "..."</c>) or an expression.</summary>
     private AstNode ParseVerifyInput()
     {
         if (IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)

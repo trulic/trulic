@@ -173,7 +173,7 @@ public class GeneratedIngressNormalizationTests
 
         contextual Now(): Instant
           using [Moment]
-          verify "now" { (moment: "2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z" }
+          verify "now" { (Moment: "2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z" }
         {
           return Moment;
         }

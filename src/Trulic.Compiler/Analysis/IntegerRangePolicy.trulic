@@ -17,10 +17,10 @@ union RangeJudgment {
 /// representable literal can only make a boundary comparison dead.
 pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment
   verify "Range outcomes" {
-    (false, false) == RangeJudgment.Accepted
-    (false, true) == RangeJudgment.DeadBoundary
-    (true, false) == RangeJudgment.Unrepresentable
-    (true, true) == RangeJudgment.Unrepresentable
+    (outsideHostRange: false, deadBoundary: false) == RangeJudgment.Accepted
+    (outsideHostRange: false, deadBoundary: true) == RangeJudgment.DeadBoundary
+    (outsideHostRange: true, deadBoundary: false) == RangeJudgment.Unrepresentable
+    (outsideHostRange: true, deadBoundary: true) == RangeJudgment.Unrepresentable
   }
 {
   return table (outsideHostRange, deadBoundary) {

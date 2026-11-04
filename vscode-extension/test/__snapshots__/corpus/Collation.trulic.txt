@@ -15,7 +15,7 @@
 10 | contextual SortNames(names: List<String>): List<String>
    | "contextual"→storage.type.function.trulic  "SortNames"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "names"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
 11 |   using [Collation]
-   | "using"→keyword.other.trulic  " ["→-  "Collation"→entity.name.type.custom.trulic  "]"→-
+   | "using"→keyword.other.trulic  " ["→-  "Collation"→variable.language.capability.trulic  "]"→-
 12 |   verify "å follows z in Swedish" {
    | "verify"→keyword.declaration.verify.trulic  "\"å follows z in Swedish\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 13 |     (["Åke", "Zed"], "sv-SE") == ["Zed", "Åke"]
@@ -37,6 +37,6 @@
 21 | {
    | "{"→-
 22 |   return names.sort(name => name, Collation);
-   | "return"→keyword.control.trulic  " names"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(name "→-  "=>"→keyword.operator.arrow.trulic  " name, "→-  "Collation"→entity.name.type.custom.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
+   | "return"→keyword.control.trulic  " names"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(name "→-  "=>"→keyword.operator.arrow.trulic  " name, "→-  "Collation"→variable.language.capability.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
 23 | }
    | "}"→-
