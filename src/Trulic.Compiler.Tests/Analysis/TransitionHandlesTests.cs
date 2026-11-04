@@ -26,16 +26,8 @@ public class TransitionHandlesTests
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
-    // The rows a fact owes (TRULIC3001, TRULIC3002) have tests of their own,
-    // below; the rules above them are read without them.
     private static IReadOnlyList<Diagnostic> Errors(string source) =>
-        [.. Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error && !IsOwedRow(d))];
-
-    private static bool IsOwedRow(Diagnostic d) =>
-        d.Code is DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification;
-
-    private static IReadOnlyList<Diagnostic> OwedRows(string source) =>
-        [.. Analyze(source).Where(IsOwedRow)];
+        [.. Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error)];
 
     /// <summary>Every error, owed rows included, as code and message.</summary>
     private static List<string> AllErrors(string source) =>
@@ -318,10 +310,10 @@ public class TransitionHandlesTests
 
     /// <summary>
     /// A <c>_</c> arrow below arrows that take every state is never taken
-    /// (TRULIC2049), so it owes no row (the review's e9).
+    /// (TRULIC2049).
     /// </summary>
     [Fact]
-    public void ACatchAllBelowArrowsFromEveryState_OwesNoRow_OnlyItsWarning()
+    public void ACatchAllBelowArrowsFromEveryState_IsShadowed()
     {
         var diagnostics = Analyze("""
             module Exp.Dead
@@ -1096,7 +1088,7 @@ public class TransitionHandlesTests
 
         var error = Assert.Single(
             SemanticAnalyzer.Analyze([lib, TrulicParser.Parse(source)]).Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error && !IsOwedRow(d));
+            d => d.Severity == DiagnosticSeverity.Error);
 
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
         Assert.Equal(

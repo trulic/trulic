@@ -715,7 +715,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             judged.Add(host);
             claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
             {
-                Modules = closure, ClaimOutcomes = claimOutcomes,
+                Modules = closure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
             }));
         }
         if (judged.Count == 0) return null;
@@ -761,6 +761,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             foreach (var owner in TransitionOwners.Of(module).Where(owner => owner.Host == target))
             {
                 sites[owner.Target] = current[target].Sites.GetValueOrDefault(owner.Target) ?? [];
+                dead[owner.Target] = current[target].OwnerDead.GetValueOrDefault(owner.Target) ?? new HashSet<OutcomeKey>();
                 hashes[owner.Target] = current[target].LogicHash;
             }
         }

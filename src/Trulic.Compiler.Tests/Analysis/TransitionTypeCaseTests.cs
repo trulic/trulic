@@ -212,18 +212,13 @@ public class TransitionTypeCaseTests
     }
 
     /// <summary>
-    /// A row of facts credits the type case each value enters (#744 with
-    /// #1241, D8; Codex on c90d0c02): a value written without a variant
-    /// spelling (<c>[1, 2, 3]</c>, <c>2</c>, <c>Card { … }</c>) is read at
-    /// the union slot, where the typed table says which case it fills. So a
-    /// moving arm of a type-case member is owed no row once a row takes it,
-    /// and a guarded one none once a row ends with it in its target.
+    /// Type-case values in fact rows resolve through the row's union slot.
     /// </summary>
     [Theory]
     [InlineData("List<Integer>", "List<Integer> xs: _ => with { Total: Total + xs.Length }", "[[1, 2, 3]] is { Total: 3 }")]
     [InlineData("Integer", "Integer n: _ => with { Total: Total + n }", "[2, Ev.Stop, 3] is { Total: 5 }")]
     [InlineData("Card", "Card c: _ => with { Total: Total + c.Number }", "[Card { Number: 2 }] is { Total: 2 }")]
-    public void ARowOfFacts_CreditsTheTypeCaseEachValueEnters(string held, string member, string row)
+    public void ARowOfFacts_ResolvesTheTypeCaseEachValueEnters(string held, string member, string row)
     {
         var source = Tally($"      {member}\n      Stop: _ => unchanged", $"      {row}")
             .Replace("union Ev(Card)", $"union Ev({held})", StringComparison.Ordinal);
@@ -235,7 +230,7 @@ public class TransitionTypeCaseTests
     [Theory]
     [InlineData("Integer", "Integer n: Running => Idle when n > 0\n      Integer: _ => unchanged", "[Ev.Go, 2] == Idle", "[Ev.Go, 0] == Running")]
     [InlineData("List<Integer>", "List<Integer> xs: Running => Idle when xs.Length > 1\n      List<Integer> rest: _ => unchanged", "[Ev.Go, [1, 2]] == Idle", "[Ev.Go, [1]] == Running")]
-    public void ARowOfFacts_EndingWithATypeCasesValue_CreditsItsGuardedTarget(string held, string member, string moves, string stays)
+    public void ARowOfFacts_EndingWithATypeCasesValue_AnalysesItsGuardedTarget(string held, string member, string moves, string stays)
     {
         var source = StMachine(AllFacts + "\n      " + member)
             .Replace("union Ev {", $"union Ev({held}) {{", StringComparison.Ordinal)

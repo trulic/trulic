@@ -514,7 +514,7 @@ reach most of them.
 condition site. Short-circuited leaves record nothing;
 `TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
 
-Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
+Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). `TransitionOutcomeReachabilityTests.CheckEntryDomain_ComesFromActualInputsAndEarlierDecisions` checks their dead-outcome domains across aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
 
 ## What is outside the report
 

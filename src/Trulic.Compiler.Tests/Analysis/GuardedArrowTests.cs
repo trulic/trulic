@@ -11,9 +11,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// match wins. A chain over a listed source closes on an unguarded arrow or on
 /// <c>otherwise rejects E.Member</c> (TRULIC2097 otherwise); an arrow an earlier
 /// unguarded arrow already takes is unreachable (TRULIC2049); several creation
-/// arrows are a chain when guarded (TRULIC2163 otherwise); and a guarded
-/// transition owes a row per distinct target (TRULIC3001) and one for its
-/// <c>otherwise</c> (TRULIC3002). Each fire test has a silence test.
+/// arrows are a chain when guarded (TRULIC2163 otherwise).
 /// </summary>
 public class GuardedArrowTests
 {
@@ -303,66 +301,6 @@ public class GuardedArrowTests
                 }
             """), DiagnosticCodes.UndefinedSymbol));
         Assert.Contains("'tries'", hit.Message);
-    }
-
-    // ---- obligations (TRULIC3001, TRULIC3002) ----------------------------
-
-    [Fact]
-    public void ARowPerTarget_DischargesTheObligation()
-    {
-        Assert.Empty(Coded(Machine(FailChain, FailRows), DiagnosticCodes.MissingHappyPathVerification));
-    }
-
-    [Fact]
-    public void AnUnlistedSource_OwesNothing()
-    {
-        // `Deleted` is not listed by `Fail`: its NotAllowed owes no row.
-        var diagnostics = Analyze(Machine(FailChain, FailRows));
-        Assert.DoesNotContain(diagnostics, d => d.Code is DiagnosticCodes.MissingHappyPathVerification
-            or DiagnosticCodes.MissingRejectionVerification);
-    }
-
-    private static string Door(string rows) => """
-        module Test.Door
-
-        union Phase {
-          Open
-          Shut
-          Locked
-        }
-
-        shape Door {
-          Status: Phase
-          Count: Integer
-
-          example Open1 {
-            Status: Phase.Open
-            Count: 1
-          }
-
-          transitions on Status {
-            Bump(n: Integer) {
-              Open => Locked when n > 3
-              Open => Shut
-            }
-
-            verify "bump" {
-        """ + rows + """
-
-            }
-          }
-        }
-        """;
-
-    [Fact]
-    public void OnAFieldMachine_AWithOverARecord_KeepsTheGovernedFieldOfItsBase()
-    {
-        // The outer `with` leaves `Status` alone, so the row ends in the
-        // state its base sets.
-        Assert.Empty(Coded(Door("""
-                  Bump(Door.Open1, 5) == Door { Status: Phase.Locked, Count: 1 } with { Count: 2 }
-                  Bump(Door.Open1, 1) == (Door.Open1 with { Status: Phase.Shut }) with { Count: 1 }
-            """), DiagnosticCodes.MissingHappyPathVerification));
     }
 
 }

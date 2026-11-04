@@ -41,103 +41,25 @@ public class RejectionObligationIsBindingTests
         }
         """;
 
-    /// <summary>
-    /// A transition entry whose guard rejects a kind no verify row produces.
-    /// </summary>
-    private const string TransitionSite = """
-        module Test.Obligation.Transition
-
-        error DoorError { Blocked(Reason: String) }
-        union DoorState { Open, Closed }
-
-        shape Door {
-            State: DoorState
-            Jammed: Boolean
-
-            transitions on State {
-                Close {
-                    Open => Closed
-                        check !Jammed
-                            rejects DoorError.Blocked { Reason: "jammed" }
-                            because "A jammed door cannot be closed"
-                }
-
-                Open {
-                    Closed => Open
-                }
-
-                verify "happy only" {
-                    Close(Door.Working) is { State: DoorState.Closed }
-                }
-            }
-
-            example Working {
-                State: DoorState.Open
-                Jammed: false
-            }
-        }
-        """;
-
-    /// <summary>
-    /// A fact whose check rejects a kind no row of facts produces.
-    /// Re-expressed from a projection handler's <c>reject</c> (#744, D5).
-    /// </summary>
-    private const string FactSite = """
-        module Test.Obligation.Fact
-
-        error LedgerError { Negative(Amount: Decimal) }
-        union LedgerEvent { Debited(Amount: Decimal) }
-        shape Ledger {
-          Balance: Decimal
-
-          transitions {
-            init { Balance: 0.00 }
-
-            LedgerEvent {
-              Debited evt: _ => with { Balance: Balance - evt.Amount }
-                check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
-            }
-
-            verify "happy only" {
-              [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
-            }
-          }
-        }
-        """;
-
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
     private static string Describe(IEnumerable<Diagnostic> diagnostics) =>
         string.Join("\n", diagnostics.Select(d => $"  {d.Code} {d.Severity}: {d.Message}"));
 
-    public static TheoryData<string, string, string> Sites => new()
-    {
-        { "function", FunctionSite, "DivideByZero" },
-        { "transition", TransitionSite, "Blocked" },
-        { "fact", FactSite, "Negative" },
-    };
-
     /// <summary>
     /// Functions retain their static rejection obligation; commands and facts
     /// defer their outcomes until execution.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Sites))]
-    public void RejectionObligations_UseTheDeclarationOwnersStage(string site, string source, string kind)
+    [Fact]
+    public void AFunctionRejectionWithoutARow_IsAnError()
     {
-        var diagnostics = Analyze(source);
-        if (site is "transition" or "fact")
-        {
-            Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
-            return;
-        }
-
+        var diagnostics = Analyze(FunctionSite);
         var owed = Assert.Single(
             diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.Equal(DiagnosticSeverity.Error, owed.Severity);
-        Assert.Contains(kind, owed.Message, System.StringComparison.Ordinal);
-        Assert.True(owed.Location.Line > 0, $"{site}: diagnostic carries no location");
+        Assert.Contains("DivideByZero", owed.Message, System.StringComparison.Ordinal);
+        Assert.True(owed.Location.Line > 0, "function: diagnostic carries no location");
     }
 
     /// <summary>
@@ -146,17 +68,14 @@ public class RejectionObligationIsBindingTests
     /// fixture that also tripped an unrelated error would make the exit-code
     /// half of this claim vacuous.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Sites))]
-    public void TheObligation_IsTheOnlyErrorTheFixtureCarries(string site, string source, string kind)
+    [Fact]
+    public void TheObligation_IsTheOnlyErrorTheFixtureCarries()
     {
-        _ = kind;
-        var errors = Analyze(source)
+        var errors = Analyze(FunctionSite)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        Assert.Equal(site == "function" ? 1 : 0, errors.Count);
-        Assert.All(errors, error => Assert.Equal(DiagnosticCodes.MissingRejectionVerification, error.Code));
+        Assert.Equal(DiagnosticCodes.MissingRejectionVerification, Assert.Single(errors).Code);
     }
 
     /// <summary>
