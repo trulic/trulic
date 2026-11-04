@@ -92,6 +92,99 @@ public class VerifyRowParameterLabelTests
     }
 
     [Fact]
+    public void AdvisoryHelp_LabelsThePositionalCapabilityTailFromTheTypedRow()
+    {
+        var result = Analyze("""
+            module Test.LabelCapabilityTail
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" {
+                (1, 2, "2026-01-01T00:00:00Z") == 3
+              }
+            {
+              return a + b;
+            }
+            """);
+
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC6006");
+        Assert.Equal(
+            "write (a: 1, b: 2, Moment: \"2026-01-01T00:00:00Z\")",
+            warning.Help);
+    }
+
+    public static TheoryData<string, string, int, int> ExtraPositionalRows => new()
+    {
+        {
+            """
+            pure Empty(): Integer
+              verify "concrete" { (1) == 0 }
+            { return 0; }
+            """,
+            "Empty", 4, 24
+        },
+        {
+            """
+            pure Id(n: Integer): Integer
+              verify "concrete" { (1, 999) == 1 }
+            { return n; }
+            """,
+            "Id", 4, 27
+        },
+        {
+            """
+            contextual At(n: Integer): Instant using [Moment]
+              verify "capability tail" {
+                (1, "2026-01-01T00:00:00Z", 999) == "2026-01-01T00:00:00Z"
+              }
+            { return Moment; }
+            """,
+            "At", 5, 33
+        },
+        {
+            """
+            pure Id(n: Integer): Integer
+              verify "universal" forall (n: Integer) { (n, 999) == n }
+            { return n; }
+            """,
+            "Id", 4, 48
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ExtraPositionalRows))]
+    public void ExtraPositionalInputs_ReportAtTheInputBeforeEmission(
+        string declaration, string function, int line, int column)
+    {
+        var result = Analyze("module Test.RowArity\n\n" + declaration);
+
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC2183");
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(new SourceLocation(line, column), diagnostic.Location);
+        Assert.Equal(
+            $"Function '{function}' has no positional verify-row slot for this input",
+            diagnostic.Message);
+        Assert.Equal("remove this extra input", diagnostic.Help);
+    }
+
+    [Fact]
+    public void EveryExtraPositionalInput_IsReportedAtItsOwnLocation()
+    {
+        var result = Analyze("""
+            module Test.AllRowArityErrors
+
+            pure Empty(): Integer
+              verify "extras" { (1, 2) == 0 }
+            { return 0; }
+            """);
+
+        var diagnostics = result.Diagnostics
+            .Where(diagnostic => diagnostic.Code == "TRULIC2183").ToList();
+        Assert.Equal(2, diagnostics.Count);
+        Assert.Equal([new SourceLocation(4, 22), new SourceLocation(4, 25)],
+            diagnostics.Select(diagnostic => diagnostic.Location));
+    }
+
+    [Fact]
     public void CapabilityLabel_CaseMismatch_NamesTheDeclaredSpelling()
     {
         var result = Analyze("""

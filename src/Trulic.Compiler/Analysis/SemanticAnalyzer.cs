@@ -582,7 +582,8 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, RejectionRowAnalyzer.Analyze(module, modules));
             AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
             AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
-            AddModuleDiagnostics(module.Name, VerifyRowLabelAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, VerifyRowLabelAnalyzer.Analyze(
+                module, rewrittenAnalysis.Typed));
         }
 
         // Phase 13: advisory `if`-reject → `check` precondition suggestions

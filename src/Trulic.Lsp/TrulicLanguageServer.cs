@@ -1705,7 +1705,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
 
-    private static IEnumerable<CommandOrCodeAction> RowLabelActions(
+    private IEnumerable<CommandOrCodeAction> RowLabelActions(
         string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null)
@@ -1736,48 +1736,54 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 continue;
             }
 
-            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            var typedActions = _workspace.ReadTyped(uri, (typedModule, analysis) =>
             {
-                var rows = function.VerifyBlocks.SelectMany(block => block.Assertions)
-                    .Concat(function.ForallBlocks.SelectMany(block => block.Assertions));
-                foreach (var row in rows)
+                var result = new List<CommandOrCodeAction>();
+                foreach (var function in typedModule.Declarations.OfType<FunctionDecl>())
                 {
-                    var positional = 0;
-                    var started = false;
-                    var edits = new List<TextEdit>();
-                    foreach (var input in row.Inputs)
+                    var rows = function.VerifyBlocks.SelectMany(block => block.Assertions)
+                        .Concat(function.ForallBlocks.SelectMany(block => block.Assertions));
+                    foreach (var row in rows)
                     {
-                        if (input is FieldAssignment)
+                        var first = row.Inputs.FirstOrDefault(input =>
+                            input is not FieldAssignment
+                            && input.Location.Line == line
+                            && input.Location.Column == column);
+                        if (first is null)
                             continue;
-                        if (input.Location.Line == line && input.Location.Column == column)
-                            started = true;
-                        if (started && positional < function.Params.Count)
-                            edits.Add(new TextEdit
+                        var edits = VerifyRowLabelFixPlan.Suffix(row, first, analysis.Typed)
+                            .Select(edit => new TextEdit
                             {
-                                Range = At(input.Location),
-                                NewText = function.Params[positional].Name + ": ",
-                            });
-                        positional++;
-                    }
-                    if (edits.Count == 0)
-                        continue;
-                    yield return new CommandOrCodeAction(new CodeAction
-                    {
-                        Title = "Label this verify-row input and its suffix",
-                        Kind = CodeActionKind.QuickFix,
-                        IsPreferred = true,
-                        Diagnostics = new Container<LspDiagnostic>(diagnostic),
-                        Edit = new WorkspaceEdit
+                                Range = At(edit.Input.Location),
+                                NewText = edit.Label + ": ",
+                            }).ToList();
+                        if (edits.Count == 0)
+                            continue;
+                        result.Add(new CommandOrCodeAction(new CodeAction
                         {
-                            Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                            Title = "Label this verify-row input and its suffix",
+                            Kind = CodeActionKind.QuickFix,
+                            IsPreferred = true,
+                            Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                            Edit = new WorkspaceEdit
                             {
-                                [DocumentUri.From(uri)] = edits,
+                                Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                                {
+                                    [DocumentUri.From(uri)] = edits,
+                                },
                             },
-                        },
-                    });
-                    yield break;
+                        }));
+                        return result;
+                    }
                 }
-            }
+                return result;
+            });
+            if (typedActions is null)
+                continue;
+            foreach (var action in typedActions)
+                yield return action;
+            if (typedActions.Count > 0)
+                yield break;
         }
     }
 

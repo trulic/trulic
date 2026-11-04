@@ -29,6 +29,40 @@ public class RowLabelQuickFixTests
     }
 
     [Fact]
+    public async Task AdvisoryFix_LabelsTheCapabilityTail_AndReanalyzesCleanly()
+    {
+        const string source = """
+            module Test.Labels
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
+            {
+              return a + b;
+            }
+            """;
+        const string expected = """
+            module Test.Labels
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" { (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3 }
+            {
+              return a + b;
+            }
+            """;
+
+        var fixedSource = await ApplyOnlyFixAsync(source, DiagnosticCodes.SameTypedRowInputsShouldBeLabelled);
+
+        Assert.Equal(expected, fixedSource);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, fixedSource);
+        Assert.DoesNotContain(workspace.GetDiagnostics(Uri), d =>
+            d.Code is DiagnosticCodes.SameTypedRowInputsShouldBeLabelled
+                or DiagnosticCodes.PositionalRowInputAfterLabel
+                or DiagnosticCodes.DuplicateRowInput
+                or DiagnosticCodes.UnknownRowLabel);
+    }
+
+    [Fact]
     public async Task CapabilityFix_UsesExactDeclaredSpelling()
     {
         const string source = """
@@ -104,4 +138,5 @@ public class RowLabelQuickFixTests
             source = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
         return source;
     }
+
 }

@@ -6971,7 +6971,8 @@ Function rows can label declared parameters. Parameter labels use the exact
 lowercase declaration name; capability labels use the exact PascalCase
 capability name. Positional inputs form a prefix, and labelled inputs follow.
 Together they must supply each parameter exactly once. A missing, duplicate,
-unknown, or misplaced input is an error.
+unknown, or misplaced input is an error. A positional input past the declared
+parameters and capability tail is `TRULIC2183`.
 
 ```trulic
 pure Margin(revenue: Decimal, cost: Decimal, count: Integer): Decimal
@@ -6989,6 +6990,12 @@ echoes its parameter name does not trigger the advisory. The rule applies to
 function `verify` and `verify … forall` rows. Transition and alias rows keep
 their existing forms. `trulic compile fix` labels the first ambiguous input
 and the positional suffix.
+
+Labels make a row's binding visible. They complement
+[argument-transposition mutation](#612-mutation-analysis), which checks whether
+the verification surface detects swapped same-typed inputs, and
+[attached examples](#8-attached-examples), which give constructed inputs stable
+domain names. Neither replaces explicit labels at the call-shaped row.
 
 ### 6.1.1 Comparison Expectations
 

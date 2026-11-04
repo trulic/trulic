@@ -2284,6 +2284,9 @@ public static class DiagnosticCodes
     /// <summary>A function-row label names neither a parameter nor a declared capability.</summary>
     public const string UnknownRowLabel = "TRULIC2182";
 
+    /// <summary>A function row writes a positional input past its parameters and capabilities.</summary>
+    public const string ExtraPositionalRowInput = "TRULIC2183";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

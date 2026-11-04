@@ -204,6 +204,7 @@
 | TRULIC2180 | MissingRowParameter |
 | TRULIC2181 | DuplicateRowInput |
 | TRULIC2182 | UnknownRowLabel |
+| TRULIC2183 | ExtraPositionalRowInput |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

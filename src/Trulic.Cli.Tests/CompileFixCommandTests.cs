@@ -158,6 +158,39 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void RowLabelFix_LabelsTheCapabilityTail_WithExactCleanIdempotentOutput()
+    {
+        var path = Write("capability-tail.trulic", """
+            module M
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
+            {
+              return a + b;
+            }
+            """);
+
+        Assert.Equal(
+            (0, "  fixed capability-tail.trulic (3 fix(es))\nFixed 1 of 1 file(s).\n"),
+            RunFix());
+        Assert.Equal("""
+            module M
+
+            contextual Sum(a: Integer, b: Integer): Integer
+                using [Moment]
+                verify "row" {
+                    (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3
+                }
+            {
+                return a + b;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    [Fact]
     public void CapabilityCaseFix_UsesTheDeclaredSpelling()
     {
         var path = Write("case.trulic", """

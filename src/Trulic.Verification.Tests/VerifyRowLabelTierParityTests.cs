@@ -1,4 +1,6 @@
 using System.IO;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -42,16 +44,115 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
             {
               return left - right;
             }
-            """);
+            """, collectProofEvidence: true);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.True(run.Results.Count(result => result.State == VerificationState.Verified) == 6,
-            string.Join("\n", run.Results.Select(result =>
-                $"{result.EntryName}: {result.State} {result.Message}")));
-        Assert.Equal(3, run.Results.Count(result =>
-            result.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
-        Assert.Equal(3, run.Results.Count(result =>
-            !result.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
+        var subjectRows = run.Results.Where(result =>
+            string.Equals(result.TargetFunction, "Probe.RowLabelTiers.Sub", StringComparison.Ordinal)).ToList();
+        Assert.Equal(6, subjectRows.Count);
+        Assert.Equal(6, subjectRows.Count(result => result.State == VerificationState.Verified));
+        var proofs = subjectRows.Where(result =>
+            result.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        var concrete = subjectRows.Except(proofs).ToList();
+        Assert.Equal(3, proofs.Count);
+        Assert.Equal(3, concrete.Count);
+        Assert.All(proofs, result =>
+        {
+            Assert.Null(result.Tier);
+            Assert.Null(result.SampledCases);
+            Assert.Null(result.Reason);
+            Assert.Equal(ProofEvidenceAvailability.Available, result.ProofEvidence?.Availability);
+            Assert.NotEmpty(result.ProofEvidence!.Obligations);
+        });
+        Assert.All(concrete, result =>
+        {
+            Assert.Null(result.Tier);
+            Assert.Null(result.SampledCases);
+            Assert.Null(result.ProofEvidence);
+        });
+    }
+
+    [Fact]
+    public void CapabilityTailRewrite_ReanalyzesAndExecutesCleanly_AndIsIdempotent()
+    {
+        const string source = """
+            module Probe.RowLabelCapabilityFix
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
+            {
+              return a + b;
+            }
+            """;
+
+        var rewritten = Assert.Single(VerifyRowLabelRewriter.Rewrite([source]));
+        Assert.Equal(3, rewritten.Applied);
+        var second = Assert.Single(VerifyRowLabelRewriter.Rewrite([rewritten.Output]));
+        Assert.Equal((rewritten.Output, 0), (second.Output, second.Applied));
+
+        var run = Run(rewritten.Output);
+        Assert.DoesNotContain(run.Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var row = Assert.Single(run.Results, result =>
+            result.TargetFunction == "Probe.RowLabelCapabilityFix.Sum"
+            && !result.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Null(row.SampledCases);
+        Assert.Null(row.Reason);
+    }
+
+    [Fact]
+    public void PositionalLabelledAndReorderedRows_HaveTheSameSamplerMetadata_AndABadTwinFails()
+    {
+        var run = Run("""
+            module Probe.RowLabelSamplerTiers
+
+            pure Half(value: Integer, marker: Integer): Decimal
+              verify "concrete" { (4, 100) == 2.0 }
+              verify "sample positional" forall (value: Integer, marker: Integer) {
+                (value, marker) == value / 2.0
+              }
+              verify "sample labelled" forall (value: Integer, marker: Integer) {
+                (value: value, marker: marker) == value / 2.0
+              }
+              verify "sample reordered" forall (value: Integer, marker: Integer) {
+                (marker: marker, value: value) == value / 2.0
+              }
+              verify "sample bad positional" forall (value: Integer, marker: Integer) {
+                (marker, value) == value / 2.0
+              }
+            {
+              return value / 2.0;
+            }
+            """);
+
+        Assert.DoesNotContain(run.Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var sampled = run.Results.Where(result =>
+            result.TargetFunction == "Probe.RowLabelSamplerTiers.Half"
+            && result.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, sampled.Count);
+        var successful = sampled.Where(result =>
+            !result.EntryName.Contains("bad", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, successful.Count);
+        Assert.All(successful, result =>
+        {
+            Assert.Equal(VerificationState.Verified, result.State);
+            Assert.Null(result.Tier);
+            Assert.Equal(200, result.SampledCases);
+            Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+            Assert.Null(result.ProofEvidence);
+            Assert.Contains("Z3 refused to prove it: `/` over Decimal is refused", result.Message,
+                StringComparison.Ordinal);
+        });
+        var failed = Assert.Single(sampled, result =>
+            result.EntryName.Contains("bad", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, failed.State);
+        Assert.Null(failed.Tier);
+        Assert.Equal(8, failed.SampledCases);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, failed.Reason);
+        Assert.Null(failed.ProofEvidence);
+        Assert.Contains("counter-example", failed.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,15 +177,36 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
             }
             """);
 
-        Assert.Equal(3, run.Results.Count(result => result.State == VerificationState.Refused));
-        Assert.Equal(1, run.Results.Count(result => result.State == VerificationState.Verified));
-        Assert.Equal(4, run.Results.Count);
+        var subjectRows = run.Results.Where(result =>
+            result.TargetFunction == "Probe.RowLabelRefusal.Half").ToList();
+        Assert.Equal(4, subjectRows.Count);
+        Assert.Equal(3, subjectRows.Count(result => result.State == VerificationState.Refused));
+        Assert.Equal(1, subjectRows.Count(result => result.State == VerificationState.Verified));
+        var refused = subjectRows.Where(result => result.State == VerificationState.Refused).ToList();
+        Assert.All(refused, result =>
+        {
+            Assert.Null(result.Tier);
+            Assert.Equal(0, result.SampledCases);
+            Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+            Assert.Null(result.ProofEvidence);
+            Assert.Equal(
+                "`rounded HalfUp to 2` over `Decimal` is not exact under the Decimal→Real encoding; "
+                    + "the sampler did not answer either: binding `note` is `String`; raw String is not "
+                    + "in the day-one generator set (#279)",
+                result.Message);
+        });
     }
 
-    private VerifyRun Run(string source)
+    private VerifyRun Run(string source, bool collectProofEvidence = false)
     {
         var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".trulic");
         File.WriteAllText(path, source);
-        return VerifyRunner.RunFiles([path]);
+        var config = collectProofEvidence
+            ? new TrulicProjectConfig(
+                new Dictionary<string, string>(),
+                new Dictionary<string, ConfigSeverityOverride>(),
+                Verify: new VerifyConfig(CollectProofEvidence: true))
+            : null;
+        return VerifyRunner.RunFiles([path], config: config);
     }
 }

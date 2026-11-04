@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -11,14 +11,14 @@ namespace Trulic.Compiler.Analysis;
 /// inputs hide which same-typed parameter each value fills.</summary>
 internal static class VerifyRowLabelAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, TypedModule typed)
     {
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             foreach (var row in function.VerifyBlocks.SelectMany(block => block.Assertions)
                 .Concat(function.ForallBlocks.SelectMany(block => block.Assertions)))
             {
-                foreach (var diagnostic in AnalyzeRow(function, row))
+                foreach (var diagnostic in AnalyzeRow(function, row, typed))
                     yield return diagnostic;
             }
         }
@@ -46,7 +46,8 @@ internal static class VerifyRowLabelAnalyzer
         }
     }
 
-    private static IEnumerable<Diagnostic> AnalyzeRow(FunctionDecl function, VerifyAssertion row)
+    private static IEnumerable<Diagnostic> AnalyzeRow(
+        FunctionDecl function, VerifyAssertion row, TypedModule typed)
     {
         var filledParameters = new HashSet<int>();
         var filledCapabilities = new HashSet<string>(StringComparer.Ordinal);
@@ -107,21 +108,28 @@ internal static class VerifyRowLabelAnalyzer
                 };
             }
 
-            if (positional < function.Params.Count)
+            if (Typer.PositionalRowSlot(function, positional) is not { } slot)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.ExtraPositionalRowInput,
+                    $"Function '{function.Name}' has no positional verify-row slot for this input",
+                    DiagnosticSeverity.Error,
+                    input.Location)
+                {
+                    Label = "extra positional row input",
+                    Help = "remove this extra input",
+                };
+            }
+            else if (slot.Kind == RowSlotKind.Parameter)
             {
                 if (!filledParameters.Add(positional))
                     yield return Duplicate(function.Params[positional].Name, input.Location);
                 positionalParameters.Add((positional, input));
             }
-            else
+            else if (slot.Kind == RowSlotKind.Capability)
             {
-                var capabilityIndex = positional - function.Params.Count;
-                if (capabilityIndex < function.Capabilities.Count)
-                {
-                    var capability = function.Capabilities[capabilityIndex];
-                    if (!filledCapabilities.Add(capability))
-                        yield return Duplicate(capability, input.Location);
-                }
+                if (!filledCapabilities.Add(slot.Name))
+                    yield return Duplicate(slot.Name, input.Location);
             }
             positional++;
         }
@@ -155,7 +163,8 @@ internal static class VerifyRowLabelAnalyzer
                 positionalParameters[first].Input.Location)
             {
                 Label = "name this input and the suffix",
-                Help = "write " + LabelledSuffix(function, row, positionalParameters[first].Parameter),
+                Help = "write " + VerifyRowLabelFixPlan.Render(
+                    row, positionalParameters[first].Input, typed),
                 Found = firstParameter.Name,
             };
         }
@@ -187,26 +196,6 @@ internal static class VerifyRowLabelAnalyzer
     private static bool IsMatchingEcho(ParamDecl parameter, AstNode input) =>
         input is IdentifierExpr identifier
         && string.Equals(identifier.Name, parameter.Name, StringComparison.Ordinal);
-
-    private static string LabelledSuffix(FunctionDecl function, VerifyAssertion row, int firstParameter)
-    {
-        var rendered = new List<string>(row.Inputs.Count);
-        var positional = 0;
-        foreach (var input in row.Inputs)
-        {
-            if (input is FieldAssignment)
-            {
-                rendered.Add(TrulicExpressionFormatter.Format(input));
-                continue;
-            }
-            var value = TrulicExpressionFormatter.Format(input);
-            rendered.Add(positional >= firstParameter && positional < function.Params.Count
-                ? $"{function.Params[positional].Name}: {value}"
-                : value);
-            positional++;
-        }
-        return "(" + string.Join(", ", rendered) + ")";
-    }
 
     private static int IndexOf(IReadOnlyList<ParamDecl> parameters, string name)
     {

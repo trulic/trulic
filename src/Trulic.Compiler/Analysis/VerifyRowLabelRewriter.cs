@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
@@ -45,13 +46,18 @@ public static class VerifyRowLabelRewriter
         for (var i = 0; i < sources.Count; i++)
         {
             diagnostics.TryGetValue(analysis.Modules[i].Name, out var moduleDiagnostics);
-            results.Add(Apply(sources[i], analysis.Modules[i], moduleDiagnostics ?? []));
+            var analyzedModule = analysis.Analyses!.Modules[i];
+            results.Add(Apply(
+                sources[i],
+                analyzedModule,
+                analysis.Analyses.For(analyzedModule).Typed,
+                moduleDiagnostics ?? []));
         }
         return results;
     }
 
     private static RewriteResult Apply(
-        string source, ModuleDecl module, IReadOnlyList<Diagnostic> diagnostics)
+        string source, ModuleDecl module, TypedModule typed, IReadOnlyList<Diagnostic> diagnostics)
     {
         var edits = new SortedDictionary<int, (int Length, string Text)>();
         foreach (var diagnostic in diagnostics)
@@ -73,21 +79,17 @@ public static class VerifyRowLabelRewriter
                     .Concat(function.ForallBlocks.SelectMany(block => block.Assertions));
                 foreach (var row in rows)
                 {
-                    var positional = 0;
-                    var started = false;
-                    foreach (var input in row.Inputs)
+                    var first = row.Inputs.FirstOrDefault(input =>
+                        input is not FieldAssignment && input.Location == diagnostic.Location);
+                    if (first is null)
+                        continue;
+                    foreach (var edit in VerifyRowLabelFixPlan.Suffix(row, first, typed))
                     {
-                        if (input is FieldAssignment)
-                            continue;
-                        if (input.Location == diagnostic.Location)
-                            started = true;
-                        if (started && positional < function.Params.Count
-                            && OffsetOf(source, input.Location) is var offset && offset >= 0)
+                        if (OffsetOf(source, edit.Input.Location) is var offset && offset >= 0)
                         {
                             if (!edits.ContainsKey(offset))
-                                edits[offset] = (0, function.Params[positional].Name + ": ");
+                                edits[offset] = (0, edit.Label + ": ");
                         }
-                        positional++;
                     }
                 }
             }
