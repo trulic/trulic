@@ -8,11 +8,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// A plain arrow (#744) has no guard, no <c>with</c>, no target payload and
 /// no <c>check</c>: <c>Off =&gt; On</c> says all there is to say about it.
-/// It owes no row, a fact's as a command's, and the mutation step does not
-/// edit its target, since that edit rewrites the spec itself. An arrow of a
-/// fact with a guard on any of its arrows, or of a guarded transition, is an
-/// arm of a guarded chain: it owes its row as before, and its target is
-/// still stepped. A payload, a <c>with</c> and a <c>check</c> keep theirs. Two plain arrows that share a source are not reordered: the
+/// The mutation step preserves a standalone plain arrow's target. Targets
+/// in guarded chains remain mutation candidates. Two plain arrows that share
+/// a source are not reordered: the
 /// reorder leaves an arrow the compiler already reports never taken
 /// (TRULIC2049). A pair with a guard is still reordered.
 /// </summary>
@@ -59,7 +57,7 @@ public class PlainArrowTests
         """;
 
     [Fact]
-    public void APlainFactArrow_OwesNoRow_AsAnUnguardedCommandArrowOwesNone()
+    public void ThePlainArrowFixture_AnalysesClean()
     {
         Assert.Equal([], Errors(Lamp()).Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
     }

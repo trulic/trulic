@@ -344,7 +344,7 @@ internal static class TransitionClaimFunctions
     /// bare), in the spelling the encoder reads a variant value in. Any other
     /// value is returned as written.
     /// </summary>
-    private static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
+    internal static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
     {
         // A case with a payload (#744; local recheck R3) in the call form the
         // target takes.

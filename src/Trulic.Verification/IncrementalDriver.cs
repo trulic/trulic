@@ -481,10 +481,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
             moduleList, VerifyRunner.OutcomesTakenByRows(rows, _branchTables),
             maxParallelSmt: 1, targets, cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
+        var transitionHosts = moduleList.SelectMany(TransitionOwners.Of)
+            .GroupBy(owner => owner.Target, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         foreach (var descriptor in requested)
         {
             var findings = output.Findings
-                .Where(f => string.Equals(CheckOwners.Target(moduleList[f.ModuleIndex], f.Function), descriptor.TargetFunction, StringComparison.Ordinal))
+                .Where(f => string.Equals(transitionHosts.GetValueOrDefault(
+                    CheckOwners.Target(moduleList[f.ModuleIndex], f.Function), CheckOwners.Target(moduleList[f.ModuleIndex], f.Function)),
+                    descriptor.TargetFunction, StringComparison.Ordinal))
                 .ToList();
             var function = moduleList
                 .Select((module, i) => (module, i))
@@ -499,6 +504,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
                 Sites = _branchTables,
                 Dead = output.Dead.GetValueOrDefault(descriptor.TargetFunction) ?? new HashSet<Coverage.OutcomeKey>(),
+                OwnerDead = output.Dead.Where(pair => transitionHosts.GetValueOrDefault(pair.Key) == descriptor.TargetFunction)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
             });
         }
         return reports;
@@ -674,7 +681,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 hash = LogicHasher.Combine(
                     LogicHasher.FoldReferencedDependencies(hash, assertion, owner, targetHashes),
                     LogicHasher.NodeHash(assertion));
-        return hash;
+        return LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(block));
     }
 
     private static ulong DeadOutcomeHash(
@@ -1075,4 +1082,8 @@ public sealed record DeadOutcomeReport(
     /// <summary>Every outcome of the function Z3 proved dead, nested ones
     /// included: they owe no row.</summary>
     public IReadOnlySet<Coverage.OutcomeKey> Dead { get; init; } = new HashSet<Coverage.OutcomeKey>();
+
+    /// <summary>Command and fact outcomes gated by this host's current report.</summary>
+    public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> OwnerDead { get; init; } =
+        new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>(StringComparer.Ordinal);
 }

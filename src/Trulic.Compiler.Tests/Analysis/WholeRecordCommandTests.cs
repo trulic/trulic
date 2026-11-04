@@ -12,12 +12,11 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// no state, so their arrows have no source variant and no target (Codex P1
 /// and P2 on #1269 at bb4dab77). What read a command through the graph's
 /// sources and targets dropped them: the docs listed no whole-record
-/// command, and a guarded one owed no row. Each case below reads one such
-/// consumer on a whole record.
+/// command. These cases check the analysis and documentation consumers.
 /// </summary>
 public class WholeRecordCommandTests
 {
-    private static IReadOnlyList<Diagnostic> OwedRows(string source) =>
+    private static IReadOnlyList<Diagnostic> AnalysisErrors(string source) =>
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
 
@@ -68,31 +67,11 @@ public class WholeRecordCommandTests
         }
         """;
 
-    private static string Without(params string[] rows) =>
-        Profile(rows.Aggregate(Rows.ReplaceLineEndings("\n") + "\n", (source, row) => source.ReplaceOnce(row + "\n", "")).TrimEnd('\n'));
-
     [Fact]
     public void TheFixture_AnalysesClean()
     {
-        Assert.Equal([], OwedRows(Profile()).Select(d => $"{d.Code} {d.Message}"));
+        Assert.Equal([], AnalysisErrors(Profile()).Select(d => $"{d.Code} {d.Message}"));
     }
-
-    /// <summary>
-    /// Each arrow of a guarded whole-record command owes a successful row
-    /// that checks the record it ends in (TRULIC3001), as each arrow with a
-    /// distinct target of a graph block's guarded command does. A row's
-    /// arrow is the guards' business, so the rows are counted, and the
-    /// arrows past the count owe one each. A <c>rejects</c> row is no
-    /// success.
-    /// </summary>
-
-
-    /// <summary>The coordinator's case: one guarded arrow closed by
-    /// <c>otherwise</c>, and no success row, owes one.</summary>
-
-
-    /// <summary>A whole record's fact has no target to tell its arms apart
-    /// either: each arm that sets fields owes a row that takes the fact.</summary>
 
     /// <summary>
     /// The Markdown page lists a whole record's commands, which it has no

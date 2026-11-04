@@ -351,10 +351,8 @@ public class TransitionDecorationTests
               otherwise rejects OrderError.BadStamp
             }
         """, "Pay(Draft, 1) is Paid\n      Pay(Draft, 0) rejects OrderError.BadStamp")]
-    public void AnInheritedArrow_OwesTheShapeNoRow_ForTheUnionsClauses(string pay, string rows)
+    public void AnInheritedArrow_ResolvesTheUnionsParameters_InTheShapesClauses(string pay, string rows)
     {
-        // The union's block owes, and holds, the rows for its own `check`
-        // and its chain; the shape's rows pin its own clauses only.
         var source = Order(Clauses)
             .ReplaceOnce("  WrongAmount\n", "  WrongAmount\n  BadStamp\n")
             .ReplaceOnce("    Pay: Draft => Paid\n", pay + "\n")
