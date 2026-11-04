@@ -28,8 +28,10 @@ on a draft, so full CI runs on each push after publication, and each Copilot
 review runs on Actions. Finish review and validation locally, and publish a
 head that CI only confirms.
 
-- One active builder, one independent reviewer, and no automatic specialist
-  panel. Parallelize a second build only when its files and dependencies are
+- One active builder, one independent reviewer or the council's three
+  delegates, and no specialist panel unless the
+  [extra review](#choose-the-run-modes) answer adds one.
+  Parallelize a second build only when its files and dependencies are
   independent and the expected saving justifies another worker.
 - Per PR: a local review loop of at most three rounds before the PR exists.
   **Review** below defines the rounds, the extension to five, one bounded
@@ -53,13 +55,13 @@ the plan's build order and sequence changes to shared files.
 Record each PR's observable requirements, exclusions, expected subsystems,
 validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
-branch when adopting one, authorization for push and review requests, and both
-run modes.
+branch when adopting one, authorization for push and review requests, and every
+run mode.
 Preserve an umbrella's extra completion criteria beyond its child issues.
 
 ### Choose the run modes
 
-At plan start, before building, ask both questions in one dialog with the
+At plan start, before building, ask the three questions in one dialog with the
 host's question tool (`AskUserQuestion` in Claude Code, `request_user_input` in
 Codex). Skip a question when the invoking request already answers it. Put the
 plan, its PRs, and any planned stack in the dialog.
@@ -86,12 +88,32 @@ plan, its PRs, and any planned stack in the dialog.
 Both drive modes ask nothing. After a PR's loop approves, that PR's checkpoints
 use decide yourself, whatever the checkpoint mode.
 
+**Extra review, a single choice:**
+
+- **Neither:** the single independent reviewer runs the local loop.
+- **Personas:** add one `/review-with-personas` design review per PR shape.
+- **Council:** `/council` runs the local loop instead of the single reviewer.
+- **Both:** personas, and council for the loop.
+
+When the question tool allows at most three options, as Codex's
+`request_user_input` does, ask two yes-or-no questions instead: personas,
+then council. Ask in a second dialog if the tool limits how many questions
+one dialog can hold. Record one mode from the answers: yes and yes is Both,
+and no and no is Neither.
+
+[Extra review sources](references/review.md#extra-review-sources) defines how
+each one fits the loop and its budget.
+
 Recommend drive to ready when the plan changes a public contract or a Trulic
 soundness guarantee; otherwise recommend drive to merged. Recommend decide
-yourself only when the requirements are settled. If the host has no question
-tool or returns no answer, use ask me and drive to ready, and make each
-checkpoint a handoff. Record both modes in `state.md`; they hold for every PR
-in the plan and survive resumption.
+yourself only when the requirements are settled. Recommend personas when the
+plan adds or changes a language construct or public contract. Recommend
+council when it touches a Trulic soundness guarantee, security, data loss, or
+concurrency, and only when this host can reach three providers. Recommend
+both when both conditions hold, and neither when neither does. If the host
+has no question tool or returns no answer, use ask me, drive to ready, and
+neither, and make each checkpoint a handoff. Record every mode in `state.md`;
+they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
 outside the authorization, and a second extension of the same PR's repair
@@ -188,7 +210,10 @@ after cheaper investigation fails. In T3 Code, resolve the reviewer with
 `orchestrator_capabilities` and start it with `delegate_task` (`role: "review"`,
 provider `codex`, `reasoningEffort: "high"`). Outside T3, use a native subagent
 that runs that model. If no route runs the reviewer model, report the blocker;
-do not substitute another reviewer model. Honor user model choices; for other
+do not substitute another reviewer model. When the extra review answer
+includes council, start its three delegates instead, as
+[Extra review sources](references/review.md#extra-review-sources) defines;
+the Codex delegate uses this model. Honor user model choices; for other
 roles, use available equivalents and disclose substitutions. Recommend Sol for
 routine coordination, but do not silently change the user's session model or
 create another coordinator to imitate a model switch.
@@ -317,8 +342,10 @@ trigger. Consume completed reports, compare their SHAs with the current head,
 and take the next authorized action in the same turn unless the user asks only
 for information or pauses the work:
 
-- Build complete: start the next local review round.
-- Round complete: send open findings to the builder within the round budget,
+- Build complete: start the next local review round, with the personas
+  panel when it shares that round.
+- Round complete, once every source sharing the round has returned: send
+  open findings to the builder within the round budget,
   or, after approval, rebase, run the local CI gate, open the draft, and
   request Copilot.
 - Copilot review complete: apply one correction batch if needed, then apply

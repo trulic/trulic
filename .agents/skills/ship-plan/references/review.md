@@ -3,7 +3,7 @@
 ## Local review rounds
 
 Use the main skill's worker brief for one independent reviewer on the main
-skill's reviewer model. Include the applicable repository rules and builder
+skill's reviewer model, unless [council](#extra-review-sources) replaces it. Include the applicable repository rules and builder
 validation links. The reviewer checks correctness, requirements, relevant
 standards, and affected Trulic guarantees in the same round. Read only their
 dependencies and changed code. Expand investigation when a concrete failure
@@ -58,6 +58,46 @@ change runtime behavior.
 Keep the ledger in the plan's review file: ID, round, severity, outcome
 (`fixed`, `disagree`, `declined`, `open`), evidence, and reviewed SHA. Record
 reviewer usage only when the host reports it; never estimate it as reported.
+
+## Extra review sources
+
+The extra review answer in the run modes selects these. The coordinator
+launches them; reviewers still start no subagents. Register personas in
+`state.md` as a draft-phase source, and record council as the loop's reviewer.
+
+**Personas** is a design review, so it does not converge. Run
+`/review-with-personas` once per PR on the round-1 diff, alongside round 1.
+It shares that round and spends none of the budget. The coordinator files its
+output before the builder starts. A confirmed bug linked to the diff gets the
+next ledger ID, a severity, and outcome `open`. A conflict between personas
+is not a ledger row: triage it under
+[Keep scope stable](../SKILL.md#keep-scope-stable), so a decision the plan
+needs goes to the checkpoint and otherwise the current behavior stays. A
+preference is declined in one line in the review file. Re-run the panel only
+when the PR's shape changes, such as a redo or a re-scope; a split PR gets
+its own round-1 panel. A re-run shares the next round on that revision and
+spends none of the budget.
+
+**Council** replaces the single independent reviewer for the local loop. The
+Codex delegate is the main skill's reviewer model; the other two are the
+latest flagship of two other providers at high effort. Record all three in
+`state.md`. Add `SCORE: n/10` after `VERDICT` in the brief. Each round sends
+the same brief, merged ledger, and delta to all three delegates. The
+coordinator merges their reports, combines duplicates, and assigns the ledger
+IDs; delegate IDs are provisional, and later rounds use only the ledger's.
+Three delegates on one revision count as one round, and the round budget,
+early-stop, and extension rules do not change. A delegate whose open findings
+are all nits counts as approving. The loop approves when every delegate has
+returned and no `blocker` or `should` is open. A finding one delegate raises
+and another rejects goes to the builder's triage like any other; the other
+delegate's rejection is not a reply under the stuck rule. After the loop approves, the Codex
+delegate alone verifies the correction delta, Copilot fixes, and mechanical
+follow-through; the score table does not change. Put council's score table in
+the PR body above the local-review line, and name `council (<models>)` as that
+line's model. If another provider is unreachable, report it, run the loop
+with the single reviewer, and record the fallback in `state.md`. If the
+reviewer model is unreachable, the main skill's reviewer-model blocker
+applies.
 
 ## Expected review sources
 
