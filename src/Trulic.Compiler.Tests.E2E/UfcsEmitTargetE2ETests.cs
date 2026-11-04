@@ -49,10 +49,14 @@ public class UfcsEmitTargetE2ETests
         var aliasFile = EmittedFile("PositivePoint.g.cs");
         var body = MethodBody(aliasFile, "public static bool Validate(Point value)");
 
-        Assert.Contains($"{FunctionsClass}.Validate(value)", body, StringComparison.Ordinal);
-        // The unqualified spelling is the self-recursive one: inside
-        // `PositivePoint.Validate` a bare `Validate(value)` is this very method.
-        Assert.DoesNotContain("!(Validate(value))", body, StringComparison.Ordinal);
+        Assert.Equal("{\n        if (!(__Check0(value))) return false;\n        return true;\n    }",
+            body.ReplaceLineEndings("\n"));
+
+        var helper = MethodBody(aliasFile, "private static bool __Check0(Point value)");
+        Assert.Contains($"{FunctionsClass}.Validate(value)", helper, StringComparison.Ordinal);
+        // A bare or alias-qualified call inside the shared helper would recurse through Validate.
+        Assert.DoesNotMatch(@"(?<![\w.])Validate\s*\(", helper);
+        Assert.DoesNotContain("PositivePoint.Validate(", helper, StringComparison.Ordinal);
     }
 
     [Theory]
