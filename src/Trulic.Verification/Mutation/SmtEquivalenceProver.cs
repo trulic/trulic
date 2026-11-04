@@ -27,20 +27,23 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
-/// <param name="Witness">On a disproof, the input Z3 found, as the message
+/// <param name="Witness">On a disproof, the distinguishing input, as the message
 /// names it (<c>n = 10</c>); null when it could not be read.</param>
 /// <param name="Row">On a disproof, the verify row that kills the variant:
-/// the witness input and what the original does there. Null when the input or
-/// the original's answer has no literal form.</param>
+/// the witness input and what the original does there, or a blank expected
+/// side for sampling. Null when no suitable literal row can be written.</param>
 /// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
 /// states a rejection's member without the payload; null otherwise.</param>
+/// <param name="Sampling">Measured inputs and prover provenance when the
+/// comparison used sampling; null for an SMT-only assessment.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
     string? Cause = null,
     string? Witness = null,
     string? Row = null,
-    string? RowNote = null)
+    string? RowNote = null,
+    EquivalenceSamplingEvidence? Sampling = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
     public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>

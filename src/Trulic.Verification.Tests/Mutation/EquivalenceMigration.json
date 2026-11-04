@@ -1,0 +1,116 @@
+{
+  "Source": "013ceae5171cb6b94436da628ec575e9da634c0d",
+  "RetiredRows": [
+    6
+  ],
+  "Cases": [
+    {
+      "HistoricalRow": 1,
+      "Target": "Examples.PropertyVerification.Abs",
+      "Op": "RelationalSwap",
+      "Edit": "< -> <=",
+      "Occurrence": 1,
+      "Reason": "Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.",
+      "ExpectedVerdict": "Proved"
+    },
+    {
+      "HistoricalRow": 2,
+      "Target": "Patterns.Money.Add",
+      "Op": "ParameterTransposition",
+      "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+      "Occurrence": 1,
+      "Reason": "Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money.",
+      "ExpectedVerdict": "Proved"
+    },
+    {
+      "HistoricalRow": 3,
+      "Target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin",
+      "Op": "ParameterTransposition",
+      "Edit": "(left: String, right: String) -> (right: String, left: String)",
+      "Occurrence": 1,
+      "Reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 4,
+      "Target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin",
+      "Op": "RelationalSwap",
+      "Edit": "< -> <=",
+      "Occurrence": 1,
+      "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 5,
+      "Target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep",
+      "Op": "RelationalSwap",
+      "Edit": "> -> >=",
+      "Occurrence": 1,
+      "Reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 7,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
+      "Op": "ParameterTransposition",
+      "Edit": "(left: String, right: String) -> (right: String, left: String)",
+      "Occurrence": 1,
+      "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 8,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
+      "Op": "ArgumentTransposition",
+      "Edit": "SumResult(left, right) -> SumResult(right, left)",
+      "Occurrence": 1,
+      "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 9,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
+      "Op": "ArgumentTransposition",
+      "Edit": "SumResult(left, right) -> SumResult(right, left)",
+      "Occurrence": 2,
+      "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 10,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
+      "Op": "ArgumentTransposition",
+      "Edit": "SumResult(left, right) -> SumResult(right, left)",
+      "Occurrence": 3,
+      "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 11,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
+      "Op": "ParameterTransposition",
+      "Edit": "(left: String, right: String) -> (right: String, left: String)",
+      "Occurrence": 1,
+      "Reason": "Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 12,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",
+      "Op": "ArgumentTransposition",
+      "Edit": "TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left)",
+      "Occurrence": 1,
+      "Reason": "TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    },
+    {
+      "HistoricalRow": 13,
+      "Target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult",
+      "Op": "ParameterTransposition",
+      "Edit": "(left: String, right: String) -> (right: String, left: String)",
+      "Occurrence": 1,
+      "Reason": "The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged.",
+      "ExpectedVerdict": "EquivalentBySampling"
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "approvedParent": "97fca98571646a28a2d5295d91f3b81b553e9813",
+  "originalPinnedBase": "013ceae5171cb6b94436da628ec575e9da634c0d",
+  "sourcePatchSha256": "2e954258884617a575fdad934d8e5e07dd0fc6b9a980f5083ed31df76e0b1d27",
+  "sources": {
+    "CONTEXT.md": {
+      "gitBlob": "904f8ee9233c7833b98ca02540f9568be53311f1",
+      "workingSha256": "4c1ad0f978361038b11706cf440bf18ca25200c1806ac59b402444b756677b7d"
+    },
+    "docs/adr/0019-mutation-analysis-native-model.md": {
+      "gitBlob": "25ab5a8f0a4ba344ba0a769cbc57b53420f68fb8",
+      "workingSha256": "90a79f93698cf6184b5694817cb1125a7eb901b0afead296df90cdfa640b9ac0"
+    },
+    "docs/language-reference.md": {
+      "gitBlob": "a08a18727de38d8da3289ea9c966556cbf82be06",
+      "workingSha256": "9d38bf4af61cf6c502cb43483289c976c93c039856b2759d0999db71c3c32fba"
+    },
+    "src/Trulic.Cli.Tests/MutationGateTests.cs": {
+      "gitBlob": "129107459b722677d4ff560ce968f56676d445c3",
+      "workingSha256": "0d7aaf0459425bdbe6fb1ef95e3a659e9733e8c086d4f4f4b6c6db2bb4130a33"
+    },
+    "src/Trulic.Cli/Build/MutationGate.cs": {
+      "gitBlob": "5fef95ee07eaec53e016b2b8c0d0288e59d4d2c5",
+      "workingSha256": "2c2b0c372e2ab49771ab0f68ceb907a842b2321b5613e232dc4a3528c840660c"
+    },
+    "src/Trulic.Verification.Tests/Mutation/EquivalenceMigration.json": {
+      "gitBlob": "87fdcfc15a2a1fc72dc20522bdf9089561bc1078",
+      "workingSha256": "2722f63aed61b5c4604c4cbaf8fa43b08786c60e4b4e9a21876b479995e0157f"
+    },
+    "src/Trulic.Verification.Tests/Mutation/MutationGatePolicyTests.cs": {
+      "gitBlob": "1299a9a2cb87d3c0a9541e8b5e31351f145fccaf",
+      "workingSha256": "f826cc80194f5f6a9f2025f3cda032c81fc3b9848b06aa823c84db697f2ec013"
+    },
+    "src/Trulic.Verification.Tests/Mutation/MutationPolicyAdapterTests.cs": {
+      "gitBlob": "885bbc21ab3244c0cd0cf60cf6bc952fa6dab656",
+      "workingSha256": "b3133607a12d25877034fda03da7174e69f884bbaa98216dcd864187e7d4ed4a"
+    },
+    "src/Trulic.Verification.Tests/Mutation/MutationProofAndEquivalenceTests.cs": {
+      "gitBlob": "e4e164caf116da509fc3c5821e50e2c563f555c4",
+      "workingSha256": "6166c84ab71736e569496c145be1230ecc544c64d63d09e91691f397a9b5e2ef"
+    },
+    "src/Trulic.Verification.Tests/Mutation/SampledEquivalenceTests.cs": {
+      "gitBlob": "0be1710ebdc54bad26af95d19757bde589952470",
+      "workingSha256": "a3a241c5b81a888e21228371d61ecbae9632c0aba64719b42431ddefd5385861"
+    },
+    "src/Trulic.Verification/Mutation/EquivalenceChecker.cs": {
+      "gitBlob": "dae285c5da4df2531d98677d3c225d488c9eaba8",
+      "workingSha256": "273864a49b54a91177fae268940370b6541f48af07c27e3dda18ff21243accb6"
+    },
+    "src/Trulic.Verification/Mutation/EquivalenceWitness.cs": {
+      "gitBlob": "2cf3b1eda446167fb6df97d34453e4e21504cbf2",
+      "workingSha256": "2e93dd1d258564da1f7006980af733ec02f4fdfa29a53463bd242dff9ae72475"
+    },
+    "src/Trulic.Verification/Mutation/MutationOutcomePolicy.cs": {
+      "gitBlob": "115c584a9a7cb2b912f1bc170b832f3083dcd5e9",
+      "workingSha256": "8b343ab690a3df5da4059412e05d045e30e9bce1bcb032dbadc16fec8945cb0c"
+    },
+    "src/Trulic.Verification/Mutation/MutationResults.cs": {
+      "gitBlob": "08c0abdf2ef50c59dfc447b8ee1b8082efa9f846",
+      "workingSha256": "36dacee13f75a6038fbfaebb749b657430198a79c4d10490e83144e4b7995dfa"
+    },
+    "src/Trulic.Verification/Mutation/MutationRunner.cs": {
+      "gitBlob": "f75935b119d2992616755af9a233a0974f8abc58",
+      "workingSha256": "bd97680937a88e503dd470d7e418c538fab949ff19f246f158fecccbc4f0bc62"
+    },
+    "src/Trulic.Verification/Mutation/SmtEquivalenceProver.cs": {
+      "gitBlob": "1c475837894d10fa0ac25c97ce29c6b9d8558e83",
+      "workingSha256": "148f3e84b9ba27062309ef064f62dc1ed70820366a0e2d81768a2f9542aad0fd"
+    },
+    "src/Trulic.Verification/MutationPolicy.trulic": {
+      "gitBlob": "c7ad88d17181e4e0f7c9d22be4dad6feb14efc53",
+      "workingSha256": "33015f6fb8d0b70a9980ebdfaf954ac25392db8cc184255d45e7e8e14c13ea3c"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.Equivalence.cs": {
+      "gitBlob": "a3d0e50e856c69af770567385a99609f9f097a13",
+      "workingSha256": "48792a906d7324904632d78fa6698b9b548a2388c6341be504b7b97a47f88ba5"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.cs": {
+      "gitBlob": "001d52af6799ddc54ccf850f5fc0cfd0f9ab7365",
+      "workingSha256": "5a1e146fdea145a5f86ed846b5b7c6bca9db44e0289a7d5e5431dd2b6146aee6"
+    }
+  },
+  "baseline": {
+    "sha256": "7fc9eee8b4aab703423127e094ca1a3b7bb7823631723c4b8729e1af7fd4643f",
+    "accepted": 12,
+    "declarationsWithAcceptances": 8
+  },
+  "primaryRepairInspected": "git diff 8a539612 47130d11 -- src/Trulic.Verification/Smt/SmtEncoder.cs",
+  "primaryRepairAppliedHere": false,
+  "platform": "Microsoft Windows 10.0.26300",
+  "sdk": "10.0.400",
+  "usage": "unavailable"
+}
