@@ -1388,9 +1388,9 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, Function.Params.FirstOrDefault(p => p.Name == binding.Name) is { } param
-                ? _analysis.BindType(param.Type)
-                : binding.Type is { } written ? _analysis.BindType(written) : _analysis.Typed.TypeOf(binding));
+            AssumeFor(binding.Name, ResolveBindingType(binding) is { } type
+                ? _analysis.BindType(type)
+                : null);
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
@@ -2468,19 +2468,6 @@ internal sealed partial class SmtEncoder : IDisposable
         return returned;
     }
 
-    // The PARAMETER owns the type, and a written binding type never overrides
-    // it. `EncodeAssertion` binds this constant into the enclosing function's
-    // parameter slot, so the parameter's declared type is the one the runtime
-    // computes with. Reading the binding's spelling instead retyped the input
-    // for the whole proof, and both directions were unsound. `forall (n:
-    // Instant)` over an `Integer` parameter assumed the `Instant` host range on
-    // a value that has none, so a false claim Verified. `forall (at: Integer)`
-    // over an `Instant` parameter widened the obligation back to `Integer`, so an
-    // unbounded shift Verified — the same defect this tier refuses when the
-    // binding is written without a type.
-    //
-    // A binding that names no parameter keeps its written type. That is the
-    // only case where the binding is the sole source.
     /// <summary>
     /// Tags an input with the name of its type's base, which every read off
     /// the input looks up in this module. A base of another module that this
@@ -2497,10 +2484,10 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private TypeRef? ResolveBindingType(ForallBinding binding)
     {
-        var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
-        if (match is not null) return match.Type;
         // A binding its uses type (#1241, D12) reads the typing pass.
-        return binding.Type ?? _analysis.Typed.TypeOf(binding)?.Type;
+        return binding.Type
+            ?? Function.Params.FirstOrDefault(p => p.Name == binding.Name)?.Type
+            ?? _analysis.Typed.TypeOf(binding)?.Type;
     }
 
     private Sort SortForType(TypeRef typeRef)

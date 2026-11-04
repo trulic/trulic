@@ -92,6 +92,50 @@ public class ClaimScopeTierAgreementTests
         Assert.Equal("Integer", ClaimScope()["n"]);
     }
 
+    [Fact]
+    public void ARetypedShadow_HasTheWrittenTypeInBothTiers()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RetypedShadow
+
+            union PositiveError {
+              NotPositive
+            }
+
+            type Positive: Integer
+              check value > 0 rejects PositiveError.NotPositive
+              verify "boundary" {
+                (0) rejects PositiveError.NotPositive
+              }
+
+            pure Pick(q: Positive, x: Integer): Integer
+              verify "concrete" {
+                (1, 5) == 5
+              }
+              verify "pick is positive" forall (q: Integer) {
+                (1, q) > 0
+              }
+            {
+              return x;
+            }
+            """);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks.Single();
+        var scope = ExpressionRootEnumerator.ClaimRoots(module)
+            .First(root => root.Scope.ContainsKey("q"))
+            .Scope;
+
+        var z3 = ProofDischargeEngine.Discharge(claim, fn, module);
+        var sampled = ConjectureSampler.Sample(claim, fn, module, seed: 0xC0FFEE, caseCount: 25);
+
+        Assert.Equal("Integer", scope["q"]);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, z3.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+    }
+
     /// <summary>
     /// The sampler draws the parameter, so a claim that is false for some
     /// value of it fails on the sampler as it fails on Z3. A sampler that read
