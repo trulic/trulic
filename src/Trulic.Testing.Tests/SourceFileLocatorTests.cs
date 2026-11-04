@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Trulic.Testing.Internal;
 using Xunit;
@@ -13,16 +14,34 @@ namespace Trulic.Testing.Tests;
 /// exists, or hands back what the manifest recorded.
 /// <para>
 /// The hostile inputs below are the ones .NET Framework rejected outright.
-/// On net10.0 <c>File.Exists</c>, <c>Path.IsPathRooted</c> and
-/// <c>Path.Combine</c> all tolerate them — the invalid-character validation
-/// left those three in .NET Core 2.1. <c>Path.GetFullPath</c> is the one that
-/// still throws, on an embedded NUL, and <c>Resolve</c> does not call it.
-/// These tests re-take that measurement, so a framework that changes its mind
-/// fails here instead of in an adopter's session.
+/// UNC inputs must not reach <c>File.Exists</c>, where name resolution can
+/// wait on another machine. The deterministic probe tests cover that boundary.
+/// The remaining local hostile inputs re-take the net10.0 path measurement,
+/// including the embedded NUL that <c>Path.GetFullPath</c> would reject.
 /// </para>
 /// </summary>
 public class SourceFileLocatorTests
 {
+    // "Remote" here means UNC syntax only. Mapped drives and mount points are
+    // indistinguishable from ordinary local paths at this boundary.
+    public static TheoryData<string> RemoteDirectories => new()
+    {
+        "\\\\server\\share\\",
+        "//server/share/",
+        "\\\\?\\UNC\\server\\share\\",
+        "//?/UNC/server/share/",
+        "\\\\?\\unc\\server\\share\\",
+    };
+
+    public static TheoryData<string> LocalDevicePaths => new()
+    {
+        "\\\\?\\C:\\local\\Rule.trulic",
+        "//?/C:/local/Rule.trulic",
+        "\\\\.\\PhysicalDrive0",
+        "//./PhysicalDrive0",
+        "\\\\?\\Volume{00000000-0000-0000-0000-000000000000}\\Rule.trulic",
+    };
+
     /// <summary>
     /// Recorded directory prefixes that no longer resolve on this machine, each
     /// carrying characters the old validation refused.
@@ -43,13 +62,143 @@ public class SourceFileLocatorTests
         "build\u0001\u001f/",
     };
 
+    [Theory]
+    [MemberData(nameof(RemoteDirectories))]
+    public void A_Remote_Manifest_Path_Is_Not_Probed_And_Falls_Back_To_The_Local_FileName(
+        string directory)
+    {
+        var recorded = directory + "Rule.trulic";
+        var baseDirectory = Path.Combine("local", "bin");
+        var fallback = Path.Combine(baseDirectory, "Rule.trulic");
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, baseDirectory, path =>
+        {
+            calls.Add(path);
+            Assert.NotEqual(recorded, path);
+            return path == fallback;
+        });
+
+        Assert.Equal(fallback, resolved);
+        Assert.Equal([fallback], calls);
+    }
+
+    [Theory]
+    [MemberData(nameof(RemoteDirectories))]
+    public void A_Missing_Remote_Manifest_Path_Probes_Only_The_Local_FileName(string directory)
+    {
+        var recorded = directory + "Missing.trulic";
+        var baseDirectory = Path.Combine("local", "bin");
+        var fallback = Path.Combine(baseDirectory, "Missing.trulic");
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, baseDirectory, path =>
+        {
+            calls.Add(path);
+            Assert.NotEqual(recorded, path);
+            return false;
+        });
+
+        Assert.Equal(recorded, resolved);
+        Assert.Equal([fallback], calls);
+    }
+
+    [Theory]
+    [MemberData(nameof(RemoteDirectories))]
+    public void A_Remote_Base_Directory_Is_Never_Probed(string baseDirectory)
+    {
+        const string recorded = "nested/Rule.trulic";
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, baseDirectory, path =>
+        {
+            calls.Add(path);
+            Assert.Equal(recorded, path);
+            return false;
+        });
+
+        Assert.Equal(recorded, resolved);
+        Assert.Equal([recorded], calls);
+    }
+
+    [Theory]
+    [MemberData(nameof(LocalDevicePaths))]
+    public void A_Local_Device_Path_Remains_A_Direct_Probe(string recorded)
+    {
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, "fallback", path =>
+        {
+            calls.Add(path);
+            return path == recorded;
+        });
+
+        Assert.Equal(recorded, resolved);
+        Assert.Equal([recorded], calls);
+    }
+
+    [Fact]
+    public void An_Existing_Local_Absolute_Path_Remains_The_First_Probe()
+    {
+        var recorded = Path.GetFullPath(Path.Combine("local", "Rule.trulic"));
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, "fallback", path =>
+        {
+            calls.Add(path);
+            return path == recorded;
+        });
+
+        Assert.Equal(recorded, resolved);
+        Assert.Equal([recorded], calls);
+    }
+
+    [Fact]
+    public void A_Missing_Local_Absolute_Path_Keeps_The_Basename_Fallback()
+    {
+        var recorded = Path.GetFullPath(Path.Combine("missing", "Rule.trulic"));
+        var baseDirectory = Path.Combine("local", "bin");
+        var fallback = Path.Combine(baseDirectory, "Rule.trulic");
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, baseDirectory, path =>
+        {
+            calls.Add(path);
+            return path == fallback;
+        });
+
+        Assert.Equal(fallback, resolved);
+        Assert.Equal([recorded, fallback], calls);
+    }
+
+    [Fact]
+    public void A_Relative_Path_Keeps_Direct_Native_And_Basename_Probe_Order()
+    {
+        const string recorded = "nested/Rule.trulic";
+        var native = recorded
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar);
+        var baseDirectory = Path.Combine("local", "bin");
+        var nativeProbe = Path.Combine(baseDirectory, native);
+        var fallback = Path.Combine(baseDirectory, "Rule.trulic");
+        var calls = new List<string>();
+
+        var resolved = SourceFileLocator.Resolve(recorded, baseDirectory, path =>
+        {
+            calls.Add(path);
+            return false;
+        });
+
+        Assert.Equal(recorded, resolved);
+        Assert.Equal([recorded, nativeProbe, fallback], calls);
+    }
+
     /// <summary>
-    /// The hostile characters sit in the directory the recorded path names,
-    /// which no longer exists. The file name is clean and does exist beside the
-    /// assembly, so a total <c>Resolve</c> still finds it — this is the
-    /// assertion that would fail if a hostile character stopped the probe
-    /// early, and it keeps the pins below from passing on a method that only
-    /// ever returned its argument.
+    /// The hostile characters sit in the directory the recorded path names.
+    /// UNC directories are deliberately not queried; the local directories do
+    /// not exist. The file name is clean and does exist beside the assembly, so
+    /// a total <c>Resolve</c> still finds it. This keeps the pins below from
+    /// passing on a method that only ever returned its argument.
     /// </summary>
     [Theory]
     [MemberData(nameof(HostileDirectories))]
