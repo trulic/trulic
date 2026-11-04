@@ -1,0 +1,8 @@
+{
+  "src/Trulic.Verification/Smt/SmtEncoder.cs": "67e17e105996f1a10d39d96d3a4f8d52be8a8cfc039483abd718cfef898be649",
+  "src/Trulic.Verification/Mutation/SmtEquivalenceProver.cs": "3c54ab715a06b647e01ebab7325d274058ae627e7955e3f961420b05a151b066",
+  "src/Trulic.Verification.Tests/Mutation/SharedDefectEquivalenceTests.cs": "09690f5b85ce2499590e24f22ce44ce3c55451fe052df445919a0385f6d3fa08",
+  "base": "fe42ff6cad3042279cdc0606c42f9a9d6d23f946",
+  "baselineUnchanged": true,
+  "sharedOutcomesUnchanged": true
+}

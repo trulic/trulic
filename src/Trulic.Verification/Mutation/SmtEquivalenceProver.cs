@@ -51,17 +51,15 @@ internal sealed record EquivalenceAssessment(
 }
 
 /// <summary>
-/// V1 equivalence check over the existing SMT fragment: express
+/// Equivalence check over the existing SMT fragment: express
 /// <c>∀ params. Original(params) == Candidate(params)</c> as a synthetic
 /// <c>verify … forall</c> block on the original function, with the variant's mutated
 /// declaration added to the module under a reserved candidate name, and
 /// discharge it through <see cref="ProofDischargeEngine"/> — the same
-/// refusal predicate, encoder, and ADR-0009 defect-freedom machinery every
-/// real proof runs through. Defect-freedom is therefore established for the
-/// whole equivalence assertion (both sides), which SUBSUMES the ADR-0019
-/// side-condition delta: a variant that introduces a reachable defect the
-/// original lacks can never discharge Verified — the engine either fails or
-/// refuses. The conservative direction is always refusal.
+/// refusal predicate and encoder every real proof runs through. The
+/// comparison mode requires equal fault domains and equal observations
+/// wherever neither side faults; ordinary claims still require defect-freedom.
+/// See <see cref="SmtEncoder.CompareCalleeRejections"/>.
 /// <para>
 /// The checks of the functions either side calls are not assumed, as a proof
 /// row assumes them, because whether a call rejects is part of what the two
@@ -86,7 +84,7 @@ internal sealed record EquivalenceAssessment(
 /// parameter whose body rejects nothing itself is attempted (a zero-parameter
 /// function quantifies over nothing, and a rejecting body is a partiality the
 /// encoder does not model); everything else — unencodable parameter types,
-/// out-of-module calls, non-exact operators, unprovable defect-freedom — is
+/// out-of-module calls, non-exact operators, unmodelled defects — is
 /// refused by the engine itself.
 /// </para>
 /// <para>

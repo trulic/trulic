@@ -1,0 +1,13 @@
+# Shared-defect equivalence build
+
+E1–E4 complete for this bounded phase; parent independent review is pending. See step1-validation.md for all measurements and source attribution. Approved numeric commit fe42 remains unchanged.
+
+The comparison mode now asks, under its input/check domain, `(FaultOriginal iff FaultCandidate) and (neither faults implies same rejection/value observation)`. Fault predicates come from existing range obligations, path guards and gated callee checks. The existing precision checker still runs on successful inputs. Ordinary forall does not enable this mode and still requires every reached intermediate to remain in range.
+
+The cause audit covers the only enabling path (SmtEquivalenceProver to ProofDischargeEngine to SmtEncoder), per-side body/call regions, candidate own checks, callee checks and payloads, edited-check predicates and preceding-check domains, runtime-width assumptions, solver unknowns and witness extraction. Candidate own checks retain their original safety treatment instead of appearing only on the right fault side. A runtime-domain control prevents the old out-of-range witness. The existing bounded-core retry handles the documented Z3 strategy limit; its existing resource bounds remain unchanged.
+
+SharedDefectEquivalenceTests includes 14 cases: Abs-shaped shared overflow; introduced, removed and relocated overflow; unequal successful values; guarded/unreachable arithmetic; own-check domain and own-check overflow; callee gating; unsupported Decimal division; declared Integer input domain; ordinary forall defect refusal; and the real mutation pipeline's EquivalentProved/excluded-denominator result. Existing mutation and SMT suites retain exact classification, rejection/check and mapping assertions. No claim is made that every defect kind has gained an encoder: unsupported operations still refuse.
+
+The acceptance population remains 12 across 8 declarations. No root migration verdict is newly measured. remaining-1285-plan.md maps all identities and dependencies, including the five numeric-domain records and historical retired row 6. Sampling, literal-fact/String work, #1280 counts and persistence, acceptance-key removal, docs/trust evidence and the integrated gate remain outstanding.
+
+No source ownership blocker remains for this slice. SmtEncoder.Outcomes.cs and all primary #1277 files remain untouched. No baseline/schema, generated docs, production sampler or policy changes occur. Parent must synchronize ADR-0019 and other equivalence restatements during serialized integration, as root docs are excluded here. No readiness or whole-issue completion claim. Review round 0, correction unused, usage unavailable; no external action.

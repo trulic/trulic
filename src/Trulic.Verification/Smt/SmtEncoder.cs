@@ -114,9 +114,9 @@ internal sealed partial class SmtEncoder : IDisposable
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
     // so an operation reading it back (`x - 0`) cannot overflow relative to it —
     // Z3 models it as unbounded ℤ and would otherwise report a spurious
-    // overflow. These bounds are assumed ONLY for the defect-freedom discharge
-    // (ADR-0009), never for the main goal, whose quantification stays over ℤ
-    // (ADR-0008). Rebuilt per discharge.
+    // overflow. Ordinary claims use these only for defect-freedom (ADR-0009).
+    // Comparing faults also uses them in the goal: equivalence compares
+    // the declared runtime domain. Rebuilt per discharge.
     private readonly List<BoolExpr> _inputWidthBounds = new();
 
     // ADR-0029 host ranges for the timeline inputs. Unlike the width bounds
@@ -162,8 +162,8 @@ internal sealed partial class SmtEncoder : IDisposable
     /// mutation equivalence check's <c>Original(params) == Candidate(params)</c>
     /// (#922). The checks of the functions each side inlines then decide
     /// whether that side rejects, so they are not assumed. The row holds when
-    /// the two sides reject on the same inputs and return the same value
-    /// wherever both return. Assuming them instead would compare the sides
+    /// the two sides fault on the same inputs, and otherwise reject alike
+    /// or return the same value. Assuming checks instead would compare the sides
     /// only where neither rejects, and a variant that rejects more would pass.
     /// </summary>
     internal bool CompareCalleeRejections { get; init; }
@@ -636,6 +636,8 @@ internal sealed partial class SmtEncoder : IDisposable
         // assumption side. Gathered after goal encoding so projections in the
         // goals contribute their axioms too.
         assumptions.AddRange(_exprEncoder.DomainAxioms);
+        if (CompareCalleeRejections)
+            assumptions.AddRange(_inputWidthBounds);
         AntecedentSink?.Invoke(assumptions);
 
         BoolExpr fullGoal = assumptions.Count switch
@@ -649,7 +651,7 @@ internal sealed partial class SmtEncoder : IDisposable
         // constructs, a pathological formula can drive Z3 into a long search.
         // The bound converts that into the UNKNOWN the switch below maps to
         // Unverified, instead of hanging compilation / CI.
-        using var solver = SolverBounds.NewSolver(_ctx);
+        using var solver = SolverBounds.NewSolver(_ctx, coreFallback: CompareCalleeRejections);
         solver.Assert(_ctx.MkNot(fullGoal));
         // R2.11: a model is read against the host's rounding, and one that
         // leans on a value the host rounds is no counterexample.
@@ -1741,6 +1743,10 @@ internal sealed partial class SmtEncoder : IDisposable
         var rightChecks = _calleeCheckAssumptions.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
         var leftSources = _calleeCheckSources.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
         var rightSources = _calleeCheckSources.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
+        var rightFloors = _calleeCheckFloors.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
+        var rightGated = Enumerable.Range(bodyCalleeEnd, end - bodyCalleeEnd)
+            .Select(i => new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]))
+            .ToList();
         _calleeCheckAssumptions.RemoveRange(calleeMark, end - calleeMark);
         _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
         _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1780,6 +1786,19 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftPassed, rightPassed), comparison));
         var agree = Conjoin(conjuncts);
+        var leftRegion = regions[^2];
+        var rightRegion = regions[^1] with { Gated = rightGated };
+        var leftFaults = Faults(leftRegion);
+        var rightBody = rightRegion with { Start = own == 0 ? rightRegion.Start : rightFloors[own - 1] };
+        var rightFaults = Faults(rightBody);
+        var bothSafe = _ctx.MkNot(_ctx.MkOr(leftFaults, rightFaults));
+        agree = _ctx.MkAnd(
+            _ctx.MkIff(leftFaults, rightFaults),
+            _ctx.MkImplies(bothSafe, agree));
+        // Range safety follows from the fault comparison on these inputs;
+        // precision obligations still require the existing exactness check.
+        regions[^2] = leftRegion with { Extra = leftRegion.Extra.Append(bothSafe).ToList() };
+        regions[^1] = rightRegion with { Extra = rightRegion.Extra.Append(bothSafe).ToList() };
         var goal = ownChecks.Count == 0 ? agree : _ctx.MkImplies(Conjoin(ownChecks), agree);
         return new RowEncoding(
             goal,
@@ -1789,6 +1808,20 @@ internal sealed partial class SmtEncoder : IDisposable
             assertion.Location.Line,
             assertion.Location.Column,
             regions);
+    }
+
+    private BoolExpr Faults(DefectRegion region)
+    {
+        var faults = new List<BoolExpr>();
+        for (var i = region.Start; i < region.End; i++)
+        {
+            var obligation = _exprEncoder.OverflowObligations[i];
+            if (obligation.Scale) continue;
+            var reached = region.Extra.Concat(region.Gated
+                .Where(check => i >= check.Floor).Select(check => check.Condition)).ToList();
+            faults.Add(_ctx.MkAnd(Conjoin(reached), _ctx.MkNot(_exprEncoder.InRange(obligation))));
+        }
+        return Disjoin(faults);
     }
 
     /// <summary>
