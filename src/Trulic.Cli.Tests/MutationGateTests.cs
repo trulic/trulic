@@ -170,8 +170,8 @@ public sealed class MutationGateTests : IDisposable
 
     private const string RefusedDiagnostic =
         "  ERR TRULIC3017 Refused.trulic(14,7): Indistinguishable mutation variant of 'Examples.Refused.Cap': `>` -> `>=` — "
-        + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — the \n"
-        + "target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections. ";
+        + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — \n"
+        + "equivalence interpreter cannot compare: statement `RejectStatement`; statement `RejectStatement`. ";
 
     [Fact]
     public void NoBaseline_TheStepIsOff()
@@ -372,8 +372,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             Flat("  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
             + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
-            + "Z3 found an input that tells it apart (n = 0, up = false): add the row `(0, false) == -1` to a verify block of `Step`. "
-            + "Its expected side is read from the code, so check it against the rule first.\n"
+            + "Z3 found an input that tells it apart (n = -9223372036854775808, up = false): add a verify row for that input.\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
@@ -479,8 +478,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             RefusedDiagnostic
-            + "Add a verify row that pins the edited behavior, or accept it in mutation-baseline.json \n"
-            + "with a reason (`trulic compile --update-baseline` records it).\n"
+            + "Add a verify row that pins the edited behavior, or accept it in mutation-baseline.json with a reason \n"
+            + "(`trulic compile --update-baseline` records it).\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -657,8 +656,8 @@ public sealed class MutationGateTests : IDisposable
             RefusedDiagnostic
                 .Replace("(14,7)", "(15,7)", StringComparison.Ordinal)
                 .Replace("2 oracle row(s)", "3 oracle row(s)", StringComparison.Ordinal)
-            + "Its acceptance in mutation-baseline.json no longer holds, because the declaration or \n"
-            + "the rows that judge it changed; `trulic compile --update-baseline` records the survivors again.\n"
+            + "Its acceptance in mutation-baseline.json no longer holds, because the declaration or the rows that \n"
+            + "judge it changed; `trulic compile --update-baseline` records the survivors again.\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -1198,5 +1197,59 @@ public sealed class MutationGateTests : IDisposable
             + "Build failed (1 failed excluded by verify.failOn — see the rows above).\n",
             AfterSummary(output));
         Assert.False(File.Exists(BaselinePath));
+    }
+
+    [Theory]
+    [InlineData("warning", 0)]
+    [InlineData("error", 1)]
+    [InlineData("none", 0)]
+    public void SampledEquivalence_UsesEffectiveTRULIC3006Severity(string severity, int expectedExit)
+    {
+        Write("trulic.json", "{ \"diagnostics\": { \"TRULIC3006\": \"" + severity + "\" } }");
+        Write("Sample.trulic", """
+            module Probe.SampledGate
+            pure Adjust(n: Decimal): Decimal
+              verify "quotient" {
+                (0.0) == 0.0
+                (3.0) == 1.0
+              }
+            { return (n + 0.0) / 3.0; }
+            """);
+        var result = Compile("--update-baseline");
+        Assert.Equal(expectedExit, result.ExitCode);
+        var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3006 Sample.trulic(7,11): Sampled mutation equivalence of 'Probe.SampledGate.Adjust': equivalent on 1000 sampled inputs; seed 1285.\n";
+        var measured = severity == "error" ? "declaration(s) measured for TRULIC3006 severity" : "changed declaration(s)";
+        var verdict = expectedExit == 0 ? "Build passed.\n" : "Build failed.\n";
+        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n";
+        Assert.Equal(diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict,
+            AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal));
+        if (severity == "error")
+        {
+            var unchanged = Compile();
+            Assert.Equal(1, unchanged.ExitCode);
+            Assert.Equal(diagnostic + summary + verdict, AfterSummary(unchanged.Output));
+        }
+    }
+
+    [Fact]
+    public void SampledCounterexample_LeavesExpectedSideBlankInTRULIC3017()
+    {
+        Write("Sample.trulic", """
+            module Probe.SampledWitness
+            pure Grade(n: Decimal): Decimal
+              verify "sides" {
+                (3.0) == 1.0
+                (20.0) == 5.0
+              }
+            { return if (n < 10.0) { n / 3.0 } else { n / 4.0 }; }
+            """);
+        Write("mutation-baseline.json", EmptyBaseline);
+        var result = Compile();
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(
+            "  ERR TRULIC3017 Sample.trulic(7,14): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
+            + "10.0): add the row `(10.0) == ___` to a verify block of `Grade` and fill its expected side from the rule.\n"
+            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\nBuild failed.\n",
+            AfterSummary(result.Output));
     }
 }

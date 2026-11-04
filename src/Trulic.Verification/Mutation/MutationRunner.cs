@@ -58,7 +58,7 @@ internal sealed class MutationRunner : IMutationRunner
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
-        _equivalenceProver = equivalenceProver ?? new SmtEquivalenceProver();
+        _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
     }
 
     public MutationRunReport Run(

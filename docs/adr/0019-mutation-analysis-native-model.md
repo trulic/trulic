@@ -1,10 +1,25 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-10-30
+amended: 2026-11-04
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-11-04 (#1285).** Equivalence compares the declared runtime
+> input domain. Z3 compares modeled fault domains and compares returned values
+> and rejection payloads where neither version faults. Ordinary `forall` claims
+> still require defect-freedom. A refusal or `unknown` goes to deterministic
+> sampling, except when either version reaches an extern. Sampling reuses one
+> assignment for both versions, including concrete body literals, numeric
+> boundaries, String names and an unseen name, supported record fields and a
+> seeded random fill. `MutationPolicy.EquivalenceSampling` owns its constants.
+> Lost or unsupported evaluations never establish equivalence. A sampled
+> equivalence carries TRULIC3006 and typed counts, exclusions, loss, seed and
+> prover provenance. TRULIC3017 names a sampled counterexample with a blank
+> expected side. The unchanged-declaration verdict persistence and acceptance
+> schema migration remain part of the serialized #1280/#1285 integration.
+> `SampledEquivalenceTests` pins the mechanism and historical migration set.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
@@ -48,11 +63,9 @@ the four-state verification model. This ADR records the native re-derivation.
 > mutated when either hash changed, so a new row re-measures what it judges. The
 > equivalence check assumes the function's `check` preconditions as
 > antecedents, as the proof tier does (#499), so a check-bearing function is no
-> longer refused outright. It can still be refused: the candidate's arithmetic
-> is checked for defects with none of the checks assumed, so a function whose
-> checks are what bound its arithmetic is refused. The checks of the functions
-> either side calls are compared rather than assumed: the two sides must reject
-> on the same inputs, and return the same value where neither rejects. Its verdict decides what a survivor may become: a
+> longer refused outright. The current shared-fault and sampling rule is the
+> #1285 amendment above. The checks of the functions either side calls are
+> compared rather than assumed. Its verdict decides what a survivor may become: a
 > **disproved** survivor is never acceptable, and the error names Z3's witness
 > input and the boundary row that kills the variant (the prover returns the
 > model; the language server's quick fix inserts the row); a **refused**
@@ -96,8 +109,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > and of `+` and `*` over numbers whose operands call nothing, and the two
 > arguments at the call call nothing either (the first rejection of two calls
 > depends on their order): that swap is the original, and the
-> equivalence check refuses many of them (an `Integer` overflow is
-> reachable), so each would need a reason in the baseline.
+> shared-fault rule above can establish equality despite a common overflow.
+> The catalog still omits these syntactic no-ops.
 
 ## Decision
 
@@ -176,18 +189,15 @@ printed as context; it is never a gate.
 
 **Equivalence: SMT pruning slot from day one.** Indistinguishable candidates
 are lazily submitted to the encoder to prove variant ≡ original over the
-declared input domain *including defect-freedom side-condition deltas* —
-ℤ-equivalence alone is unsound under bounded runtime integers (ADR-0008/0009).
-Proved-equivalent variants are excluded with a certificate. The function's
-`check` preconditions are antecedents of the claim (amendment 2026-10-22). A
-disproof carries Z3's model, from which the build names the distinguishing
-input and the row that pins it. A refusal leaves
-the variant **indistinguishable** and records its diagnostic code and cause.
-It never becomes `Equivalent` or the unassessed outcome. Reclassifying a
-refusal would let a variant escape through the encoder's boundary. Constrained
-aliases make this matter: tight `check` bounds manufacture equivalent variants
-precisely on well-typed code. The check runs by default because a proof can
-only remove a false finding. `--no-prove-equivalence` skips its SMT cost.
+declared runtime input domain, with equal modeled fault domains and equal
+observations where neither version faults. Ordinary claims retain ADR-0009
+safety. Refused or unknown queries use the deterministic sampler; extern-tainted
+functions keep the row oracle. Proven and sampled equivalences remain distinct
+outcomes, and sampled evidence carries TRULIC3006. The sampler never turns an
+unsupported evaluation or a lost input into agreement. A distinguishing sample
+names the input and a row with `___` as its expected side. The preserved
+migration set and duplicate-rank control are in `SampledEquivalenceTests`.
+A final refusal remains indistinguishable with its cause.
 
 **Command: `compile mutate`.** A separate command in the `compile X` family —
 mutation answers a different question (specification strength, not code

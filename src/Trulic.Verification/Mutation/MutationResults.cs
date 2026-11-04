@@ -148,7 +148,7 @@ internal static class MutationResults
                         or MutationVariantOutcome.DistinguishedByDefect
                         or MutationVariantOutcome.DistinguishedByProof
                         or MutationVariantOutcome.DistinguishedByAnalysis),
-                    variants.Count(v => v.Outcome == MutationVariantOutcome.EquivalentProved),
+                    variants.Count(v => v.Outcome is MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentBySampling),
                     variants
                         .Where(v => v.Outcome == MutationVariantOutcome.Indistinguishable)
                         .Select(v =>
@@ -216,7 +216,7 @@ internal static class MutationResults
                     variants--;
                     continue;
                 }
-                if (assessment.Verdict == EquivalenceVerdict.Proved)
+                if (assessment.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentBySampling)
                 {
                     equivalent++;
                     continue;
