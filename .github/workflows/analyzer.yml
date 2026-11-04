@@ -45,7 +45,15 @@ jobs:
           # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -56,12 +64,15 @@ jobs:
         run: mkdir -p dumps
 
       - name: Build
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Analyzers/Trulic.Analyzers.csproj -c Release
 
       - name: Unit tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj -c Release
 
       - name: Pack
+        if: steps.changes.outputs.run == 'true'
         run: dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj -c Release -o artifacts/pack
 
       # The analyzer ships inside the generator package, so "it builds" is not
@@ -69,6 +80,7 @@ jobs:
       # Roslyn loads analyzers from, and the props that add the root
       # trulic.json and the .trulic sources (#922) are where NuGet imports them.
       - name: Package contents
+        if: steps.changes.outputs.run == 'true'
         run: |
           set -euo pipefail
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
@@ -78,6 +90,7 @@ jobs:
           grep -qE '[[:space:]]build/Trulic.SourceGenerator.props$' <<< "$contents"
 
       - name: Upload package
+        if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: analyzer-package
