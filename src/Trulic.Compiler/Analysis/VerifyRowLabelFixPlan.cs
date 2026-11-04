@@ -24,7 +24,7 @@ internal static class VerifyRowLabelFixPlan
             if (ReferenceEquals(input, first)
                 || (input.Location == first.Location && input.GetType() == first.GetType()))
                 started = true;
-            if (started && typed.RowSlotOf(input) is { } slot)
+            if (started && typed.RowSlotOf(row, input) is { } slot)
                 edits.Add(new Edit(input, slot.Name));
         }
         return edits;

@@ -112,6 +112,32 @@ public class VerifyRowParameterLabelTests
             warning.Help);
     }
 
+    [Theory]
+    [InlineData("Draft", "Paid")]
+    [InlineData("Status.Draft", "Status.Paid")]
+    public void AdvisoryHelp_PreservesWrittenVariantsAcrossRewriteKinds(string left, string right)
+    {
+        var result = Analyze($$"""
+            module Probe.BareVariantLabels
+            union Status {
+              Draft
+              Paid
+            }
+            pure Pick(left: Status, right: Status): Status
+              verify "row" { ({{left}}, {{right}}) == Draft }
+            { return left; }
+            """);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC6006");
+        Assert.Equal($"write (left: {left}, right: {right})", warning.Help);
+        var original = result.Modules.Single().Declarations.OfType<FunctionDecl>().Single()
+            .VerifyBlocks.Single().Assertions.Single();
+        var typed = result.Analyses!.For(result.Analyses.Modules.Single()).Typed;
+        Assert.Equal([left, right], typed.WrittenRowSlotsOf(original)
+            .Select(slot => TrulicExpressionFormatter.Format(slot.Input)));
+    }
+
     public static TheoryData<string, string, int, int> ExtraPositionalRows => new()
     {
         {

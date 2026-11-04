@@ -238,6 +238,7 @@
 743-transition-verify-rejects-unresolved
 744-an-alias-field-read-in-a-with
 744-the-lifecycle-on-its-union
+748-bare-variant-label-help
 748-extra-row-input-capability-tail
 748-extra-row-input-empty-signature
 753-alias-rejection-inherited-path

@@ -433,7 +433,7 @@ internal sealed class TypedModule
         var written = new Dictionary<(RowSlotKind Kind, string Name), AstNode>();
         foreach (var argument in assertion.Inputs)
         {
-            if (RowSlotOf(argument) is not { } slot)
+            if (RowSlotOf(assertion, argument) is not { } slot)
                 continue;
             written[(slot.Kind, slot.Name)] = argument is FieldAssignment named ? named.Value : argument;
         }
@@ -449,6 +449,12 @@ internal sealed class TypedModule
         _rowArguments.TryGetValue(argument, out var slot)
             ? slot
             : _rowArgumentsAt.TryGetValue(SiteKey.Of(argument), out slot) ? slot : null;
+
+    /// <summary>A positional input can change node kind during qualification.
+    /// Its source location identifies the input within this row's typed slots.</summary>
+    internal RowSlot? RowSlotOf(VerifyAssertion assertion, AstNode argument) =>
+        RowSlotOf(argument) ?? (argument is FieldAssignment ? null
+            : RowSlotsOf(assertion).FirstOrDefault(slot => slot.Input.Location == argument.Location));
 
     internal void RecordRow(VerifyAssertion assertion, IReadOnlyList<(AstNode Argument, RowSlot Slot)> slots)
     {
