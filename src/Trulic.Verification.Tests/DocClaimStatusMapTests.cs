@@ -507,6 +507,7 @@ public class DocClaimStatusMapTests
     public void EveryAstNodeCarryingATransitionsBlock_IsReachedByThisWalk()
     {
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => typeof(AstNode).IsAssignableFrom(t))
             .Where(t => t.GetProperties().Any(pr => pr.PropertyType == typeof(TransitionsBlock)))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)

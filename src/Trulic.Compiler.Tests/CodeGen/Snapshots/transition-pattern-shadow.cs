@@ -446,21 +446,33 @@ public static class BoxTransitions
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self)
     {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Seal", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
+            {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => (((__line = 42) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 42) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             Phase.Variants.Open =>
-                !(self.Body switch
+                (((__line = 43) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, self.Body switch
         {
-            Payload.Variants.Wrapped { V: long v } => (v > 100),
-            Payload.Variants.Empty => false,
+            Payload.Variants.Wrapped { V: long v } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (v > 100) : default!),
+            Payload.Variants.Empty => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        })
+        }))))
                     ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+                global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 43) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Seal")),
         };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     public static bool CanSeal(Box self) => Seal(self).IsOk;
@@ -468,22 +480,34 @@ public static class BoxTransitions
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Box self)
     {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.TransitionPatternShadow.Box.Guarded", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> __Run()
+            {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => (((__line = 52) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 52) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             Phase.Variants.Open =>
-                !(self.Body switch
+                (((__line = 53) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 54) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, self.Body switch
         {
-            Payload.Variants.Wrapped { V: long v } when (v > 100) => true,
-            Payload.Variants.Wrapped { V: _ } => false,
-            Payload.Variants.Empty => false,
+            Payload.Variants.Wrapped { V: long v } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (v > 100)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? true : default!),
+            Payload.Variants.Wrapped { V: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!),
+            Payload.Variants.Empty => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 2) ? false : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        })
+        }))))
                     ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+                global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 53) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             _ => global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Guarded")),
         };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     public static bool CanGuarded(Box self) => Guarded(self).IsOk;

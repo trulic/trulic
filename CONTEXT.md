@@ -149,7 +149,7 @@ Every live outcome of a reported owner owes a verified row, a proven claim or a 
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):
-Strict McCabe over the Trulic source of a function: 1, plus one per `if`, `else if`, `when` guard and `&&` / `||`, plus `arms − 1` per `match` and `rows − 1` per `table` ([§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc)). It measures paths and sets no number of rows.
+A source measure of paths that sets no number of rows. [§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc) defines the function measure; [outcome owners](docs/language-reference.md#outcome-owners-and-entry-domains) defines the other owners.
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:

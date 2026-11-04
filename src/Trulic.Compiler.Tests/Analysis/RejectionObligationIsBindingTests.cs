@@ -10,8 +10,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// Contract Rejection Obligations are binding: a declared rejection kind with
 /// no <c>verify</c> row producing it is
 /// <see cref="DiagnosticCodes.MissingRejectionVerification"/> at
-/// <see cref="DiagnosticSeverity.Error"/>, at every declaration kind that can
-/// carry a rejection contract (#859).
+/// <see cref="DiagnosticSeverity.Error"/>, for functions. Transition and fact outcomes use the
+/// outcome obligation after execution.
 /// <para>
 /// The severity is the claim, not the code. The obligation shipped for four
 /// releases as a warning while four documents said the build failed, and it
@@ -119,14 +119,19 @@ public class RejectionObligationIsBindingTests
     };
 
     /// <summary>
-    /// Each of the three sites raises the obligation exactly once, naming the
-    /// kind, at Error.
+    /// Functions retain their static rejection obligation; commands and facts
+    /// defer their outcomes until execution.
     /// </summary>
     [Theory]
     [MemberData(nameof(Sites))]
-    public void AnUndemonstratedRejection_IsAnError_AtEverySite(string site, string source, string kind)
+    public void RejectionObligations_UseTheDeclarationOwnersStage(string site, string source, string kind)
     {
         var diagnostics = Analyze(source);
+        if (site is "transition" or "fact")
+        {
+            Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+            return;
+        }
 
         var owed = Assert.Single(
             diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
@@ -150,9 +155,8 @@ public class RejectionObligationIsBindingTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        Assert.True(
-            errors.All(d => d.Code == DiagnosticCodes.MissingRejectionVerification),
-            $"{site} carries an unrelated error:\n{Describe(errors)}");
+        Assert.Equal(site == "function" ? 1 : 0, errors.Count);
+        Assert.All(errors, error => Assert.Equal(DiagnosticCodes.MissingRejectionVerification, error.Code));
     }
 
     /// <summary>

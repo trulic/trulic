@@ -64,50 +64,6 @@ public class PlainArrowTests
         Assert.Equal([], Errors(Lamp()).Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
     }
 
-    [Fact]
-    public void APlainArmOfAGuardedFact_StillOwesItsRow()
-    {
-        var error = Assert.Single(Errors(Lamp(reading: "        On => Off")));
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
-        Assert.Contains("'Off'", error.Message, StringComparison.Ordinal);
-
-        Assert.Equal([], Errors(Lamp(reading: "        On => Off", rows: """
-                  [Ev.Tick, Ev.Reading(11)] == Broken
-                  [Ev.Tick, Ev.Reading(3)] == Off
-            """)).Select(d => d.Code));
-    }
-
-    [Fact]
-    public void AFactArrowWithATargetPayload_StillOwesItsRow()
-    {
-        var errors = Errors("""
-            module Test.Payload
-
-            union Ev {
-              Lock(Code: Integer)
-            }
-
-            union Door {
-              Shut
-              Locked(Code: Integer)
-
-              transitions {
-                init Shut
-                Ev {
-                  Lock evt {
-                    Shut => Locked(evt.Code)
-                    _ => unchanged
-                  }
-                }
-              }
-            }
-            """);
-
-        var error = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
-        Assert.Equal(15, error.Location.Line);
-    }
-
     /// <summary>A fact arrow whose target is a value that enters a type case
     /// (#744 with #1241, D8; Codex 4401337120), the result of a function, an
     /// <c>if</c> or a <c>match</c>, or a name the source binds, carries a
@@ -160,18 +116,6 @@ public class PlainArrowTests
         { "      Captured { Amount: a }: Empty => match a {\n        0 => Charge(1)\n        _ => Charge(a)\n      }", "Captured", "      [Ev.Captured(2)] == Chargeback { Amount: 2 }" },
         { "      Chargeback c: Empty => c", "Chargeback", "      [Chargeback { Amount: 2 }] == Chargeback { Amount: 2 }" },
     };
-
-    [Theory]
-    [MemberData(nameof(ValueTargets))]
-    public void AFactArrowWhoseTargetIsAValue_OwesItsRow_AsAPayloadDoes(string arrow, string fact, string row)
-    {
-        var error = Assert.Single(Errors(Lot(arrow)));
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
-        Assert.Contains($"'Lot.{fact}'", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'Chargeback'", error.Message, StringComparison.Ordinal);
-
-        Assert.Equal([], Errors(Lot(arrow, row)).Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
-    }
 
     private static IReadOnlyList<MutationVariant> Variants(string source)
     {

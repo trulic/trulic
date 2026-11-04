@@ -85,133 +85,14 @@ public class WholeRecordCommandTests
     /// arrows past the count owe one each. A <c>rejects</c> row is no
     /// success.
     /// </summary>
-    [Fact]
-    public void AGuardedWholeRecordCommand_OwesASuccessfulRowPerArrow()
-    {
-        var one = Assert.Single(OwedRows(Without("      Rename(Profile { Name: \"a\", Renames: 0 }, \"\") == Profile { Name: \"a\", Renames: 0 }")));
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, one.Code);
-        Assert.Equal(
-            "Transition 'Profile.Rename' has 2 arrows and 1 successful row that check the record it ends in: " +
-                "a guarded transition on a whole record owes such a row for each arrow",
-            one.Message);
-        Assert.Equal(21, one.Location.Line);
 
-        var both = OwedRows(Without(
-            "      Rename(Profile { Name: \"a\", Renames: 0 }, \"b\") is { Name: \"b\", Renames: 1 }",
-            "      Rename(Profile { Name: \"a\", Renames: 0 }, \"\") == Profile { Name: \"a\", Renames: 0 }"));
-        Assert.Equal([19, 21], both.Select(d => d.Location.Line));
-        Assert.All(both, d => Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, d.Code));
-    }
 
     /// <summary>The coordinator's case: one guarded arrow closed by
     /// <c>otherwise</c>, and no success row, owes one.</summary>
-    [Fact]
-    public void AGuardedWholeRecordCommandClosedByOtherwise_OwesItsSuccessRow()
-    {
-        var source = """
-            module Test.Rename
 
-            error ProfileError {
-              Blank
-            }
-
-            shape Profile {
-              Name: String
-
-              transitions {
-                init { Name: "" }
-                Rename(name: String) {
-                  _ => with { Name: name } when name != ""
-                  otherwise rejects ProfileError.Blank
-                }
-
-                verify "rename" {
-                  Rename(Profile { Name: "a" }, "") rejects ProfileError.Blank
-                ROW
-                }
-              }
-            }
-            """;
-
-        var owed = Assert.Single(OwedRows(source.Replace("ROW", "", StringComparison.Ordinal)));
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
-        Assert.Equal(13, owed.Location.Line);
-        Assert.Empty(OwedRows(source.Replace("ROW", "  Rename(Profile { Name: \"a\" }, \"b\") is { Name: \"b\" }", StringComparison.Ordinal)));
-    }
 
     /// <summary>A whole record's fact has no target to tell its arms apart
     /// either: each arm that sets fields owes a row that takes the fact.</summary>
-    [Fact]
-    public void AWholeRecordFactsArms_EachOweARowThatTakesTheFact()
-    {
-        var owed = Assert.Single(OwedRows(Without("      [Ev.Seen(0)] is { Renames: 0 }")));
-        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
-        Assert.Equal(
-            "Fact 'Profile.Seen' has 2 arms that set fields and 1 row of facts that take it: on a whole record each arm owes a row",
-            owed.Message);
-        Assert.Equal(27, owed.Location.Line);
-    }
-
-    /// <summary>
-    /// A row that a fact's check rejects stops at that fact, whose update
-    /// never runs, so it credits no arm that sets fields (Codex 4403268745):
-    /// on a whole record only a successful row that checks the record takes
-    /// an arm, as only such a row credits a guarded command's arrow. One
-    /// rejected row of a one-arm fact, and of a two-arm fact beside one
-    /// successful row, leaves an arm owed.
-    /// </summary>
-    [Fact]
-    public void AWholeRecordFactsRejectedRow_CreditsNoArm()
-    {
-        const string wallet = """
-            module Test.Wallet
-
-            error WalletError {
-              NonPositive
-              TooMuch
-            }
-
-            union Pay {
-              Paid(N: Integer)
-              Tipped(N: Integer)
-            }
-
-            shape Wallet {
-              Balance: Integer
-
-              transitions {
-                init { Balance: 0 }
-                Pay {
-                  Paid p: _ => with { Balance: Balance + p.N }
-                    check p.N > 0 rejects WalletError.NonPositive
-                  Tipped t {
-                    _ => with { Balance: Balance + t.N } when t.N > 10
-                      check t.N < 100 rejects WalletError.TooMuch
-                    _ => with { Balance: Balance + 1 }
-                  }
-                }
-
-                verify "wallet" {
-                  [Pay.Paid(0)] rejects WalletError.NonPositive
-                  [Pay.Tipped(200)] rejects WalletError.TooMuch
-                  [Pay.Tipped(20)] is { Balance: 20 }
-                ROWS
-                }
-              }
-            }
-            """;
-
-        var owed = OwedRows(wallet.Replace("ROWS", "", StringComparison.Ordinal));
-        Assert.Equal(
-            [
-                (19, "Fact 'Wallet.Paid' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence"),
-                (24, "Fact 'Wallet.Tipped' has 2 arms that set fields and 1 row of facts that take it: on a whole record each arm owes a row"),
-            ],
-            owed.Select(d => (d.Location.Line, d.Message)).Order());
-        Assert.All(owed, d => Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, d.Code));
-        Assert.Empty(OwedRows(wallet.Replace("ROWS",
-            "  [Pay.Paid(2)] is { Balance: 2 }\n      [Pay.Tipped(5)] is { Balance: 1 }", StringComparison.Ordinal)));
-    }
 
     /// <summary>
     /// The Markdown page lists a whole record's commands, which it has no

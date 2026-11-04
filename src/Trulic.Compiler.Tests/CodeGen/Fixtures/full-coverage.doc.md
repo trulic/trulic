@@ -154,8 +154,8 @@ Items: [LineItem.Standard]
 
 | State | `Confirm` | `Pay` |
 | --- | --- | --- |
-| `Draft` | → `Confirmed` | not allowed |
-| `Confirmed` | not allowed | → `Paid` |
+| `Draft` | → `Confirmed` (plain arrow; no row owed) | not allowed |
+| `Confirmed` | not allowed | → `Paid` (plain arrow; no row owed) |
 | `Paid` | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed |
 

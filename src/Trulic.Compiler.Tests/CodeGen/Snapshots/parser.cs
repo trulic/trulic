@@ -16,7 +16,7 @@ public readonly record struct Code : global::System.IComparable<Code>
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Code", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 12, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 12, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 12, __thrown))
         { throw; }
@@ -457,7 +457,7 @@ public sealed record Basket(
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Basket", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 34, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(5, 0, 1, (Count >= 0)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 34, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (Count >= 0)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 34, __thrown))
         { throw; }
@@ -467,7 +467,7 @@ public sealed record Basket(
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Basket", 1) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 35, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(6, 0, 1, (Count <= Capacity)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 35, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(3, 0, 1, (Count <= Capacity)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 35, __thrown))
         { throw; }

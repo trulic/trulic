@@ -1,9 +1,21 @@
 {
-  "version": "0.30",
+  "version": "0.31",
   "modules": [
     {
       "name": "Test.Degenerate",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Test.Degenerate.Code",
+          "kind": "check",
+          "cc": 2
+        },
+        {
+          "target": "Test.Degenerate.Identity",
+          "kind": "function",
+          "cc": 1
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [

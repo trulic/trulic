@@ -308,44 +308,9 @@ public class GuardedArrowTests
     // ---- obligations (TRULIC3001, TRULIC3002) ----------------------------
 
     [Fact]
-    public void AGuardedTransition_OwesARowPerDistinctTarget()
-    {
-        var hits = Coded(Machine(FailChain, """
-                  Fail(Candidate, Transient, 2) == Failed
-            """), DiagnosticCodes.MissingHappyPathVerification);
-        var hit = Assert.Single(hits);
-        Assert.Equal(
-            "Transition 'Deletion.Fail' has no verify row that ends in 'Manual': a guarded transition owes "
-            + "a row for each arrow with a distinct target",
-            hit.Message);
-        Assert.Equal(new SourceLocation(19, 7), hit.Location);
-    }
-
-    [Fact]
     public void ARowPerTarget_DischargesTheObligation()
     {
         Assert.Empty(Coded(Machine(FailChain, FailRows), DiagnosticCodes.MissingHappyPathVerification));
-    }
-
-    [Fact]
-    public void AChainThatCanReject_OwesARejectsRow()
-    {
-        var entries = """
-                Fail(attempts: Integer) {
-                  Candidate => Manual when attempts >= 3
-                  otherwise rejects DeletionError.GaveUp
-                }
-            """;
-        var hit = Assert.Single(Coded(Machine(entries, """
-                  Fail(Candidate, 3) == Manual
-            """), DiagnosticCodes.MissingRejectionVerification));
-        Assert.Equal(
-            "Rejection 'GaveUp' is declared on transition 'Deletion.Fail' but has no verification",
-            hit.Message);
-        Assert.Empty(Coded(Machine(entries, """
-                  Fail(Candidate, 3) == Manual
-                  Fail(Candidate, 1) rejects DeletionError.GaveUp
-            """), DiagnosticCodes.MissingRejectionVerification));
     }
 
     [Fact]
@@ -390,25 +355,6 @@ public class GuardedArrowTests
         """;
 
     [Fact]
-    public void OnAFieldMachine_AnEqualityRow_EndsInTheGovernedFieldOfItsRecord()
-    {
-        // A record literal and a `with` both name the governed field's state.
-        Assert.Empty(Coded(Door("""
-                  Bump(Door.Open1, 5) == Door { Status: Phase.Locked, Count: 1 }
-                  Bump(Door.Open1, 1) == Door.Open1 with { Status: Phase.Shut }
-            """), DiagnosticCodes.MissingHappyPathVerification));
-
-        // The arrow no row ends in still owes one.
-        var hit = Assert.Single(Coded(Door("""
-                  Bump(Door.Open1, 5) == Door { Status: Phase.Locked, Count: 1 }
-            """), DiagnosticCodes.MissingHappyPathVerification));
-        Assert.Equal(
-            "Transition 'Door.Bump' has no verify row that ends in 'Shut': a guarded transition owes "
-            + "a row for each arrow with a distinct target",
-            hit.Message);
-    }
-
-    [Fact]
     public void OnAFieldMachine_AWithOverARecord_KeepsTheGovernedFieldOfItsBase()
     {
         // The outer `with` leaves `Status` alone, so the row ends in the
@@ -419,63 +365,4 @@ public class GuardedArrowTests
             """), DiagnosticCodes.MissingHappyPathVerification));
     }
 
-    [Fact]
-    public void AnUnchangedArrowFromSeveralStates_OwesARowFromEachState()
-    {
-        var entries = """
-                Hold(attempts: Integer) {
-                  [Candidate, Failed] => unchanged when attempts < 3
-                  [Candidate, Failed] => Manual
-                }
-            """;
-        var hit = Assert.Single(Coded(Machine(entries, """
-                  Hold(Candidate, 1) == Candidate
-                  Hold(Failed, 3) == Manual
-            """), DiagnosticCodes.MissingHappyPathVerification));
-        Assert.Equal(
-            "Transition 'Deletion.Hold' has no verify row that ends in 'Failed': a guarded transition owes "
-            + "a row for each arrow with a distinct target",
-            hit.Message);
-
-        Assert.Empty(Coded(Machine(entries, """
-                  Hold(Candidate, 1) == Candidate
-                  Hold(Failed, 1) == Failed
-                  Hold(Failed, 3) == Manual
-            """), DiagnosticCodes.MissingHappyPathVerification));
-    }
-
-    [Fact]
-    public void AnArrowOnlyTheSolverShowsShadowed_StillOwesItsRow_ButADeadArrowDoesNot()
-    {
-        // `attempts >= 5` after `attempts >= 3` is never taken, which only the
-        // proof sees; the analysis still asks for its row (the PR 2 decision).
-        var solverShadow = """
-                Fail(attempts: Integer) {
-                  Candidate => Manual when attempts >= 3
-                  Candidate => Deleted when attempts >= 5
-                  Candidate => Failed
-                }
-            """;
-        var hit = Assert.Single(Coded(Machine(solverShadow, """
-                  Fail(Candidate, 3) == Manual
-                  Fail(Candidate, 1) == Failed
-            """), DiagnosticCodes.MissingHappyPathVerification));
-        Assert.Contains("ends in 'Deleted'", hit.Message, StringComparison.Ordinal);
-
-        // An arrow after an unguarded arrow of its state is TRULIC2049 and is
-        // never emitted, so no row could reach it: it owes none.
-        var dead = """
-                Fail(attempts: Integer) {
-                  Candidate => Manual when attempts >= 3
-                  Candidate => Failed
-                  Candidate => Deleted when attempts >= 5
-                }
-            """;
-        var diagnostics = Analyze(Machine(dead, """
-                  Fail(Candidate, 3) == Manual
-                  Fail(Candidate, 1) == Failed
-            """));
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
-    }
 }

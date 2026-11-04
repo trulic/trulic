@@ -27,6 +27,48 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Fact]
+    public async Task TransitionOwners_PublishAndClearUntakenArrows()
+    {
+        const string source = """
+            module Gate.Transitions
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Pay(n: Integer) {
+                  Open => Paid when n >= 10
+                  Open => Paid when n > 0
+                  otherwise rejects Fault.Bad
+                }
+                verify "rows" {
+                  Pay(Open, 10) == Paid
+                  Pay(Open, -1) rejects Fault.Bad
+                }
+              }
+            }
+            """;
+        var module = Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("transitions.trulic", module)]);
+        await coordinator.OnDocumentChangedAsync("transitions.trulic", module);
+        string[] Errors() => [.. coordinator.ExtraDiagnosticsForFile("transitions.trulic")
+            .Where(d => d.Code == "TRULIC3005").Select(d => d.Message)];
+        await WaitUntilAsync(() => Errors().Length == 2);
+        const string suffix = " is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
+        Assert.Equal(new[] {
+            "Gate.Transitions.Status.Pay: Arrow outcome 0" + suffix,
+            "Gate.Transitions.Status.Pay: Guard outcome 1" + suffix,
+        }, Errors());
+        var edited = Parse(source.Replace("Pay(Open, 10) == Paid", "Pay(Open, 10) == Paid\n      Pay(Open, 1) == Paid", System.StringComparison.Ordinal));
+        await coordinator.OnDocumentChangedAsync("transitions.trulic", edited);
+        await WaitUntilAsync(() => Errors().Length == 0);
+        Assert.Empty(Errors());
+    }
+
     [Theory]
     [InlineData("type Item: Integer check value > 0 rejects Bad", 1)]
     [InlineData("type Item: Integer check value > 0 rejects Bad", 2)]
