@@ -2396,12 +2396,22 @@ internal static class ExpressionTypes
             return new ScalarArithmeticFit(
                 true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult(op)));
 
-        if (ConversionLattice.IsNumeric(left!) && ConversionLattice.IsNumeric(right!))
+        var leftKind = NumericKindOf(left!);
+        var rightKind = NumericKindOf(right!);
+        if (leftKind is not null && rightKind is not null)
             return new ScalarArithmeticFit(
-                true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(op, left!, right!)));
+                true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(op, leftKind, rightKind)));
 
         return new ScalarArithmeticFit(true, null);
     }
+
+    private static ArithmeticPolicy.NumericKind? NumericKindOf(string name) =>
+        ArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf(name) switch
+        {
+            ArithmeticPolicy.NumericWidth.Variants.Whole => ArithmeticPolicy.NumericKind.Integer,
+            ArithmeticPolicy.NumericWidth.Variants.Real => ArithmeticPolicy.NumericKind.Decimal,
+            _ => null,
+        };
 
     /// <summary>
     /// The operators that ask for an ORDERING, as
