@@ -1388,7 +1388,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, _analysis.Typed.TypeOf(binding));
+            var type = ForallBindingTypes.Resolved(binding, _analysis.Typed);
+            AssumeFor(binding.Name, type is null ? null : _analysis.BindType(type));
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
@@ -1425,7 +1426,10 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         var aliasEnv = new Environment();
         aliasEnv.Bind("value", input);
-        foreach (var check in _analysis.AliasChecksOf(bound).Reverse())
+        var aliasChecks = _analysis.AliasDeclarationsOf(bound)
+            .Reverse()
+            .SelectMany(declaration => ((TypeAliasDecl)declaration.Declaration).Checks);
+        foreach (var check in aliasChecks)
         {
             var mark = _exprEncoder.OverflowObligations.Count;
             var stated = new List<BoolExpr>();

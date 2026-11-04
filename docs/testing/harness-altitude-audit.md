@@ -132,7 +132,7 @@ remediation guidance below is where it is named.
 | `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |
 | `EncoderTypeContextTests` | 1 | named | low | Same |
 | `EncoderTypeMessageTests` | 1 | named | low | Gates the production message fixture with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`, and pins the analysis refusal of list arithmetic; its direct tests use hand-built expressions |
-| `ForallBindingTypeTests` | 4 | named | low | Same |
+| `ForallBindingTypeTests` | 6 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
 | `DecoratedClauseVcTests` | 3 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` and runs the generator on the analysed modules, the expanded decorating block included, as the pipeline does |
 | `AliasValueProjectionTests` | 1 | named | low | Gates each fixture with `SemanticAnalyzer.Analyze`, which may report only the missing happy-path row, before it discharges a claim over an alias's `.Value` (#751) |

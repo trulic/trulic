@@ -16,6 +16,68 @@ namespace Trulic.Verification.Tests.Smt;
 public class ForallBindingTypeTests : IDisposable
 {
     [Fact]
+    public void Review_MultiClauseAliasPreservesOrder()
+    {
+        var run = Run("""
+            module Test.MultiClauseAlias
+            error E { Bad }
+            type Guarded: Integer
+              check value + 1 > 0 rejects E.Bad
+              check value < 9223372036854775807 rejects E.Bad
+            pure Echo(q: Guarded): Integer
+              verify "concrete" { (1) == 1 }
+              verify "claim" forall (q: Integer) { (q) == q }
+            { return q; }
+            """);
+        var result = Single(run, "claim");
+        Assert.True(result.State == VerificationState.Failed, $"{result.State}: {result.Message}");
+    }
+
+    [Fact]
+    public void Review_NestedRecordOverflow()
+    {
+        var run = Run("""
+            module Test.NestedRecordOverflow
+            error E { Bad }
+            shape Bag {
+              Count: Integer
+              check Count + 1 > 0 rejects E.Bad
+            }
+            shape Box { Inner: Bag }
+            pure One(b: Box): Integer
+              verify "concrete" { (Box { Inner: Bag { Count: 0 } }) == 1 }
+              verify "claim" forall (q: Integer) { (Box { Inner: Bag { Count: q } }) == 1 }
+            { return 1; }
+            """);
+        var result = Single(run, "claim");
+        Assert.True(result.State == VerificationState.Failed, $"{result.State}: {result.Message}");
+    }
+
+    [Fact]
+    public void Review_EquivalenceBoundedIncrement()
+    {
+        const string source = """
+            module Test.BoundedEquivalence
+            error E { Bad }
+            type Bounded: Integer
+              check value >= 0 rejects E.Bad
+              check value <= 100 rejects E.Bad
+            pure Increment(n: Bounded): Integer
+              verify "concrete" { (Bounded(0)) == 1 }
+            { if (n > 0) { return n + 1; } return n + 1; }
+            """;
+        var original = TrulicParser.Parse(source);
+        var candidate = TrulicParser.Parse(source.Replace("n > 0", "n >= 0", StringComparison.Ordinal));
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([original]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([candidate]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var variant = new Trulic.Compiler.Analysis.Mutation.MutationVariant(
+            candidate, "Test.BoundedEquivalence.Increment", Trulic.Compiler.Analysis.Mutation.MutationOp.RelationalSwap,
+            new SourceLocation(7, 1), null, "n + 1", "1 + n", Trulic.Compiler.Analysis.Mutation.MutationSubjectKind.Function);
+        var assessment = new Trulic.Verification.Mutation.SmtEquivalenceProver().Check(original, [original], variant, default);
+        Assert.True(assessment.Verdict == Trulic.Verification.Mutation.EquivalenceVerdict.Proved, $"{assessment.Verdict}: {assessment.Cause}");
+    }
+
+    [Fact]
     public void ConstructedRecordLanding_DoesNotAssumeItsCheckArithmeticIsInRange()
     {
         var run = Run("""

@@ -350,7 +350,6 @@ internal sealed partial class SmtEncoder
             && checks.Any(check => ReadsBeyond(check.Condition, fields)))
             throw new EncoderUnknownException($"the checks of `{name}` read names of `{declared.Module.Name}`");
         var fieldEnv = new Environment();
-        var fieldMark = _exprEncoder.OverflowObligations.Count;
         foreach (var field in fields)
         {
             var access = new MemberAccessExpr(receiver, field.Name, receiver.Location);
@@ -359,8 +358,10 @@ internal sealed partial class SmtEncoder
                     _analysis.MemberTypeOf(record, field.Name)
                         ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
                     env, aliases, depth + 1, includeNested: true,
-                    tolerateUnknownChecks: tolerateUnknownChecks);
+                    tolerateUnknownChecks: tolerateUnknownChecks,
+                    preserveCheckObligations: preserveCheckObligations);
             if (checks.Count == 0) continue;
+            var fieldMark = _exprEncoder.OverflowObligations.Count;
             try
             {
                 fieldEnv.Bind(field.Name, Encode(access, env));
@@ -370,9 +371,13 @@ internal sealed partial class SmtEncoder
                 // A strict caller stops if a check reads this field. A row
                 // landing caller drops only that check's unavailable fact.
             }
+            finally
+            {
+                // Reading a field is not a claim. Preserve only the nested
+                // record's check obligations, which precede this mark.
+                _exprEncoder.DropObligationsSince(fieldMark);
+            }
         }
-        // Reading a field is not a claim: its obligations belong to no row.
-        _exprEncoder.DropObligationsSince(fieldMark);
         if (checks.Count == 0) return;
         foreach (var check in checks)
         {
