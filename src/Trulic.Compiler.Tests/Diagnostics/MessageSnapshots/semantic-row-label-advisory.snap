@@ -1,0 +1,7 @@
+warning[TRULIC6006]: Parameters 'start' and 'finish' have declared type 'Instant' and are passed positionally; name them
+  --> semantic-row-labels.trulic:5:6
+  |
+5 |     ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", moment: "2026-01-01T12:00:0...
+  |      ^ name this input and the suffix
+  |
+help: write (start: "2026-01-01T00:00:00Z", finish: "2026-01-02T00:00:00Z", moment: "2026-01-01T12:00:00Z")

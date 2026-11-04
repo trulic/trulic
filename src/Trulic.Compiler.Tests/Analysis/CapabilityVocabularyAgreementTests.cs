@@ -24,15 +24,6 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class CapabilityVocabularyAgreementTests
 {
-    /// <summary>Every casing a verify row can label a capability input with. The
-    /// row's label is free text — a module writing any of these passes
-    /// analysis, measured — so every tier must answer for all of
-    /// them or the ones it misses are silence on a position codegen handles.
-    /// </summary>
-    private static IEnumerable<string> Spellings(string capability) =>
-        [capability, capability.ToLowerInvariant(), capability.ToUpperInvariant(),
-         char.ToLowerInvariant(capability[0]) + capability.Substring(1)];
-
     public static TheoryData<string> DeclaredCapabilities()
     {
         var data = new TheoryData<string>();
@@ -112,7 +103,7 @@ public class CapabilityVocabularyAgreementTests
     }
 
     /// <summary>
-    /// Every casing a row may write resolves to the capability's DECLARED type.
+    /// Only the declared spelling resolves to the capability's type.
     /// <para>
     /// This asserts the SPELLING axis only. The typing pass's row slots and
     /// <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
@@ -122,25 +113,18 @@ public class CapabilityVocabularyAgreementTests
     /// <see cref="TheSlotType_MapsToTheEmittedParametersType"/>, which crosses
     /// the declared type against it.
     /// </para>
-    /// <para>
-    /// The casings are the live axis, because analysis accepts every
-    /// one of them and each must reach the host under the DECLARED name;
-    /// <c>probes/839-a-capability-label-in-any-casing</c> classifies a module
-    /// that writes them.
-    /// </para>
+    /// The negative spellings derive from each declared name, so a
+    /// case-insensitive policy fails this test.
     /// </summary>
     [Theory]
     [MemberData(nameof(DeclaredCapabilities))]
-    public void EverySpelling_ResolvesToTheDeclaredType(string capability)
+    public void OnlyTheDeclaredSpelling_ResolvesToTheDeclaredType(string capability)
     {
         var declared = Capabilities.DeclaredType(capability);
         Assert.NotNull(declared);
-        foreach (var spelling in Spellings(capability))
-        {
-            var slot = ManifestEmitter.CapabilityTypeRef(spelling);
-            Assert.True(slot is not null, $"The slot declines the spelling `{spelling}`");
-            Assert.Equal(declared!.Name, slot!.Name);
-        }
+        Assert.Equal(declared!.Name, ManifestEmitter.CapabilityTypeRef(capability)!.Name);
+        Assert.Null(ManifestEmitter.CapabilityTypeRef(capability.ToLowerInvariant()));
+        Assert.Null(ManifestEmitter.CapabilityTypeRef(capability.ToUpperInvariant()));
     }
 
     /// <summary>
@@ -173,7 +157,7 @@ public class CapabilityVocabularyAgreementTests
     }
 
     /// <summary>
-    /// A name no capability answers to is refused before codegen, so neither
+    /// A name no capability answers to exactly is refused before codegen, so neither
     /// tier may invent a type for it. Naming the slot after the spelling is the
     /// shape the closed set exists to prevent.
     /// </summary>
@@ -184,12 +168,11 @@ public class CapabilityVocabularyAgreementTests
         Assert.Null(ManifestEmitter.CapabilityTypeRef("NotACapability"));
     }
 
-    /// <summary>Where a row supplies a capability: the two spellings one slot
-    /// accepts. Both reach the same emitted argument, so a rule that reads one
-    /// and not the other is silence on a position codegen handles.</summary>
+    /// <summary>Where a row supplies a capability: by its exact declared label
+    /// or positionally. Both reach the same emitted argument.</summary>
     public enum CapabilitySupply
     {
-        /// <summary><c>moment: "…"</c> — a labelled input, paired by name.</summary>
+        /// <summary><c>Moment: "…"</c> — a labelled input, paired by exact name.</summary>
         Named,
 
         /// <summary>A positional input past the declared parameters, paired
@@ -248,7 +231,7 @@ public class CapabilityVocabularyAgreementTests
         CapabilityRowSurface surface, CapabilitySupply supply, InstantLiteralZone zone)
     {
         var literal = LiteralOf(zone);
-        var input = supply == CapabilitySupply.Named ? $"moment: {literal}" : literal;
+        var input = supply == CapabilitySupply.Named ? $"Moment: {literal}" : literal;
 
         return surface == CapabilityRowSurface.Function
             ? $$"""

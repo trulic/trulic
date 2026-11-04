@@ -36,7 +36,7 @@ public class MutationCatalogReachTests
             [PolicyModule + ".EqualityEncodingFor"] = 5,
             [PolicyModule + ".UndeclaredEquality"] = 10, // #1246: one width arm left with the widths
             [PolicyModule + ".PrimitiveEquality"] = 5,
-            [PolicyModule + ".RefusalOwnershipOf"] = 14, // #751: InexactDecimalArithmetic
+            [PolicyModule + ".RefusalOwnershipOf"] = 15, // #748: UnencodedCapabilityInput
         };
 
     [Fact]

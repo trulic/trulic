@@ -486,7 +486,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
   rejects OrderError
   using [Moment, CauseId]
   verify "Records payment timestamp" {
-    (Order.Confirmed, 50.00, moment: "2026-01-15T10:00:00Z", causeId: "abc-123")
+    (Order.Confirmed, 50.00, Moment: "2026-01-15T10:00:00Z", CauseId: "abc-123")
       is { Status: OrderStatus.Paid }
   }
 {
@@ -504,7 +504,7 @@ contextual RecordPayment(order: Order, amount: Money): Order
 - `Moment` provides a frozen timestamp (not a live clock)
 - `CauseId` provides a correlation identifier
 - Capabilities are supplied by the host at the call boundary
-- In verification blocks, capability values are supplied by label (`moment: "..."`) or positionally, past the declared parameters in `using` order; a row that supplies neither observes the canonical defaults
+- In verification blocks, capability values are supplied by label (`Moment: "..."`) or positionally, past the declared parameters in `using` order; a row that supplies neither observes the canonical defaults
 
 Contextual functions remain deterministic — the same inputs always produce the same outputs.
 
@@ -522,7 +522,7 @@ contextual SubmitOrder(order: Order): Order
   rejects OrderError
   using [Moment]
   verify "Submit emits OrderSubmitted" {
-    (Order.Draft, moment: "2026-01-20T12:00:00Z")
+    (Order.Draft, Moment: "2026-01-20T12:00:00Z")
       == Order.Draft with { Status: OrderStatus.Submitted }
       emits [
         OrderEvent.OrderSubmitted {

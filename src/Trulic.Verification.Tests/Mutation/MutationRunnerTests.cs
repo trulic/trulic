@@ -112,6 +112,75 @@ public sealed class MutationRunnerTests : IDisposable
         Assert.Equal((1, 0), (report.DistinguishedCount, report.IndistinguishableCount));
     }
 
+    [Fact]
+    public void PositionalLabelledAndReorderedRows_GiveMutantsTheSameVerdicts()
+    {
+        var baseline = Baseline("""
+            module Probe.RowLabelMutation
+
+            pure Positional(a: Integer, b: Integer): Integer
+              verify "rows" {
+                (1, 2) == 0
+                (2, 1) == 1
+                (1, 1) == 1
+              }
+            { return if (a < b) { 0 } else { 1 }; }
+
+            pure Labelled(a: Integer, b: Integer): Integer
+              verify "rows" {
+                (a: 1, b: 2) == 0
+                (a: 2, b: 1) == 1
+                (a: 1, b: 1) == 1
+              }
+            { return if (a < b) { 0 } else { 1 }; }
+
+            pure Reordered(a: Integer, b: Integer): Integer
+              verify "rows" {
+                (b: 2, a: 1) == 0
+                (b: 1, a: 2) == 1
+                (b: 1, a: 1) == 1
+              }
+            { return if (a < b) { 0 } else { 1 }; }
+            """);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var byTarget = report.Variants.GroupBy(variant => variant.Variant.TargetFqn)
+            .ToDictionary(group => group.Key.Split('.')[^1], group => group
+                .Select(variant => (variant.Variant.Op, variant.Outcome, variant.OracleRowCount,
+                    variant.ExecutedRowCount, variant.DisqualifiedRowCount))
+                .OrderBy(item => item.Op).ThenBy(item => item.Outcome).ToArray());
+        Assert.Equal(byTarget["Positional"], byTarget["Labelled"]);
+        Assert.Equal(byTarget["Positional"], byTarget["Reordered"]);
+        Assert.Contains(byTarget["Positional"], item =>
+            item.Outcome == MutationVariantOutcome.DistinguishedByRowFailure);
+        var weak = Baseline(UntakenOutcomesOff, """
+            module Probe.WeakRowLabelMutation
+
+            pure Positional(a: Decimal, b: Decimal): Decimal
+              verify "rows" { (10.0, 2.0) == 10.00 }
+            { return a rounded HalfUp to 2; }
+
+            pure Labelled(a: Decimal, b: Decimal): Decimal
+              verify "rows" { (a: 10.0, b: 2.0) == 10.00 }
+            { return a rounded HalfUp to 2; }
+
+            pure Reordered(a: Decimal, b: Decimal): Decimal
+              verify "rows" { (b: 2.0, a: 10.0) == 10.00 }
+            { return a rounded HalfUp to 2; }
+            """);
+        using var weakRunner = new MutationRunner();
+        var weakByTarget = weakRunner.Run(weak).Variants.GroupBy(variant => variant.Variant.TargetFqn)
+            .ToDictionary(group => group.Key.Split('.')[^1], group => group
+                .Select(variant => (variant.Variant.Op, variant.Outcome, variant.OracleRowCount,
+                    variant.ExecutedRowCount, variant.DisqualifiedRowCount))
+                .OrderBy(item => item.Op).ThenBy(item => item.Outcome).ToArray());
+        Assert.Equal(weakByTarget["Positional"], weakByTarget["Labelled"]);
+        Assert.Equal(weakByTarget["Positional"], weakByTarget["Reordered"]);
+        Assert.Contains(weakByTarget["Positional"], item =>
+            item.Outcome == MutationVariantOutcome.Indistinguishable);
+    }
+
     // ---- (a) the differential pair -------------------------------------------
 
     private const string WeakGrade = """

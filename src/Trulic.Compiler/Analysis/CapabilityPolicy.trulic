@@ -7,8 +7,9 @@ rationale {
   the seam reads as "no capability" rather than as a slot named after
   whatever was written — `using [Seed]` reaches the unknown-capability
   diagnostic like any other typo (ADR-0017). A verify row labels its
-  capability inputs freely, so a spelling is matched case-insensitively and
-  every consumer reads the DECLARED name back. Compiled into
+  capability inputs by their declared spelling. Labels match exactly, so the
+  lowercase parameter namespace and PascalCase capability namespace do not
+  collide. Compiled into
   Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 }
 
@@ -26,20 +27,20 @@ pure DeclaredCapabilities(): List<String>
 pure DeclaredCapability(spelling: String): String
   verify "a spelling resolves to the declared name" {
     ("Moment") == "Moment"
-    ("moment") == "Moment"
-    ("MOMENT") == "Moment"
+    ("moment") == ""
+    ("MOMENT") == ""
     ("CauseId") == "CauseId"
-    ("causeid") == "CauseId"
+    ("causeid") == ""
     ("Collation") == "Collation"
-    ("collation") == "Collation"
+    ("collation") == ""
     ("Seed") == ""
     ("NotACapability") == ""
   }
 {
-  return match spelling.toLower(Locale.Invariant) {
-    "moment" => "Moment"
-    "causeid" => "CauseId"
-    "collation" => "Collation"
+  return match spelling {
+    "Moment" => "Moment"
+    "CauseId" => "CauseId"
+    "Collation" => "Collation"
     _ => ""
   };
 }
@@ -50,7 +51,7 @@ pure DeclaredCapability(spelling: String): String
 pure SlotType(spelling: String): String
   verify "a capability's slot type" {
     ("Moment") == "Instant"
-    ("moment") == "Instant"
+    ("moment") == ""
     ("CauseId") == "Uuid"
     ("Collation") == "Collation"
     ("NotACapability") == ""

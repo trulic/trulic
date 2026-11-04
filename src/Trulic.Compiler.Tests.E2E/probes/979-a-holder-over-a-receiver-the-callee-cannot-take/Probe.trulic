@@ -23,7 +23,7 @@ shape Widget {
 contextual Read(s: Settings): Boolean
   using [Moment]
   verify "reads" {
-    (Settings.One, moment: "2026-01-01T00:00:00Z") == true
+    (Settings.One, Moment: "2026-01-01T00:00:00Z") == true
   }
 {
   return s.N > 0;
@@ -32,7 +32,7 @@ contextual Read(s: Settings): Boolean
 contextual Pick(other: Widget): Boolean
   using [Moment]
   verify "picks" {
-    (Widget.One, moment: "2026-01-01T00:00:00Z") == true
+    (Widget.One, Moment: "2026-01-01T00:00:00Z") == true
   }
 {
   return other.Read();

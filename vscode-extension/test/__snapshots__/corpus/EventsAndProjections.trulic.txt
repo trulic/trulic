@@ -120,8 +120,8 @@
     | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  "]"→-
  74 |   verify "Submit emits OrderSubmitted" {
     | "verify"→keyword.declaration.verify.trulic  "\"Submit emits OrderSubmitted\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 75 |     (Order.Draft, moment: "2026-01-20T12:00:00Z") == Order.Draft with {
-    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+ 75 |     (Order.Draft, Moment: "2026-01-20T12:00:00Z") == Order.Draft with {
+    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "Moment"→variable.language.capability.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
  76 |       Status: OrderStatus.Submitted,
     | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ","→meta.block.trulic
  77 |     } emits [
@@ -142,8 +142,8 @@
     | "}"→punctuation.section.block.end.trulic
  85 |   verify "Submitting an order that is not a draft is refused" {
     | "verify"→keyword.declaration.verify.trulic  "\"Submitting an order that is not a draft is refused\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 86 |     (Order.Submitted, moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
-    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "InvalidStateTransition"→variable.other.member.trulic
+ 86 |     (Order.Submitted, Moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
+    | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Submitted"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "Moment"→variable.language.capability.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-01-20T12:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "InvalidStateTransition"→variable.other.member.trulic
  87 |   }
     | "}"→punctuation.section.block.end.trulic
  88 | {

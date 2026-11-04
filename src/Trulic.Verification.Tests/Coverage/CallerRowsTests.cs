@@ -376,6 +376,35 @@ public sealed class CallerRowsTests : IDisposable
             CallerRows.Quotes(mask, run.Modules));
     }
 
+    [Fact]
+    public void TheQuotes_PreserveReorderedNamedBindings_WhenARowInputIsRedacted()
+    {
+        var run = Run("""
+            module Test.NamedSecret
+
+            tag Secret propagates blocks [Logging]
+
+            private pure Mask(secret: Integer, plain: Integer): Integer
+            { return plain; }
+
+            pure Login(secret: @Secret Integer, plain: Integer): Integer
+              verify "login" {
+                (plain: 20, secret: 9876) == 20
+              }
+            { return Mask(secret, plain); }
+            """);
+        var mask = TrulicCoverage.Compute(run).Single(function =>
+            function.Target == "Test.NamedSecret.Mask");
+        var expected = new[]
+        {
+            "Mask([redacted], 20) → 20 (via Login \"login\": (plain: 20, secret: [redacted]) == 20)",
+        };
+
+        Assert.Empty(Errors(run));
+        Assert.Equal(expected, CallerRows.Quotes(mask, run.Modules));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[mask.Target].Quotes);
+    }
+
     // `Login`'s secret reaches `Hash` through `Relay`, whose parameters
     // carry no tag, and through a let: by the argument at each call site, not
     // by the callee's declared tags (review B5).

@@ -36,7 +36,7 @@ internal sealed record RowSlot(
 /// Which slot each input of a verify-shaped row binds into (#1241, AC4). A
 /// row's implicit tuple is a CALL of the enclosing function, and the
 /// alignment is not the raw index: a NAMED capability input
-/// (<c>moment: "…"</c>) does NOT advance the parameter index, because
+/// (<c>Moment: "…"</c>) does NOT advance the parameter index, because
 /// <c>ManifestEmitter.BuildFunctionCall</c> moves capabilities after the
 /// positional arguments. The typing pass checks each input at its slot and
 /// records it, so a rule, the emitter and the encoder read the table
@@ -114,17 +114,56 @@ internal sealed partial class Typer
     /// </summary>
     private IEnumerable<(AstNode Argument, RowSlot Slot)> FunctionRowSlots(VerifyAssertion assertion, FunctionDecl fn)
     {
+        var bound = new List<(int Order, AstNode Argument, RowSlot Slot)>();
+        var occupied = new HashSet<int>();
         var position = 0;
         foreach (var input in assertion.Inputs)
         {
-            if (input is FieldAssignment)
+            if (input is FieldAssignment { Path: [var label] } named)
+            {
+                var parameterIndex = IndexOf(fn.Params, label);
+                if (parameterIndex >= 0 && occupied.Add(parameterIndex))
+                {
+                    var parameter = fn.Params[parameterIndex];
+                    bound.Add((parameterIndex, input,
+                        Bound(named.Value, parameter.Type, parameter.Name, RowSlotKind.Parameter)));
+                    continue;
+                }
+
+                var capabilityIndex = IndexOf(fn.Capabilities, label);
+                var order = fn.Params.Count + capabilityIndex;
+                if (capabilityIndex >= 0 && occupied.Add(order))
+                    bound.Add((order, input,
+                        Bound(named.Value, Capabilities.DeclaredType(label), label, RowSlotKind.Capability)));
                 continue;
-            if (PositionalRowSlot(fn, position++) is var (type, name, kind))
-                yield return (input, Bound(input, type, name, kind));
+            }
+
+            var positionalOrder = position++;
+            if (!occupied.Add(positionalOrder))
+                continue;
+            if (PositionalRowSlot(fn, positionalOrder) is var (type, name, kind))
+                bound.Add((positionalOrder, input, Bound(input, type, name, kind)));
         }
-        foreach (var input in assertion.Inputs)
-            if (input is FieldAssignment { Path: [var capability] } named)
-                yield return (input, Bound(named.Value, Capabilities.DeclaredType(capability), capability, RowSlotKind.Capability));
+
+        bound.Sort((left, right) => left.Order.CompareTo(right.Order));
+        foreach (var entry in bound)
+            yield return (entry.Argument, entry.Slot);
+    }
+
+    private static int IndexOf(IReadOnlyList<ParamDecl> parameters, string name)
+    {
+        for (var i = 0; i < parameters.Count; i++)
+            if (string.Equals(parameters[i].Name, name, System.StringComparison.Ordinal))
+                return i;
+        return -1;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> names, string name)
+    {
+        for (var i = 0; i < names.Count; i++)
+            if (string.Equals(names[i], name, System.StringComparison.Ordinal))
+                return i;
+        return -1;
     }
 
     /// <summary>The slot of a type alias row: its one positional input is a

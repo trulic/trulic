@@ -126,6 +126,181 @@ public sealed class CompileFixCommandTests : IDisposable
         }
         """;
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("info", true)]
+    [InlineData("error", true)]
+    [InlineData("none", false)]
+    public void RowLabelFix_LabelsTheFirstAmbiguousInputAndSuffix(
+        string? severity, bool changes)
+    {
+        var path = Write("labels.trulic", """
+            module M
+
+            pure Margin(revenue: Decimal, n: Integer, cost: Decimal): Decimal
+              verify "row" {
+                (1000.0, 3, 600.0) == 400.0
+              }
+            {
+              return revenue - cost;
+            }
+            """);
+        if (severity is not null)
+            Write("trulic.json", $$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""");
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var output = File.ReadAllText(path);
+        Assert.Equal(changes, output.Contains("revenue: 1000.0", StringComparison.Ordinal));
+        Assert.Equal(changes, output.Contains("n: 3", StringComparison.Ordinal));
+        Assert.Equal(changes, output.Contains("cost: 600.0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RowLabelFix_LabelsTheCapabilityTail_WithExactCleanIdempotentOutput()
+    {
+        var path = Write("capability-tail.trulic", """
+            module M
+
+            contextual Sum(a: Integer, b: Integer): Integer using [Moment]
+              verify "row" { (1, 2, "2026-01-01T00:00:00Z") == 3 }
+            {
+              return a + b;
+            }
+            """);
+
+        Assert.Equal(
+            (0, "  fixed capability-tail.trulic (3 fix(es))\nFixed 1 of 1 file(s).\n"),
+            RunFix());
+        Assert.Equal("""
+            module M
+
+            contextual Sum(a: Integer, b: Integer): Integer
+                using [Moment]
+                verify "row" {
+                    (a: 1, b: 2, Moment: "2026-01-01T00:00:00Z") == 3
+                }
+            {
+                return a + b;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    [Fact]
+    public void RowLabelFix_LabelsBeforeGroupedArguments_AndIsCleanAndIdempotent()
+    {
+        var path = Write("grouped.trulic", """
+            module M
+
+            pure Add(left: Integer, right: Integer): Integer
+              verify "row" {
+                (((1 + /* keep this comment */ 2)), ((3))) == 6
+              }
+            { return left + right; }
+            """);
+
+        Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal("""
+            module M
+
+            pure Add(left: Integer, right: Integer): Integer
+                verify "row" {
+                    (left: 1 + 2, right: 3) == 6  /* keep this comment */
+                }
+            {
+                return left + right;
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    [Theory]
+    [InlineData("Status", "Draft", "Paid")]
+    [InlineData("Integer", "1.Double()", "2.Double()")]
+    public void RowLabelFix_PreservesGroupedReplacementInputs_AndIsIdempotent(string type, string left, string right)
+    {
+        var source = $$"""
+            module M
+            union Status {
+              Draft
+              Paid
+            }
+            pure Double(n: Integer): Integer
+              verify "row" { (1) == 2 }
+            { return n * 2; }
+            pure Pick(left: {{type}}, right: {{type}}): {{type}}
+              verify "row" { ((({{left}})), (({{right}}))) == {{left}} }
+            { return left; }
+            """;
+        var intended = source.Replace($"((({left})), (({right})))",
+            $"(left: (({left})), right: (({right})))", StringComparison.Ordinal);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(intended);
+        Assert.Empty(expected.Diagnostics);
+        Assert.NotNull(expected.Output);
+        var path = Write("grouped.trulic", source);
+
+        Assert.Equal((0, "  fixed grouped.trulic (2 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal(expected.Output.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
+        Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
+    }
+
+    [Fact]
+    public void CapabilityCaseFix_UsesTheDeclaredSpelling()
+    {
+        var path = Write("case.trulic", """
+            module M
+
+            contextual At(n: Integer): Instant using [Moment]
+              verify "row" { (n: 1, moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z" }
+            {
+              return Moment;
+            }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TransitionCapabilityCaseFix_UsesTheDeclaredSpelling()
+    {
+        var path = Write("transition-case.trulic", """
+            module M
+
+            union Status {
+              Draft
+              Active
+            }
+
+            entity Job {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                using [Moment]
+                Activate: Draft => Active
+                verify "row" {
+                  Activate(Job.Fresh, moment: "2026-01-01T00:00:00Z") is { Status: Status.Active }
+                }
+              }
+              example Fresh { Id: 1, Status: Status.Draft }
+            }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Moment: \"2026-01-01T00:00:00Z\"", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Check_OnGuardedSource_ExitsOne_AndDoesNotWrite()
     {

@@ -32,8 +32,8 @@
    | "}"→punctuation.section.block.end.trulic
 19 |   verify "the deadline itself is not past" {
    | "verify"→keyword.declaration.verify.trulic  "\"the deadline itself is not past\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-20 |     ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+20 |     ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "Moment"→variable.language.capability.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
 21 |   }
    | "}"→punctuation.section.block.end.trulic
 22 | {

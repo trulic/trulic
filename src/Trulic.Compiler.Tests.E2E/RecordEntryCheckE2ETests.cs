@@ -185,7 +185,7 @@ public class RecordEntryCheckE2ETests
         contextual Peek(a: Account): Integer
           using [Moment]
           verify "peeks" {
-            (Account { Balance: 3, Limit: 0 }, moment: "2026-01-01T00:00:00Z") == 3
+            (Account { Balance: 3, Limit: 0 }, Moment: "2026-01-01T00:00:00Z") == 3
           }
         {
           return a.Balance;
@@ -194,7 +194,7 @@ public class RecordEntryCheckE2ETests
         contextual ViaMember(a: Account): Integer
           using [Moment]
           verify "peeks" {
-            (Account { Balance: 3, Limit: 0 }, moment: "2026-01-01T00:00:00Z") == 3
+            (Account { Balance: 3, Limit: 0 }, Moment: "2026-01-01T00:00:00Z") == 3
           }
         {
           return a.Peek();

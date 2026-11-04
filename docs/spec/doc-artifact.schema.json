@@ -797,7 +797,11 @@
       "required": ["inputs", "expected"],
       "additionalProperties": false,
       "properties": {
-        "inputs": { "type": "array", "items": { "type": "string" } },
+        "inputs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Inputs as written and in source order. Labelled function parameters and capabilities retain their exact `name: value` spelling; the compiler's typed row view, not this presentation order, determines declaration order."
+        },
         "inputTypes": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },

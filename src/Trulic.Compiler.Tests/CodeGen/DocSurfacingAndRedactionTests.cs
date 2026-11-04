@@ -367,6 +367,32 @@ public class DocSurfacingAndRedactionTests
     }
 
     [Fact]
+    public void ReorderedLabelledSecretInput_KeepsItsLabelAndRedactsItsValue()
+    {
+        const string source = """
+            module Test.LabelledSecret
+
+            tag Secret propagates blocks [Logging]
+
+            pure Same(plain: String, secret: @Secret String): Boolean
+              verify "labelled" {
+                (secret: "leak-me-not", plain: "shown") == true
+              }
+            {
+              return plain == secret;
+            }
+            """;
+
+        var markdown = EmitMarkdown(source);
+        var json = EmitJson(source);
+
+        Assert.Contains("(secret: [redacted], plain: \"shown\")", markdown, StringComparison.Ordinal);
+        Assert.Contains("secret: [redacted]", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("leak-me-not", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("leak-me-not", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Markdown_SecretExampleValue_AndVerifyInput_ShowPlaceholder()
     {
         var md = EmitMarkdown(Source);

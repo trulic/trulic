@@ -276,19 +276,22 @@ public class SolverBoundsTests
     }
 
     [Fact]
-    public async Task Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
+    public void Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
     {
-        using var started = new ManualResetEventSlim();
         using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
         using var cancellation = new CancellationTokenSource();
         using var execution = SolverBounds.UseExecutionCancellation(cancellation.Token);
         using var context = new Context();
         using var solver = SolverBounds.NewSolver(context);
-        using var observer = SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
-        var check = Task.Run(() => solver.Check());
-        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
+        var starts = 0;
+        using var observer = SolverBounds.ObserveWorkerStartsForTests(() =>
+        {
+            Interlocked.Increment(ref starts);
+            cancellation.Cancel();
+        });
+
+        Assert.ThrowsAny<OperationCanceledException>(() => solver.Check());
+        Assert.Equal(1, starts);
 
         delay.Dispose();
         execution.Dispose();
@@ -297,19 +300,21 @@ public class SolverBoundsTests
     }
 
     [Fact]
-    public async Task Dispose_KillsTheActiveWorker_AndAnotherSolverStillRuns()
+    public void Dispose_KillsTheActiveWorker_AndAnotherSolverStillRuns()
     {
-        using var started = new ManualResetEventSlim();
         using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
         using var context = new Context();
         var solver = SolverBounds.NewSolver(context);
-        using var observer = SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
+        var starts = 0;
+        using var observer = SolverBounds.ObserveWorkerStartsForTests(() =>
+        {
+            Interlocked.Increment(ref starts);
+            solver.Dispose();
+        });
         try
         {
-            var check = Task.Run(() => solver.Check());
-            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
-            solver.Dispose();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await check);
+            Assert.ThrowsAny<OperationCanceledException>(() => solver.Check());
+            Assert.Equal(1, starts);
         }
         finally
         {

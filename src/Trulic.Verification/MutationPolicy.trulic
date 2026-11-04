@@ -110,15 +110,15 @@ pure SignalOf(state: RowState, reason: RowReason): RowSignal
 /// distinguished. The fold's identity is Agrees.
 pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
   verify "Signal fold precedence" {
-    (RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.Agrees) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-    (RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.NoEvidence) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-    (RowSignal.Distinguishes(DistinguishedBy.ByDefect), RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-    (RowSignal.NoEvidence, RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
-    (RowSignal.NoEvidence, RowSignal.NoEvidence) == RowSignal.NoEvidence
-    (RowSignal.NoEvidence, RowSignal.Agrees) == RowSignal.NoEvidence
-    (RowSignal.Agrees, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
-    (RowSignal.Agrees, RowSignal.NoEvidence) == RowSignal.NoEvidence
-    (RowSignal.Agrees, RowSignal.Agrees) == RowSignal.Agrees
+    (acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.Agrees) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (acc: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), next: RowSignal.NoEvidence) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (acc: RowSignal.Distinguishes(DistinguishedBy.ByDefect), next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (acc: RowSignal.NoEvidence, next: RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (acc: RowSignal.NoEvidence, next: RowSignal.NoEvidence) == RowSignal.NoEvidence
+    (acc: RowSignal.NoEvidence, next: RowSignal.Agrees) == RowSignal.NoEvidence
+    (acc: RowSignal.Agrees, next: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (acc: RowSignal.Agrees, next: RowSignal.NoEvidence) == RowSignal.NoEvidence
+    (acc: RowSignal.Agrees, next: RowSignal.Agrees) == RowSignal.Agrees
   }
 {
   return match acc {
@@ -139,13 +139,13 @@ pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
 /// Indistinguishable.
 pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome
   verify "Variant classification" {
-    (true, false, RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-    (true, true, RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
-    (false, true, RowSignal.Agrees) == MutationOutcome.NoIndependentOracle
-    (false, false, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
-    (false, false, RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
-    (false, false, RowSignal.NoEvidence) == MutationOutcome.Unassessed
-    (false, false, RowSignal.Agrees) == MutationOutcome.Indistinguishable
+    (analysisRejected: true, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (analysisRejected: true, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (analysisRejected: false, oracleEmpty: true, folded: RowSignal.Agrees) == MutationOutcome.NoIndependentOracle
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence) == MutationOutcome.Unassessed
+    (analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees) == MutationOutcome.Indistinguishable
   }
 {
   return if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
@@ -286,13 +286,13 @@ pure MutateMeasurementLoss(
   derived: Integer
 ): MutationLoss
   verify "Measurement loss" {
-    (0, 0, 0, 0) == MutationLoss.NothingDerived
-    (0, 0, 1, 1) == MutationLoss.NoLoss
-    (1, 0, 0, 1) == MutationLoss.VariantsLost
-    (0, 1, 0, 1) == MutationLoss.NothingAssessed
-    (0, 1, 1, 2) == MutationLoss.NoLoss
-    (1, 1, 0, 2) == MutationLoss.VariantsLost
-    (0, 0, 0, 1) == MutationLoss.NoLoss
+    (unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 0) == MutationLoss.NothingDerived
+    (unassessed: 0, noIndependentOracle: 0, denominator: 1, derived: 1) == MutationLoss.NoLoss
+    (unassessed: 1, noIndependentOracle: 0, denominator: 0, derived: 1) == MutationLoss.VariantsLost
+    (unassessed: 0, noIndependentOracle: 1, denominator: 0, derived: 1) == MutationLoss.NothingAssessed
+    (unassessed: 0, noIndependentOracle: 1, denominator: 1, derived: 2) == MutationLoss.NoLoss
+    (unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2) == MutationLoss.VariantsLost
+    (unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1) == MutationLoss.NoLoss
   }
 {
   return if (derived == 0) { MutationLoss.NothingDerived } else { if (unassessed > 0) { MutationLoss.VariantsLost } else { if (noIndependentOracle > 0 && denominator == 0) { MutationLoss.NothingAssessed } else { MutationLoss.NoLoss } } };

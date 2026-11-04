@@ -83,16 +83,16 @@ or product over a Decimal is a Decimal, and otherwise an Integer.
 **Verified behaviors:**
 
 - **numeric arithmetic** _[verified]_
-  - `("/", "Integer", "Integer")` == ArithmeticResult.Denotes("Decimal")
-  - `("+", "Integer", "Integer")` == ArithmeticResult.Denotes("Integer")
-  - `("-", "Integer", "Integer")` == ArithmeticResult.Denotes("Integer")
-  - `("*", "Integer", "Integer")` == ArithmeticResult.Denotes("Integer")
-  - `("+", "Decimal", "Integer")` == ArithmeticResult.Denotes("Decimal")
-  - `("-", "Integer", "Decimal")` == ArithmeticResult.Denotes("Decimal")
-  - `("*", "Integer", "Decimal")` == ArithmeticResult.Denotes("Decimal")
-  - `("<", "Integer", "Decimal")` == ArithmeticResult.Denotes("Boolean")
-  - `(">=", "Integer", "Integer")` == ArithmeticResult.Denotes("Boolean")
-  - `("%", "Integer", "Integer")` == ArithmeticResult.Refused
+  - `(op: "/", left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "+", left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Integer")
+  - `(op: "-", left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Integer")
+  - `(op: "*", left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Integer")
+  - `(op: "+", left: "Decimal", right: "Integer")` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "-", left: "Integer", right: "Decimal")` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "*", left: "Integer", right: "Decimal")` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "<", left: "Integer", right: "Decimal")` == ArithmeticResult.Denotes("Boolean")
+  - `(op: ">=", left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Boolean")
+  - `(op: "%", left: "Integer", right: "Integer")` == ArithmeticResult.Refused
 
 ### `pure SumResult(left: String, right: String): ArithmeticResult`
 
@@ -101,9 +101,9 @@ The type a sum, difference or product over two numbers denotes.
 **Verified behaviors:**
 
 - **sum result** _[verified]_
-  - `("Decimal", "Integer")` == ArithmeticResult.Denotes("Decimal")
-  - `("Integer", "Decimal")` == ArithmeticResult.Denotes("Decimal")
-  - `("Integer", "Integer")` == ArithmeticResult.Denotes("Integer")
+  - `(left: "Decimal", right: "Integer")` == ArithmeticResult.Denotes("Decimal")
+  - `(left: "Integer", right: "Decimal")` == ArithmeticResult.Denotes("Decimal")
+  - `(left: "Integer", right: "Integer")` == ArithmeticResult.Denotes("Integer")
 
 ### `pure OrderingResult(op: String): ArithmeticResult`
 
@@ -159,25 +159,25 @@ Duration / Integer would round with no rounding mode named.
 **Verified behaviors:**
 
 - **temporal arithmetic** _[verified]_
-  - `("+", "Instant", "Duration")` == ArithmeticResult.Denotes("Instant")
-  - `("-", "Instant", "Duration")` == ArithmeticResult.Denotes("Instant")
-  - `("+", "Duration", "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `("-", "Duration", "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `("-", "Instant", "Instant")` == ArithmeticResult.Denotes("Duration")
-  - `("*", "Duration", "Integer")` == ArithmeticResult.Denotes("Duration")
-  - `("*", "Integer", "Duration")` == ArithmeticResult.Denotes("Duration")
-  - `("<", "Instant", "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - `(">=", "Date", "Date")` == ArithmeticResult.Denotes("Boolean")
-  - `("<", "Date", "Time")` == ArithmeticResult.Refused
-  - `("<", "CalendarDuration", "CalendarDuration")` == ArithmeticResult.Refused
-  - `("+", "Duration", "Instant")` == ArithmeticResult.Refused
-  - `("+", "Instant", "Instant")` == ArithmeticResult.Refused
-  - `("-", "Duration", "Instant")` == ArithmeticResult.Refused
-  - `("*", "Duration", "Decimal")` == ArithmeticResult.Refused
-  - `("*", "Duration", "Duration")` == ArithmeticResult.Refused
-  - `("*", "Decimal", "Duration")` == ArithmeticResult.Refused
-  - `("/", "Duration", "Integer")` == ArithmeticResult.Refused
-  - `("-", "Time", "Time")` == ArithmeticResult.Refused
+  - `(op: "+", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
+  - `(op: "-", left: "Instant", right: "Duration")` == ArithmeticResult.Denotes("Instant")
+  - `(op: "+", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - `(op: "-", left: "Duration", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - `(op: "-", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Duration")
+  - `(op: "*", left: "Duration", right: "Integer")` == ArithmeticResult.Denotes("Duration")
+  - `(op: "*", left: "Integer", right: "Duration")` == ArithmeticResult.Denotes("Duration")
+  - `(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
+  - `(op: ">=", left: "Date", right: "Date")` == ArithmeticResult.Denotes("Boolean")
+  - `(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
+  - `(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
+  - `(op: "+", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
+  - `(op: "+", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
+  - `(op: "-", left: "Duration", right: "Instant")` == ArithmeticResult.Refused
+  - `(op: "*", left: "Duration", right: "Decimal")` == ArithmeticResult.Refused
+  - `(op: "*", left: "Duration", right: "Duration")` == ArithmeticResult.Refused
+  - `(op: "*", left: "Decimal", right: "Duration")` == ArithmeticResult.Refused
+  - `(op: "/", left: "Duration", right: "Integer")` == ArithmeticResult.Refused
+  - `(op: "-", left: "Time", right: "Time")` == ArithmeticResult.Refused
 
 ### `pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult`
 
@@ -190,10 +190,10 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 **Verified behaviors:**
 
 - **timeline order result** _[verified]_
-  - `("<", "Instant", "Instant")` == ArithmeticResult.Denotes("Boolean")
-  - `("<", "Date", "Time")` == ArithmeticResult.Refused
-  - `("<", "CalendarDuration", "CalendarDuration")` == ArithmeticResult.Refused
-  - `("%", "Instant", "Instant")` == ArithmeticResult.Refused
+  - `(op: "<", left: "Instant", right: "Instant")` == ArithmeticResult.Denotes("Boolean")
+  - `(op: "<", left: "Date", right: "Time")` == ArithmeticResult.Refused
+  - `(op: "<", left: "CalendarDuration", right: "CalendarDuration")` == ArithmeticResult.Refused
+  - `(op: "%", left: "Instant", right: "Instant")` == ArithmeticResult.Refused
 
 ### `pure ScaledDuration(factor: String): ArithmeticResult`
 

@@ -58,10 +58,10 @@ pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
   check a.Currency == b.Currency
     rejects MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency }
   verify "same currency adds" {
-    (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
+    (a: MoneyValue.TenUsd, b: MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
   }
   verify "different currency rejects" {
-    (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
+    (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
       Expected: "USD",
       Actual: "EUR",
     }
@@ -78,10 +78,10 @@ pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue
   check a.Currency == b.Currency
     rejects MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency }
   verify "subtraction may go negative (signed amounts)" {
-    (MoneyValue.UsdRefund, MoneyValue.TenUsd) is { Amount: -12.50, Currency: "USD" }
+    (a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd) is { Amount: -12.50, Currency: "USD" }
   }
   verify "different currency rejects" {
-    (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
+    (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
       Expected: "USD",
       Actual: "EUR",
     }
@@ -111,11 +111,14 @@ pure LessThan(a: MoneyValue, b: MoneyValue): Boolean
   check a.Currency == b.Currency
     rejects MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency }
   verify "orders by amount" {
-    (MoneyValue.UsdRefund, MoneyValue.TenUsd) == true
-    (MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" }) == false
+    (a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd) == true
+    (a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue {
+      Amount: 0.0,
+      Currency: "A",
+    }) == false
   }
   verify "different currency rejects" {
-    (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
+    (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
       Expected: "USD",
       Actual: "EUR",
     }
@@ -129,11 +132,14 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
   check a.Currency == b.Currency
     rejects MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency }
   verify "orders by amount" {
-    (MoneyValue.TenUsd, MoneyValue.UsdRefund) == true
-    (MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" }) == false
+    (a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund) == true
+    (a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue {
+      Amount: 0.0,
+      Currency: "A",
+    }) == false
   }
   verify "different currency rejects" {
-    (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
+    (a: MoneyValue.TenUsd, b: MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch {
       Expected: "USD",
       Actual: "EUR",
     }

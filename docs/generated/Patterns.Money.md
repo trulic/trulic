@@ -72,9 +72,9 @@ Currency: "USD"
 **Verified behaviors:**
 
 - **same currency adds** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.TenUsd)` is { Amount: 20.00, Currency: "USD" }
 - **different currency rejects** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
@@ -89,9 +89,9 @@ Currency: "USD"
 **Verified behaviors:**
 
 - **subtraction may go negative (signed amounts)** _[verified]_
-  - `(MoneyValue.UsdRefund, MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" }
+  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` is { Amount: -12.50, Currency: "USD" }
 - **different currency rejects** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
@@ -113,10 +113,10 @@ Currency: "USD"
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_
-  - `(MoneyValue.UsdRefund, MoneyValue.TenUsd)` == true
-  - `(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })` == false
+  - `(a: MoneyValue.UsdRefund, b: MoneyValue.TenUsd)` == true
+  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false
 - **different currency rejects** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
 
@@ -131,10 +131,10 @@ Currency: "USD"
 **Verified behaviors:**
 
 - **orders by amount** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.UsdRefund)` == true
-  - `(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })` == false
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.UsdRefund)` == true
+  - `(a: MoneyValue { Amount: 0.0, Currency: "A" }, b: MoneyValue { Amount: 0.0, Currency: "A" })` == false
 - **different currency rejects** _[verified]_
-  - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
+  - `(a: MoneyValue.TenUsd, b: MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>`
 

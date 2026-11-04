@@ -13,8 +13,9 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 /// the seam reads as &quot;no capability&quot; rather than as a slot named after
 /// whatever was written — <c>using [Seed]</c> reaches the unknown-capability
 /// diagnostic like any other typo (ADR-0017). A verify row labels its
-/// capability inputs freely, so a spelling is matched case-insensitively and
-/// every consumer reads the DECLARED name back. Compiled into
+/// capability inputs by their declared spelling. Labels match exactly, so the
+/// lowercase parameter namespace and PascalCase capability namespace do not
+/// collide. Compiled into
 /// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</para>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -34,8 +35,8 @@ public static class CapabilityPolicyFunctions
         {
             #line default
             #line default
-            __line = 22;
-            #line 22 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+            __line = 23;
+            #line 23 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<string>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation"));
             #line default
         }
@@ -60,13 +61,13 @@ public static class CapabilityPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "spelling", spelling);
             #line default
-            __line = 39;
-            #line 39 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, global::Trulic.Runtime.TrulicCase.ToLower((string)(spelling), global::Trulic.Runtime.Locale.Invariant) switch
+            __line = 40;
+            #line 40 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, spelling switch
         {
-            "moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "Moment" : default!),
-            "causeid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "CauseId" : default!),
-            "collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "Collation" : default!),
+            "Moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "Moment" : default!),
+            "CauseId" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "CauseId" : default!),
+            "Collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "Collation" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "" : default!),
         });
             #line default
@@ -94,8 +95,8 @@ public static class CapabilityPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "spelling", spelling);
             #line default
-            __line = 59;
-            #line 59 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+            __line = 60;
+            #line 60 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, DeclaredCapability(spelling) switch
         {
             "Moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "Instant" : default!),
@@ -126,8 +127,8 @@ public static class CapabilityPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "typeName", typeName);
             #line default
-            __line = 76;
-            #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
+            __line = 77;
+            #line 77 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(typeName, "Collation")));
             #line default
         }

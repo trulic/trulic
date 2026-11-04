@@ -163,6 +163,9 @@ public partial class CoLoweredKindConvergenceTests
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (
                 "binder",
                 "entity Product {\n  ProductId: Uuid\n  Content: Box\n  check (match Content { Box.Holds(productId) => true, _ => false }) == true\n    rejects E.Bad(1)\n}"),
+            [("VerifyRowLabelAnalyzer", "BinaryExpr")] = (
+                DiagnosticCodes.ExtraPositionalRowInput,
+                "pure F(): Integer\n  verify \"extra expression\" { (1 + 2) == 0 }\n{ return 0; }"),
         };
 
     private static Dictionary<string, string> ReadExemptions()

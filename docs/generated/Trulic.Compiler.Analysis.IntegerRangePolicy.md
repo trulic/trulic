@@ -25,10 +25,10 @@ representable literal can only make a boundary comparison dead.
 **Verified behaviors:**
 
 - **Range outcomes** _[verified]_
-  - `(false, false)` == RangeJudgment.Accepted
-  - `(false, true)` == RangeJudgment.DeadBoundary
-  - `(true, false)` == RangeJudgment.Unrepresentable
-  - `(true, true)` == RangeJudgment.Unrepresentable
+  - `(outsideHostRange: false, deadBoundary: false)` == RangeJudgment.Accepted
+  - `(outsideHostRange: false, deadBoundary: true)` == RangeJudgment.DeadBoundary
+  - `(outsideHostRange: true, deadBoundary: false)` == RangeJudgment.Unrepresentable
+  - `(outsideHostRange: true, deadBoundary: true)` == RangeJudgment.Unrepresentable
 
 ## Trust
 
