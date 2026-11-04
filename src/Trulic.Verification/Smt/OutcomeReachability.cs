@@ -81,7 +81,7 @@ internal static class OutcomeReachability
         if (fn.Body is null) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return [];
         using var encoder = new SmtEncoder(fn, module, analysis);
-        if (encoder.EncodeOutcomes(null) is not { } encoding) return [];
+        if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
         var candidates = Keys(encoding).Where(k => !reachable.Contains(k)).ToList();
         if (!BodyReached(encoder, encoding))
             candidates = candidates.Where(key => encoding.Outcomes.Any(outcome => outcome.Key == key && outcome.Checks is not null)).ToList();

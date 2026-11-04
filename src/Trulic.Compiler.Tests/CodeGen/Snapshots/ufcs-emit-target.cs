@@ -91,7 +91,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
         global::Trulic.Runtime.ParseResult<global::Test.UfcsEmitTarget.Point> __bv = global::Test.UfcsEmitTarget.Point.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
         global::Test.UfcsEmitTarget.Point value = __bv.Value;
-        if (!(UfcsEmitTargetFunctions.Validate(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PositivePoint>(new PositivePoint(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors);
     }
 }
@@ -650,7 +650,7 @@ public sealed record Amount(
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; __ok_V = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
-        if (__ok_V && !(UfcsEmitTargetFunctions.Positive(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
+        if (__ok_V && !(__Check0(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>((draft ? __Unguarded(() => new Amount(V)) : new Amount(V))) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
     }
 }

@@ -153,9 +153,10 @@ public static class ParserEmitter
         EmitScalarCoercion(sb, "        ", "input", "value", decl.BaseType, registry, name,
             onFail: code => $"errors.Add(new {EmittedTypeNames.ParseError}(path, {code})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
 
-        foreach (var check in decl.Checks)
+        for (var index = 0; index < decl.Checks.Count; index++)
         {
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var check = decl.Checks[index];
+            var condition = CheckOwnerEmitter.Condition(check, index, [("value", CommonEmitter.ResolveType(decl.BaseType))]);
             var failure = CheckFailureDescriptor.Of(check, name, decl.BaseType, allowInference: true);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -185,6 +186,8 @@ public static class ParserEmitter
         var fieldNames = new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
         var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type, StringComparer.Ordinal);
         var (singleFieldChecks, crossFieldChecks) = ClassifyChecks(checks, fieldNames);
+        var checkIndices = checks.Select((check, index) => (check, index)).ToDictionary(pair => pair.check, pair => pair.index);
+        var checkParameters = fields.Select(field => (field.Name, Render(field.Type))).ToArray();
 
         var tpDecl = GenericParameterEmission.TypeParameterList(typeParams, genericParameterNames);
         var resultType = $"{name}{tpDecl}";
@@ -224,7 +227,7 @@ public static class ParserEmitter
             if (singleFieldChecks.TryGetValue(field.Name, out var fchecks))
                 foreach (var check in fchecks)
                 {
-                    var condition = ExpressionEmitter.Emit(check.Condition);
+                    var condition = CheckOwnerEmitter.Condition(check, checkIndices[check], checkParameters);
                     var failure = CheckFailureDescriptor.Of(check, null, fieldTypes[field.Name], allowInference: true);
                     var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", field.Name)}, {Quote(failure.Code)}{message}));");
@@ -238,7 +241,7 @@ public static class ParserEmitter
         {
             var refs = ReferencedFields(check.Condition, fieldNames);
             var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var condition = CheckOwnerEmitter.Condition(check, checkIndices[check], checkParameters);
             var failure = CheckFailureDescriptor.Of(check, null, null, allowInference: false);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -946,10 +949,7 @@ public static class ParserEmitter
     /// </summary>
     private static HashSet<string> ReferencedFields(AstNode node, HashSet<string> fieldNames)
     {
-        var heads = new HashSet<string>(StringComparer.Ordinal);
-        FreeIdentifiers.CollectEvaluatedHeads(node, heads);
-        heads.IntersectWith(fieldNames);
-        return heads;
+        return CheckOwnerEmitter.References(node, fieldNames);
     }
 
     /// <summary>

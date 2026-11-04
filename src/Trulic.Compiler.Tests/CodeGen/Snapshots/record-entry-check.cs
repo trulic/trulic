@@ -429,7 +429,7 @@ public sealed record Account(
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 18, __thrown))
         { throw; }
     }
-    private static bool __Check1(long Balance, long Limit)
+    private static bool __Check1(long Limit)
     {
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EntryCheck.Account", 0, new object[0]) : -1;
         try
@@ -454,7 +454,7 @@ public sealed record Account(
                 "Snapshot.EntryCheck.Account.Overdrawn", null, null,
                 "Not a valid Account: a balance stays above the limit",
                 rejection: Account.Overdrawn);
-        if (!(__Check1(Balance, Limit)))
+        if (!(__Check1(Limit)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Account", "OutOfRange", null),
                 "Snapshot.EntryCheck.AccountError.Frozen", null, null,
@@ -468,7 +468,7 @@ public sealed record Account(
     {
         if (!(__Check0(Balance, Limit)))
             return global::Trulic.Runtime.Result.Error<Account, CreateRejection>((CreateRejection)Account.Overdrawn);
-        if (!(__Check1(Balance, Limit)))
+        if (!(__Check1(Limit)))
             return global::Trulic.Runtime.Result.Error<Account, CreateRejection>((CreateRejection)AccountError.Frozen);
         __unguarded++;
         try { return global::Trulic.Runtime.Result.Ok<Account, CreateRejection>(new Account(Balance, Limit)); }
@@ -552,8 +552,8 @@ public sealed record Account(
             if (__TrulicParseSupport.TryLong(__raw_Limit, out long __v_0)) { Limit = __v_0; __ok_Limit = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Limit"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Limit)));
         }
-        if (__ok_Limit && !((Limit <= 1000))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Limit"), "OutOfRange"));
-        if (!draft && __ok_Balance && __ok_Limit && !((Balance >= checked(0 - Limit)))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Overdrawn", "a balance stays above the limit"));
+        if (__ok_Limit && !(__Check1(Limit))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Limit"), "OutOfRange"));
+        if (!draft && __ok_Balance && __ok_Limit && !(__Check0(Balance, Limit))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Overdrawn", "a balance stays above the limit"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Account>((draft ? __Unguarded(() => new Account(Balance, Limit)) : new Account(Balance, Limit))) : global::Trulic.Runtime.ParseResult.Failure<Account>(errors);
     }
 }

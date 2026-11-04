@@ -115,7 +115,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors); }
         if (!__TrulicParseSupport.TryLong(input, out long value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors); }
-        if (!((value > 0))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidQuantity", "must be positive"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidQuantity", "must be positive"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Quantity>(new Quantity(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors);
     }
 }

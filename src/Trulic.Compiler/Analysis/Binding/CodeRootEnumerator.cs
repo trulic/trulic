@@ -90,12 +90,9 @@ internal readonly record struct CodeRoot(
 ///   "checks 1..i-1 passed", its rejects payload under "(1..i-1 passed) ∧
 ///   ¬check_i", and a function body / arrow target+updates under ALL checks
 ///   passed (FunctionEmitter / TypeEmitter / transition emit).</item>
-///   <item><b>INDEPENDENT</b> (shape / entity <c>Validate</c>) — the emitted
-///   validator evaluates EVERY check for ALL inputs and accumulates errors
-///   (ShapeEmitter / EntityEmitter), so a later invariant ranges over the FULL
-///   declared domain — sequencing it would mask a gap for inputs failing an
-///   earlier invariant. Its rejects payload still runs only when THIS check
-///   failed (¬check_i).</item>
+///   <item><b>INDEPENDENT</b> (shape / entity parsers and the alias parser
+///   route) — availability and draft gates decide which checks run. An
+///   earlier failure does not constrain a later check's entry domain.</item>
 /// </list>
 /// </summary>
 internal static class CodeRootEnumerator
@@ -107,11 +104,13 @@ internal static class CodeRootEnumerator
     /// match a union, or a type case's record, that the module imports, and
     /// its binders are typed by those declarations (#744; Codex 4405054657).
     /// Without it only the module's own declarations answer.
+    /// <paramref name="boundaryParser"/> selects the accumulating parser's
+    /// entry guards; the default selects conversion and body entry guards.
     /// </summary>
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null)
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false)
     {
         foreach (var decl in module.Declarations)
-            foreach (var root in Enumerate(module, decl, modules))
+            foreach (var root in Enumerate(module, decl, modules, boundaryParser))
                 yield return root;
     }
 
@@ -122,7 +121,7 @@ internal static class CodeRootEnumerator
     /// entity and a refined alias each share a namespace with nothing, so any
     /// of them may carry a function's name.
     /// </summary>
-    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null)
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl, IReadOnlyList<ModuleDecl>? modules = null, bool boundaryParser = false)
     {
         switch (decl)
         {
@@ -170,10 +169,10 @@ internal static class CodeRootEnumerator
                 {
                     ["value"] = alias.BaseType,
                 };
-                // A refined alias's `Create` short-circuits on the first failing
-                // check, so its checks sequence (like a function's).
+                // Creation short-circuits; the accumulating boundary parser
+                // evaluates later clauses even after a failure.
                 foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
-                    syntactic: false, sequenced: true, types))
+                    syntactic: false, sequenced: !boundaryParser, types))
                     yield return root;
                 break;
             }
@@ -187,7 +186,7 @@ internal static class CodeRootEnumerator
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
         var fieldTypes = FieldTypes(fields);
-        // A shape/entity's `Validate` evaluates EVERY invariant independently for
+        // A shape/entity's parser evaluates EVERY available check independently for
         // all inputs (accumulates errors), so its decl checks do NOT sequence —
         // sequencing them would mask a result for inputs failing an earlier
         // invariant.

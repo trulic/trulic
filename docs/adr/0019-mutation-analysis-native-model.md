@@ -234,10 +234,12 @@ consumes, pinned by structural goldens. Orchestration and execution live in
 test-seam rule) over the shared `VerificationPipeline` stage, promoted to take
 analyzed modules in and return a run fragment; a third hand-rolled
 orchestration of emit/compile/load/execute is exactly the drift that class
-exists to prevent. Baseline branch tables pre-classify unreached sites (a
-documented over-approximation; the short-circuit blind spot is conservatively
-treated as covered) and select the covering entries per variant. The CLI
-renders; it decides nothing.
+exists to prevent. Baseline branch tables and control prerequisites select the
+entries that reach each variant. Guard, condition and check leaves require
+the short-circuit operands that let evaluation reach them. Positions outside
+recorded spans or prerequisites select extra execution conservatively. The
+[owner and entry-domain rule](../language-reference.md#outcome-owners-and-entry-domains)
+defines outcome reachability. The CLI renders; it decides nothing.
 
 **Docs artifact: out.** Variant results are properties of a tool run, not of
 the source; they do not enter living documentation or

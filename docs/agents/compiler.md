@@ -24,7 +24,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 
 - Expression-level semantics live in `src/Trulic.Compiler/Analysis/` and are consumed — never re-derived — by downstream code (verification generators, future LSP features):
   - `ModuleAnalysis` — name/type resolution over the import closure (field types, alias chains + inherited checks, union/error variant payload indices, poison-on-conflict for ambiguous names)
-  - `Binding/CodeRootEnumerator` — every executable code root a declaration lowers, with the entry preconditions the EMITTED code enforces (sequenced for function/alias checks and transition arrows, independent for shape/entity `Validate`)
+  - `Binding/CodeRootEnumerator` — every executable code root a declaration lowers, with the entry preconditions the emitted route enforces; see [Outcome owners and entry domains](../language-reference.md#outcome-owners-and-entry-domains)
   - `Binding/ExpressionRootEnumerator` — every expression a module carries: the code roots above PLUS the `verify` rows, `example` assignment values, and `@Tag(…)` arguments. `EmittedRoots` is the same set without the `verify … forall` rows, which no emitter lowers
   - `Binding/BoundSites` — the scope/guard-threading walk (let-shadowing, lambda params, match-arm payload bindings, if/match/table-row path narrowing); consumers select node kinds via a predicate, or ask `BindersUnder` for the names the walk binds
   - `Binding/ExpressionTypes` — declared-type resolution for expressions (member paths, arithmetic widening, literals, `.Value` peeling, arm bindings)

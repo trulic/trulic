@@ -45,6 +45,70 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    [Fact]
+    public void AliasCheck_CompileAndFix_KeepTheSuggestedExpectedSideBlank()
+    {
+        const string source = """
+            module M
+
+            type Item: Integer
+                check value > 0 rejects Bad("positive")
+                verify "positive" {
+                    (1) == 1
+                }
+
+            """;
+        var path = Write("a.trulic", source);
+        Write("trulic.json", "{}");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(new[] {
+            "  ERR TRULIC3005 a.trulic(4,11): Item: the false side of check `value > 0` (line 4) is reached by no verify row. The inputs (value = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
+            "Build failed.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal(source.Replace("        (1) == 1", "        (1) == 1\n        (-992) == ___", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, after);
+        Assert.Equal(new[] {
+            "  ERR TRULIC2002 a.trulic(7,19): '___' is the blank of a suggested row: state the value this row expects",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(afterOutput));
+    }
+
+    [Fact]
+    public void AliasCheck_WithoutABlock_FixCreatesTheAliasVerifyBlock()
+    {
+        const string source = """
+            module M
+
+            type Item: Integer
+                check value > 0 rejects Bad("positive")
+
+            """;
+        var path = Write("a.trulic", source);
+        Write("trulic.json", "{}");
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        Assert.Equal("""
+            module M
+
+            type Item: Integer
+                check value > 0 rejects Bad("positive")
+                verify "Item" {
+                    (-992) == ___
+                    (1) == ___
+                }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(new[] {
+            "  ERR TRULIC2002 a.trulic(6,19): '___' is the blank of a suggested row: state the value this row expects",
+            "  ERR TRULIC2002 a.trulic(7,16): '___' is the blank of a suggested row: state the value this row expects",
+            "Build aborted due to compilation errors.",
+        }, CliCommandHarness.DiagnosticsAndVerdict(output));
+    }
+
     private const string Guarded = """
         module M
 

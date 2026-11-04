@@ -115,7 +115,7 @@ public class LandingQuickFixTests
     }
 
     private const string MissingWireIdBoundary =
-        "TRULIC3005 4:9 WireId: the false side of check `value >= 0` (line 4) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
+        "TRULIC3005 4:9 WireId: the false side of check `value >= 0` (line 4) is reached by no verify row. The inputs (value = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
 
     private const string Uri = "file:///landing.trulic";
 
@@ -275,11 +275,10 @@ public class LandingQuickFixTests
         {
             File.WriteAllText(Path.Combine(directory, "Fixed.trulic"), source);
             var run = Trulic.Verification.VerifyRunner.Run(directory);
-            Assert.Equal(
-                expectedErrors,
-                run.Diagnostics
-                    .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                    .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+            var actualErrors = run.Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}").ToArray();
+            Assert.True(expectedErrors.SequenceEqual(actualErrors), string.Join("\n", actualErrors));
             Assert.DoesNotContain(run.Results, r => r.State is Trulic.Verification.VerificationState.Failed
                 or Trulic.Verification.VerificationState.Refused);
         }
@@ -374,7 +373,7 @@ public class LandingQuickFixTests
         Assert.Equal(1, source.Split("  let w: WireId = i;", StringSplitOptions.None).Length - 1);
         Assert.Equal(source.Replace("  let w: WireId = i;",
             $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 1{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
-        AssertBuilds(fixedSource, MissingWireIdBoundary.Replace("value >= 0", "value > 0", StringComparison.Ordinal),
+        AssertBuilds(fixedSource, MissingWireIdBoundary.Replace("value >= 0", "value > 0", StringComparison.Ordinal).Replace("-1000", "-992", StringComparison.Ordinal),
             "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
@@ -410,7 +409,7 @@ public class LandingQuickFixTests
         Assert.Equal(source.Replace("  let o: On = b;",
             $"  let o: On = match On(b) {{{newline}    On.IsOff => true{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
         AssertBuilds(fixedSource,
-            "TRULIC3005 4:9 On: the false side of check `value` (line 4) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            "TRULIC3005 4:9 On: the false side of check `value` (line 4) is reached by no verify row. The inputs (value = false) reach it: `trulic compile fix` adds the row `(false) == ___`, and the expected value is yours to state",
             "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 

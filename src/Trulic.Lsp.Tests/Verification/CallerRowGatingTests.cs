@@ -69,11 +69,12 @@ public class CallerRowGatingTests
         var edited = Parse(appSource.Replace("(10) rejects Fault.Bad", "", System.StringComparison.Ordinal));
         await coordinator.OnDocumentChangedAsync("app.trulic", edited);
         await WaitUntilAsync(() => Errors().Length == 2);
-        Assert.Equal(new[] {
+        var expected = new[] {
             "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. "
-                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                + "The inputs (value = 10) reach it: `trulic compile fix` adds the row `(10) == ___`, and the expected value is yours to state",
             sentinel,
-        }, Errors());
+        };
+        Assert.True(expected.SequenceEqual(Errors()), string.Join("\n", Errors()));
     }
 
     private sealed class RecordingPublisher : ILiveDecorationPublisher

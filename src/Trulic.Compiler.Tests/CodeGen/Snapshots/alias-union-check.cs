@@ -100,13 +100,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
         global::Trulic.Runtime.ParseResult<global::Test.AliasUnionCheck.Grade> __bv = global::Test.AliasUnionCheck.Grade.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors); }
         global::Test.AliasUnionCheck.Grade value = __bv.Value;
-        if (!(value switch
-        {
-            Grade.Variants.Pass => true,
-            Grade.Variants.Merit => true,
-            Grade.Variants.Fail => false,
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        })) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Accepted>(new Accepted(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
     }
 }

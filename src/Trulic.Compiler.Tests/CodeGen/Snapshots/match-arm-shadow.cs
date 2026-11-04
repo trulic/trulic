@@ -97,11 +97,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
         global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.Shape> __bv = global::Test.MatchArmShadow.Shape.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Rating>(errors); }
         global::Test.MatchArmShadow.Shape value = __bv.Value;
-        if (!(value switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        })) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Unknown"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Unknown"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Rating>(new Rating(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Rating>(errors);
     }
 }
@@ -878,11 +874,7 @@ public sealed record Box(
             if (__r_0.IsSuccess) { Content = __r_0.Value; __ok_Content = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
-        if (__ok_Content && !(Content switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        })) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Content"), "Custom:Unknown"));
+        if (__ok_Content && !(__Check0(Content))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Content"), "Custom:Unknown"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>((draft ? __Unguarded(() => new Box(Content)) : new Box(Content))) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
 }

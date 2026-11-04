@@ -37,6 +37,7 @@ travel together.
 - **Check owners**: function, alias, shape and entity checks record a false/true
   pair for every evaluated leaf. Their outcomes use the same obligation as
   body decisions (`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
+  See the [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains).
   Alias-owned rows mark only their conversion as the subject
   (`TrulicCoverageTests.AliasOwnRows_RecordEveryClause_InOneSubject`).
 - **`check` lines**: a `check` line counts the rows that reached it. A row

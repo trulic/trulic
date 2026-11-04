@@ -115,7 +115,7 @@ public readonly record struct Money : global::System.IComparable<Money>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
         if (!__TrulicParseSupport.TryDecimal(input, out decimal value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
-        if (!((value >= 0.0m))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Money>(new Money(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Money>(errors);
     }
 }

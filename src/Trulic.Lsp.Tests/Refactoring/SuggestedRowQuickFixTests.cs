@@ -18,6 +18,47 @@ namespace Trulic.Lsp.Tests.Refactoring;
 /// </summary>
 public class SuggestedRowQuickFixTests
 {
+    [Theory]
+    [InlineData("\n", "block")]
+    [InlineData("\r\n", "block")]
+    [InlineData("\n", "none")]
+    [InlineData("\r\n", "none")]
+    [InlineData("\n", "inline")]
+    [InlineData("\r\n", "inline")]
+    public async Task AliasCheck_PublishedSuggestion_InsertsThroughTheEditor(string newline, string form)
+    {
+        var source = "module M\ntype Item: Integer\n    check value > 0 rejects Bad(\"positive\")"
+            + (form == "block" ? "\n    verify \"positive\" {\n        (1) == 1\n    }" : form == "inline" ? " verify \"positive\" { (1) == 1 }" : "") + "\n";
+        source = source.ReplaceLineEndings(newline);
+        var directory = Directory.CreateTempSubdirectory("alias-editor-").FullName;
+        try
+        {
+            var path = Path.Combine(directory, "Item.trulic");
+            File.WriteAllText(path, source);
+            var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
+            var diagnostic = Assert.Single(run.Diagnostics, d => d.SuggestedRow?.Function == "Item" && d.SuggestedRow.Row == "(-992) == ___");
+            var hashed = diagnostic with { SuggestedRow = diagnostic.SuggestedRow! with {
+                Hash = Trulic.Verification.IncrementalDriver.DeadOutcomeEntryHash(run.Modules, "M.Item"),
+            } };
+            var published = Assert.Single(Trulic.Lsp.Handlers.DiagnosticsPublisher.ConvertDiagnostics([hashed]));
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(Uri, source);
+            var action = Assert.Single(await ActionsAsync(workspace, published.Message, published.Data));
+            Assert.Equal("Add verify row `(-992) == ___` to Item", action.Title);
+            var edit = EditOf(action, workspace);
+            var expected = form switch {
+                "block" => source.Replace("        (1) == 1", "        (1) == 1" + newline + "        (-992) == ___", StringComparison.Ordinal),
+                "inline" => source.Replace("verify \"positive\" { (1) == 1 }", "verify \"positive\" {" + newline + "        (1) == 1" + newline + "        (-992) == ___" + newline + "    }", StringComparison.Ordinal),
+                _ => source.TrimEnd('\r', '\n') + newline + "    verify \"Item\" {" + newline + "        (-992) == ___" + newline + "    }" + newline,
+            };
+            Assert.Equal(expected, Apply(source, edit));
+            Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(Apply(source, edit)).Diagnostics);
+            if (form == "block") Assert.Equal((5, 0, 5, 0, "        (-992) == ___" + newline),
+                (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
     private const string Uri = "file:///sign.trulic";
 
     private static readonly string Source = """

@@ -2027,22 +2027,33 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             TextEdit textEdit;
             if (formatted)
             {
-                var originalFunction = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
-                var originalBlock = originalFunction.VerifyBlocks.Count > 0 ? originalFunction.VerifyBlocks[0] : null;
+                static AstNode Owner(ModuleDecl m, string n) => m.Declarations.Single(declaration => declaration switch {
+                    FunctionDecl function => function.Name == n,
+                    TypeAliasDecl alias => alias.Name == n,
+                    _ => false,
+                });
+                static IReadOnlyList<VerifyBlock> Blocks(AstNode owner) => owner switch {
+                    FunctionDecl function => function.VerifyBlocks,
+                    TypeAliasDecl alias => alias.VerifyBlocks,
+                    _ => [],
+                };
+                var originalFunction = Owner(module, name);
+                var originalBlock = Blocks(originalFunction) is { Count: > 0 } blocks ? blocks[0] : null;
                 var updated = Trulic.Verification.RowSuggestion.Apply(planned, insertion);
                 var parsed = Trulic.Compiler.Syntax.TrulicParser.TryParse(updated).Module!;
-                var updatedBlock = parsed.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name).VerifyBlocks[0];
+                var updatedBlock = Blocks(Owner(parsed, name))[0];
                 var lines = updated.Split('\n').Skip(updatedBlock.Location.Line - 1)
                     .Take(updatedBlock.End!.Line - updatedBlock.Location.Line + 1).ToArray();
                 lines[^1] = lines[^1][..(updatedBlock.End.Column - 1)];
                 lines[0] = lines[0][(updatedBlock.Location.Column - 1)..];
-                var start = originalBlock?.Location ?? originalFunction.Body!.Location;
+                var start = originalBlock?.Location ?? (originalFunction is FunctionDecl f ? f.Body!.Location : ((TypeAliasDecl)originalFunction).Checks[^1].End!);
                 var end = originalBlock?.End ?? start;
                 textEdit = new TextEdit
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
                         start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-                    NewText = (string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
+                    NewText = ((originalBlock is null && originalFunction is TypeAliasDecl ? "\n" : "")
+                        + string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
                         .ReplaceLineEndings(Formatter.DetectNewline(source)),
                 };
             }

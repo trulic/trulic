@@ -79,7 +79,7 @@ internal sealed partial class SmtEncoder
     /// domain); without, there is one call over every legal value of the
     /// parameters. Returns null when the domain itself does not encode.
     /// </summary>
-    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim)
+    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim, bool boundaryParser = false)
     {
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
@@ -248,7 +248,7 @@ internal sealed partial class SmtEncoder
                 };
                 foreach (var check in Function.Checks)
                 {
-                    var root = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver)
+                    var root = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser)
                         .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
                             && root.TargetFqn == $"{_analysis.Module.Name}.{Function.Name}"
                             && root.Node.Location == check.Condition.Location);
