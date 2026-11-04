@@ -52,12 +52,14 @@ relevant failures or proving that a gate completed.
 ## Local CI gate
 
 Run the gate on the exact head that the PR will publish, after the local loop
-approves and after the rebase onto `origin/main`. Its purpose is that full CI
-on GitHub only confirms a result already seen locally.
+approves and after the rebase onto `origin/main`. Run local checks on the
+current operating system. GitHub CI owns validation on other operating systems;
+do not provision, start, repair or restart WSL, VMs, containers or remote hosts
+solely to reproduce those jobs unless the user explicitly requests it.
 
 The workflow files under `.github/workflows/` are the source of truth. Read the
 `pull_request` jobs in `dotnet-tests.yml`, `analyzer.yml`, and `extension.yml`,
-and run the steps of each job that the change can affect:
+and run the affected steps that apply to the current operating system:
 
 - Build and test in Release (`-c Release`), not Debug. IL-reading gates can
   differ between the two.
@@ -67,11 +69,14 @@ and run the steps of each job that the change can affect:
 - Run the analyzer, extension, `trulic` (docs and baseline drift), and platform jobs
   (`windows-collation`, `timezone`) when the change touches their inputs.
 
-Record the gate as one validation record per command, with the head SHA. A job
-that cannot run on this machine stays listed as not run, with the reason.
+Record the gate as one validation record per command, with the head SHA. List
+other-OS jobs as CI-only, not as local passes or blockers. Record other jobs
+that cannot run on this machine as not run, with the reason.
 
 The gate permits draft creation, Copilot review, and publication on that exact
-head when every applicable job passes, or when the only gaps are jobs that
+head when every applicable native job passes. Other-OS jobs need no local
+waiver or checkpoint; required CI must run them. For other gaps, advancement
+is permitted only when the jobs
 cannot run on this machine and a decision under the checkpoint mode explicitly
 authorizes those gaps. Record that authorization in `state.md` and name each
 gap in the PR body. An authorized gap remains unrun locally; it is not a pass.
@@ -79,4 +84,4 @@ A failed runnable job blocks advancement. Required CI must pass on the current
 head before merge, including jobs that could not run locally.
 
 When a later edit invalidates part of the gate, rerun the affected part before
-the push and refresh any authorization for remaining machine gaps.
+the push and refresh any authorization for remaining non-OS machine gaps.
