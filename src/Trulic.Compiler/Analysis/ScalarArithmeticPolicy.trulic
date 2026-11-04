@@ -20,6 +20,12 @@ union NumericWidth {
   NotNumeric
 }
 
+/// The closed operand domain of numeric arithmetic.
+union NumericKind {
+  Integer
+  Decimal
+}
+
 /// What an operator over two scalars denotes. Refused is a positive
 /// statement that no value of any type is denoted, not "unknown".
 union ArithmeticResult {
@@ -84,18 +90,18 @@ pure IsOrderingOperator(op: String): Boolean
 /// beside a Decimal and section 3.1 says the same. / is real division and
 /// denotes a Decimal whatever the operands (section 4.8). A sum, difference
 /// or product over a Decimal is a Decimal, and otherwise an Integer.
-pure NumericResult(op: String, left: String, right: String): ArithmeticResult
+pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult
   verify "numeric arithmetic" {
-    ("/", "Integer", "Integer") == ArithmeticResult.Denotes("Decimal")
-    ("+", "Integer", "Integer") == ArithmeticResult.Denotes("Integer")
-    ("-", "Integer", "Integer") == ArithmeticResult.Denotes("Integer")
-    ("*", "Integer", "Integer") == ArithmeticResult.Denotes("Integer")
-    ("+", "Decimal", "Integer") == ArithmeticResult.Denotes("Decimal")
-    ("-", "Integer", "Decimal") == ArithmeticResult.Denotes("Decimal")
-    ("*", "Integer", "Decimal") == ArithmeticResult.Denotes("Decimal")
-    ("<", "Integer", "Decimal") == ArithmeticResult.Denotes("Boolean")
-    (">=", "Integer", "Integer") == ArithmeticResult.Denotes("Boolean")
-    ("%", "Integer", "Integer") == ArithmeticResult.Refused
+    ("/", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
+    ("+", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
+    ("-", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
+    ("*", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
+    ("+", NumericKind.Decimal, NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
+    ("-", NumericKind.Integer, NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
+    ("*", NumericKind.Integer, NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
+    ("<", NumericKind.Integer, NumericKind.Decimal) == ArithmeticResult.Denotes("Boolean")
+    (">=", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Boolean")
+    ("%", NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Refused
   }
 {
   return match op {
@@ -108,17 +114,17 @@ pure NumericResult(op: String, left: String, right: String): ArithmeticResult
 }
 
 /// The type a sum, difference or product over two numbers denotes.
-pure SumResult(left: String, right: String): ArithmeticResult
+pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult
   verify "sum result" {
-    ("Decimal", "Integer") == ArithmeticResult.Denotes("Decimal")
-    ("Integer", "Decimal") == ArithmeticResult.Denotes("Decimal")
-    ("Integer", "Integer") == ArithmeticResult.Denotes("Integer")
+    (NumericKind.Decimal, NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
+    (NumericKind.Integer, NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
+    (NumericKind.Integer, NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
   }
 {
-  if (left == "Decimal" || right == "Decimal") {
+  if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
     return ArithmeticResult.Denotes("Decimal");
   }
-  return ArithmeticResult.Denotes(left);
+  return ArithmeticResult.Denotes("Integer");
 }
 
 /// Boolean for an ordering, refused for every other operator.
