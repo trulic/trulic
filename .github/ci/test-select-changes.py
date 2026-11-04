@@ -14,7 +14,7 @@ selection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selection)
 
 
-class SelectionTests(unittest.TestCase):
+class TestSelection(unittest.TestCase):
     def test_exact_lanes(self):
         cases = {
             "src/Trulic.Compiler/Parser.cs": (True, False, True),
