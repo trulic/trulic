@@ -60,6 +60,7 @@ public static class OutcomeObligationRule
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(coverage);
         var byTarget = new Dictionary<string, FunctionCoverage>(StringComparer.Ordinal);
         foreach (var fn in coverage)

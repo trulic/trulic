@@ -130,6 +130,8 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.
+
 A declaration population derived only from switch labels misses modifiers
 consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks
 a prefix independently of the switch; the grammar recovery gate uses both.

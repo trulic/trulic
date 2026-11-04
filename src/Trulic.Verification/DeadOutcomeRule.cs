@@ -69,11 +69,13 @@ public static class DeadOutcomeRule
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        modules = TransitionDecoration.Expand(modules);
         // A solver reads its cancellation from this scope, so without it a
         // cancelled run waited out the query in flight (Copilot r4439292429).
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
@@ -85,10 +87,10 @@ public static class DeadOutcomeRule
                 && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
-            var projections = TransitionOutcomeFunctions.Build(normalized, ModuleAnalysis.Build(normalized, modules)).ToList();
+            var projections = TransitionOutcomeFunctions.Build(normalized, ModuleAnalysis.Build(normalized, modules), moduleLookup).ToList();
             if (projections.Count > 0)
             {
-                normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.Select(p => p.Function)] };
+                normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
                 var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, i, normalized);
                 normalized = UfcsRewriter.RewriteModule(normalized, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
             }
@@ -104,7 +106,7 @@ public static class DeadOutcomeRule
             foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
                     work.Add((i, original, fn, normalized, analysis, gate, null));
-            var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules))
+            var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
                 .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var projection in projections)

@@ -481,7 +481,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             moduleList, VerifyRunner.OutcomesTakenByRows(rows, _branchTables),
             maxParallelSmt: 1, targets, cancellationToken);
         var reports = new List<DeadOutcomeReport>(requested.Count);
-        var transitionHosts = moduleList.SelectMany(TransitionOwners.Of)
+        var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
             .GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         foreach (var descriptor in requested)
