@@ -124,6 +124,10 @@ for a `Map`.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+
+**Mutation:** 18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **all intrinsic contracts** _[verified]_
@@ -139,6 +143,10 @@ for a `Map`.
   - `"sort"` == SignatureLookup.Unknown
 
 ### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
+
+**Evidence:** 25 outcomes · 25 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 25
+
+**Mutation:** 62 variants · 62 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -173,6 +181,10 @@ for a `Map`.
 
 Whether this call shape is the contextual linguistic sort overload.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **only the collated sort form** _[verified]_
@@ -185,6 +197,10 @@ Whether this call shape is the contextual linguistic sort overload.
 The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
+
+**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26
+
+**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -224,6 +240,10 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
+**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **every result the keyed rows state** _[verified]_
@@ -241,7 +261,15 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `("Map", "contains")` == ResultLookup.Unknown
   - `("String", "get")` == ResultLookup.Unknown
 
+## Module evidence
+
+**Evidence:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74
+
+**Mutation:** 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74; mutation: 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

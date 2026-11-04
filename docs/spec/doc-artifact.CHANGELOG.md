@@ -14,7 +14,15 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.31 — 2026-11 (current)
+## 0.32 — 2026-11 (current)
+
+- Measured owner, module and system `evidence` records contain coverage counts, mutation counts, CC and typed source-outcome references.
+- JSON includes every mutation variant, its verdict and actual sampling provenance. Pages show counts and trust totals; zero variants says "no variants".
+- Matrix arrows carry typed row and claim `references`.
+- `sampledEquivalence` replaces the retired `acceptedSurvivor` trust kind.
+- The independently versioned mutation baseline moves once to 0.4, with typed verdicts and sample data. Retired acceptance keys are rejected.
+
+## 0.31 — 2026-11
 
 - Every module carries `outcomeOwners`, with each executable owner's target, kind and CC. Verified builds also record measured line and outcome counts.
 - Matrix arrows carry `requiresEvidence`; plain arrows remain visible and owe no evidence.

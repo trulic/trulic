@@ -1,0 +1,66 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Verification.Coverage;
+using Trulic.Verification.Mutation;
+
+namespace Trulic.Verification;
+
+internal static class DocEvidenceEntries
+{
+    internal static DocEvidenceReport From(VerifyRun run, IReadOnlyDictionary<string, MutationRatchet.Entry>? mutations)
+    {
+        var owners = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
+        var modules = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
+        var coverage = TrulicCoverage.Compute(run).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
+        var claims = TrulicCoverage.ClaimCredits(run);
+        foreach (var module in run.Modules)
+        {
+            var sourceOwners = DocOutcomeOwners.Of(module).ToArray();
+            var variants = mutations?.Values.SelectMany(entry => entry.Variants ?? [])
+                .Where(variant => run.Modules.Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
+                    .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name).ToArray();
+            foreach (var sourceOwner in sourceOwners)
+            {
+                var target = sourceOwner.Target;
+                coverage.TryGetValue(target, out var measured);
+                var outcomes = (measured?.Outcomes ?? []).Select(outcome => new DocOutcomeEvidence(
+                    outcome.Key.Line, outcome.Key.Column, outcome.Key.Kind.ToString(), outcome.Key.OutcomeId,
+                    Kind(outcome.Evidence), outcome.RequiresEvidence,
+                    References(measured!, outcome, claims))).ToArray();
+                var owned = mutations?.ContainsKey(sourceOwner.Declaration) == true
+                    ? variants!.Where(variant => variant.Owners.Contains(target, StringComparer.Ordinal)).ToArray() : null;
+                owners[target] = new DocOwnerEvidence(sourceOwner.Cc, DocCoverageCounts.Of(outcomes),
+                    owned is null ? null : DocMutationCounts.Of(owned), outcomes, owned);
+            }
+            var moduleOutcomes = sourceOwners.SelectMany(owner => owners[owner.Target].Outcomes).ToArray();
+            var complete = mutations is not null && module.Declarations.Select(LogicHasher.DeclName).OfType<string>()
+                .All(name => mutations.ContainsKey(module.Name + "." + name));
+            modules[module.Name] = new DocOwnerEvidence(sourceOwners.Sum(owner => owner.Cc), DocCoverageCounts.Of(moduleOutcomes),
+                !complete || variants is null ? null : DocMutationCounts.Of(variants), moduleOutcomes, variants);
+        }
+        return new DocEvidenceReport(owners, modules);
+    }
+
+    private static DocEvidenceReference[] References(FunctionCoverage owner, OutcomeCoverage outcome,
+        IReadOnlyList<ClaimCredit> claims)
+    {
+        var rows = owner.Runs.Where(run => run.Calls.Any(call => call.Took.Contains(outcome.Key)))
+            .Select(run => new DocEvidenceReference(run.Row.TargetFunction, run.Row.EntryName, "row"));
+        var proven = claims.Where(claim => claim.Target == owner.Target && claim.Reached?.Contains(outcome.Key) == true)
+            .Select(claim => new DocEvidenceReference(claim.Target, claim.Name, claim.Sampled ? "sampled" : "proof"));
+        return rows.Concat(proven).Distinct().OrderBy(reference => reference.Target, StringComparer.Ordinal)
+            .ThenBy(reference => reference.Entry, StringComparer.Ordinal).ThenBy(reference => reference.Kind, StringComparer.Ordinal).ToArray();
+    }
+
+    internal static DocCoverageKind Kind(CoverageEvidence evidence) => evidence switch
+    {
+        CoverageEvidence.ByExample => DocCoverageKind.ByExample,
+        CoverageEvidence.ByProofOnly => DocCoverageKind.ByProofOnly,
+        CoverageEvidence.SampledOnly => DocCoverageKind.SampledOnly,
+        CoverageEvidence.UnverifiedOnly => DocCoverageKind.UnverifiedOnly,
+        CoverageEvidence.Dead => DocCoverageKind.Dead,
+        CoverageEvidence.None => DocCoverageKind.None,
+        _ => throw new ArgumentOutOfRangeException(nameof(evidence)),
+    };
+}

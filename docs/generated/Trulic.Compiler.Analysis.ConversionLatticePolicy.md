@@ -61,6 +61,10 @@ Which case of a union a value fills (#1241, D8b).
 The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
 for a name that is not a number.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_
@@ -72,6 +76,10 @@ for a name that is not a number.
 
 The step a built-in scalar takes to fill a slot of another. An Integer
 widens to a Decimal; every other pair of distinct names is refused.
+
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 13 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -89,6 +97,10 @@ widens to a Decimal; every other pair of distinct names is refused.
 
 The step a value takes to fill a slot, by how the two relate.
 
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **steps** _[verified]_
@@ -104,6 +116,10 @@ The step a value takes to fill a slot, by how the two relate.
 ### `pure Fills(step: Step): Boolean`
 
 Whether a step lets the value fill the slot.
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -121,6 +137,10 @@ Whether a step lets the value fill the slot.
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). An empty name is no join.
 
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 2 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **numeric joins** _[verified]_
@@ -136,6 +156,10 @@ it is on (#1120). An empty name is no join.
 What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
 that names each candidate.
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -154,6 +178,10 @@ the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
 are refused at the use. A declaration lists no type twice, so at most one
 case is the value's own type.
 
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 11 variants · 11 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **case fits** _[verified]_
@@ -163,11 +191,19 @@ case is the value's own type.
   - `(0, 2)` == CaseFit.Ambiguous
   - `(0, 0)` == CaseFit.NoCase
 
+## Module evidence
+
+**Evidence:** 42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29
+
+**Mutation:** 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29; mutation: 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| accepted survivor | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
-| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged. |
+| sampled equivalence | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "__trulic_unseen"; input SHA-256 024e068847ff27c69b7860fdd908de12c5dc4f29d656eaacc66497fa15cc1d1e |
+| sampled equivalence | `NumericJoin` | `RelationalSwap < -> <= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "__trulic_unseen"; input SHA-256 024e068847ff27c69b7860fdd908de12c5dc4f29d656eaacc66497fa15cc1d1e |
+| sampled equivalence | `ScalarStep` | `RelationalSwap > -> >= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: value = "", slot = ""; value = "", slot = ""; value = "Decimal", slot = ""; value = "Integer", slot = ""; value = "__trulic_unseen", slot = ""; value = "", slot = ""; value = "", slot = "Decimal"; value = "", slot = "Integer"; value = "", slot = "__trulic_unseen"; input SHA-256 4c48b11a6028371236bce8e56035d336aa5d55cc0772fd32131201822ce16a1d |
 

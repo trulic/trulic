@@ -17,8 +17,17 @@ amended: 2026-11-04
 > Lost or unsupported evaluations never establish equivalence. A sampled
 > equivalence carries TRULIC3006 and typed counts, exclusions, loss, seed and
 > prover provenance. TRULIC3017 names a sampled counterexample with a blank
-> expected side. The unchanged-declaration verdict persistence and acceptance
-> schema migration remain part of the serialized #1280/#1285 integration.
+> expected side. Schema 0.4 stores exact counts and typed variant verdicts,
+> including the actual sample counts, seed, boundary inputs, parameter domains
+> and a digest of the complete assignment schedule. Unchanged declarations
+> retain this evidence, and builds replay configured diagnostics from it.
+> Schema 0.3 and its human-acceptance keys are retired (#1280/#1285).
+> A refused or disproved survivor remains TRULIC3017 on every build.
+> The typed doc model renders owner, module and trust totals without percentages;
+> zero variants says "no variants". Pages show counts; JSON retains each variant.
+> The evidence block replaces the old Obligations line. Transition cells name
+> the rows and claims that reached their source arrow. The existing editor hover
+> shows the same mutation vocabulary; no new editor feature is required.
 > `SampledEquivalenceTests` pins the mechanism and historical migration set.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
@@ -57,29 +66,12 @@ the four-state verification model. This ADR records the native re-derivation.
 > artifact** sections below record the original decision; this block is the
 > current one.
 
-> **Amendment 2026-10-22 (#922 B4).** The baseline (schema 0.2) stores two
-> hashes per declaration — the Logic Hash and a **rows hash** over every spec
-> block that can judge it — and the survivors accepted for it. A declaration is
-> mutated when either hash changed, so a new row re-measures what it judges. The
-> equivalence check assumes the function's `check` preconditions as
-> antecedents, as the proof tier does (#499), so a check-bearing function is no
-> longer refused outright. The current shared-fault and sampling rule is the
-> #1285 amendment above. The checks of the functions either side calls are
-> compared rather than assumed. Its verdict decides what a survivor may become: a
-> **disproved** survivor is never acceptable, and the error names Z3's witness
-> input and the boundary row that kills the variant (the prover returns the
-> model; the language server's quick fix inserts the row); a **refused**
-> survivor may be accepted in the baseline with a non-empty reason. An
-> acceptance is pinned to both hashes, so a change to the declaration or its
-> judges voids it, and an acceptance no survivor needs any more is a stale
-> acceptance error. Accepted survivors print no per-build warning; the summary
-> line counts them. Every build asks the equivalence check again about the
-> accepted survivors of unchanged declarations (their rows hash pins their
-> judges, so only the verdict can move): one now proved is stale, and one now
-> disproved is an error naming the row, so a cold CI build notices a prover
-> that improved. The language server publishes the build's TRULIC3017
-> survivors from `.trulic/mutation-results.json` and offers the row as a quick
-> fix on that diagnostic.
+> **Rows and incremental evidence (#922, superseded schema).** The rows hash
+> covers the specification blocks that can judge a declaration. A new row
+> re-measures what it judges, even if executable logic stays unchanged.
+> The current schema and diagnostic replay rule are the #1280/#1285 amendment
+> above. The editor reads the last build's source-pinned result and offers a
+> distinguishing row as a quick fix, with a blank expected side for sampling.
 
 > **Amendment 2026-10-30 (#755).** The catalog gains five edits.
 > `ArgumentTransposition` swaps two adjacent arguments of a call whose callee
@@ -101,9 +93,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > stay out: a literal edit is killed by almost any row and says little, and
 > `*` to `/` changes an `Integer` expression's type. The baseline (schema 0.3)
 > names the catalog version that measured it. Another catalog mutates every
-> declaration, and an acceptance whose two hashes still match holds and keeps
-> its reason. Only `--update-baseline` writes the file, so a plain build
-> measures again, and says so, until the new catalog is recorded. A
+> declaration. Only `--update-baseline` writes the file, so a plain build
+> measures again until the new catalog is recorded. A
 > transposition declines when the body binds either name again, and when it
 > reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
 > and of `+` and `*` over numbers whose operands call nothing, and the two
@@ -111,6 +102,13 @@ the four-state verification model. This ADR records the native re-derivation.
 > depends on their order): that swap is the original, and the
 > shared-fault rule above can establish equality despite a common overflow.
 > The catalog still omits these syntactic no-ops.
+
+> **Source identity (#1280).** Logic, specified and rows hashes follow binder
+> identities in the declaration's source scope. Field labels, literal text and
+> same-named declarations outside that scope add no dependency. Proof keys,
+> incremental descriptors, mutation oracle closure and editor scheduling use
+> that owner. `HashBindingIdentityTests` protects the complete MutationPolicy
+> declaration population against an unimported `Evidence` union.
 
 ## Decision
 

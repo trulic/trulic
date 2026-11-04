@@ -17,16 +17,9 @@ namespace Trulic.Verification.Mutation;
 /// per run, eagerly, so every query is a read over immutable state — the
 /// variant loop is parallel.
 /// <para>
-/// All reachability is CONSUMED from the binder's owners, never re-derived:
-/// row expressions come from <see cref="ExpressionRootEnumerator.RootsOf"/>,
-/// referenced names from <see cref="FreeIdentifiers"/>, and the
-/// declaration-reference edges from <see cref="LogicHasher.BuildReferenceGraph"/>
-/// — the same name-reference closure the proof cache keys on. The closure is
-/// over-approximate by construction (a coincidental simple-name match adds an
-/// edge), which errs in the safe direction on both axes: entanglement
-/// disqualifies MORE rows (an honest smaller oracle, never a tautological
-/// judge) and subject-reach marks MORE rows covering (extra execution cost,
-/// never a missed judge).
+/// Reference roots and declaration edges use the same source-bound binder
+/// identities as <see cref="LogicHasher.BuildReferenceGraph"/>. A label or
+/// an unrelated declaration with the same spelling adds no oracle dependency.
 /// </para>
 /// </summary>
 internal sealed class MutationOracleIndex
@@ -68,7 +61,7 @@ internal sealed class MutationOracleIndex
             // independence positively determined — record the decline (null)
             // so the runner disqualifies it rather than letting it judge.
             _rowClosure[key] = assertions.TryGetValue(key, out var indexed)
-                ? ClosureOf(TokensOf(indexed.Assertion))
+                ? ClosureOf(LogicHasher.BoundReferences(indexed.Assertion, indexed.Analysis))
                 : null;
             if (indexed is not null) _rowKinds[key] = indexed.SubjectKind;
         }
@@ -250,14 +243,12 @@ internal sealed class MutationOracleIndex
 
     private HashSet<string> ClosureOf(HashSet<string> tokens)
     {
-        // Seed with every declaration whose simple name a token references,
-        // then close over the reference edges. Simple-name matching is the
-        // same over-approximation the reference graph itself uses.
+        // Seeds are binder-resolved declaration identities.
         var closure = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
         foreach (var qualified in _refs.Keys)
         {
-            if (tokens.Contains(SimpleName(qualified)) && closure.Add(qualified))
+            if (tokens.Contains(qualified) && closure.Add(qualified))
                 pending.Push(qualified);
         }
         while (pending.Count > 0)
@@ -271,61 +262,38 @@ internal sealed class MutationOracleIndex
         return closure;
     }
 
-    private static string SimpleName(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx >= 0 ? qualified.Substring(idx + 1) : qualified;
-    }
-
-    /// <summary>
-    /// The name tokens of a row's input construction and expected side. The
-    /// roots come from the binder's owner
-    /// (<see cref="ExpressionRootEnumerator.RootsOf"/>); the tokens from the
-    /// same reflective walk the reference graph's edges use
-    /// (<see cref="LogicHasher.CollectNameTokens"/>), so a construction type
-    /// name (<c>Wallet { … }</c>) or a member-path segment counts exactly as
-    /// it does in the graph — <see cref="FreeIdentifiers"/>'s head-only walk
-    /// would miss the construction form and let a mirroring row judge.
-    /// </summary>
-    private static HashSet<string> TokensOf(VerifyAssertion assertion)
-    {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var root in ExpressionRootEnumerator.RootsOf(assertion))
-            LogicHasher.CollectNameTokens(root.Node, tokens);
-        return tokens;
-    }
-
     /// <summary>
     /// Locate every verify assertion by the (target FQN, line, column) key
     /// the manifest stamps on its entry — the same positions
     /// <c>ManifestEmitter</c> emits rows for: function blocks, shape/entity
     /// transition blocks and union transition blocks.
     /// </summary>
-    private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind);
+    private sealed record IndexedAssertion(VerifyAssertion Assertion, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis);
 
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
     {
         var index = new Dictionary<RowKey, IndexedAssertion>();
         foreach (var module in modules)
         {
+            var analysis = LogicHasher.ReferenceAnalysis(module, modules);
             foreach (var decl in module.Declarations)
             {
                 switch (decl)
                 {
                     case FunctionDecl fn:
-                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function);
+                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function, analysis);
                         break;
                     case TypeAliasDecl alias:
-                        Add(index, CheckOwners.CheckTarget(module.Name, alias.Name), alias.VerifyBlocks, MutationSubjectKind.TypeAlias);
+                        Add(index, CheckOwners.CheckTarget(module.Name, alias.Name), alias.VerifyBlocks, MutationSubjectKind.TypeAlias, analysis);
                         break;
                     case ShapeDecl shape when shape.Transitions is not null:
-                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape);
+                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape, analysis);
                         break;
                     case EntityDecl entity when entity.Transitions is not null:
-                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks, MutationSubjectKind.Entity);
+                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks, MutationSubjectKind.Entity, analysis);
                         break;
                     case UnionDecl union when union.Transitions is not null:
-                        Add(index, $"{module.Name}.{union.Name}", union.Transitions.VerifyBlocks, MutationSubjectKind.Union);
+                        Add(index, $"{module.Name}.{union.Name}", union.Transitions.VerifyBlocks, MutationSubjectKind.Union, analysis);
                         break;
                 }
             }
@@ -335,11 +303,11 @@ internal sealed class MutationOracleIndex
 
     private static void Add(
         Dictionary<RowKey, IndexedAssertion> index, string target, IReadOnlyList<VerifyBlock> blocks,
-        MutationSubjectKind subjectKind)
+        MutationSubjectKind subjectKind, ModuleAnalysis analysis)
     {
         foreach (var block in blocks)
             foreach (var assertion in block.Assertions)
                 index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] =
-                    new IndexedAssertion(assertion, subjectKind);
+                    new IndexedAssertion(assertion, subjectKind, analysis);
     }
 }

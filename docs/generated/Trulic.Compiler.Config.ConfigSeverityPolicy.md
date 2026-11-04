@@ -52,6 +52,10 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_
@@ -67,6 +71,10 @@ How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Severity rendering** _[verified]_
@@ -78,6 +86,10 @@ maps to the weakest severity to keep the function total.
 ### `pure ApplyOverride(o: ConfigSeverity): OverrideEffect`
 
 What applying a configured override does to a diagnostic.
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -115,6 +127,10 @@ TRULIC3012 (an extern's implementation file is missing) and TRULIC3004
 (a rejection outside the declared set, which emits C# that does not
 compile).
 
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+
+**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Override bands** _[verified]_
@@ -149,7 +165,15 @@ compile).
   - `(3, "TRULIC3018")` == true
   - `(9, "TRULIC9001")` == true
 
+## Module evidence
+
+**Evidence:** 24 outcomes · 24 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 24
+
+**Mutation:** 21 variants · 21 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 24 outcomes · 24 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 24; mutation: 21 variants · 21 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

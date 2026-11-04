@@ -14,7 +14,7 @@ public sealed record HtmlDocPage(string Id, string Title, string Markdown, strin
 /// <summary>
 /// Writes <c>docs/generated/index.html</c> (#922, #165): every Markdown page on
 /// one self-contained page, with a sidebar, a filter box, and the
-/// whole-system trust report, accepted mutation debt, extern justifications
+/// whole-system trust report, sampled mutation equivalences, extern justifications
 /// and obligation map. The page works offline: its styles and its one script
 /// block are inline, and the script block — the filter and the pinned Mermaid
 /// that draws the state diagrams — is the same bytes for every system, so a
@@ -37,7 +37,7 @@ public static class DocumentationHtmlEmitter
         IReadOnlyList<HtmlDocPage> pages,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
         string mermaidScript,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
@@ -112,8 +112,8 @@ public static class DocumentationHtmlEmitter
             Line("</section>");
         }
 
-        WriteTrustReport(Line, modules, trust);
-        WriteAcceptedDebt(Line, modules, trust);
+        WriteTrustReport(Line, modules, trust, evidence);
+        WriteSampledEquivalences(Line, modules, trust);
         WriteExternJustifications(Line, modules);
         WriteObligationMap(Line, modules, obligations);
 
@@ -132,7 +132,7 @@ public static class DocumentationHtmlEmitter
     private static readonly (string Id, string Title)[] AggregateSections =
     [
         ("trust-report", "Trust report"),
-        ("accepted-debt", "Accepted mutation debt"),
+        ("sampled-equivalences", "Sampled mutation equivalences"),
         ("extern-justifications", "Extern justifications"),
         ("obligation-map", "Obligation map"),
     ];
@@ -244,11 +244,20 @@ public static class DocumentationHtmlEmitter
         $"<a href=\"#{MarkdownHtml.Attribute("d-" + module + "." + declaration)}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
 
     private static void WriteTrustReport(
-        Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, IReadOnlyList<TrustEntry>> trust)
+        Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, IReadOnlyList<TrustEntry>> trust, DocEvidenceReport? evidence)
     {
         line("<section id=\"trust-report\" class=\"page\">");
         line("<h1>Trust report</h1>");
-        line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the accepted mutation survivors.</p>");
+        line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>");
+        if (evidence is not null)
+        {
+            line("<table><thead><tr><th>Module</th><th>Coverage and CC</th><th>Mutation</th></tr></thead><tbody>");
+            foreach (var entry in evidence.Modules)
+                Totals(entry.Key, entry.Value);
+            Totals("Total", evidence.Total());
+            line("</tbody></table>");
+        }
+        void Totals(string name, DocOwnerEvidence measured) => line($"<tr><td>{MarkdownHtml.Text(name)}</td><td>{MarkdownHtml.Text(measured.CoverageSummary)}</td><td>{MarkdownHtml.Text(measured.Mutation?.Summary ?? "not measured")}</td></tr>");
         var rows = modules.SelectMany(m => trust[m.Name].Select(e => (Module: m.Name, Entry: e))).ToList();
         if (rows.Count == 0)
         {
@@ -270,16 +279,16 @@ public static class DocumentationHtmlEmitter
         line("</section>");
     }
 
-    private static void WriteAcceptedDebt(
+    private static void WriteSampledEquivalences(
         Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, IReadOnlyList<TrustEntry>> trust)
     {
-        line("<section id=\"accepted-debt\" class=\"page\">");
-        line("<h1>Accepted mutation debt</h1>");
-        line("<p>The mutation survivors <code>mutation-baseline.json</code> accepts, each with the reason it may stand. A change to the declaration or to the rows that judge it voids the acceptance.</p>");
-        var rows = modules.SelectMany(m => trust[m.Name].Where(e => e.Kind == TrustKind.AcceptedSurvivor).Select(e => (Module: m.Name, Entry: e))).ToList();
+        line("<section id=\"sampled-equivalences\" class=\"page\">");
+        line("<h1>Sampled mutation equivalences</h1>");
+        line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
+        var rows = modules.SelectMany(m => trust[m.Name].Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m.Name, Entry: e))).ToList();
         if (rows.Count == 0)
         {
-            line("<p>No accepted survivors.</p>");
+            line("<p>No sampled equivalences.</p>");
         }
         else
         {

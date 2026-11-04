@@ -339,16 +339,16 @@ public class TransitionCoverageDocsTests
     public void TheJsonArtifact_CarriesOneCellPerStateAndCommand_TheCommandApplies()
     {
         Assert.Equal(
-            """[{"state":"init","command":"Open","allowed":true,"arrows":[{"to":"Draft","requiresEvidence":false}]},"""
-            + """{"state":"Draft","command":"Pay","allowed":true,"arrows":[{"to":"Paid","requiresEvidence":true,"when":"amount \u003E= 10"}],"otherwise":"PayError.Short"},"""
-            + """{"state":"Draft","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false}]},"""
+            """[{"state":"init","command":"Open","allowed":true,"arrows":[{"to":"Draft","requiresEvidence":false,"references":[]}]},"""
+            + """{"state":"Draft","command":"Pay","allowed":true,"arrows":[{"to":"Paid","requiresEvidence":true,"references":[],"when":"amount \u003E= 10"}],"otherwise":"PayError.Short"},"""
+            + """{"state":"Draft","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"references":[]}]},"""
             + """{"state":"Draft","command":"Touch","allowed":false},"""
             + """{"state":"Paid","command":"Pay","allowed":false},"""
-            + """{"state":"Paid","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false}]},"""
+            + """{"state":"Paid","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"references":[]}]},"""
             + """{"state":"Paid","command":"Touch","allowed":false},"""
             + """{"state":"Cancelled","command":"Pay","allowed":false},"""
             + """{"state":"Cancelled","command":"Cancel","allowed":false},"""
-            + """{"state":"Cancelled","command":"Touch","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"unchanged":true}]}]""",
+            + """{"state":"Cancelled","command":"Touch","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"references":[],"unchanged":true}]}]""",
             JsonSerializer.Serialize(Coverage(Lifecycle, "unions")));
     }
 
@@ -436,7 +436,7 @@ public class TransitionCoverageDocsTests
             .Single(u => u.GetProperty("name").GetString() == "St")
             .GetProperty("transitionCoverage").EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Running" && c.GetProperty("command").GetString() == "Park");
-        Assert.Equal("""[{"to":"Card","requiresEvidence":true}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
+        Assert.Equal("""[{"to":"Card","requiresEvidence":true,"references":[]}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
     }
 
     /// <summary>

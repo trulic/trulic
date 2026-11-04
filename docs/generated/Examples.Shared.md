@@ -103,7 +103,9 @@
 
 ### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 7 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ClampError`
 
@@ -124,7 +126,53 @@
 - **crossed bounds are rejected** _[verified]_
   - `(1, 1, 0)` rejects ClampError.BoundsCrossed
 
+## Outcome owner evidence
+
+### `check:Examples.Shared.Money`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+### `check:Examples.Shared.Quantity`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+### `check:Examples.Shared.Sku`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+### `check:Examples.Shared.Email`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+### `check:Examples.Shared.ZipCode`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+### `check:Examples.Shared.Rate`
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
+## Module evidence
+
+**Evidence:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
+
+**Mutation:** 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16; mutation: 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

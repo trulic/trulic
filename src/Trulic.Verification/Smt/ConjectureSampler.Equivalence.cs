@@ -104,6 +104,13 @@ public sealed partial class ConjectureSampler
     private static string RandomEquivalenceText(Random random) =>
         new(Enumerable.Range(0, random.Next(1, 13)).Select(_ => (char)random.Next('a', 'z' + 1)).ToArray());
 
+    private static string EquivalenceInputText(object? value) => value switch
+    {
+        string text => System.Text.Json.JsonSerializer.Serialize(text),
+        RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(field => field.Key + ": " + EquivalenceInputText(field.Value))) + " }",
+        _ => Show(value),
+    };
+
     private static object[] StringBoundaries(IReadOnlyList<LiteralExpr> literals)
     {
         var values = literals.Where(literal => literal.Kind == LiteralKind.String)
@@ -170,8 +177,13 @@ public sealed partial class ConjectureSampler
         var excluded = 0;
         var lost = 0;
         var required = 0;
+        var sampleInputs = new List<string>();
         EquivalenceSamplingEvidence Evidence(string? detail = null) =>
-            new(seed, count, attempted, compared, excluded, lost, required, required > 0 && attempted >= required, detail);
+            new(seed, count, attempted, compared, excluded, lost, required, required > 0 && attempted >= required, detail,
+                BoundaryInputs: sampleInputs.Take(required).ToArray(),
+                InputDigest: Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(sampleInputs)))),
+                ParameterDomains: original.Params.Select(parameter => parameter.Name + ": " + parameter.Type.Format()).ToArray());
         EquivalenceAssessment Refused(string detail) => EquivalenceAssessment.Refused("TRULIC3006", detail)
             with { Sampling = Evidence(detail) };
         try
@@ -225,6 +237,7 @@ public sealed partial class ConjectureSampler
                 var tuple = attempted < schedule.Count ? schedule[attempted]
                     : generators.Select(gen => DrawValue(gen, random, interpreter, ref budget)).ToArray();
                 attempted++;
+                sampleInputs.Add(string.Join(", ", original.Params.Select((parameter, index) => parameter.Name + " = " + EquivalenceInputText(tuple[index]))));
                 if (tuple.Any(value => value is null)) { lost++; continue; }
                 var arguments = original.Params.Select((parameter, index) => (parameter.Name, Value: tuple[index]!))
                     .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);

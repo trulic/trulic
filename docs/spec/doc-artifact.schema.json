@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.31; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.32; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.31",
-      "description": "Artifact schema version. Pinned to `0.31` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.32",
+      "description": "Artifact schema version. Pinned to `0.32` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -30,7 +30,10 @@
       "type": "array",
       "items": { "$ref": "#/$defs/tagGovernanceEntry" },
       "description": "Tag Governance view: one entry per tag name the module graph mentions (declared or applied), combining the declaration(s), every application site, and the functions a propagating tag flows through. Tags that are applied but never declared still appear with an empty `declaredIn` so drift is visible."
-    }
+    },
+                  "evidence": {
+                    "$ref": "#/$defs/ownerEvidence"
+                  }
   },
   "$defs": {
     "module": {
@@ -50,7 +53,10 @@
               "kind": { "enum": ["function", "check", "transition", "facts"] },
               "cc": { "type": "integer", "minimum": 1 },
               "lines": { "type": "integer", "minimum": 0 },
-              "outcomes": { "type": "integer", "minimum": 0 }
+              "outcomes": { "type": "integer", "minimum": 0 },
+                            "evidence": {
+                              "$ref": "#/$defs/ownerEvidence"
+                            }
             }
           }
         },
@@ -88,25 +94,14 @@
         "trust": {
           "type": "array",
           "items": { "$ref": "#/$defs/trustEntry" },
-          "description": "What the module's claims rest on (#1047), ordered by kind (externReached, refused, sampled, contextualDefault, acceptedSurvivor), then declaration, then subject. Always present; an empty array is the statement that nothing is trusted."
-        }
-      }
-    },
-    "trustEntry": {
-      "type": "object",
-      "required": ["kind", "declaration", "subject"],
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "type": "string",
-          "enum": ["externReached", "refused", "sampled", "contextualDefault", "acceptedSurvivor"],
-          "description": "externReached: a function whose call graph reaches an `extern`. refused: a forall claim Z3 and the sampler both refused. sampled: a forall claim Z3 refused and the sampler held. contextualDefault: a verify block of a contextual function whose rows observe a canonical capability default. acceptedSurvivor: a mutation survivor accepted in mutation-baseline.json (#776)."
+          "description": "What the module's claims rest on (#1047), ordered by kind (externReached, refused, sampled, contextualDefault, sampledEquivalence), then declaration, then subject. Always present; an empty array is the statement that nothing is trusted."
         },
-        "declaration": { "type": "string", "description": "The declaration in this module the entry is about." },
-        "subject": { "type": "string", "description": "What it rests on: the extern's fully-qualified name, the claim or verify block's name, or the accepted edit (`<op> <edit> #<occurrence>`)." },
-        "reason": { "type": "string", "description": "Why it is trusted: the extern's `because` text, the refusal, the sampled case count and Z3's refusal, the defaulted capabilities, or the acceptance's reason. Absent when nothing states one (an extern without `because`)." }
+                      "evidence": {
+                        "$ref": "#/$defs/ownerEvidence"
+                      }
       }
     },
+    "trustEntry": {"type": "object", "required": ["kind", "declaration", "subject"], "additionalProperties": false, "properties": {"kind": {"type": "string", "enum": ["externReached", "refused", "sampled", "contextualDefault", "sampledEquivalence"], "description": "The source or measured evidence on which a green build rests. Sampled equivalence is evidence, not proof."}, "declaration": {"type": "string", "description": "The declaration in this module the entry is about."}, "subject": {"type": "string", "description": "The extern, claim, verify block or sampled mutation edit."}, "reason": {"type": "string", "description": "The trust basis, including sample counts, seed, boundary inputs and input digest for sampled equivalence."}, "mutation": {"$ref": "#/$defs/mutationVariant"}}},
     "tag": {
       "type": "object",
       "required": ["name", "propagates"],
@@ -401,14 +396,20 @@
             "description": "The state's chain, top down, without an arrow an earlier unguarded arrow already takes. Present when `allowed`.",
             "items": {
               "type": "object",
-              "required": ["to"],
+              "required": ["to", "requiresEvidence", "references"],
               "additionalProperties": false,
               "properties": {
                 "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
                 "requiresEvidence": { "type": "boolean", "description": "False for a plain arrow, which remains counted but owes no row." },
                 "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
                 "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." },
-                "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." }
+                "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." },
+                              "references": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/evidenceReference"
+                                }
+                              }
               }
             }
           },
@@ -946,6 +947,465 @@
         "owner": { "type": "string", "description": "Shape/entity/union/error/function name the target lives on." },
         "field": { "type": "string", "description": "Field name (when `target` is `field`), `Variant.Field` (when `target` is `variantField`), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape`, `entity`, or `return`." }
       }
-    }
+    },
+             "evidenceReference": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "target",
+                 "entry",
+                 "kind"
+               ],
+               "properties": {
+                 "target": {
+                   "type": "string"
+                 },
+                 "entry": {
+                   "type": "string"
+                 },
+                 "kind": {
+                   "enum": [
+                     "row",
+                     "proof",
+                     "sampled"
+                   ]
+                 }
+               }
+             },
+             "outcomeEvidence": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "line",
+                 "column",
+                 "kind",
+                 "ordinal",
+                 "evidence",
+                 "requiresEvidence",
+                 "references"
+               ],
+               "properties": {
+                 "line": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "column": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "kind": {
+                   "type": "string"
+                 },
+                 "ordinal": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "evidence": {
+                   "enum": [
+                     "ByExample",
+                     "ByProofOnly",
+                     "SampledOnly",
+                     "UnverifiedOnly",
+                     "Dead",
+                     "None"
+                   ]
+                 },
+                 "requiresEvidence": {
+                   "type": "boolean"
+                 },
+                 "references": {
+                   "type": "array",
+                   "items": {
+                     "$ref": "#/$defs/evidenceReference"
+                   }
+                 }
+               }
+             },
+             "coverageCounts": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "byExample",
+                 "byProofOnly",
+                 "sampledOnly",
+                 "unverifiedOnly",
+                 "dead",
+                 "none"
+               ],
+               "properties": {
+                 "byExample": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "byProofOnly": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "sampledOnly": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "unverifiedOnly": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "dead": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "none": {
+                   "type": "integer",
+                   "minimum": 0
+                 }
+               }
+             },
+             "mutationCounts": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "variants",
+                 "byRow",
+                 "byDefect",
+                 "byAnalysis",
+                 "byProof",
+                 "equivalentZ3",
+                 "equivalentSampled",
+                 "survivors",
+                 "noIndependentOracle",
+                 "unassessed"
+               ],
+               "properties": {
+                 "variants": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "byRow": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "byDefect": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "byAnalysis": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "byProof": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "equivalentZ3": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "equivalentSampled": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "survivors": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "noIndependentOracle": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "unassessed": {
+                   "type": "integer",
+                   "minimum": 0
+                 }
+               }
+             },
+             "samplingEvidence": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "seed",
+                 "requested",
+                 "attempted",
+                 "compared",
+                 "excluded",
+                 "lost",
+                 "requiredBoundaryCases",
+                 "boundariesComplete",
+                 "boundaryInputs",
+                 "inputDigest",
+                 "parameterDomains",
+                 "limitation",
+                 "proverDiagnosticCode",
+                 "proverCause"
+               ],
+               "properties": {
+                 "seed": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "requested": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "attempted": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "compared": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "excluded": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "lost": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "requiredBoundaryCases": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "boundariesComplete": {
+                   "type": "boolean"
+                 },
+                 "boundaryInputs": {
+                   "type": "array",
+                   "items": {
+                     "type": "string"
+                   }
+                 },
+                 "inputDigest": {
+                   "type": "string",
+                   "pattern": "^[0-9a-f]{64}$"
+                 },
+                 "parameterDomains": {
+                   "type": "array",
+                   "items": {
+                     "type": "string"
+                   }
+                 },
+                 "limitation": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "proverDiagnosticCode": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "proverCause": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 }
+               }
+             },
+             "mutationVariant": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "subject",
+                 "owners",
+                 "op",
+                 "edit",
+                 "occurrence",
+                 "verdict",
+                 "equivalence",
+                 "diagnosticCode",
+                 "cause",
+                 "witness",
+                 "row",
+                 "sampling",
+                 "oracleRows",
+                 "disqualifiedRows",
+                 "executedRows",
+                 "siteReached",
+                 "inDenominator",
+        "rowNote"
+               ],
+               "properties": {
+                 "subject": {
+                   "type": "string"
+                 },
+                 "owners": {
+                   "type": "array",
+                   "items": {
+                     "type": "string"
+                   }
+                 },
+                 "op": {
+                   "type": "string"
+                 },
+                 "edit": {
+                   "type": "string"
+                 },
+                 "occurrence": {
+                   "type": "integer",
+                   "minimum": 1
+                 },
+                 "verdict": {
+                   "enum": [
+                     "DistinguishedByRowFailure",
+                     "DistinguishedByDefect",
+                     "DistinguishedByAnalysis",
+                     "DistinguishedByProof",
+                     "Indistinguishable",
+                     "NoIndependentOracle",
+                     "Unassessed",
+                     "EquivalentProved",
+                     "EquivalentBySampling"
+                   ]
+                 },
+                 "equivalence": {
+                   "anyOf": [
+                     {
+                       "enum": [
+                         "Proved",
+                         "EquivalentBySampling",
+                         "Disproved",
+                         "Refused"
+                       ]
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "diagnosticCode": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "cause": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "witness": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "row": {
+                   "anyOf": [
+                     {
+                       "type": "string"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "sampling": {
+                   "anyOf": [
+                     {
+                       "$ref": "#/$defs/samplingEvidence"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "oracleRows": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "disqualifiedRows": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "executedRows": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "siteReached": {
+                   "type": "boolean"
+                 },
+                 "inDenominator": {
+                   "type": "boolean"
+                 },
+        "rowNote": { "type": ["string", "null"] }
+               }
+             },
+             "ownerEvidence": {
+               "type": "object",
+               "additionalProperties": false,
+               "required": [
+                 "cc",
+                 "coverage",
+                 "mutation",
+                 "outcomes",
+                 "variants"
+               ],
+               "properties": {
+                 "cc": {
+                   "type": "integer",
+                   "minimum": 0
+                 },
+                 "coverage": {
+                   "$ref": "#/$defs/coverageCounts"
+                 },
+                 "mutation": {
+                   "anyOf": [
+                     {
+                       "$ref": "#/$defs/mutationCounts"
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 },
+                 "outcomes": {
+                   "type": "array",
+                   "items": {
+                     "$ref": "#/$defs/outcomeEvidence"
+                   }
+                 },
+                 "variants": {
+                   "anyOf": [
+                     {
+                       "type": "array",
+                       "items": {
+                         "$ref": "#/$defs/mutationVariant"
+                       }
+                     },
+                     {
+                       "type": "null"
+                     }
+                   ]
+                 }
+               }
+             }
   }
 }

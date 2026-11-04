@@ -585,23 +585,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 .Select(f => CheckOwners.Target(m, f)))
             .ToHashSet(StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
-        // A transitions block's rows run the functions its guards and
-        // updates call (Codex r4441000755). The call graph has no node for
-        // it, so it starts from every function its block names, as the
-        // Logic Hash reads names: over-approximate, so a helper waits for
-        // a row that may not run it, and never goes unjudged by one that does.
+        // Transition rows also reach functions referenced by guards and updates.
         var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
-        var bySimpleName = bodied.ToLookup(f => f[(f.LastIndexOf('.') + 1)..], StringComparer.Ordinal);
         foreach (var module in closure)
         {
+            var analysis = LogicHasher.ReferenceAnalysis(module, closure);
             foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
             {
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                Trulic.Compiler.Analysis.LogicHasher.CollectNameTokens(block, tokens);
+                var references = LogicHasher.BoundReferences(block, analysis);
                 // A function of the same name is one entry with the block
                 // (review B8): its rows' target is theirs too.
                 var key = $"{module.Name}.{name}";
-                IEnumerable<string> names = [.. tokens.SelectMany(t => bySimpleName[t])];
+                IEnumerable<string> names = [.. references.Where(bodied.Contains)];
                 starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
             }
         }

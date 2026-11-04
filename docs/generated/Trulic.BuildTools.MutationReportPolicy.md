@@ -6,6 +6,10 @@
 
 Whether a status contributes to the detected count.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Detection vocabulary** _[verified]_
@@ -20,6 +24,10 @@ Whether a status contributes to the detected count.
 ### `pure Scored(status: String): Boolean`
 
 Whether a status contributes to the score denominator.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -36,6 +44,10 @@ Whether a status contributes to the score denominator.
 
 The matrix result must positively establish success.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Matrix vocabulary** _[verified]_
@@ -49,6 +61,10 @@ The matrix result must positively establish success.
 
 The floor applies only after all completeness faults have been collected.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Floor precedence** _[verified]_
@@ -61,6 +77,10 @@ The floor applies only after all completeness faults have been collected.
 
 Only an aggregate without faults may rewrite the publication surface.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Publication permission** _[verified]_
@@ -69,6 +89,10 @@ Only an aggregate without faults may rewrite the publication surface.
   - `4` == false
 
 ### `pure Complete(status: String): Boolean`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -84,6 +108,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String`
 
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Report precedence** _[verified]_
@@ -95,6 +123,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure ReportComplete(known: Boolean, scored: Integer): Boolean`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Shared completeness** _[verified]_
@@ -103,6 +135,10 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, 0)` == false
 
 ### `pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 5 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -113,6 +149,10 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, 1, 2)` == false
 
 ### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 6 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -126,6 +166,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure HasScore(scored: Integer): Boolean`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Score population** _[verified]_
@@ -134,6 +178,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure MarkersComplete(absent: Integer): Boolean`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Marker population** _[verified]_
@@ -141,6 +189,10 @@ Only an aggregate without faults may rewrite the publication surface.
   - `1` == false
 
 ### `pure Badge(score: Decimal): String`
+
+**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -153,6 +205,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Marker overlap** _[verified]_
@@ -164,6 +220,10 @@ Only an aggregate without faults may rewrite the publication surface.
 
 ### `pure TargetMet(score: Decimal, target: Decimal): Boolean`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Shard target** _[verified]_
@@ -171,7 +231,15 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(90.0, 90.0)` == true
   - `(91.0, 90.0)` == true
 
+## Module evidence
+
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22
+
+**Mutation:** 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22; mutation: 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

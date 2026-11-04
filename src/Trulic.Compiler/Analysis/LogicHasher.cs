@@ -26,7 +26,7 @@ namespace Trulic.Compiler.Analysis;
 /// analyzer package cannot ship <c>System.IO.Hashing</c>.
 /// </para>
 /// </summary>
-public static class LogicHasher
+public static partial class LogicHasher
 {
     // ---------------------------------------------------------------------
     // xxHash64 (seed 0) — hand-rolled so the primitive carries no package
@@ -205,7 +205,7 @@ public static class LogicHasher
     // transitive fold already carries. `VerifyAssertion.StartsFromState`
     // says how to read a row's second input, which the hash already reads
     // (#744); hashing it would move every specified hash, and with them
-    // every accepted survivor in a mutation baseline.
+    // every recorded result in a mutation baseline.
     /// <summary>The name of the flag a function's visibility replaced
     /// (#1247), which its hash still spells.</summary>
     private const string LegacyIsPublicName = "IsPublic";
@@ -300,10 +300,9 @@ public static class LogicHasher
     /// see <see cref="SkippedPropertyNames"/>), so a helper referenced only
     /// from such a block is invisible to it. Editing that helper must still
     /// move the block's cache key / dirty-detection hash, or a stale result is
-    /// replayed. Reference detection reuses the same <see cref="CollectNameTokens"/>
-    /// surface as <see cref="ComputeTargetHashes"/>, so a block's dependency
-    /// set is resolved identically to the transitive walk — over-approximating
-    /// (a coincidental name match folds an extra declaration), never missing.
+    /// replayed. References use the binder identities in the source scope
+    /// retained by <see cref="ComputeTargetHashes"/>. Field labels and unrelated
+    /// declarations of the same simple name add no dependency.
     /// </para>
     /// </summary>
     public static ulong FoldReferencedDependencies(
@@ -315,38 +314,10 @@ public static class LogicHasher
         if (block is null) throw new ArgumentNullException(nameof(block));
         if (targetHashes is null) return seed;
 
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
-        CollectNameTokens(block, tokens);
-        return FoldTokens(seed, tokens, self, targetHashes);
-    }
+        if (targetHashes is SourceHashes source)
+            return FoldBoundReferences(seed, block, self, source);
 
-    private static ulong FoldTokens(
-        ulong seed,
-        HashSet<string> tokens,
-        string self,
-        IReadOnlyDictionary<string, ulong> targetHashes)
-    {
-        var matches = new List<KeyValuePair<string, ulong>>();
-        foreach (var kv in targetHashes)
-        {
-            if (!string.Equals(kv.Key, self, StringComparison.Ordinal)
-                && tokens.Contains(SimpleName(kv.Key)))
-            {
-                matches.Add(kv);
-            }
-        }
-        matches.Sort((a, b) => string.Compare(a.Key, b.Key, StringComparison.Ordinal));
-        foreach (var dependency in matches)
-        {
-            seed = Combine(seed, dependency.Value);
-        }
-        return seed;
-    }
-
-    private static string SimpleName(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx >= 0 ? qualified.Substring(idx + 1) : qualified;
+        throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
     }
 
     private static void Normalize(object? value, StringBuilder sb) => Normalize(value, sb, PropertiesOf);
@@ -466,17 +437,9 @@ public static class LogicHasher
     /// <paramref name="modules"/>, keyed by module-qualified name
     /// (<c>"Module.Function"</c>, <c>"Module.Shape"</c>, …).
     /// <para>
-    /// Each hash is transitive over a <em>name-reference closure</em>: it
-    /// folds the declaration's own normalized logic with the own logic of
-    /// every other declaration — function <em>or type</em> — whose name
-    /// appears as a token anywhere in it, transitively. This captures both
-    /// call dependencies (a proof re-discharges when a callee changes) and
-    /// type dependencies (a proof over <c>Order</c> re-discharges when
-    /// <c>Order</c>'s checks change). The closure is over-approximated: a
-    /// coincidental name match folds an extra declaration, which only
-    /// over-invalidates — it never misses a real dependency, since Trulic
-    /// references everything by name. Recursion is banned, so the reference
-    /// graph is walked with a visited set and always terminates.
+    /// Each hash folds its normalized logic with the transitive declaration
+    /// and type identities the shared binder resolves in its source scope.
+    /// A same-named declaration outside that scope adds no edge.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
@@ -485,8 +448,9 @@ public static class LogicHasher
         // The null guard lives in BuildReferenceGraph, which every path here
         // goes through — duplicating it would be dead code, indistinguishable
         // from its own removal.
-        var (ownHash, refs) = BuildReferenceGraph(modules);
-        return TransitiveHashes(ownHash, refs);
+        var rewritten = RewriteForHashing(modules);
+        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
+        return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
     }
 
     /// <summary>
@@ -500,8 +464,9 @@ public static class LogicHasher
     public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
         IReadOnlyList<ModuleDecl> modules)
     {
-        var (ownHash, refs) = BuildReferenceGraph(modules, SpecifiedPropertiesOf);
-        return TransitiveHashes(ownHash, refs);
+        var rewritten = RewriteForHashing(modules);
+        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, SpecifiedPropertiesOf);
+        return new SourceHashes(TransitiveHashes(ownHash, refs), rewritten);
     }
 
     /// <summary>
@@ -526,6 +491,7 @@ public static class LogicHasher
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in rewritten)
         {
+            var analysis = ModuleAnalysis.Build(module, rewritten);
             foreach (var decl in module.Declarations)
             {
                 var name = DeclName(decl);
@@ -539,9 +505,9 @@ public static class LogicHasher
                 foreach (var block in blocks)
                 {
                     h = Combine(h, NodeHash(block));
-                    CollectNameTokens(block, tokens);
+                    CollectBoundReferences(block, analysis, tokens, SpecifiedPropertiesOf);
                 }
-                specification[qualified] = FoldTokens(h, tokens, qualified, targetHashes);
+                specification[qualified] = FoldQualified(h, tokens, qualified, targetHashes);
             }
         }
 
@@ -621,7 +587,8 @@ public static class LogicHasher
         var rewritten = RewriteForHashing(modules);
         var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
         var (specifiedOwnHash, specifiedRefs) = BuildRewrittenReferenceGraph(rewritten, SpecifiedPropertiesOf);
-        return (TransitiveHashes(ownHash, refs), TransitiveHashes(specifiedOwnHash, specifiedRefs));
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), rewritten),
+            new SourceHashes(TransitiveHashes(specifiedOwnHash, specifiedRefs), rewritten));
     }
 
     /// <summary>
@@ -643,46 +610,25 @@ public static class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
-        // Lower UFCS before walking, MODULE-LOCALLY: this is the one rewrite
-        // caller that is not given the module set (#622). The hash is a cache key
-        // for forall claims, the mutation ratchet and the emitted
-        // manifest, so widening the rewrite moves every recorded key.
-        //
-        // One route is covered. An edit to a directly imported declaration the
-        // consumer NAMES still invalidates it, because the transitive fold folds
-        // that declaration's own hash in
-        // (RewriteInputAgreementTests.ImportedUnionEdit_InvalidatesTheConsumersTargetHash).
-        //
-        // A route that was OPEN is closed (#744): a transition in a module the
-        // consumer does not import no longer adds a member to the consumer's
-        // error, because a block's refusal lives in its own channel. Measured by
-        // RewriteInputAgreementTests.AnUnimportedTransition_LeavesTheWideLoweredTreeUnmoved.
-        // Do not read the narrowing here as a completeness claim.
+        // Normalization and binding use the same visible source scope.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         return modules
-            .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))
+            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules, calleeEmits: logicCalleeEmits))
             .ToList();
     }
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
         BuildRewrittenReferenceGraph(IReadOnlyList<ModuleDecl> rewritten, Func<Type, PropertyInfo[]> propertiesOf)
     {
-        // Own (non-transitive) content hash per top-level declaration, plus an
-        // index from simple name to the qualified declarations that bear it.
+        // Content and bound dependencies share the same rewritten source scope.
         var ownHash = new Dictionary<string, ulong>(StringComparer.Ordinal);
         var collidingOwnHashes = new Dictionary<string, List<ulong>>(StringComparer.Ordinal);
-        var bySimpleName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var decls = new List<(string Qualified, AstNode Node)>();
+        var decls = new List<(string Qualified, AstNode Node, ModuleAnalysis Analysis)>();
 
         foreach (var module in rewritten)
         {
-            // Fold the module's import set into every declaration's own hash.
-            // The reference closure is built from simple-name tokens, so it
-            // can't see a change to *which* declaration a name resolves to —
-            // flipping `import P` to `import E` (where both expose a `Call`)
-            // leaves every body token unchanged and would otherwise hit a
-            // stale cache entry (#392). Binding the imports into the hash makes
-            // a resolution change invalidate the affected module's claims.
+            var analysis = ModuleAnalysis.Build(module, rewritten);
+            // Imports are source inputs even when their present bindings agree.
             var importFingerprint = ImportFingerprint(module);
             foreach (var decl in module.Declarations)
             {
@@ -702,13 +648,7 @@ public static class LogicHasher
                     collidingOwnHashes[qualified] = ownHashes;
                 }
                 ownHashes.Add(h);
-                if (!bySimpleName.TryGetValue(name, out var list))
-                {
-                    list = new List<string>();
-                    bySimpleName[name] = list;
-                }
-                list.Add(qualified);
-                decls.Add((qualified, decl));
+                decls.Add((qualified, decl, analysis));
             }
         }
 
@@ -722,44 +662,29 @@ public static class LogicHasher
             ownHash[qualified] = folded;
         }
 
-        // Reference edges: a declaration depends on every other declaration
-        // whose simple name appears as a token anywhere in its logic.
+        // Only identities the binder resolves may enter the dependency graph.
         var refs = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var (qualified, node) in decls)
+        foreach (var (qualified, node, analysis) in decls)
         {
             var edges = new HashSet<string>(StringComparer.Ordinal);
             var tokens = new HashSet<string>(StringComparer.Ordinal);
             var hasQualifiedCollision = collidingOwnHashes[qualified].Count > 1;
-            CollectNameTokens(node, tokens, propertiesOf);
-            foreach (var token in tokens)
-                if (bySimpleName.TryGetValue(token, out var targets))
-                    foreach (var t in targets)
-                        if (!string.Equals(t, qualified, StringComparison.Ordinal))
-                            edges.Add(t);
+            CollectBoundReferences(node, analysis, tokens, propertiesOf);
+            foreach (var target in tokens)
+                if (ownHash.ContainsKey(target) && !string.Equals(target, qualified, StringComparison.Ordinal))
+                    edges.Add(target);
             if (hasQualifiedCollision)
             {
                 // A shared string key normally suppresses self-edges. Retain
                 // one only when nested source mentions the shared name; omit
                 // the declaration's own Name so a collision alone adds none.
-                var nestedTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectDeclarationReferenceTokens(node, nestedTokens, propertiesOf);
-                if (nestedTokens.Contains(SimpleName(qualified))) edges.Add(qualified);
+                if (tokens.Contains(qualified)) edges.Add(qualified);
             }
             if (refs.TryGetValue(qualified, out var existing)) existing.UnionWith(edges);
             else refs[qualified] = edges;
         }
 
         return (ownHash, refs);
-    }
-
-    private static void CollectDeclarationReferenceTokens(
-        AstNode declaration, HashSet<string> tokens, Func<Type, PropertyInfo[]> propertiesOf)
-    {
-        foreach (var property in propertiesOf(declaration.GetType()))
-        {
-            if (string.Equals(property.Name, "Name", StringComparison.Ordinal)) continue;
-            CollectNameTokens(property.GetValue(declaration), tokens, propertiesOf);
-        }
     }
 
     /// <summary>
@@ -999,38 +924,5 @@ public static class LogicHasher
         TypeAliasDecl a => a.Name,
         _ => null,
     };
-
-    /// <summary>
-    /// Every string token a node carries, reflectively — identifiers, member
-    /// path segments, construction type names, literals. This is the walk the
-    /// reference graph's edges are built from; exposed internal so a consumer
-    /// resolving names against those edges (the mutation oracle's row-closure
-    /// filter) collects tokens with identical, over-approximate semantics.
-    /// </summary>
-    internal static void CollectNameTokens(object? value, HashSet<string> tokens) =>
-        CollectNameTokens(value, tokens, PropertiesOf);
-
-    private static void CollectNameTokens(object? value, HashSet<string> tokens, Func<Type, PropertyInfo[]> propertiesOf)
-    {
-        switch (value)
-        {
-            case null:
-                break;
-            case string s:
-                tokens.Add(s);
-                break;
-            case AstNode node:
-                foreach (var prop in propertiesOf(node.GetType()))
-                    CollectNameTokens(prop.GetValue(node), tokens, propertiesOf);
-                break;
-            case IEnumerable seq:
-                foreach (var item in seq)
-                    CollectNameTokens(item, tokens, propertiesOf);
-                break;
-            default:
-                // Scalars (int / bool / enum) cannot name a declaration.
-                break;
-        }
-    }
 
 }

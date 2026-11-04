@@ -55,10 +55,10 @@ not list.
 
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
 | --- | --- | --- | --- | --- |
-| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) | not allowed | not allowed | not allowed |
-| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` (plain arrow; no row owed) | not allowed |
+| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case1`] | not allowed | not allowed | not allowed |
+| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case2`] | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3` [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case1`, row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case2`, proof `Examples.Core.DeletionStatus.Fail.forall_DeletionStatus_a_permanent_failure_needs_a_person`]; → `Failed` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case3`] | not allowed |
 | `Deleted` | not allowed | not allowed | not allowed | not allowed |
-| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3`; otherwise rejects `DeletionError.GaveUp` |
+| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3` [row `Examples.Core.DeletionStatus.DeletionStatus_retries_Case1`, proof `Examples.Core.DeletionStatus.Retry.forall_DeletionStatus_a_retry_returns_to_review`]; otherwise rejects `DeletionError.GaveUp` |
 | `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed |
 
 **State transitions:**
@@ -261,9 +261,9 @@ Audit: Audit.Initial
 
 | State | `Confirm` | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- | --- |
-| `Draft` | → `Confirmed` (plain arrow; no row owed) | not allowed | not allowed | → `Cancelled` |
-| `Confirmed` | not allowed | → `Paid` | not allowed | → `Cancelled` |
-| `Paid` | not allowed | not allowed | → `Shipped` | → `Cancelled` |
+| `Draft` | → `Confirmed` (plain arrow; no row owed) [row `Examples.Core.Order.Order_lifecycle_transitions_Case1`] | not allowed | not allowed | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
+| `Confirmed` | not allowed | → `Paid` [row `Examples.Core.Order.Order_lifecycle_transitions_Case2`, row `Examples.Core.Order.Order_lifecycle_transitions_Case3`] | not allowed | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
+| `Paid` | not allowed | not allowed | → `Shipped` [row `Examples.Core.Order.Order_lifecycle_transitions_Case4`] | → `Cancelled` [row `Examples.Core.Order.Order_lifecycle_transitions_Case6`] |
 | `Shipped` | not allowed | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed | not allowed |
 
@@ -312,6 +312,10 @@ flowchart LR
 
 A label per channel. `.Text` renders the alias where one is declared.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **every channel has a label** _[verified]_
@@ -321,7 +325,9 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ItemLimitError`
 
@@ -338,12 +344,20 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 ### `pure MarkPriority(order: Order): Order`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Mark Priority via Deep Path** _[verified]_
   - `Order.Draft` is { Flags.Priority: true, Flags.GiftWrap: false }
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -355,6 +369,10 @@ A label per channel. `.Text` renders the alias where one is declared.
 `parts` is a `Quantity`, so it is positive: the quotient of a `Money`
 and a positive count is never negative, and Z3 proves that it lands as
 `Money`. With an `Integer`, `parts = -1` makes it negative.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -369,7 +387,9 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MathError`
 
@@ -385,7 +405,9 @@ carries the author's chosen error.
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 1 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MathError`
 
@@ -402,6 +424,10 @@ carries the author's chosen error.
 
 ### `pure SplitBill(totalBill: Money, guestCount: Quantity): Money`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_
@@ -409,6 +435,10 @@ carries the author's chosen error.
   - `(0.05, 2)` == 0.03
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -419,7 +449,65 @@ carries the author's chosen error.
   - `("10001", 30.00)` == 8.00
   - `("30301", 30.00)` == 10.00
 
+## Outcome owner evidence
+
+### `Examples.Core.Order.Confirm`
+
+**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.Order.Pay`
+
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.Order.Ship`
+
+**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.Order.Cancel`
+
+**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.DeletionStatus.MarkForReview`
+
+**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.DeletionStatus.Succeed`
+
+**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
+### `Examples.Core.DeletionStatus.Fail`
+
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+### `Examples.Core.DeletionStatus.Retry`
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
+## Module evidence
+
+**Evidence:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26
+
+**Mutation:** 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

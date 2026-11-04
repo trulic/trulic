@@ -16,6 +16,10 @@ Whether a moment is past a deadline. The first block leaves `Moment` to
 the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Uses capabilities:** `Moment`
 
 **Verified behaviors:**
@@ -25,7 +29,15 @@ Trust section names; the second states it.
 - **the deadline itself is not past** _[verified]_
   - `("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z")` == false
 
+## Module evidence
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|

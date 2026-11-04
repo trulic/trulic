@@ -2458,6 +2458,8 @@ internal sealed partial class Typer
                     }
                     else
                         Callee(call.Target, env, expected);
+                    if (_typed.SymbolOf(call.Target) is Symbol.Declaration called)
+                        _typed.RecordSymbol(call, called);
                     var slots = CallSlots(call, expected);
                     var intrinsic = IntrinsicMember(call.Target);
                     if (intrinsic is { Receiver: { } receiver })

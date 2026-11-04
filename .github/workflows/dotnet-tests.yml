@@ -288,15 +288,14 @@ jobs:
   #    mutation step runs against the root mutation-baseline.json (ADR-0019;
   #    not Stryker, which mutation.yml runs over the C# sources). A declaration
   #    whose Logic Hash or rows hash changed is mutated, and a survivor fails
-  #    the build (TRULIC3017) unless the baseline accepts it with a written
-  #    reason: a refused survivor the step records has an empty reason, which
-  #    is an error. The flag also rewrites the baseline, so step 3 sees a stale
+  #    the build (TRULIC3017). The baseline stores measured verdicts and
+  #    deterministic sample evidence. A stored survivor remains an error.
+  #    The flag also rewrites the baseline, so step 3 sees a stale
   #    one.
   # 3. `git diff --exit-code docs/generated mutation-baseline.json`: the
   #    committed docs and baseline are what this build wrote. A stale baseline
-  #    names a declaration whose logic or rows changed without a new baseline,
-  #    which every later build would mutate again, or an acceptance no
-  #    survivor needs. Resolve a failure with `trulic compile --update-baseline`
+  #    names a declaration whose logic, rows or measured evidence changed.
+  #    Resolve a failure with `trulic compile --update-baseline`
   #    and commit the result.
   #
   # release.yml runs the same job before it drafts a release, and attaches the

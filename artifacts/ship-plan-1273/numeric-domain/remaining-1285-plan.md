@@ -80,3 +80,11 @@ Independent next action is parent review of this sampling commit. Next implement
 ## Sampling round 1 review repair
 
 Round 1 returned CHANGES at 7078e94e for S1-1. Shared Eval now consumes binder-recorded conversions, including the declaring table of a foreign check. The original review probe and agreeing control become emitted/executed CI regressions, with a whole conversion-kind grid and a cause sweep of other storage routes. See sampling-r1-repair.md and sampling-r1-validation.md. Next action is sampling round 2 review of the repair; the serialized integration requirements above remain unchanged. Prior numeric/shared-fault approvals and historical migration evidence remain retained.
+
+## Authorized combined persistence and evidence integration
+
+Parent approved sampling repair 3018 and authorized combined #1280/#1285 integration. Merge 69ab preserves that commit and immutable approved #1277 aef. The local patch completes typed verdict/sample persistence, unchanged evidence and diagnostic replay, schema 0.4 acceptance retirement, owner/module/trust evidence rendering, full JSON variants and transition references. It also repairs the confirmed global string-token hash dependency through source-bound binder identities and audits the oracle/LSP consumers. See ../evidence-integration/state.md, cause-audit.md and validation.md.
+
+Current root measurement preserves all twelve migration identities (2 proved, 10 sampled), the historical retired row and the approved NumericKind remapping. Root generation and the next zero-variant build retain identical output. This supersedes the earlier plan's pending baseline/docs status only for the current local base; it does not certify the forthcoming named-row integration.
+
+Next independent action is to preserve a validated clean checkpoint. Parent must supply the immutable reviewed #1277 + fe6ef2b85 reconciliation before final integration. Then merge that dependency locally, retain typer-owned named-row slots and recorded conversions, regenerate once, rerun affected native checks, and request parent independent review. No broad String/datatype encoder, literal-table subsystem, human acceptance, extra schema fork or #1282 ceiling is required here.

@@ -83,6 +83,10 @@ BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
+**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
+
+**Mutation:** 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Scalar classes of type names** _[verified]_
@@ -115,6 +119,10 @@ The scalar class a lexed literal kind denotes. HexByte is Integral:
 Integer literal does. None declines because the parser never builds one:
 `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
 
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Scalar classes of literal kinds** _[verified]_
@@ -145,6 +153,10 @@ variants and pins the per-outcome counts.
 Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
 second answer, rather than per-width classes squaring this table.
+
+**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+
+**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -203,6 +215,10 @@ destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Which domains the value-match rule owns** _[verified]_
@@ -238,6 +254,10 @@ produced and no advice is asked for.
 Nothing re-takes that measurement: no gate compiles the remedy a message
 names, so this table can drift from what Roslyn accepts (#688).
 
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Which remedies compile, per subject class** _[verified]_
@@ -248,7 +268,15 @@ names, so this table can drift from what Roslyn accepts (#688).
   - `ScalarClass.Opaque` == LiteralRemedy.NoLiteral
   - `ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
 
+## Module evidence
+
+**Evidence:** 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34
+
+**Mutation:** 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34; mutation: 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

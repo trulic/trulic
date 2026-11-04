@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.31";
+    internal const string ArtifactVersion = "0.32";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -39,7 +39,7 @@ public static class DocumentationJsonEmitter
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
-        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures = null)
+        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures = null, DocEvidenceReport? evidence = null)
     {
         var inferred = DocInferredTypes.From(result);
 
@@ -48,6 +48,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("version", ArtifactVersion);
+            if (evidence is not null) DocEvidenceReport.Write(w, "evidence", evidence.Total());
 
             // Cross-module extern-taint, computed once: surfaces the
             // per-function `reachesExtern` flag (a forall claim on such a function is
@@ -76,7 +77,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit, ownerFigures);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit, ownerFigures, evidence);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -209,28 +210,20 @@ public static class DocumentationJsonEmitter
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
         DocInferredTypes inferred, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit,
-        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures)
+        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures, DocEvidenceReport? evidence)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
+        if (evidence?.Modules.TryGetValue(module.Name, out var total) == true) DocEvidenceReport.Write(w, "evidence", total);
         w.WriteStartArray("outcomeOwners");
-        foreach (var function in CheckOwners.Functions(module).Where(f => f.Body is not null))
-        {
-            w.WriteStartObject();
-            w.WriteString("target", CheckOwners.Target(module, function));
-            w.WriteString("kind", function.IsCheckOwnerProjection ? "check" : "function");
-            w.WriteNumber("cc", function.IsCheckOwnerProjection ? 1 + function.Checks.Sum(c => ExpressionEmitter.GuardLeaves(c.Condition).Count) : CyclomaticComplexity.Of(function));
-            WriteFigures(CheckOwners.Target(module, function));
-            w.WriteEndObject();
-        }
-        foreach (var owner in TransitionOwners.Of(module))
+        foreach (var owner in DocOutcomeOwners.Of(module))
         {
             w.WriteStartObject();
             w.WriteString("target", owner.Target);
-            w.WriteString("kind", owner.Command is null ? "facts" : "transition");
-            w.WriteNumber("cc", owner.CyclomaticComplexity);
+            w.WriteString("kind", owner.Kind);
+            w.WriteNumber("cc", owner.Cc);
             WriteFigures(owner.Target);
             w.WriteEndObject();
         }
@@ -238,6 +231,7 @@ public static class DocumentationJsonEmitter
 
         void WriteFigures(string target)
         {
+            if (evidence?.Owners.TryGetValue(target, out var details) == true) DocEvidenceReport.Write(w, "evidence", details);
             if (ownerFigures is null || !ownerFigures.TryGetValue(target, out var measured)) return;
             w.WriteNumber("lines", measured.Lines);
             w.WriteNumber("outcomes", measured.Outcomes);
@@ -298,7 +292,7 @@ public static class DocumentationJsonEmitter
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         w.WriteStartArray("unions");
         foreach (var u in unions)
-            WriteUnion(w, u, module.Name, verificationStatus, typeOf);
+            WriteUnion(w, u, module.Name, verificationStatus, typeOf, evidence);
         w.WriteEndArray();
 
         // Enums (#353)
@@ -318,14 +312,14 @@ public static class DocumentationJsonEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf);
+            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf, evidence);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf);
+            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf, evidence);
         w.WriteEndArray();
 
         // Functions
@@ -347,6 +341,7 @@ public static class DocumentationJsonEmitter
             w.WriteString("subject", entry.Subject);
             if (entry.Reason is not null)
                 w.WriteString("reason", entry.Reason);
+            if (entry.Mutation is not null) DocEvidenceReport.Write(w, "mutation", entry.Mutation);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -604,7 +599,7 @@ public static class DocumentationJsonEmitter
 
     private static void WriteUnion(
         Utf8JsonWriter w, UnionDecl union, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
-        Func<AstNode, string?> typeOf)
+        Func<AstNode, string?> typeOf, DocEvidenceReport? evidence)
     {
         w.WriteStartObject();
         w.WriteString("name", union.Name);
@@ -617,7 +612,7 @@ public static class DocumentationJsonEmitter
         if (union.Transitions is not null)
         {
             WriteTransitionGraph(w, union.Transitions, union, "/unions/" + union.Name, TargetOf(moduleName, union.Name), verificationStatus, typeOf);
-            WriteTransitionCoverage(w, union.Transitions, union, TargetOf(moduleName, union.Name), verificationStatus);
+            WriteTransitionCoverage(w, union.Transitions, union, TargetOf(moduleName, union.Name), verificationStatus, evidence: evidence);
         }
         w.WriteEndObject();
     }
@@ -728,7 +723,7 @@ public static class DocumentationJsonEmitter
     private static void WriteShape(
         Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames,
         string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf, DocEvidenceReport? evidence)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -777,7 +772,7 @@ public static class DocumentationJsonEmitter
             var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup);
             WriteTransitionGraph(w, shape.Transitions, statusUnion, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
             WriteTransitionCoverage(w, shape.Transitions, statusUnion, TargetOf(moduleName, shape.Name), verificationStatus,
-                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
         }
         else
             w.WriteNull("transitionGraph");
@@ -788,7 +783,7 @@ public static class DocumentationJsonEmitter
     private static void WriteEntity(
         Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames,
         string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf, DocEvidenceReport? evidence)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -841,7 +836,7 @@ public static class DocumentationJsonEmitter
             var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup);
             WriteTransitionGraph(w, entity.Transitions, statusUnion, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
             WriteTransitionCoverage(w, entity.Transitions, statusUnion, TargetOf(moduleName, entity.Name), verificationStatus,
-                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
         }
         else
             w.WriteNull("transitionGraph");
@@ -920,7 +915,7 @@ public static class DocumentationJsonEmitter
     /// </summary>
     private static void WriteTransitionCoverage(
         Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus, (UnionDecl Decl, string Target)? union = null)
+        IReadOnlyDictionary<string, string>? verificationStatus, (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
     {
         var states = TransitionGraph.Of(transitions, statusUnion).States;
         if (transitions.Entries.Count == 0 || states.Count == 0)
@@ -928,7 +923,7 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("transitionCoverage");
         // A decorating block's cells are its union's chains (#744, Q5).
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
-        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus, union))
+        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus, union, evidence))
         {
             w.WriteStartObject();
             w.WriteString("state", cell.State);
@@ -942,6 +937,7 @@ public static class DocumentationJsonEmitter
                     w.WriteStartObject();
                     w.WriteString("to", step.Target);
                     w.WriteBoolean("requiresEvidence", !step.Plain);
+                    DocEvidenceReport.Write(w, "references", step.References);
                     if (step.Unchanged)
                         w.WriteBoolean("unchanged", true);
                     if (step.Pattern is { } pattern)

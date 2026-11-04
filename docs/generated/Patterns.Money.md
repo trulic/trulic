@@ -61,7 +61,9 @@ Currency: "USD"
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -78,7 +80,9 @@ Currency: "USD"
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -95,6 +99,10 @@ Currency: "USD"
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **scaling by a negative factor flips the sign** _[verified]_
@@ -102,7 +110,9 @@ Currency: "USD"
 
 ### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -120,7 +130,9 @@ Currency: "USD"
 
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -150,7 +162,9 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Obligations:** Rejections 1/1
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+
+**Mutation:** 32 variants · 23 by rows · 0 by defect · 9 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -176,7 +190,9 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 Even N-way split: allocation with equal weights.
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -197,7 +213,9 @@ Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
 
-**Obligations:** Rejections 1/1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -217,9 +235,15 @@ Kept in the template so the property survives every local edit.
 - **unusable weights reject** _[verified]_
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
 
+## Module evidence
+
+**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
+
+**Mutation:** 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `Add` | `ParameterTransposition (a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue) #1` | Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money. |
+**Totals:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
+No trust entries.
 

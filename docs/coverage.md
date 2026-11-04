@@ -19,6 +19,22 @@ covered. The build says so itself — the verdict line and a JUnit or TRX report
 both carry `0 rows evaluated …` — so a green report and a silent console never
 travel together.
 
+## Generated evidence blocks
+
+The generated Markdown, HTML and JSON pages also show coverage, mutation and CC
+per owner and module. Coverage uses each outcome's strongest evidence kind;
+mutation uses the stored per-variant verdicts. The trust report gives totals,
+without percentages. Matrix cells name their row and claim references.
+See [the canonical mutation and evidence rule](language-reference.md#612-mutation-analysis),
+`EvidencePersistenceTests`, `MutationEvidenceTests` and `DocEvidenceTests`.
+Mutation compares shared fault domains, reads the concrete literal behavior
+through the supported comparison fragment, then samples refused or unknown
+comparisons deterministically. `SampledEquivalenceTests` protects that sequence
+and the historical migration identities. An extern-tainted variant remains
+row-only, and a refusal stays a real survivor; there is no human acceptance.
+Plain arrows remain counted and owe no row; totals identify that subset even
+when no row or claim reached it. Cobertura remains coverage-only.
+
 ## What is measured
 
 - **Lines**: every executable line of a function body (statements, `check`

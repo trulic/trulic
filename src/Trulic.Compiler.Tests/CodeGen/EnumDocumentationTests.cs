@@ -65,7 +65,7 @@ public class EnumDocumentationTests
         var json = DocumentationJsonEmitter.Emit([module], result);
         using var doc = JsonDocument.Parse(json);
 
-        Assert.Equal("0.31", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.32", doc.RootElement.GetProperty("version").GetString());
 
         var enums = doc.RootElement.GetProperty("modules")[0].GetProperty("enums");
         Assert.Equal(2, enums.GetArrayLength());

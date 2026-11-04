@@ -230,6 +230,10 @@ public sealed class DocsIndexTests : IDisposable
             - [`Alpha`](Test.Index.Alpha.md) _[verified]_ — Alpha's stated reason.
             - [`Refused`](Test.Index.Refused.md) _[refused]_ — _no rationale_
 
+            ## System evidence
+
+            **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: not measured
+
             """.ReplaceLineEndings("\n"),
             File.ReadAllText(Path.Combine(output, "README.md")));
     }

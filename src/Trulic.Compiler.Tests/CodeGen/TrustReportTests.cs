@@ -83,7 +83,7 @@ public class TrustReportTests
 
     private static readonly IReadOnlyList<ModuleTrustEntry> BuildEntries =
     [
-        new("Test.Domain", new TrustEntry(TrustKind.AcceptedSurvivor, "Plain", "ReturnValue n→0 #1", "equivalent here")),
+        new("Test.Domain", new TrustEntry(TrustKind.SampledEquivalence, "Plain", "ReturnValue n→0 #1", "equivalent here")),
         new("Test.Domain", new TrustEntry(TrustKind.Sampled, "Plain", "never negative", "held on 200 sampled case(s)")),
         new("Test.Domain", new TrustEntry(TrustKind.Refused, "IsLate", "monotone", "Z3 refused")),
         new("Test.Other", new TrustEntry(TrustKind.Refused, "Elsewhere", "not this module", null)),
@@ -109,7 +109,7 @@ public class TrustReportTests
                 new TrustEntry(TrustKind.Sampled, "Plain", "never negative", "held on 200 sampled case(s)"),
                 new TrustEntry(TrustKind.ContextualDefault, "IsLate", "against the run's clock", "a row observes the canonical Moment default"),
                 new TrustEntry(TrustKind.ContextualDefault, "IsLate", "one row of two defaults", "a row observes the canonical Moment default"),
-                new TrustEntry(TrustKind.AcceptedSurvivor, "Plain", "ReturnValue n→0 #1", "equivalent here"),
+                new TrustEntry(TrustKind.SampledEquivalence, "Plain", "ReturnValue n→0 #1", "equivalent here"),
             ],
             entries);
     }
@@ -145,7 +145,7 @@ public class TrustReportTests
             | sampled | `Plain` | `never negative` | held on 200 sampled case(s) |
             | contextual default | `IsLate` | `against the run's clock` | a row observes the canonical Moment default |
             | contextual default | `IsLate` | `one row of two defaults` | a row observes the canonical Moment default |
-            | accepted survivor | `Plain` | `ReturnValue n→0 #1` | equivalent here |
+            | sampled equivalence | `Plain` | `ReturnValue n→0 #1` | equivalent here |
 
 
             """.ReplaceLineEndings("\n"),
@@ -319,7 +319,7 @@ public class TrustReportTests
                       "reason": "a row observes the canonical Moment default"
                     },
                     {
-                      "kind": "acceptedSurvivor",
+                      "kind": "sampledEquivalence",
                       "declaration": "Plain",
                       "subject": "ReturnValue n→0 #1",
                       "reason": "equivalent here"
