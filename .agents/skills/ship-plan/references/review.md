@@ -85,8 +85,8 @@ latest flagship of two other providers at high effort. Record all three in
 the same brief, merged ledger, and delta to all three delegates. The
 coordinator merges their reports, combines duplicates, and assigns the ledger
 IDs; delegate IDs are provisional, and later rounds use only the ledger's.
-Three delegates on one revision count as one round, and the round budget,
-early-stop, and extension rules do not change. A delegate whose open findings
+Three delegates on one revision count as one round, and the loop's round,
+early-stop, and convergence rules do not change. A delegate whose open findings
 are all nits counts as approving. The loop approves when every delegate has
 returned and no `blocker` or `should` is open. A finding one delegate raises
 and another rejects goes to the builder's triage like any other; the other
@@ -182,7 +182,7 @@ exists, batch the correction into one push. Use
 correction can start. Give the reviewer the last reviewed SHA, new head, the
 ledger, and test evidence. Recheck changed code and affected behavior, including
 dependencies needed to judge it; verify every prior blocker. Apply the main
-skill's round budget in the loop and its correction allowance after it. Use
+skill's loop rules in the loop and its correction allowance after it. Use
 [mechanical follow-through](../SKILL.md#mechanical-follow-through) to finish an
 established metadata or presentation correction without another owner checkpoint
 or review round. Verify its exact delta and affected checks as part of the current
@@ -241,5 +241,6 @@ approvals or old CI results do not certify changed code. Reapply the main skill'
 checkpoint when needed.
 
 Summarize one actionable lesson when the process exceeded its allowance or
-needed more than one CI run after publication. Keep
+needed more than one CI run after publication, or when a bot found a real bug
+that the local loop missed. Keep
 the plan history in files and return a short result to the owner.

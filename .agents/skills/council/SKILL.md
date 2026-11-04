@@ -6,7 +6,8 @@ description: "Review or get feedback from three delegates, each on a different p
 # Council
 
 Adapted from the `council` skill in
-[t3dotgg/tstack](https://github.com/t3dotgg/tstack) (MIT).
+[t3dotgg/tstack](https://github.com/t3dotgg/tstack), under the MIT license
+in [LICENSE](LICENSE).
 
 Council gets variety from models, not roles. It loops until it converges. For
 one-shot design review through repo-specific lenses, use
