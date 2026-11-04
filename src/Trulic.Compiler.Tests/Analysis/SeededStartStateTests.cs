@@ -169,19 +169,4 @@ public class SeededStartStateTests
             && error.Contains("names no state of union 'Spot'", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// Rows of facts fold from the seed, so a fact arm taken only from a
-    /// state the seeded start does not reach owes a row that starts
-    /// <c>from</c> one (ContractValidator reads the same start).
-    /// </summary>
-    [Fact]
-    public void AFactArmTheSeededStartDoesNotReach_OwesAFromRow()
-    {
-        var source = Meter("Spot.Held(2)", """
-                  Bump: Free => with { Count: Count + 10 }
-                  Bump: _ => unchanged
-            """).Replace("  Finish\n}", "  Finish\n  Bump\n}", StringComparison.Ordinal);
-        var owed = Assert.Single(Analyze(source).Diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-        Assert.Contains("from Free", owed.Help, StringComparison.Ordinal);
-    }
 }

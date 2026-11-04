@@ -92,6 +92,11 @@ Counterfactual runs must fail its guard; the compile phase must reject invalid e
 
 ### Wrong altitude
 
+An absence assertion over a retired diagnostic producer cannot establish fact identity. `TransitionOutcomeReachabilityTests.FactIdentity_UsesTheExecutedVariant` executes shadowed, resolved and qualified fact heads and checks both taken and missing outcomes.
+
+A static per-target transition tally cannot establish per-arrow execution. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` observes emitted sites and executed outcomes instead.
+
+
 A closed literal row cannot establish which value names a verify row admits.
 `UndefinedReferenceAnalyzerTests.ClosedVerifyRows_StaySilent` is only a silence
 control; `ClosedRoots_DoNotInheritUnrelatedValueBindings` crosses the selected
@@ -115,6 +120,8 @@ finding justifies. The audit's § "What holds this file" carries that reasoning;
 this row describes the derived half only.
 
 ### Cannot generate the input
+
+An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.
 
 A declaration population derived only from switch labels misses modifiers
 consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks

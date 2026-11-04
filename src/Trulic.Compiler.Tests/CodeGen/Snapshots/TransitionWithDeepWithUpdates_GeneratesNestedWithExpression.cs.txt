@@ -1,0 +1,32 @@
+    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Complete(Outer self)
+    {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall(".Outer.Complete", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> __Run()
+            {
+        return self.Status switch
+        {
+            Status.Variants.Draft => (((__line = 22) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 22) >= 0 ? Status.Active : throw new global::System.InvalidOperationException()), Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = ((__line = 23) >= 0 ? "done" : throw new global::System.InvalidOperationException()) } } }) : throw new global::System.InvalidOperationException()),
+            _ => global::Trulic.Runtime.Result.Error<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Complete")),
+        };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
+    }
+
+    public static bool CanComplete(Outer self) => Complete(self).IsOk;
+
+    public static bool IsTerminal(Outer self) => self.Status is Status.Variants.Active;
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Outer.Command command) => command switch
+    {
+        Outer.Command.Complete _ => Complete(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };

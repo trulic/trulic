@@ -14,7 +14,12 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.30 — 2026-11 (current)
+## 0.31 — 2026-11 (current)
+
+- Every module carries `outcomeOwners`, with each executable owner's target, kind and CC. Verified builds also record measured line and outcome counts.
+- Matrix arrows carry `requiresEvidence`; plain arrows remain visible and owe no evidence.
+
+## 0.30 — 2026-11
 
 The `private` modifier (#1247).
 

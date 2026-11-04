@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.30";
+    internal const string ArtifactVersion = "0.31";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -38,7 +38,8 @@ public static class DocumentationJsonEmitter
         Config.TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
+        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures = null)
     {
         var inferred = DocInferredTypes.From(result);
 
@@ -75,7 +76,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit, ownerFigures);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -207,12 +208,40 @@ public static class DocumentationJsonEmitter
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        DocInferredTypes inferred, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
+        DocInferredTypes inferred, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit,
+        IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
+        w.WriteStartArray("outcomeOwners");
+        foreach (var function in CheckOwners.Functions(module).Where(f => f.Body is not null))
+        {
+            w.WriteStartObject();
+            w.WriteString("target", CheckOwners.Target(module, function));
+            w.WriteString("kind", function.IsCheckOwnerProjection ? "check" : "function");
+            w.WriteNumber("cc", function.IsCheckOwnerProjection ? 1 + function.Checks.Sum(c => ExpressionEmitter.GuardLeaves(c.Condition).Count) : CyclomaticComplexity.Of(function));
+            WriteFigures(CheckOwners.Target(module, function));
+            w.WriteEndObject();
+        }
+        foreach (var owner in TransitionOwners.Of(module))
+        {
+            w.WriteStartObject();
+            w.WriteString("target", owner.Target);
+            w.WriteString("kind", owner.Command is null ? "facts" : "transition");
+            w.WriteNumber("cc", owner.CyclomaticComplexity);
+            WriteFigures(owner.Target);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        void WriteFigures(string target)
+        {
+            if (ownerFigures is null || !ownerFigures.TryGetValue(target, out var measured)) return;
+            w.WriteNumber("lines", measured.Lines);
+            w.WriteNumber("outcomes", measured.Outcomes);
+        }
 
         // #306: the C# namespace generated code lands in, present only when a
         // namespace prefix moves it away from the module name. The module
@@ -912,6 +941,7 @@ public static class DocumentationJsonEmitter
                 {
                     w.WriteStartObject();
                     w.WriteString("to", step.Target);
+                    w.WriteBoolean("requiresEvidence", !step.Plain);
                     if (step.Unchanged)
                         w.WriteBoolean("unchanged", true);
                     if (step.Pattern is { } pattern)

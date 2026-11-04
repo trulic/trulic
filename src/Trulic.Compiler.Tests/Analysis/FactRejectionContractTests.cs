@@ -15,18 +15,6 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// (<see cref="DiagnosticCodes.DeadContractMember"/>). A block's
 /// <c>init { … }</c> takes no fact, so it stays total whatever the group
 /// declares.
-/// <para>
-/// Re-expressed from the projection error channel's tests (#370), which #744
-/// retired with <c>projection</c> (D5). Retired with them, each for a reason:
-/// the handler statement forms (<c>reject</c>, a call to a rejecting or
-/// another union's function, and every offending operation of one handler),
-/// which a fact cannot write, since a fact's every position refuses an
-/// effectful call (TRULIC2141); a check that names no error union
-/// (TRULIC2095), a used rejection without a row (TRULIC3002) and the row
-/// prefix a <c>rejects</c> row credits, which <c>TransitionHandlesTests</c>
-/// holds for facts; and the credit through a rejecting call or civil
-/// conversion, which no fact can make.
-/// </para>
 /// </summary>
 public class FactRejectionContractTests
 {

@@ -239,6 +239,7 @@ public static class DeadOutcomeRemoval
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(finding);
+        if (finding.IsTransitionOwner) return null;
         var fn = finding.Function;
         var key = finding.Key;
         var sites = DecisionSites.Of(fn);

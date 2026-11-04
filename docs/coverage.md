@@ -11,8 +11,8 @@ trulic compile --report cobertura=coverage/trulic.xml
 
 **A report over nothing reports 100%.** A Cobertura report with
 `lines-valid="0"` carries `line-rate="1"`, which every coverage threshold reads
-as passing. A tree whose declarations carry no verification produces one: that
-is legal and runs. (A tree with no `.trulic` file at all is the config error
+as passing. Inspect the denominator even when the build has no evaluated rows.
+(A tree with no `.trulic` file at all is the config error
 `TRULIC4014` and writes no coverage report.) Read `lines-valid`
 before the rate: zero means the report covers nothing, not that everything is
 covered. The build says so itself — the verdict line and a JUnit or TRX report
@@ -34,6 +34,7 @@ travel together.
   (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
   and, for a contextual function, the capabilities it ran with
   (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
+- **Transition owners**: commands and fact groups report their arrows, guards, checks and evaluated value roots under the [owner rule](language-reference.md#outcome-owners-and-entry-domains).
 - **Check owners**: function, alias, shape and entity checks record a false/true
   pair for every evaluated leaf. Their outcomes use the same obligation as
   body decisions (`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
@@ -513,10 +514,10 @@ reach most of them.
 condition site. Short-circuited leaves record nothing;
 `TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
 
+Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). `TransitionOutcomeReachabilityTests.CheckEntryDomain_ComesFromActualInputsAndEarlierDecisions` checks their dead-outcome domains across aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
+
 ## What is outside the report
 
-- Transitions (commands and facts), including their guards and checks, still
-  have no decision table in the report (#1277).
 - Cyclomatic complexity: the root, each package and each class carry
   `complexity="0"`
   (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`, #1282).

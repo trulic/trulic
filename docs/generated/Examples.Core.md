@@ -55,8 +55,8 @@ not list.
 
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
 | --- | --- | --- | --- | --- |
-| `NotAttempted` | → `DeletionCandidate` | not allowed | not allowed | not allowed |
-| `DeletionCandidate` | not allowed | → `Deleted` | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` | not allowed |
+| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) | not allowed | not allowed | not allowed |
+| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` (plain arrow; no row owed) | not allowed |
 | `Deleted` | not allowed | not allowed | not allowed | not allowed |
 | `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3`; otherwise rejects `DeletionError.GaveUp` |
 | `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed |
@@ -261,7 +261,7 @@ Audit: Audit.Initial
 
 | State | `Confirm` | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- | --- |
-| `Draft` | → `Confirmed` | not allowed | not allowed | → `Cancelled` |
+| `Draft` | → `Confirmed` (plain arrow; no row owed) | not allowed | not allowed | → `Cancelled` |
 | `Confirmed` | not allowed | → `Paid` | not allowed | → `Cancelled` |
 | `Paid` | not allowed | not allowed | → `Shipped` | → `Cancelled` |
 | `Shipped` | not allowed | not allowed | not allowed | not allowed |

@@ -96,18 +96,10 @@ public sealed class FactMutationRunnerTests : IDisposable
             .Where(v => v.Variant.Op is MutationOp.ArrowTargetSwap or MutationOp.ArrowGuardEdit
                 or MutationOp.ArrowReorder)
             .ToList();
-        // In run order, by where each edit starts: a reorder at its first
-        // arrow, a target swap at the target. Swapping Surge's On => Broken
-        // to On => Off leaves an arrow into Off that no row ends in, so the
-        // analysis tells it apart (TRULIC3001: a fact owes a row for each
-        // distinct target) before a row runs. Surge's `_ => On` is plain but
-        // an arm of its guarded chain, so its target is stepped. Toggle's and
-        // Restored's arrows are plain: no target is stepped and no pair of
-        // them is reordered.
         Assert.Equal(
             """
             ArrowReorder On => Broken when s.Volts > 100; _ => On -> _ => On; On => Broken when s.Volts > 100: DistinguishedByRowFailure
-            ArrowTargetSwap On => Broken when s.Volts > 100 -> On => Off when s.Volts > 100: DistinguishedByAnalysis
+            ArrowTargetSwap On => Broken when s.Volts > 100 -> On => Off when s.Volts > 100: DistinguishedByRowFailure
             ArrowGuardEdit On => Broken when s.Volts > 100 -> On => Broken: DistinguishedByRowFailure
             ArrowGuardEdit when s.Volts > 100 -> when !(s.Volts > 100): DistinguishedByRowFailure
             ArrowTargetSwap _ => On -> _ => Broken: DistinguishedByRowFailure
