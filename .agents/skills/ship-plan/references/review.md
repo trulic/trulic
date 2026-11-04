@@ -75,8 +75,8 @@ is not a ledger row: triage it under
 needs goes to the checkpoint and otherwise the current behavior stays. A
 preference is declined in one line in the review file. Re-run the panel only
 when the PR's shape changes, such as a redo or a re-scope; a split PR gets
-its own round-1 panel. A re-run shares the next round on that revision and
-adds no round.
+its own round-1 panel. A re-run shares the restart's round 1 and adds no
+round.
 
 **Council** replaces the single independent reviewer for the local loop. The
 Codex delegate is the main skill's reviewer model; the other two are the
@@ -135,7 +135,8 @@ A completed loop satisfies the local review obligation when its rounds cover
 the required diff and findings. Do not post a PR comment per round. Put one line
 in the PR body, above the closing references:
 `Reviewed locally: <N> rounds with <model> (<effort>). Verdict: <approved | stuck: reason>.`
-Name the effort only when the host confirms it. Update the line when the
+Count every round of every attempt, and name any restart. Name the effort
+only when the host confirms it. Update the line when the
 correction batch changes the round count or verdict, in the same push as the
 fix. Keep the detailed report and ledger local, and record them in `state.md`.
 Do not wait for a GitHub review badge or request another bot round to make the

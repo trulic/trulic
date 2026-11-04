@@ -54,8 +54,8 @@ symptoms, and one PR per symptom is the most expensive shape. Decide which
 single wrong decision produces each issue; do not ask the user. Make each work
 item one cause, and record the issues it closes. Check each cause against the
 owning code. Items that resist grouping stay separate. An umbrella arrives
-grouped, so only check its cause; when the code disagrees, take that to a
-checkpoint. Prefer one PR per work item; stack only under [Stacked PRs](#stacked-prs). Respect
+grouped, so only check its cause; when the code disagrees, put that question
+in the run-modes dialog. Prefer one PR per work item; stack only under [Stacked PRs](#stacked-prs). Respect
 the plan's build order and sequence changes to shared files.
 
 Record each PR's observable requirements, exclusions, expected subsystems,
@@ -307,8 +307,10 @@ Act on the verdict:
 - **Cause in the diff:** one fix at the cause replaces that round's fixes.
 - **Cause under the diff:** fix it in this PR under
   [Keep scope stable](#keep-scope-stable) when its link to the diff is stated.
-  An unlinked cause gets its own PR in the plan. A feature-sized cause goes to
-  the checkpoint.
+  An unlinked cause gets its own PR in the plan, and this PR's findings that
+  it explains close as `declined` with a link to that work item. When this PR
+  depends on that fix, that PR comes first. A feature-sized cause goes to the
+  checkpoint.
 - **Already settled:** decline the findings that argue against the settled
   decision without new evidence, with the link. New evidence against it goes
   to the checkpoint.
@@ -318,7 +320,8 @@ Act on the verdict:
 Fix the findings that the cause does not explain in the same batch. Record the
 verdict in `state.md`. Run the analysis again when a later round returns a
 `blocker` or `should` outside what the recorded verdicts cover; scope it to
-those findings and give it the earlier verdicts.
+those findings and give it the earlier verdicts. Check the stop below first;
+a round that stops the loop gets no new analysis.
 
 After the first analysis, two rounds in a row that do not converge, or a
 `blocker` or `should` at round 10, mean that the shape of the change is wrong.
@@ -326,7 +329,8 @@ Stop the fixes and choose one: split the PR along the seams where the findings
 cluster, re-scope it to the slice that converged, or redo it from a fresh
 branch. A re-scope makes the rest its own work item in the plan. Each choice
 starts again at round 1, with the round-1 brief plus the analysis verdicts,
-every open finding, and what the last attempt got wrong. The choice is the
+every open finding, and what the last attempt got wrong. The analysis at round
+4 and the stop count only the new attempt's rounds. The choice is the
 coordinator's. Removing work from the plan goes to the checkpoint.
 
 ### Correction batch
@@ -370,12 +374,15 @@ below. Do not turn successive substantive repairs into mechanical follow-through
 ### Checkpoint for further repairs
 
 After a stuck loop or a spent correction allowance, first apply the mechanical
-follow-through rule.
+follow-through rule. For a disputed finding, present both positions with
+evidence and recommend one; the decision settles the finding, and the loop
+continues with no allowance spent.
 For other work, distinguish a known localized correction from a failed repair,
 an uncertain cause, or design expansion. Stop that PR's repair loop and
 present the exact remaining defect, evidence, spent allowance, and smallest
-repair plus validation and review needed. Recommend a bounded extension for a
-known fix, and record an extension with its limit in `state.md`; propose investigation for an uncertain cause. Do not stop with only
+repair plus validation and review needed. For a spent correction allowance,
+recommend a bounded extension for a known fix, and record it with its limit in
+`state.md`. Propose investigation for an uncertain cause. Do not stop with only
 "review allowance exhausted" or defer the defect to a report. Use at most one
 specialist for an unresolved question. Get the decision on additional work under the checkpoint mode before
 restarting; unaffected items can proceed. Replacing an agent or starting a
@@ -398,10 +405,11 @@ for information or pauses the work:
 
 - Build complete: start the next local review round, with the personas
   panel when it shares that round.
-- Round complete, once every source sharing the round has returned: send
+- Round complete, once every source sharing the round has returned: send a
+  finding still disputed after two replies to the checkpoint. Send the other
   open findings to the builder, unless
   [Rounds that do not converge](#rounds-that-do-not-converge) holds them for
-  the analysis or stops the loop; or, after approval, rebase, run the local CI gate, open the draft, and
+  the analysis or stops the loop. After approval, rebase, run the local CI gate, open the draft, and
   request Copilot.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
