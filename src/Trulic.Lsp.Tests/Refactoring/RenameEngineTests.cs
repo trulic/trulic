@@ -376,6 +376,47 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_FromForallBinding_ToExistingForallBinding_IsRefused()
+    {
+        const string uri = "file:///claim-capture-binding.trulic";
+        const string source = """
+            module Rn.ClaimCaptureBinding
+            pure Use(amount: Integer): Integer
+              verify "scope" forall (amount, n: Integer) { (amount) >= n }
+            { return amount; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 3, 26, "n");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void Rename_FunctionParameter_ToNameBoundOnlyByAnotherClaim_IsApplied()
+    {
+        const string uri = "file:///claim-unrelated.trulic";
+        const string source = """
+            module Rn.ClaimUnrelated
+            pure Use(amount: Integer): Integer
+              verify "scope" forall (amount) { (amount) == amount }
+              verify "other" forall (n: Integer) { (n) >= n }
+            { return amount; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "n");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotEmpty(outcome.Edits!);
+        Assert.DoesNotContain(outcome.Edits!, edit => edit.Line == 4);
+        Assert.Contains(outcome.Edits!, edit => edit.Line == 3 && edit.Column == 26);
+    }
+
+    [Fact]
     public void Rename_FunctionParameter_RewritesTheWholeDecomposedForallBinding()
     {
         const string uri = "file:///claim-nfd.trulic";
