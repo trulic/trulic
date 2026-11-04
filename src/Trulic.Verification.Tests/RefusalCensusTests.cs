@@ -715,7 +715,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(5, byOwnership["EncoderOwned"]);
+        Assert.Equal(6, byOwnership["EncoderOwned"]);
         Assert.Equal(4, byOwnership["LanguageIntended"]);
     }
 

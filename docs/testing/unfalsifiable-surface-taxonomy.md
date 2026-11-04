@@ -107,6 +107,11 @@ fail, so the fixture can expose a binding swap.
 
 ### Wrong altitude
 
+A worker-start deadline measures scheduling before cancellation occurs.
+`DeadOutcomeRuleTests.ACancelledRun_StopsTheQueryItHasInFlight` cancels at worker
+acquisition and measures completion from that boundary. A missing execution
+cancellation scope must still make the test fail.
+
 A closed literal row cannot establish which value names a verify row admits.
 `UndefinedReferenceAnalyzerTests.ClosedVerifyRows_StaySilent` is only a silence
 control; `ClosedRoots_DoNotInheritUnrelatedValueBindings` crosses the selected

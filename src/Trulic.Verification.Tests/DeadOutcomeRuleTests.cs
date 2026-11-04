@@ -395,24 +395,23 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     }
 
     [Fact]
-    public async System.Threading.Tasks.Task ACancelledRun_StopsTheQueryItHasInFlight()
+    public void ACancelledRun_StopsTheQueryItHasInFlight()
     {
-        // Copilot r4439292429: the rule set no execution-cancellation scope,
-        // and a solver reads its token from that scope, so a cancelled run
-        // waited out the query it had in flight. Each query here takes ten
-        // seconds before it starts; the cancelled run ends well before one.
-        using var started = new System.Threading.ManualResetEventSlim();
-        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
-        using var observer = Trulic.Verification.Smt.SolverBounds.ObserveWorkerStartsForTests(() => started.Set());
+        // Worker startup is outside the interval that measures cancellation completion.
+        var starts = 0;
+        var clock = new System.Diagnostics.Stopwatch();
         using var cancellation = new System.Threading.CancellationTokenSource();
+        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var observer = Trulic.Verification.Smt.SolverBounds.ObserveWorkerStartsForTests(() =>
+        {
+            System.Threading.Interlocked.Increment(ref starts);
+            clock.Restart();
+            cancellation.Cancel();
+        });
         var module = Compiler.Syntax.TrulicParser.Parse(DeadElseSource);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var run = System.Threading.Tasks.Task.Run(() => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token));
-        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
-        cancellation.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await run);
+        Assert.ThrowsAny<OperationCanceledException>(() => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token));
+        Assert.Equal(1, starts);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the run took {clock.Elapsed}");
     }
 

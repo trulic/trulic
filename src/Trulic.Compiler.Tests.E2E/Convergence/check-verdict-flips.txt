@@ -213,3 +213,6 @@
 + probe:839-a-capability-label-in-any-casing	Error TRULIC2178 13:48 # #1305 rejects the incorrectly cased capability suffix
 + probe:748-extra-row-input-capability-tail	Error TRULIC2183 8:33 # #748 rejects the excess row input before the capability tail
 + probe:748-extra-row-input-empty-signature	Error TRULIC2183 5:6 # #748 rejects a row input for an empty signature before emission
++ probe:748-grouped-ufcs-label-fix	Error TRULIC3001 3:1 # #748 preserves the review probe's helper without verification
++ probe:748-grouped-ufcs-label-fix	Warning TRULIC6006 8:7 # #748 advises the grouped UFCS input pair
++ probe:748-grouped-variant-label-fix	Warning TRULIC6006 7:21 # #748 advises the grouped variant input pair
