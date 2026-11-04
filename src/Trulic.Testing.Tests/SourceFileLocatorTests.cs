@@ -19,6 +19,43 @@ namespace Trulic.Testing.Tests;
 /// </summary>
 public class SourceFileLocatorTests
 {
+    [Theory]
+    [InlineData(@"\\server\share\bad:directory\Module.trulic")]
+    [InlineData(@"C:\bad:directory\Module.trulic")]
+    [InlineData(@"\\?\C:\bad:directory\Module.trulic")]
+    [InlineData(@"\\?\UNC\server\share\bad:directory\Module.trulic")]
+    public void InvalidDirectoryColon_DoesNotReachTheProbe(string source)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var probes = new System.Collections.Generic.List<string>();
+        Assert.Equal(source, SourceFileLocator.Resolve(source, string.Empty, path =>
+        {
+            probes.Add(path);
+            return true;
+        }));
+        Assert.Empty(probes);
+    }
+
+    [Theory]
+    [InlineData(@"C:\build\Module.trulic")]
+    [InlineData(@"C:Module.trulic")]
+    [InlineData(@"\\?\C:\build\Module.trulic")]
+    [InlineData(@"\\?\UNC\server\share\Module.trulic")]
+    [InlineData(@"\\.\C:\build\Module.trulic")]
+    [InlineData(@"C:\build\Module.trulic:stream")]
+    [InlineData(@"\\?\C:\build\Module.trulic:stream:$DATA")]
+    public void ValidWindowsPath_PreservesRecordedPathPriority(string source)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var probes = new System.Collections.Generic.List<string>();
+        Assert.Equal(source, SourceFileLocator.Resolve(source, @"C:\fallback", path =>
+        {
+            probes.Add(path);
+            return true;
+        }));
+        Assert.Equal(new[] { source }, probes);
+    }
+
     public static TheoryData<string, bool, bool> ProbePaths
     {
         get

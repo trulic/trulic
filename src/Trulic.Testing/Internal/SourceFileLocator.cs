@@ -52,7 +52,21 @@ internal static class SourceFileLocator
     /// </summary>
     private static bool Exists(string path, Func<string, bool> fileExists)
     {
-        if (path.IndexOfAny(InvalidCharacters) >= 0) return false;
+        var namespaceLength = OperatingSystem.IsWindows()
+            && (path.StartsWith(@"\\?\", StringComparison.Ordinal)
+                || path.StartsWith(@"\\.\", StringComparison.Ordinal)) ? 4 : 0;
+        if (path.AsSpan(namespaceLength).IndexOfAny(InvalidCharacters) >= 0) return false;
+        if (OperatingSystem.IsWindows())
+        {
+            var lastSeparator = path.AsSpan().LastIndexOfAny(Separators);
+            for (var index = namespaceLength; index < path.Length; index++)
+            {
+                if (path[index] != ':') continue;
+                var drive = index == namespaceLength + 1 && char.IsAsciiLetter(path[namespaceLength]);
+                var stream = index > lastSeparator + 1;
+                if (!drive && !stream) return false;
+            }
+        }
         try
         {
             return fileExists(path);
