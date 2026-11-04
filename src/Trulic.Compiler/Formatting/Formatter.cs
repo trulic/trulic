@@ -138,7 +138,7 @@ public static class Formatter
     /// The line ending to emit: the source's first line terminator (<c>\r\n</c>
     /// or <c>\n</c>), defaulting to <c>\n</c> for a file with no newline.
     /// </summary>
-    private static string DetectNewline(string source)
+    internal static string DetectNewline(string source)
     {
         var i = source.IndexOf('\n');
         if (i < 0)

@@ -141,6 +141,8 @@ internal static class MutationRatchet
         foreach (var (target, hash) in logic)
         {
             var rowsHash = rows.TryGetValue(target, out var r) ? r : 0UL;
+            if (declarations.TryGetValue(target, out var declaration) && !declaration.Visibility.EmitsPublic())
+                rowsHash = LogicHasher.Combine(rowsHash, (ulong)declaration.Visibility);
             if (untakenOutcomes is not null
                 && untakenOutcomes.TryGetValue(target, out var untaken)
                 && untaken.Count > 0)

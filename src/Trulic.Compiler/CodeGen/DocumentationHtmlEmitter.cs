@@ -36,7 +36,8 @@ public static class DocumentationHtmlEmitter
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<HtmlDocPage> pages,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        string mermaidScript)
+        string mermaidScript,
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
@@ -46,7 +47,7 @@ public static class DocumentationHtmlEmitter
         var trust = modules.ToDictionary(m => m.Name, m => TrustReport.For(m, externTaint, buildTrust), StringComparer.Ordinal);
         var obligations = modules.ToDictionary(
             m => m.Name,
-            m => ContractValidator.ObligationsOf(m, modules).ToDictionary(o => o.Function, StringComparer.Ordinal),
+            m => DocCallerCredit.ObligationsOf(m, modules, callerCredit),
             StringComparer.Ordinal);
         var tags = TagsByDeclaration(modules);
         var requirements = RequirementsByDeclaration(modules);
@@ -182,12 +183,15 @@ public static class DocumentationHtmlEmitter
     /// <summary>The word <c>data-missing</c> holds for any unmet obligation, so <c>missing:</c> alone matches.</summary>
     private const string UnmetObligation = "obligations";
 
-    private static readonly string[] DeclarationKeywords = ["public ", "extern ", "pure ", "contextual "];
+    private static readonly string[] DeclarationKeywords =
+        ["private ", "public ", "extern ", "pure ", "contextual ", "type ", "trait ", "union ", "enum ", "error ", "shape ", "entity "];
 
     /// <summary>
     /// The declared name a level-3 heading of a module page names: the code
-    /// span's identifier after any <c>public</c>, <c>extern</c>, <c>pure</c> or
-    /// <c>contextual</c> keyword, or null for a heading that names none.
+    /// span's identifier after its modifier and keyword (<c>private</c>,
+    /// <c>public</c>, <c>extern</c>, <c>pure</c>, <c>contextual</c>, or the
+    /// kind a private type's heading names), or null for a heading that names
+    /// none.
     /// </summary>
     internal static string? DeclarationName(string rawHeading)
     {
@@ -313,7 +317,7 @@ public static class DocumentationHtmlEmitter
             line("<tbody>");
             foreach (var (module, function) in externs)
                 line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function.Name)}</td>"
-                    + $"<td>{(function.IsPublic ? "public" : "internal")}</td><td>{Reason(function.Because)}</td></tr>");
+                    + $"<td>{function.Visibility.DocName()}</td><td>{Reason(function.Because)}</td></tr>");
             line("</tbody>");
             line("</table>");
         }
@@ -353,7 +357,7 @@ public static class DocumentationHtmlEmitter
     private static string Reason(string? reason) =>
         reason is null || string.IsNullOrWhiteSpace(reason) ? "<em>none stated</em>" : MarkdownHtml.Text(reason.Replace("\r", "").Replace("\n", " "));
 
-    private const string Styles =
+    private static readonly string Styles =
         """
         :root { --fg: #1d1d1f; --muted: #5f6368; --bg: #ffffff; --panel: #f6f7f9; --line: #d9dce1; --link: #0b57d0; --code: #eef0f3; --unmet: #fff3e0; }
         @media (prefers-color-scheme: dark) { :root { --fg: #e6e6e6; --muted: #a0a4a8; --bg: #16181c; --panel: #1e2126; --line: #33373d; --link: #8ab4f8; --code: #262a30; --unmet: #3a2e1c; } }
@@ -379,9 +383,9 @@ public static class DocumentationHtmlEmitter
         .hidden { display: none !important; }
         @media (max-width: 760px) { body { display: block; } #sidebar { position: static; width: auto; height: auto; } main { padding: 16px; } }
 
-        """;
+        """.Replace("\r\n", "\n");
 
-    private const string Script =
+    private static readonly string Script =
         """
         mermaid.initialize({ startOnLoad: true, securityLevel: "strict" });
         (function () {
@@ -427,5 +431,5 @@ public static class DocumentationHtmlEmitter
           trustOnly.addEventListener("change", apply);
         })();
 
-        """;
+        """.Replace("\r\n", "\n");
 }

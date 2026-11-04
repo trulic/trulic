@@ -183,7 +183,7 @@ public class TransitionsCompileFixTests
           }
         }
 
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void ACommentAfterANeverClaim_StaysOnItsLine()

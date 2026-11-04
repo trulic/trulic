@@ -113,6 +113,12 @@ public sealed class SymbolTable
     /// leave out: they name no type.</summary>
     private readonly HashSet<string> _ambiguousQualifiedOnlyTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SymbolEntry> _functions = new();
+
+    /// <summary>The spellings, bare and qualified, under which an import
+    /// would have bound a private declaration of the module it imports, had
+    /// it been public (#1247). Nothing resolves through it; a reference that
+    /// resolves to nothing reads it to say why.</summary>
+    private readonly Dictionary<string, SymbolEntry> _privateSpellings = new(StringComparer.Ordinal);
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _contestedFunctionNames = new(System.StringComparer.Ordinal);
@@ -247,6 +253,22 @@ public sealed class SymbolTable
         // no rejection obligation and the emitted C# would name nothing.
         var qualifiers = ImportBindings.QualifiersOf(import);
 
+        foreach (var entry in sourceModule._types.Values.Concat(sourceModule._functions.Values))
+        {
+            if (!string.Equals(entry.ModuleName, sourceModule.ModuleName, StringComparison.Ordinal)
+                || IsImportable(entry))
+                continue;
+            if (import.TypeList.Count == 0 || import.TypeList.Contains(entry.Name))
+            {
+                HidePrivate(entry.Name, entry);
+                // A bare case name would have come with its union.
+                foreach (var caseName in CaseNamesOf(entry.Declaration))
+                    HidePrivate(caseName, entry);
+            }
+            foreach (var qualifier in qualifiers)
+                HidePrivate($"{qualifier}.{entry.Name}", entry);
+        }
+
         if (import.TypeList.Count == 0)
         {
             AddImportedTypes(qualifiers, [], sourceModule, import.Location);
@@ -287,7 +309,8 @@ public sealed class SymbolTable
         {
             if (!string.Equals(entry.ModuleName, sourceModule.ModuleName, StringComparison.Ordinal)
                 || listed.Contains(entry.Name)
-                || sourceModule.ResolveOwnType(entry.Name) is not { } own)
+                || sourceModule.ResolveOwnType(entry.Name) is not { } own
+                || !IsImportable(own))
                 continue;
             foreach (var qualifier in qualifiers)
             {
@@ -308,6 +331,60 @@ public sealed class SymbolTable
         }
     }
 
+    /// <summary>
+    /// The private declaration of an imported module that
+    /// <paramref name="spelling"/> names, bare or qualified, or null (#1247).
+    /// A reference that resolves to nothing asks it, so its diagnostic says
+    /// the name is private rather than undefined
+    /// (<see cref="PrivateReference"/>).
+    /// </summary>
+    private void HidePrivate(string spelling, SymbolEntry entry)
+    {
+        if (!_privateSpellings.ContainsKey(spelling))
+            _privateSpellings[spelling] = entry;
+    }
+
+    private static IEnumerable<string> CaseNamesOf(AstNode? declaration) => declaration switch
+    {
+        UnionDecl union => union.Variants.Select(v => v.Name),
+        ErrorDecl error => error.Variants.Select(v => v.Name),
+        _ => [],
+    };
+
+    internal SymbolEntry? PrivateDeclarationSpelled(string? spelling) =>
+        spelling is not null && _privateSpellings.TryGetValue(spelling, out var entry) ? entry : null;
+
+    /// <summary>TRULIC2176 for a reference in another module that names a
+    /// private declaration, at the reference.</summary>
+    internal static Diagnostic PrivateReference(SymbolEntry entry, SourceLocation location) =>
+        PrivateReference(entry.Name, entry.ModuleName, location);
+
+    /// <inheritdoc cref="PrivateReference(SymbolEntry, SourceLocation)"/>
+    internal static Diagnostic PrivateReference(string name, string module, SourceLocation location) =>
+        new(DiagnosticCodes.PrivateDeclarationImported,
+            $"'{name}' is private to module '{module}': another module cannot use it",
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Help = $"only '{module}' reaches `{name}`; drop `private` from its declaration to use it here",
+        };
+
+    /// <summary>Whether another module may import the entry's declaration:
+    /// any but a <c>private</c> one (#1247).</summary>
+    internal static bool IsImportable(SymbolEntry entry) =>
+        VisibilityRules.Of(entry.Declaration)?.IsImportable() ?? true;
+
+    /// <summary>TRULIC2176 for an import list that names a private
+    /// declaration, at the import.</summary>
+    private static Diagnostic PrivateImport(SymbolEntry entry, SourceLocation location) =>
+        new(DiagnosticCodes.PrivateDeclarationImported,
+            $"'{entry.Name}' is private to module '{entry.ModuleName}': another module cannot import it",
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Help = $"remove `{entry.Name}` from the import list, or drop `private` from its declaration in '{entry.ModuleName}'",
+        };
+
     internal ModuleAnalysis BuildModuleAnalysis()
     {
         if (!_registeredModules.TryGetValue(ModuleName, out var module))
@@ -324,11 +401,12 @@ public sealed class SymbolTable
         if (qualifiers is null) throw new ArgumentNullException(nameof(qualifiers));
         var location = importLocation ?? new SourceLocation(0, 0);
 
-        // Empty type list means import all types declared by the source module itself
+        // Empty type list means import all types declared by the source module
+        // itself, less its private ones (#1247).
         var names = typeNames.Count > 0
             ? typeNames
             : sourceModule.AllTypes
-                .Where(e => e.ModuleName == sourceModule.ModuleName)
+                .Where(e => e.ModuleName == sourceModule.ModuleName && IsImportable(e))
                 .Select(e => e.Name)
                 .Distinct()
                 .ToList();
@@ -343,6 +421,11 @@ public sealed class SymbolTable
                     $"Type '{name}' not found in module '{sourceModule.ModuleName}'",
                     DiagnosticSeverity.Error,
                     location));
+                continue;
+            }
+            if (!IsImportable(resolved))
+            {
+                _diagnostics.Add(PrivateImport(resolved, location));
                 continue;
             }
 
@@ -397,11 +480,12 @@ public sealed class SymbolTable
         if (qualifiers is null) throw new ArgumentNullException(nameof(qualifiers));
         var location = importLocation ?? new SourceLocation(0, 0);
 
-        // Empty function list means import all functions declared by the source module itself
+        // Empty function list means import all functions declared by the
+        // source module itself, less its private ones (#1247).
         var names = functionNames.Count > 0
             ? functionNames
             : sourceModule.AllFunctions
-                .Where(e => e.ModuleName == sourceModule.ModuleName)
+                .Where(e => e.ModuleName == sourceModule.ModuleName && IsImportable(e))
                 .Select(e => e.Name)
                 .Distinct()
                 .ToList();
@@ -416,6 +500,11 @@ public sealed class SymbolTable
                     $"Function '{name}' not found in module '{sourceModule.ModuleName}'",
                     DiagnosticSeverity.Error,
                     location));
+                continue;
+            }
+            if (!IsImportable(resolved))
+            {
+                _diagnostics.Add(PrivateImport(resolved, location));
                 continue;
             }
 

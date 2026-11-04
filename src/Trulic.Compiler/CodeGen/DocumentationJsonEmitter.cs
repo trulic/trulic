@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.29";
+    internal const string ArtifactVersion = "0.30";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -37,7 +37,8 @@ public static class DocumentationJsonEmitter
         AnalysisResult result,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
     {
         var inferred = DocInferredTypes.From(result);
 
@@ -74,7 +75,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, injected, redactingTagNames, verificationStatus, buildTrust, inferred, callerCredit);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -206,7 +207,7 @@ public static class DocumentationJsonEmitter
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        DocInferredTypes inferred)
+        DocInferredTypes inferred, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
         w.WriteStartObject();
@@ -300,7 +301,7 @@ public static class DocumentationJsonEmitter
 
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var obligations = ContractValidator.ObligationsOf(module, modules).ToDictionary(o => o.Function, StringComparer.Ordinal);
+        var obligations = DocCallerCredit.ObligationsOf(module, modules, callerCredit);
         w.WriteStartArray("functions");
         foreach (var f in functions)
             WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus,
@@ -363,6 +364,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", trait.Name);
+        w.WriteString("visibility", trait.Visibility.DocName());
         WriteDoc(w, trait.Doc);
         w.WriteStartArray("fields");
         foreach (var f in trait.Fields)
@@ -382,6 +384,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", t.Name);
+        w.WriteString("visibility", t.Visibility.DocName());
         WriteDoc(w, t.Doc);
         w.WriteString("baseType", t.BaseType.Format());
         if (t.Checks.Count > 0)
@@ -576,6 +579,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", union.Name);
+        w.WriteString("visibility", union.Visibility.DocName());
         WriteDoc(w, union.Doc);
         WriteTypeParams(w, union.TypeParams);
         WriteVariants(w, union.Variants);
@@ -633,6 +637,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", en.Name);
+        w.WriteString("visibility", en.Visibility.DocName());
         WriteDoc(w, en.Doc);
         w.WriteStartArray("members");
         foreach (var (member, value) in en.EffectiveDiscriminants())
@@ -685,6 +690,7 @@ public static class DocumentationJsonEmitter
 
         w.WriteStartObject();
         w.WriteString("name", error.Name);
+        w.WriteString("visibility", error.Visibility.DocName());
         WriteDoc(w, error.Doc);
         WriteVariants(w, effectiveVariants, injectedNames);
         w.WriteEndObject();
@@ -697,6 +703,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
+        w.WriteString("visibility", shape.Visibility.DocName());
         WriteDoc(w, shape.Doc);
         WriteTypeParams(w, shape.TypeParams);
 
@@ -756,6 +763,7 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
+        w.WriteString("visibility", entity.Visibility.DocName());
         WriteDoc(w, entity.Doc);
         WriteTypeParams(w, entity.TypeParams);
 
@@ -1389,12 +1397,7 @@ public static class DocumentationJsonEmitter
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
         w.WriteString("kind", func.Kind.ToString().ToLowerInvariant());
-        // ADR-0005 visibility, surfaced only for externs (the only declaration
-        // kind with a visibility concept today). `public` externs are
-        // host-callable; bare externs are library-internal. Pure/contextual
-        // functions omit the field and default to public for consumers.
-        if (func.Kind == FunctionKind.Extern)
-            w.WriteString("visibility", func.IsPublic ? "public" : "internal");
+        w.WriteString("visibility", func.Visibility.DocName());
         // #1046: what the domain relies on in an extern's host implementation.
         // A blank one states no reason (TRULIC3019), so it is left out.
         if (func.Because is { } because && !string.IsNullOrWhiteSpace(because))

@@ -1,0 +1,5 @@
+module Probe.Straight
+private pure Helper(n: Integer): Integer { return n + 1; }
+pure Caller(n: Integer): Integer
+  verify "caller" { (3) == 4 }
+{ return Helper(n); }

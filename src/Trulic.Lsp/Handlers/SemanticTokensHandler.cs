@@ -14,11 +14,12 @@ public static class TrulicSemanticTokenTypes
     public const int Parameter = 8;
     public const int Enum = 9;
     public const int EnumMember = 10;
+    public const int Modifier = 11;
 
     public static readonly string[] Legend =
     [
         "keyword", "type", "function", "variable", "string",
-        "number", "comment", "operator", "parameter", "enum", "enumMember"
+        "number", "comment", "operator", "parameter", "enum", "enumMember", "modifier"
     ];
 }
 
@@ -108,6 +109,7 @@ public static class SemanticTokensEncoder
     /// <summary>Maps a Trulic TokenKind to a semantic token type index.</summary>
     public static int MapTokenKind(TokenKind kind) => kind switch
     {
+        TokenKind.Private => TrulicSemanticTokenTypes.Modifier,
         // Keywords
         TokenKind.Module or TokenKind.Import or TokenKind.As or
         TokenKind.Type or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Enum or
@@ -120,7 +122,7 @@ public static class SemanticTokensEncoder
         TokenKind.Else or TokenKind.Let or TokenKind.Table or
         TokenKind.With or TokenKind.Using or TokenKind.Because or
         TokenKind.Rationale or TokenKind.Foreach or TokenKind.In or
-        TokenKind.When or TokenKind.Init or TokenKind.Private or
+        TokenKind.When or TokenKind.Init or
         TokenKind.Some or TokenKind.None or TokenKind.True or
         TokenKind.False or TokenKind.Option or TokenKind.Result or
         TokenKind.List or TokenKind.Map or TokenKind.Handles or

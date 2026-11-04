@@ -12,6 +12,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Window;
 using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Formatting;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
@@ -935,6 +936,7 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
     public override Task<CodeLensContainer?> Handle(
         CodeLensParams request, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var uri = request.TextDocument.Uri.ToString();
         var module = _workspace.GetDocumentModule(uri);
         if (module is null)
@@ -949,7 +951,8 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
         }
 
         var lspLenses = new List<CodeLens>();
-        if (_coordinator() is { } coordinator)
+        var coordinator = _coordinator();
+        if (coordinator is not null)
         {
             lspLenses.AddRange(VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States).Select(l => new CodeLens
             {
@@ -965,11 +968,12 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
             }));
         }
 
-        // #204: the obligation map, which needs no verification run.
+        // #204: static obligations until current measured reports arrive.
         if (_workspace.GetDocumentContent(uri) is { } source)
         {
             lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
-                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri)).Select(l => new CodeLens
+                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri),
+                coordinator?.MeasuredObligationsForFile(uri, module, _workspace.GetAllModules)).Select(l => new CodeLens
             {
                 Range = At(l.Line, l.Column),
                 Command = new Command
@@ -1761,7 +1765,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                             new TextEdit
                             {
                                 Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(closingLine, 0, closingLine, 0),
-                                NewText = indent + text + "\n",
+                                NewText = indent + text + Formatter.DetectNewline(source),
                             },
                         ],
                     },
@@ -2038,7 +2042,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
                         start.Line - 1, start.Column - 1, end.Line - 1, end.Column - 1),
-                    NewText = string.Join("\n", lines) + (originalBlock is null ? "\n" : ""),
+                    NewText = (string.Join("\n", lines) + (originalBlock is null ? "\n" : ""))
+                        .ReplaceLineEndings(Formatter.DetectNewline(source)),
                 };
             }
             else
@@ -2047,7 +2052,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 textEdit = new TextEdit
                 {
                     Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(line, character, line, character),
-                    NewText = insertion.Text,
+                    NewText = insertion.Text.ReplaceLineEndings(Formatter.DetectNewline(source)),
                 };
             }
             yield return new CommandOrCodeAction(new CodeAction

@@ -16,6 +16,184 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public sealed class CallerRowsTests : IDisposable
 {
+    [Theory]
+    [InlineData("private ", true)]
+    [InlineData("", false)]
+    public void StraightLineCallerExamples_QuoteOnlyPrivateHelpers(string modifier, bool quote)
+    {
+        var source = "module Probe.Straight\n\n" + modifier + "pure Helper(n: Integer): Integer\n"
+            + (quote ? "" : "  verify \"own\" { (3) == 4 }\n")
+            + "{ return n + 1; }\n\npure Caller(n: Integer): Integer\n  verify \"caller\" { (3) == 4 }\n{ return Helper(n); }\n";
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Straight.Helper");
+        Assert.Empty(helper.Outcomes);
+        Assert.Equal(quote ? new[] { "Helper(3) → 4 (via Caller \"caller\": (3) == 4)" } : [], CallerRows.Quotes(helper, run.Modules));
+    }
+
+    [Fact]
+    public void StraightLineQuotes_RequireVerifiedSubjectIdentityAndAnExit_AndRespectOwnRows()
+    {
+        var count = 0;
+        var quoted = 0;
+        foreach (var own in new[] { false, true })
+        {
+            var source = "module Probe.Boundaries\nerror Fault { Bad }\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n"
+                + (own ? "  verify \"own\" { (1) == 2\n    (0) rejects Fault.Bad }\n" : "")
+                + "{ return n + 1; }\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" { (1) == 2\n    (0) rejects Fault.Bad }\n{ return Helper(n); }\n";
+            var run = Run(source);
+            Assert.Empty(Errors(run));
+            var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Boundaries.Helper");
+            Assert.Empty(helper.Outcomes);
+            foreach (var state in Enum.GetValues<VerificationState>())
+            foreach (var position in new[] { 0, 2, 3 })
+            foreach (var exit in new Trulic.Runtime.Verification.CallExit?[] { null, Trulic.Runtime.Verification.CallExit.Returned, Trulic.Runtime.Verification.CallExit.Rejected, Trulic.Runtime.Verification.CallExit.Threw })
+            foreach (var identity in new[] { true, false })
+            {
+                var rejected = exit == Trulic.Runtime.Verification.CallExit.Rejected;
+                var row = run.Results.Single(r => r.TargetFunction == "Probe.Boundaries.Caller" && r.State == VerificationState.Verified
+                    && r.Calls is not null && r.Calls.Any(c => c.Function == helper.Target && c.Exit == (rejected ? Trulic.Runtime.Verification.CallExit.Rejected : Trulic.Runtime.Verification.CallExit.Returned)));
+                var original = row.Calls!.Single(c => c.Function == helper.Target);
+                var root = row.Calls!.Single(c => c.Function == row.TargetFunction) with { Parent = -1 };
+                var records = new[] { original with { Parent = -1 }, root, original with { Parent = 1 }, original with { Parent = -1 } };
+                records[position] = records[position] with { Exit = exit };
+                row = row with { State = state, Calls = records, Subject = new CallSpan(1, 3) };
+                var call = identity ? records[position] : records[position] with { };
+                var covered = helper with { Runs = [(row, [(call, new System.Collections.Generic.HashSet<OutcomeKey>())])] };
+                var expected = !own && state == VerificationState.Verified && position == 2 && identity
+                    && exit is Trulic.Runtime.Verification.CallExit.Returned or Trulic.Runtime.Verification.CallExit.Rejected;
+                var quotes = CallerRows.Quotes(covered, run.Modules);
+                Assert.Equal(expected ? new[] { rejected
+                    ? "Helper(0) → rejects Fault.Bad (via Caller \"caller\": (0) rejects Fault.Bad)"
+                    : "Helper(1) → 2 (via Caller \"caller\": (1) == 2)" } : [], quotes);
+                count++;
+                quoted += quotes.Count;
+            }
+        }
+        Assert.Equal(192, count);
+        Assert.Equal(2, quoted);
+    }
+
+    [Theory]
+    [InlineData("", "", "5", "5")]
+    [InlineData("@Secret ", "", "[redacted]", "1")]
+    [InlineData("", "@Secret ", "5", "[redacted]")]
+    public void StraightLineQuotes_RedactPrivateArgumentsAndReturns(string parameterTag, string returnTag, string argument, string result)
+    {
+        var value = parameterTag.Length == 0 ? "n" : "1";
+        var expected = parameterTag.Length == 0 ? "5" : "1";
+        var source = "module Probe.Redacted\ntag Secret propagates blocks [Logging]\nprivate pure Helper(n: " + parameterTag + "Integer): " + returnTag
+            + $"Integer {{ return {value}; }}\npure Caller(n: " + parameterTag + $"Integer): Integer\n  verify \"caller\" {{ (5) == {expected} }}\n{{ return Helper(n); }}\n";
+        var run = Run(source);
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Redacted.Helper");
+        Assert.Empty(helper.Outcomes);
+        Assert.Equal(new[] { $"Helper({argument}) → {result} (via Caller \"caller\": ({argument}) == {expected})" }, CallerRows.Quotes(helper, run.Modules));
+    }
+
+    public static TheoryData<string, bool, string> RejectionQuoteOwners()
+    {
+        var data = new TheoryData<string, bool, string>();
+        foreach (var kind in new[] { "error", "alias", "shape", "entity" })
+        foreach (var member in new[] { false, true })
+        foreach (var prefix in new[] { "", "Host" })
+            data.Add(kind, member, prefix);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RejectionQuoteOwners))]
+    public void StraightLineQuotes_KeepTheSemanticRejectionOwner(string kind, bool member, string prefix)
+    {
+        var declaration = kind switch
+        {
+            "error" => "error Fault { Bad }",
+            "alias" => "type Fault: Integer\n  check value > 0 rejects Bad(\"bad\")",
+            "shape" => "shape Fault {\n  N: Integer\n  check N > 0 rejects Bad(\"bad\")\n}",
+            _ => "entity Fault {\n  Id: Uuid\n  N: Integer\n  check N > 0 rejects Bad(\"bad\")\n}",
+        };
+        var channel = member ? "Fault.Bad" : kind == "error" ? "Fault" : "Bad";
+        var source = "module Probe.Qualified\n" + declaration
+            + "\nprivate pure Helper(n: Integer): Integer rejects " + channel + "\n  check n > 0 rejects Fault.Bad\n{ return n; }\n"
+            + "pure Caller(n: Integer): Integer rejects " + channel
+            + "\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n); }\n";
+        var run = Run(source, Trulic.Compiler.Config.TrulicProjectConfig.Empty with { NamespacePrefix = prefix });
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Qualified.Helper");
+        Assert.Empty(helper.Outcomes);
+        var expected = new[]
+        {
+            "Helper(1) → 1 (via Caller \"caller\": (1) == 1)",
+            "Helper(0) → rejects Fault.Bad (via Caller \"caller\": (0) rejects Fault.Bad)",
+        };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules, run.Config));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Host")]
+    public void StraightLineQuotes_DistinguishSameNamedKindsByRuntimeIdentity(string prefix)
+    {
+        var run = Run("""
+            module Probe.Colliding
+            error Low { Bad }
+            error High { Bad }
+            private pure Helper(n: Integer): Integer
+              rejects Low.Bad | High.Bad
+              check n != 0 rejects Low.Bad
+              check n != 1 rejects High.Bad
+            { return n; }
+            pure Caller(n: Integer): Integer
+              rejects Low.Bad | High.Bad
+              verify "caller" {
+                (2) == 2
+                (0) rejects Low.Bad
+                (1) rejects High.Bad
+              }
+            { return Helper(n); }
+            """, Trulic.Compiler.Config.TrulicProjectConfig.Empty with { NamespacePrefix = prefix });
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Colliding.Helper");
+        Assert.Empty(helper.Outcomes);
+        var expected = new[]
+        {
+            "Helper(2) → 2 (via Caller \"caller\": (2) == 2)",
+            "Helper(0) → rejects Low.Bad (via Caller \"caller\": (0) rejects Low.Bad)",
+            "Helper(1) → rejects High.Bad (via Caller \"caller\": (1) rejects High.Bad)",
+        };
+        Assert.Equal(expected, CallerRows.Quotes(helper, run.Modules, run.Config));
+        Assert.Equal(expected, CallerRows.DocCredit(run)[helper.Target].Quotes);
+    }
+
+    [Fact]
+    public void StraightLineQuotes_KeepADeclaredRejectionPayload()
+    {
+        var run = Run("""
+            module Probe.Payload
+            error Fault { Bad(N: Integer) }
+            private pure Helper(n: Integer): Integer
+              rejects Fault.Bad
+              check n > 0 rejects Fault.Bad { N: n }
+            { return n; }
+            pure Caller(n: Integer): Integer
+              rejects Fault.Bad
+              verify "caller" {
+                (3) == 3
+                (0) rejects Fault.Bad { N: 0 }
+              }
+            { return Helper(n); }
+            """);
+        Assert.Empty(Errors(run));
+        var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Payload.Helper");
+        Assert.Empty(helper.Outcomes);
+        Assert.Equal(new[]
+        {
+            "Helper(3) → 3 (via Caller \"caller\": (3) == 3)",
+            "Helper(0) → rejects Fault.Bad { N = 0 } (via Caller \"caller\": (0) rejects Fault.Bad { N: 0 })",
+        }, CallerRows.Quotes(helper, run.Modules));
+    }
+
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-caller-rows-").FullName;
 
     public void Dispose()
@@ -25,10 +203,10 @@ public sealed class CallerRowsTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private VerifyRun Run(string source)
+    private VerifyRun Run(string source, Trulic.Compiler.Config.TrulicProjectConfig? config = null)
     {
         File.WriteAllText(Path.Combine(_dir, "Through.trulic"), source.ReplaceLineEndings("\n"));
-        return VerifyRunner.Run(_dir);
+        return VerifyRunner.Run(_dir, config: config);
     }
 
     private static string[] Errors(VerifyRun run) =>

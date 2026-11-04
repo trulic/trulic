@@ -125,8 +125,12 @@ public class QualifiedCallHeadConvergenceTests
         var dispatch = parser.GetMethod(
             "ParseDeclaration", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
+        var afterModifiers = parser.GetMethod(
+            "ParseDeclarationAfterModifiers", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Assert.Contains(afterModifiers, CalledMethods(dispatch));
+
         var kinds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var target in CalledMethods(dispatch))
+        foreach (var target in CalledMethods(dispatch).Concat(CalledMethods(afterModifiers)))
         {
             if (target is not MethodInfo { ReturnType: { } returned }) continue;
             if (!typeof(AstNode).IsAssignableFrom(returned) || returned.IsAbstract) continue;

@@ -49,7 +49,7 @@ public class TransitionFactFromRowTests
             }
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void ARowFromAState_ParsesAsTheSequenceAndTheState()
@@ -185,7 +185,7 @@ public class TransitionFactFromRowTests
     [Fact]
     public void AUnionBlockWithNoSeed_TakesARowFromAState_ButNotOneFromTheSeed()
     {
-        var unseeded = Union("      [Ev.Refund] from Paid is Refunded").Replace("    init Draft\n", "", StringComparison.Ordinal);
+        var unseeded = Union("      [Ev.Refund] from Paid is Refunded").ReplaceOnce("    init Draft\n", "");
         Assert.Equal([], Errors(unseeded).Select(d => $"{d.Code} {d.Message}"));
 
         var seedRow = Assert.Single(Errors(unseeded.Replace("[Ev.Refund] from Paid is Refunded", "[Ev.Refund] from Paid is Refunded\n      [Ev.Refund] is Draft", StringComparison.Ordinal)));
@@ -351,7 +351,7 @@ public class TransitionFactFromRowTests
     public void ARowFromAValueOfAnotherType_IsRefusedByAnalysis(string block, string row, string code, string state)
     {
         var line = "      " + row;
-        var source = block switch
+        var fixture = block switch
         {
             "lot" => Kinds(lot: line),
             "door" => Kinds(door: line),
@@ -359,11 +359,15 @@ public class TransitionFactFromRowTests
         };
         Assert.Equal([], Errors(Kinds()).Select(d => $"{d.Code} {d.Message}"));
 
-        var error = Assert.Single(Errors(source));
-        Assert.True(error.Code == code, $"{error.Code} {error.Message}");
-        Assert.Contains($"`{state}`", error.Message.Replace($"'{state}'", $"`{state}`", StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.Contains("folds from", error.Message, StringComparison.Ordinal);
-        Assert.Equal(source.Split('\n').ToList().FindIndex(l => l == line) + 1, error.Location.Line);
+        foreach (var newline in new[] { "\n", "\r\n" })
+        {
+            var source = fixture.ReplaceLineEndings(newline);
+            var error = Assert.Single(Errors(source));
+            Assert.True(error.Code == code, $"{error.Code} {error.Message}");
+            Assert.Contains($"`{state}`", error.Message.Replace($"'{state}'", $"`{state}`", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.Contains("folds from", error.Message, StringComparison.Ordinal);
+            Assert.Equal(source.ReplaceLineEndings("\n").Split('\n').ToList().FindIndex(l => l == line) + 1, error.Location.Line);
+        }
     }
 
     /// <summary>The values a state slot takes stay legal: a variant, bare or

@@ -277,7 +277,7 @@ public class ValueNameCaseTests
             }
             """;
 
-        var result = ValueNameCaseRewriter.Rewrite(source);
+        var result = ValueNameCaseRewriter.Rewrite(source.ReplaceLineEndings("\n"));
 
         Assert.Contains("pure Pick(cfg: Settings): String {\n  return cfg.Name;", result.Output, StringComparison.Ordinal);
         Assert.Empty(Analyze(result.Output));

@@ -27,6 +27,7 @@ ModuleDecl @1:1-75:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      Visibility: Public
       TypeCases: []
       Transitions: <null>
     [1] ShapeDecl @13:1-16:2
@@ -56,6 +57,7 @@ ModuleDecl @1:1-75:3
       Tags: []
       ImplementBlocks: []
       Doc: <null>
+      Visibility: Public
     [2] FunctionDecl @18:1-25:2
       Kind: Pure
       Name: "Arithmetic"
@@ -170,7 +172,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [3] FunctionDecl @27:1-34:2
       Kind: Pure
       Name: "CallsAndAccess"
@@ -299,7 +301,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [4] FunctionDecl @36:1-44:2
       Kind: Pure
       Name: "Literals"
@@ -364,7 +366,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [5] FunctionDecl @46:1-51:2
       Kind: Pure
       Name: "Updates"
@@ -437,7 +439,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [6] FunctionDecl @53:1-66:2
       Kind: Pure
       Name: "Decisions"
@@ -554,7 +556,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [7] FunctionDecl @68:1-70:2
       Kind: Pure
       Name: "RoundedDivision"
@@ -597,7 +599,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [8] FunctionDecl @72:1-75:2
       Kind: Pure
       Name: "Rounded"
@@ -656,7 +658,7 @@ ModuleDecl @1:1-75:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
   Rationale: <null>
   IsExtern: false
   ImplPaths: []

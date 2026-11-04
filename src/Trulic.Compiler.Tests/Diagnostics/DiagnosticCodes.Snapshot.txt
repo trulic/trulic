@@ -180,6 +180,8 @@ TRULIC2172	RejectionMessageAsPayload
 TRULIC2173	SureLandingFailure
 TRULIC2174	SourcePatternBindingsDiffer
 TRULIC2175	MemberSpelling
+TRULIC2176	PrivateDeclarationImported
+TRULIC2177	InconsistentVisibility
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

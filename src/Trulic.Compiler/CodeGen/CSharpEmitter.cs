@@ -356,7 +356,7 @@ public static class CSharpEmitter
                 var sb = new StringBuilder(body);
                 sb.AppendLine();
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
+                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
                 sb.AppendLine("}");
@@ -401,7 +401,7 @@ public static class CSharpEmitter
             {
                 sb.AppendLine();
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
+                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
                     decl, emitContext, calleeCapabilities, genericParameterNames,
@@ -431,7 +431,7 @@ public static class CSharpEmitter
             {
                 sb.AppendLine();
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
+                sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
                     decl, emitContext, calleeCapabilities, genericParameterNames,
@@ -484,7 +484,8 @@ public static class CSharpEmitter
                                 group.Name, ExpressionEmitter.GroupTypeName(group, emitContext, qualified: true)))
                             .ToList(),
                         $"The rejections {decl.Name} declares: {channels.Spelling}.",
-                        "    "));
+                        "    ",
+                        decl.Visibility.CSharpAccessibility()));
                     sb.AppendLine();
                 }
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
@@ -541,11 +542,10 @@ public static class CSharpEmitter
         if (!ExternContracts.HasUnexpectedVariant(declaringModule, decl.Name, injected))
             return decl;
 
-        return new ErrorDecl(
-            decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(declaringModule, decl.Name, decl.Variants, injected),
-            decl.Doc,
-            decl.Location);
+        return decl with
+        {
+            Variants = ExternContracts.GetEffectiveErrorVariants(declaringModule, decl.Name, decl.Variants, injected),
+        };
     }
 
     /// <summary>

@@ -1,5 +1,5 @@
 {
-  "version": "0.29",
+  "version": "0.30",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -39,6 +39,7 @@
       "types": [
         {
           "name": "Money",
+          "visibility": "public",
           "docs": "Non-negative monetary amount.",
           "baseType": "Decimal",
           "checks": [
@@ -55,6 +56,7 @@
         },
         {
           "name": "Quantity",
+          "visibility": "public",
           "baseType": "Integer",
           "checks": [
             {
@@ -72,6 +74,7 @@
       "traits": [
         {
           "name": "Billable",
+          "visibility": "public",
           "docs": "Anything priceable carries a monetary total.",
           "fields": [
             {
@@ -84,6 +87,7 @@
       "unions": [
         {
           "name": "OrderStatus",
+          "visibility": "public",
           "docs": "Possible lifecycle states of an order.",
           "variants": [
             {
@@ -136,6 +140,7 @@
         },
         {
           "name": "OrderEvent",
+          "visibility": "public",
           "variants": [
             {
               "name": "OrderPlaced",
@@ -162,6 +167,7 @@
         },
         {
           "name": "AuditEvent",
+          "visibility": "public",
           "variants": [
             {
               "name": "CustomerContacted",
@@ -207,6 +213,7 @@
       "errors": [
         {
           "name": "OrderError",
+          "visibility": "public",
           "variants": [
             {
               "name": "InvalidStateTransition",
@@ -241,6 +248,7 @@
       "shapes": [
         {
           "name": "LineItem",
+          "visibility": "public",
           "docs": "A line item in a cart.",
           "tags": [
             "@Owner(Team: \"Checkout\")"
@@ -289,6 +297,7 @@
         },
         {
           "name": "Invoice",
+          "visibility": "public",
           "docs": "Satisfies Billable through a field alias.",
           "traits": [
             "Billable"
@@ -315,6 +324,7 @@
         },
         {
           "name": "OrderCount",
+          "visibility": "public",
           "fields": [
             {
               "name": "Total",
@@ -392,6 +402,7 @@
       "entities": [
         {
           "name": "Order",
+          "visibility": "public",
           "traits": [
             "Billable"
           ],
@@ -557,6 +568,7 @@
           "name": "CanCancel",
           "docs": "Returns whether an order can still be cancelled.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "Boolean",
           "obligations": {
             "summary": "",
@@ -616,6 +628,7 @@
           "name": "SubmitOrder",
           "docs": "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block.",
           "kind": "contextual",
+          "visibility": "public",
           "returns": "Order",
           "obligations": {
             "summary": "Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)",
@@ -647,6 +660,7 @@
           "name": "AnonymizeEmail",
           "docs": "Strips personal data; the return contract proves the output is clean.",
           "kind": "pure",
+          "visibility": "public",
           "returns": "String",
           "obligations": {
             "summary": "",

@@ -52,6 +52,9 @@ public record TypeAliasDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+
     public IReadOnlyList<VerifyBlock> VerifyBlocks { get; init; } = Array.Empty<VerifyBlock>();
 }
 
@@ -71,7 +74,11 @@ public record ShapeDecl(
     IReadOnlyList<ImplementBlock> ImplementBlocks,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+}
 
 // ---------------------------------------------------------------------------
 // Entity
@@ -95,7 +102,11 @@ public record EntityDecl(
     IReadOnlyList<string>? ExplicitIdentityFields,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+}
 
 
 
@@ -107,6 +118,9 @@ public record UnionDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+
     /// <summary>
     /// The existing types the union lists as its cases, in the order written:
     /// <c>union Payment(Card, Invoice)</c> (#1241, D8). A type case is named
@@ -134,7 +148,11 @@ public record ErrorDecl(
     IReadOnlyList<UnionVariant> Variants,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+}
 
 // ---------------------------------------------------------------------------
 // Enum  (e.g. enum State { Active = 1  PastDue as "past_due" })
@@ -154,6 +172,9 @@ public record EnumDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+
     /// <summary>
     /// The members as payload-less variants. A projection computed on each
     /// read, not a cached field: a record's equality and hash cover every
@@ -217,7 +238,11 @@ public record TraitDecl(
     IReadOnlyList<FieldDecl> Fields,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Who can reach the declaration (#1247).</summary>
+    public Visibility Visibility { get; init; } = Visibility.Public;
+}
 
 // ---------------------------------------------------------------------------
 // Fields and parameters
@@ -295,15 +320,16 @@ public record FunctionDecl(
     public IReadOnlyList<TagApplication> ReturnTags { get; init; } = Array.Empty<TagApplication>();
 
     /// <summary>
-    /// Visibility of an <c>extern</c> function's emitted C# wrapper (ADR-0005):
-    /// <c>public extern …</c> maps to a host-callable <c>public</c> partial,
-    /// a bare <c>extern …</c> to <c>internal</c> (library-internal). Default
-    /// <c>true</c>: pure/contextual functions have no visibility modifier yet
-    /// (#1247) and remain implicitly public. The happy-path obligation reads
-    /// it (<c>ObligationPolicy.JudgeOwnRows</c>): a public function owes a
-    /// verify row of its own, a private one none (#1278).
+    /// Who can reach the function (#1247). A <c>pure</c> or <c>contextual</c>
+    /// function is <see cref="Visibility.Public"/>, or
+    /// <see cref="Visibility.Private"/> when written <c>private</c>; an
+    /// <c>extern</c> is <see cref="Visibility.Internal"/>, or
+    /// <see cref="Visibility.Public"/> when written <c>public extern</c>
+    /// (ADR-0005). The happy-path obligation reads it
+    /// (<c>ObligationPolicy.JudgeOwnRows</c>): a function another module can
+    /// call owes a verify row of its own, a private one none (#1278).
     /// </summary>
-    public bool IsPublic { get; init; } = true;
+    public Visibility Visibility { get; init; } = Visibility.Public;
 }
 
 // ---------------------------------------------------------------------------

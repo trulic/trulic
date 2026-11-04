@@ -98,17 +98,20 @@ public class SuggestedRowQuickFixTests
         public void Publish(LiveDecorationsParams payload) { }
     }
 
-    [Fact]
-    public async Task QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task QuickFix_AddsTheRowTheMessageNames_AsCompileFixDoes(string newline)
     {
+        var source = Source.ReplaceLineEndings(newline);
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(Uri, Source);
+        workspace.OpenDocument(Uri, source);
 
         var action = Assert.Single(await ActionsAsync(workspace, Suggesting));
 
         Assert.Equal("Add verify row `(-1000) == ___` to Sign", action.Title);
         var edit = EditOf(action, workspace);
-        Assert.Equal((5, 0, 5, 0, "        (-1000) == ___\n"),
+        Assert.Equal((5, 0, 5, 0, $"        (-1000) == ___{newline}"),
             (edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character, edit.NewText));
         Assert.Equal("""
             module M
@@ -125,7 +128,8 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """.ReplaceLineEndings("\n"), Apply(Source, edit));
+            """.ReplaceLineEndings(newline), Apply(source, edit));
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(Apply(source, edit)).Diagnostics);
     }
 
     /// <summary>
@@ -227,8 +231,10 @@ public class SuggestedRowQuickFixTests
     /// the formatted text, so the edit writes the document <c>compile fix</c>
     /// writes. The plan ran on the raw text alone and offered nothing.
     /// </summary>
-    [Fact]
-    public async Task QuickFix_AddsTheRow_ToAVerifyBlockOnOneLine()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task QuickFix_AddsTheRow_ToAVerifyBlockOnOneLine(string newline)
     {
         var oneLine = """
             module M
@@ -242,7 +248,7 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """.ReplaceLineEndings("\n");
+            """.ReplaceLineEndings(newline);
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, oneLine);
 
@@ -265,7 +271,8 @@ public class SuggestedRowQuickFixTests
                 return 1;
             }
 
-            """.ReplaceLineEndings("\n"), Apply(oneLine, edit));
+            """.ReplaceLineEndings(newline), Apply(oneLine, edit));
+        Assert.Empty(Trulic.Compiler.Syntax.TrulicParser.TryParse(Apply(oneLine, edit)).Diagnostics);
     }
 
     [Theory]

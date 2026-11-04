@@ -132,6 +132,7 @@ internal static class DocsOutput
                 ];
             }
 
+            var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
             if (formats.Renders(DocsConfig.Json))
             {
                 WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(
@@ -139,7 +140,7 @@ internal static class DocsOutput
                     run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
                     config: config,
                     verificationStatus: verificationStatus,
-                    buildTrust: buildTrust));
+                    buildTrust: buildTrust, callerCredit: callerCredit));
             }
 
             // The pages are rendered whatever the formats, because their
@@ -153,7 +154,6 @@ internal static class DocsOutput
             var inferred = run.Analysis is { } analysis ? DocInferredTypes.From(analysis) : DocInferredTypes.None;
             // #1278 D: a helper's page quotes the callers' rows that took its
             // outcomes, from this build's run.
-            var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
             var modulePages = new List<HtmlDocPage>();
             foreach (var module in modules)
             {
@@ -194,7 +194,7 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
-                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text, callerCredit));
                 }
             }
 

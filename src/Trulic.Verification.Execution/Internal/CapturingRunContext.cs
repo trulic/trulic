@@ -255,7 +255,19 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
                 Result: exit == CallExit.Threw && Result is Exception thrown ? MessageOf(thrown) : Render(Result),
                 PathFrom: PathFrom,
                 PathTo: PathTo ?? pathEnd,
-                Parent: Parent);
+                Parent: Parent)
+            {
+                RejectionType = exit == CallExit.Rejected ? RejectedType(Result) : null,
+            };
+        }
+
+        private static string? RejectedType(object? value)
+        {
+            try
+            {
+                return (value is Trulic.Runtime.IRejectionUnion union ? union.Kind : value)?.GetType().FullName;
+            }
+            catch (Exception) { return null; }
         }
 
         // A host value's formatting, or an exception's message, may throw;

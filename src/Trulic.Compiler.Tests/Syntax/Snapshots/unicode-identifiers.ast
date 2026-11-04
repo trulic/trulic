@@ -27,6 +27,7 @@ ModuleDecl @1:1-38:3
           Because: <null>
       Doc: DocComment @8:1-8:72
         Text: "A price in a currency whose name is spelled two ways in this file."
+      Visibility: Public
       VerifyBlocks: []
     [1] ShapeDecl @12:1-14:2
       Name: "Order"
@@ -47,6 +48,7 @@ ModuleDecl @1:1-38:3
       Tags: []
       ImplementBlocks: []
       Doc: <null>
+      Visibility: Public
     [2] FunctionDecl @16:1-22:2
       Kind: Pure
       Name: "Restate"
@@ -100,7 +102,7 @@ ModuleDecl @1:1-38:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [3] FunctionDecl @26:1-30:2
       Kind: Pure
       Name: "Sum"
@@ -157,7 +159,7 @@ ModuleDecl @1:1-38:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
     [4] FunctionDecl @34:1-38:2
       Kind: Pure
       Name: "Keep"
@@ -210,7 +212,7 @@ ModuleDecl @1:1-38:3
       ForallBlocks: []
       Because: <null>
       ReturnTags: []
-      IsPublic: true
+      Visibility: Public
   Rationale: <null>
   IsExtern: false
   ImplPaths: []

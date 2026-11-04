@@ -11,6 +11,20 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// </summary>
 public class DocumentationHtmlEmitterTests
 {
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void EmbeddedAssets_UseLf_AndPreserveTheSuppliedMermaidBytes(string newline)
+    {
+        var mermaid = "// mermaid\nvar marker = 1;\n".ReplaceLineEndings(newline);
+        var html = Emit(mermaid);
+        var scriptStart = html.IndexOf("<script>\n", StringComparison.Ordinal) + "<script>\n".Length;
+        Assert.True(scriptStart >= "<script>\n".Length);
+        Assert.DoesNotContain('\r', html[..scriptStart]);
+        Assert.Equal(mermaid, html.Substring(scriptStart, mermaid.Length));
+        Assert.DoesNotContain('\r', html[(scriptStart + mermaid.Length)..]);
+    }
+
     private const string Host = """
         extern module Test.Host impl "Host.impl.cs"
 

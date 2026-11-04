@@ -289,7 +289,7 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void NonExternFunction_OmitsVisibility_AndModuleOmitsImplPaths()
+    public void NonExternFunction_IsPublicByDefault_AndModuleOmitsImplPaths()
     {
         var json = EmitJson("""
             module Test.App
@@ -299,7 +299,8 @@ public class DocumentationJsonEmitterTests
 
         Assert.False(module.TryGetProperty("implPaths", out _));
         var add = module.GetProperty("functions")[0];
-        Assert.False(add.TryGetProperty("visibility", out _));
+        // Every function carries its visibility since 0.30 (#1247).
+        Assert.Equal("public", add.GetProperty("visibility").GetString());
     }
 
     [Fact]
@@ -331,7 +332,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.29", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.30", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -906,7 +907,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.29", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.30", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

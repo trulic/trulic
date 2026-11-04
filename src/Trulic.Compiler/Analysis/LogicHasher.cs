@@ -206,6 +206,10 @@ public static class LogicHasher
     // says how to read a row's second input, which the hash already reads
     // (#744); hashing it would move every specified hash, and with them
     // every accepted survivor in a mutation baseline.
+    /// <summary>The name of the flag a function's visibility replaced
+    /// (#1247), which its hash still spells.</summary>
+    private const string LegacyIsPublicName = "IsPublic";
+
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
     {
         "EqualityContract",
@@ -360,8 +364,25 @@ public static class LogicHasher
                 break;
             case AstNode node:
                 sb.Append(node.GetType().Name).Append('{');
+                // Visibility is no executable logic (#1247): `private` moves no
+                // hash, and a function hashes as it did when it carried the
+                // `IsPublic` flag (false only for a bare extern, ADR-0005), at
+                // that flag's place in the ordinal property order.
+                var legacyIsPublic = node is FunctionDecl function
+                    ? function.Visibility != Visibility.Internal
+                    : (bool?)null;
                 foreach (var prop in propertiesOf(node.GetType()))
                 {
+                    if (legacyIsPublic is { } isPublic
+                        && string.CompareOrdinal(prop.Name, LegacyIsPublicName) > 0)
+                    {
+                        sb.Append(LegacyIsPublicName).Append('=');
+                        Normalize(isPublic, sb, propertiesOf, intercepted);
+                        legacyIsPublic = null;
+                    }
+                    if (prop.Name == nameof(FunctionDecl.Visibility)
+                        && prop.PropertyType == typeof(Visibility))
+                        continue;
                     // A name with no type arguments written hashes as it did
                     // before the spelling existed (#1241, D2).
                     if (node is QualifiedIdentifierExpr { HeadTypeArguments.Count: 0 }
@@ -378,6 +399,11 @@ public static class LogicHasher
                         continue;
                     sb.Append(prop.Name).Append('=');
                     Normalize(prop.GetValue(node), sb, propertiesOf, intercepted);
+                }
+                if (legacyIsPublic is { } trailing)
+                {
+                    sb.Append(LegacyIsPublicName).Append('=');
+                    Normalize(trailing, sb, propertiesOf, intercepted);
                 }
                 sb.Append('}');
                 break;

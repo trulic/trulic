@@ -647,7 +647,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// </para>
     /// </summary>
 
-    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
+    private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(List<ModuleDecl> closure, string filePath)
     {
         DriverPool? pool;
         List<DeadOutcomeReport> reports;
@@ -658,7 +658,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             reports = [.. _deadOutcomesByFile.Values.SelectMany(byTarget => byTarget.Values)];
             claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(_claimOutcomes, StringComparer.Ordinal);
         }
-        if (pool is null || closure.Count == 0) return [];
+        if (pool is null || closure.Count == 0) return null;
 
         // A report is current while its hash is the one its entry has over
         // the closure, which is the workspace's modules: closing a tab does
@@ -697,7 +697,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             judged.Add(target);
             claims.AddRange(credits);
         }
-        if (judged.Count == 0) return [];
+        if (judged.Count == 0) return null;
 
         // A row of any function that calls the target credits it (#1278 D),
         // so the target waits until every caller's rows ran against the
@@ -706,7 +706,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         foreach (var target in judged.ToList())
             if (callers.GetValueOrDefault(target) is { } of && of.Any(caller => !current.ContainsKey(caller)))
                 judged.Remove(target);
-        if (judged.Count == 0) return [];
+        if (judged.Count == 0) return null;
 
         // A row credits a judged function only when the build it ran against
         // put that function's decisions where they are now; otherwise its
@@ -723,7 +723,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 rows.Add(row);
             }
         }
-        if (judged.Count == 0) return [];
+        if (judged.Count == 0) return null;
 
         var sites = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
@@ -736,17 +736,32 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var coverage = TrulicCoverage.Compute(closure, paths, rows, sites, claims, dead)
             .Where(f => judged.Contains(f.Target))
             .ToList();
-        // Each untaken outcome says which row `trulic compile fix` adds, as
-        // the build's does (#1276 Q2); Z3 reads the closure for the callees.
-        // The report's hash covers the function and what it calls, so a row
-        // named for it holds until it changes. The diagnostic carries it, so
-        // the quick fix inserts the row only into the text it was named for
-        // (Copilot r4441051896).
-        var hashes = judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal);
-        return [.. OutcomeObligationRule.Check(closure, coverage, suggest: true, rows: asked => SuggestedRows(closure, asked, hashes))
-            .Select(f => f.Diagnostic.SuggestedRow is { } row && hashes.TryGetValue(f.Target, out var hash)
+        return (coverage, judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal));
+    }
+
+    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
+    {
+        if (CurrentOutcomeCoverage(closure, filePath) is not { } current) return [];
+        return [.. OutcomeObligationRule.Check(closure, current.Coverage, suggest: true,
+                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke())
+            .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
                 : f.Diagnostic)];
+    }
+
+    /// <summary>Private rejection counts over the same current reports as
+    /// diagnostics. A workspace copy from another edit gets no measurement.</summary>
+    internal IReadOnlyDictionary<string, FunctionObligations> MeasuredObligationsForFile(
+        string filePath, ModuleDecl expected, Func<IReadOnlyList<ModuleDecl>> resolutionClosure)
+    {
+        lock (_gate)
+            if (!_modules.TryGetValue(filePath, out var target) || !ReferenceEquals(target, expected)) return new Dictionary<string, FunctionObligations>();
+        if (_store.SnapshotForFile(filePath).Count == 0) return new Dictionary<string, FunctionObligations>();
+        var closure = new List<ModuleDecl> { expected };
+        closure.AddRange(resolutionClosure().Where(m => m.Name != expected.Name));
+        return CurrentOutcomeCoverage(closure, filePath) is { } current
+            ? OutcomeObligationRule.PrivateRejectionObligations(closure, current.Coverage, _configuredSeverities?.Invoke())
+            : new Dictionary<string, FunctionObligations>();
     }
 
     /// <summary>Refresh closed reports with one current run per target.</summary>

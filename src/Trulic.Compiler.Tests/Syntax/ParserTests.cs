@@ -349,11 +349,11 @@ extern module Test.Externs impl ""Test.impl.cs""
 extern Helper(x: Int): Int
 ");
         var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
-        Assert.False(fn.IsPublic);
+        Assert.Equal(Visibility.Internal, fn.Visibility);
     }
 
     [Fact]
-    public void ExternFunction_PublicModifier_SetsIsPublic()
+    public void ExternFunction_PublicModifier_SetsPublicVisibility()
     {
         var module = Parse(@"
 extern module Test.Externs impl ""Test.impl.cs""
@@ -361,7 +361,7 @@ extern module Test.Externs impl ""Test.impl.cs""
 public extern Sha256(data: Bytes): Bytes
 ");
         var fn = Assert.IsType<FunctionDecl>(module.Declarations[0]);
-        Assert.True(fn.IsPublic);
+        Assert.Equal(Visibility.Public, fn.Visibility);
         Assert.Equal(FunctionKind.Extern, fn.Kind);
     }
 
@@ -490,8 +490,8 @@ extern Helper(x: Int): Int
 ");
         var pub = Assert.IsType<FunctionDecl>(module.Declarations[0]);
         var intern = Assert.IsType<FunctionDecl>(module.Declarations[1]);
-        Assert.True(pub.IsPublic);
-        Assert.False(intern.IsPublic);
+        Assert.Equal(Visibility.Public, pub.Visibility);
+        Assert.Equal(Visibility.Internal, intern.Visibility);
     }
 
     // -----------------------------------------------------------------------

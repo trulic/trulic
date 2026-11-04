@@ -78,7 +78,11 @@ public sealed record CallRecord(
     string? Result,
     int PathFrom,
     int PathTo,
-    int Parent = -1);
+    int Parent = -1)
+{
+    /// <summary>The full CLR type name of the rejected kind, with a rejection union unwrapped; null for other exits.</summary>
+    public string? RejectionType { get; init; }
+}
 
 /// <summary>
 /// The calls a verify row's subject made (review B6): the indices

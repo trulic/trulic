@@ -172,6 +172,11 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 typeRef.Location));
         }
+        else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name)
+            && _symbols.PrivateDeclarationSpelled(typeRef.Name) is { } hidden)
+        {
+            _diagnostics.Add(SymbolTable.PrivateReference(hidden, typeRef.Location));
+        }
         else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             // #391: offer a Damerau-Levenshtein "did you mean?" over every

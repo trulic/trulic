@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Formatting;
@@ -54,8 +55,9 @@ public static class CallerRows
     /// call and what it gave, and the row:
     /// <c>Clamp(3) → 3 (via Price "Price": (3) == 30)</c>. A rejection reads
     /// by its qualified kind, <c>rejects GateError.TooBig</c>, as a verify
-    /// row states it. Rows in the order they ran the body, calls in the order
-    /// they began.
+    /// row states it. A private function with no outcomes or own rows also
+    /// quotes verified subject calls that returned or rejected. Rows follow
+    /// their execution order, and calls follow their entry order.
     /// <para>A quote redacts as a doc page redacts its own rows (ADR-0017,
     /// review r4438976623): an argument that holds a value carrying
     /// <c>@Secret</c> or another <c>blocks</c> tag, read at the call's site
@@ -64,7 +66,11 @@ public static class CallerRows
     /// the caller's row bound to such a parameter of the caller, each read
     /// <see cref="DocRedaction.Placeholder"/>.</para>
     /// </summary>
-    public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null) => QuotesCore(fn, modules, config, null);
+
+    private static List<string> QuotesCore(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config, RejectionScope? scope)
     {
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(modules);
@@ -77,9 +83,14 @@ public static class CallerRows
                 if (!credited.TryGetValue(row, out var keys)) credited[row] = keys = [];
                 keys.Add(outcome.Key);
             }
-        if (credited.Count == 0) return [];
         var decl = FunctionOf(modules, fn.Target);
+        var straightPrivate = decl is { Visibility: Visibility.Private }
+            && !fn.Outcomes.Any() && !decl.VerifyBlocks.Any(b => b.Assertions.Count > 0);
+        if (credited.Count == 0 && !straightPrivate) return [];
         var owner = modules.FirstOrDefault(m => m.Name == fn.ModuleName);
+        var channels = decl is not null && owner is not null
+            ? RejectionChannels.Of(decl, (scope ?? RejectionScope.For(owner, modules.ToList())).Domains).Kinds
+            : Array.Empty<RejectionKind>();
         var name = fn.Target[(fn.Target.LastIndexOf('.') + 1)..];
         var redacting = DocRedaction.CollectRedactingTagNames(modules);
         var secrets = new CallSiteSecrets(modules, redacting);
@@ -87,7 +98,9 @@ public static class CallerRows
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
-            if (!credited.TryGetValue(row, out var keys)) continue;
+            var ordinary = credited.TryGetValue(row, out var keys);
+            if (!ordinary && (!straightPrivate || row.State != VerificationState.Verified || row.TargetFunction == fn.Target)) continue;
+            var subjects = ordinary ? null : TrulicCoverage.SubjectCalls(row);
             var via = $"via {Label(modules, row)}" + (RowText(modules, row, secrets) is { } text ? $": {text}" : "");
             var recorded = row.Calls ?? [];
             var held = secrets.Of(row);
@@ -96,8 +109,10 @@ public static class CallerRows
                 // A call no exit names ran no line and took nothing, and
                 // nothing is known of how it left: there is no call to quote.
                 // Nor is one that took only what fn's own rows take.
-                if (call.Exit is null || !took.Overlaps(keys)) continue;
+                if (call.Exit is null) continue;
                 var at = IndexOf(recorded, call);
+                if (ordinary ? !took.Overlaps(keys!)
+                    : at < 0 || !subjects![at] || call.Function != fn.Target || call.Exit == CallExit.Threw) continue;
                 var secretArguments = at < 0 ? null : held[at];
                 // A record whose rendering shows a tagged field reads as the
                 // placeholder whole (review N20, DocTaggedFields.Renders).
@@ -108,7 +123,7 @@ public static class CallerRows
                 var gave = secretResult && call.Exit == CallExit.Returned
                     || call.Result is { } result && secrets.TaggedFields.Renders(result)
                     ? DocRedaction.Placeholder
-                    : Gave(call, decl, owner, modules);
+                    : Gave(call, channels, modules, config);
                 var quote = $"{name}({string.Join(", ", arguments)}) → {gave} ({via})";
                 if (!quotes.Contains(quote, StringComparer.Ordinal)) quotes.Add(quote);
             }
@@ -117,17 +132,22 @@ public static class CallerRows
     }
 
     /// <summary>What each function's doc page shows of the callers' rows
-    /// that took its outcomes, keyed <c>Module.Function</c>: only functions
-    /// such a row credited.</summary>
+    /// that took its outcomes or supply a straight-line private example,
+    /// keyed <c>Module.Function</c>. See <see cref="Quotes"/>.</summary>
     public static IReadOnlyDictionary<string, DocCallerCredit> DocCredit(VerifyRun run)
     {
         ArgumentNullException.ThrowIfNull(run);
         var credit = new Dictionary<string, DocCallerCredit>(StringComparer.Ordinal);
-        foreach (var fn in TrulicCoverage.Compute(run))
+        var coverage = TrulicCoverage.Compute(run);
+        var measured = OutcomeObligationRule.PrivateRejectionObligations(run.Modules, coverage, run.Config);
+        var scopes = run.Modules.GroupBy(m => m.Name, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => RejectionScope.For(g.First(), run.Modules.ToList()), StringComparer.Ordinal);
+        foreach (var fn in coverage)
         {
-            var quotes = Quotes(fn, run.Modules);
-            if (quotes.Count > 0)
-                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes);
+            var quotes = QuotesCore(fn, run.Modules, run.Config, scopes.GetValueOrDefault(fn.ModuleName));
+            measured.TryGetValue(fn.Target, out var obligations);
+            if (quotes.Count > 0 || obligations is not null)
+                credit[fn.Target] = new DocCallerCredit(Summary(fn, run.Modules), quotes) { Obligations = obligations };
         }
         return credit;
     }
@@ -174,49 +194,36 @@ public static class CallerRows
     /// <summary>What the call gave: the value it returned, the qualified
     /// kind it rejected with, or the exception that left it. A call with an
     /// exit always has a result.</summary>
-    private static string Gave(CallRecord call, FunctionDecl? decl, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
+    private static string Gave(CallRecord call, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         var result = call.Result ?? Trulic.Runtime.TrulicRender.Absent;
         return call.Exit switch
         {
             CallExit.Returned => result,
-            CallExit.Rejected => "rejects " + QualifiedRejection(result, decl, owner, modules),
+            CallExit.Rejected => "rejects " + QualifiedRejection(result, call.RejectionType, channels, modules, config),
             _ => "throws " + result,
         };
     }
 
-    /// <summary><c>TooBig { }</c> as <c>GateError.TooBig</c>: the kind
-    /// qualified by the error type of the function's <c>rejects</c> clause
-    /// that declares it, its payload kept when it has one. The error type is
-    /// the one the clause's name binds to from the function's module (review
-    /// N13): declared there, or imported into it, never a type of the same
-    /// name another module declares.</summary>
+    /// <summary>The payload keeps its rendering; the channel's semantic
+    /// owner and runtime identity supply the qualified rejection name.</summary>
     private static string QualifiedRejection(
-        string rendered, FunctionDecl? decl, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
+        string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
+        Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
         var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
         var kind = brace < 0 ? rendered : rendered[..brace];
         var payload = brace < 0 ? "" : rendered[brace..];
         if (payload.Replace(" ", "", StringComparison.Ordinal) == "{}") payload = "";
-        var error = (decl?.RejectsChannels ?? [])
-            .Select(c => ErrorNamed(c.Name, owner, modules))
-            .FirstOrDefault(e => e is not null && e.Variants.Any(v => v.Name == kind));
-        return (error is null ? kind : $"{error.Name}.{kind}") + payload;
-    }
-
-    /// <summary>The error type <paramref name="name"/> binds to in
-    /// <paramref name="owner"/>: its own declaration, or the one a module it
-    /// imports declares, by the import's name list or the whole
-    /// module.</summary>
-    private static ErrorDecl? ErrorNamed(string name, ModuleDecl? owner, IReadOnlyList<ModuleDecl> modules)
-    {
-        if (owner is null) return null;
-        var imported = owner.Imports
-            .Where(i => i.TypeList.Count == 0 || i.TypeList.Contains(name, StringComparer.Ordinal))
-            .Select(i => modules.FirstOrDefault(m => m.Name == i.ModulePath));
-        return new[] { owner }.Concat(imported)
-            .SelectMany(m => m?.Declarations.OfType<ErrorDecl>() ?? [])
-            .FirstOrDefault(e => e.Name == name);
+        var selected = channels.FirstOrDefault(k => OutcomeObligationRule.RuntimeRejectionType(k, modules, config) == runtimeType);
+        if (selected is null && runtimeType is null)
+        {
+            var candidates = channels.Where(k => k.Variant.Name == kind).ToList();
+            if (candidates.Count == 1) selected = candidates[0];
+        }
+        if (runtimeType is not null && selected?.Variant.Fields.Count == 0) payload = "";
+        return (selected?.Spelling ?? kind) + payload;
     }
 
     private static FunctionDecl? FunctionOf(IReadOnlyList<ModuleDecl> modules, string fqn)

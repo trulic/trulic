@@ -1,0 +1,4 @@
+module Probe.PrivateCheck
+private error Fault { Bad }
+type Positive: Integer
+  check value > 0 rejects Fault.Bad

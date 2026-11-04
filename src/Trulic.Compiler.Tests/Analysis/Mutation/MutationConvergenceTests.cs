@@ -39,8 +39,10 @@ public class MutationConvergenceTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["FunctionDecl"] = "FunctionKind selects the declaration's emit form (pure/contextual/"
-                + "extern), a contract modifier — mutation edits executable expressions, never "
-                + "declaration contracts",
+                + "extern) and Visibility who may import it (#1247), both contract modifiers — "
+                + "mutation edits executable expressions, never declaration contracts",
+            ["TraitDecl"] = "Visibility says who may import the trait (#1247), a declaration "
+                + "contract; a trait holds no executable expression to edit",
             ["VerifyExpectation"] = "ComparisonOp discriminates a SPECIFICATION row's expectation; "
                 + "specification expressions are the oracle and are never mutated (ADR-0019)",
         };

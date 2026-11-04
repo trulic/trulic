@@ -225,6 +225,12 @@ describe("top-level declaration keywords", () => {
     expect([...parseDeclarationKinds(DECLARATION_SWITCH)].sort()).toEqual(["Shape", "Type"]);
   });
 
+  it("includes a modifier consumed before the declaration dispatch", () => {
+    const source = DECLARATION_SWITCH.replace("var doc = ParseDocComments();",
+      "var doc = ParseDocComments(); if (Kind == TokenKind.Private) Advance();");
+    expect([...parseDeclarationKinds(source)].sort()).toEqual(["Private", "Shape", "Type"]);
+  });
+
   it("reads no case from another method's switch", () => {
     expect(parseDeclarationKinds(DECLARATION_SWITCH).has("Verify")).toBe(false);
   });
@@ -283,6 +289,7 @@ describe("top-level declaration keywords", () => {
       "extern",
       "import",
       "module",
+      "private",
       "projection",
       "public",
       "pure",

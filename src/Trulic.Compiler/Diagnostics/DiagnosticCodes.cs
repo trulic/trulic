@@ -2251,6 +2251,24 @@ public static class DiagnosticCodes
     /// </summary>
     public const string MemberSpelling = "TRULIC2175";
 
+    /// <summary>
+    /// Another module names a <c>private</c> declaration (#1247): an import
+    /// list names it, or a name, a type or a variant written in another module
+    /// resolves to it. Only its own module reaches a private declaration; a
+    /// whole-module import leaves it out. The message names the declaration
+    /// and its module.
+    /// </summary>
+    public const string PrivateDeclarationImported = "TRULIC2176";
+
+    /// <summary>
+    /// A declaration other modules can reach exposes a <c>private</c> type
+    /// (#1247), as C# CS0050–CS0053 refuse it: a public function's parameter,
+    /// return or <c>rejects</c> type, or a public type's field, case payload,
+    /// type case or alias base, names it. The message names both
+    /// declarations.
+    /// </summary>
+    public const string InconsistentVisibility = "TRULIC2177";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

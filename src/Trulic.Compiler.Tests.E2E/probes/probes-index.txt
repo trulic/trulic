@@ -75,6 +75,15 @@
 1206-a-member-of-an-instantiated-local
 1208-a-same-named-shape-of-another-module
 1210-an-example-through-an-import-qualifier
+1247-private-check-channel
+1247-private-landing-channel
+1247-private-transition-surface
+1304-private-foreign-alias-channel
+1304-private-foreign-entity-channel
+1304-private-foreign-error-channel
+1304-private-foreign-shape-channel
+1304-private-rejection-caller
+1304-private-straight-caller
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

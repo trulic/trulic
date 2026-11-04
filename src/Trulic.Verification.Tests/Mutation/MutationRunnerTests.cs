@@ -92,6 +92,26 @@ public sealed class MutationRunnerTests : IDisposable
         }
     }
 
+    [Fact]
+    public void PrivateHelper_IsMutatedAndKilledOnlyThroughCallerRows()
+    {
+        var baseline = Baseline("""
+            module Probe.PrivateMutation
+            private pure Bump(n: Integer): Integer { return n + 1; }
+            pure Caller(n: Integer): Integer
+              verify "caller" { (3) == 4 }
+            { return Bump(n); }
+            """);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(("Probe.PrivateMutation.Bump", MutationOp.ArithmeticSwap,
+            MutationVariantOutcome.DistinguishedByRowFailure, 1, 1, 0),
+            (variant.Variant.TargetFqn, variant.Variant.Op, variant.Outcome,
+                variant.OracleRowCount, variant.ExecutedRowCount, variant.DisqualifiedRowCount));
+        Assert.Equal((1, 0), (report.DistinguishedCount, report.IndistinguishableCount));
+    }
+
     // ---- (a) the differential pair -------------------------------------------
 
     private const string WeakGrade = """

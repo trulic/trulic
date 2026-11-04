@@ -1,0 +1,4 @@
+module Probe.User
+import Probe.Channels
+private pure F(n: Integer): Integer rejects Fault.Bad
+{ return n; }

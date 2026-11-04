@@ -14,7 +14,19 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.29 — 2026-10 (current)
+## 0.30 — 2026-11 (current)
+
+The `private` modifier (#1247).
+
+- Every function, type alias, trait, union, enum, error, shape and entity
+  carries a required `visibility`. A type is `public` or `private`. A `pure`
+  or `contextual` function is `public` or `private`. An `extern` stays
+  `public` or `internal` (ADR-0005); before 0.30 only an extern had the field.
+- A private declaration stays in its module's arrays, marked `private`.
+- A private function has `requiredHappyPaths: 0`; a public body retains `1`.
+  Rejection counts include valid caller evidence when the build supplies it.
+
+## 0.29 — 2026-10
 
 Record rejections (#751, ADR-0041).
 

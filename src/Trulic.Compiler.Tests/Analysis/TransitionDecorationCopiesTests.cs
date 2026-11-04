@@ -70,7 +70,7 @@ public class TransitionDecorationCopiesTests
         {{rows}}
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     private const string DoorRows = """
 
@@ -98,10 +98,10 @@ public class TransitionDecorationCopiesTests
     private static AnalysisResult Analyze(string source) => SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
 
     private static int LineOf(string source, string text) =>
-        Array.FindIndex(source.Split('\n'), line => line.Contains(text, StringComparison.Ordinal)) + 1;
+        Array.FindIndex(source.ReplaceLineEndings("\n").Split('\n'), line => line.Contains(text, StringComparison.Ordinal)) + 1;
 
     private static int LineIs(string source, string text) =>
-        Array.IndexOf(source.Split('\n'), text) + 1;
+        Array.IndexOf(source.ReplaceLineEndings("\n").Split('\n'), text) + 1;
 
     [Fact]
     public void TheFixture_AnalysesClean()
@@ -151,8 +151,8 @@ public class TransitionDecorationCopiesTests
     public void ABlockThatWritesNothing_OverAUnionWithArrows_Decorates()
     {
         var source = Door("", "", rows: "")
-            .Replace("    Go\n\n", "", StringComparison.Ordinal)
-            .Replace("    Bump(j: Integer)\n", "", StringComparison.Ordinal);
+            .ReplaceOnce("    Go\n\n", "")
+            .ReplaceOnce("    Bump(j: Integer)\n", "");
         Assert.Equal(-1, source.IndexOf("Bump(j", StringComparison.Ordinal));
         var analysis = Analyze(source);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -204,7 +204,7 @@ public class TransitionDecorationCopiesTests
     public void AMissingRejectionRow_ForAClauseOnAnOverloadedTransition_IsReportedOnce()
     {
         var source = Door(GoClauses, BumpClauses,
-            DoorRows.Replace("      Bump(Door.Fresh, 100) rejects DoorError.Big\n", "", StringComparison.Ordinal));
+            DoorRows.ReplaceOnce("      Bump(Door.Fresh, 100) rejects DoorError.Big\n", ""));
         var hit = Assert.Single(Analyze(source).Diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.Equal(LineOf(source, "check j < 100"), hit.Location.Line);
     }

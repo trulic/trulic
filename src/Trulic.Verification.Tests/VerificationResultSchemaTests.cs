@@ -86,12 +86,22 @@ public class VerificationResultSchemaTests
     }
 
     [Fact]
+    public void RejectedCall_WithQualifiedKind_ConformsToSchema()
+    {
+        var row = new VerificationResult("reject", "Lib.trulic", 1, 1, VerificationState.Verified,
+            Calls: [new CallRecord("Lib.Helper", [], [], 1, false, 0,
+                Trulic.Runtime.Verification.CallExit.Rejected, "Bad", 0, 0)
+                { RejectionType = "Lib.Fault+Variants+Bad" }], Subject: new CallSpan(0, 1));
+        AssertConformsToSchema(row);
+    }
+
+    [Fact]
     public void SchemaVersion_IsPinned()
     {
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.9", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.10", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------

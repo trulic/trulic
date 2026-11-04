@@ -84,7 +84,9 @@ public static class InferredTypeProvider
         foreach (var child in AstWalk.Children(node))
             if (Innermost(child, typed, line, column) is { } inner)
                 return inner;
-        return contains && typed.TypeOf(node) is not null ? node : null;
+        // A call head can have no type entry; its missing answer must not inherit the call's type.
+        return contains && (typed.TryGetType(node, out _) || node is IdentifierExpr or QualifiedIdentifierExpr)
+            ? node : null;
     }
 
     private static bool Contains(AstNode node, int line, int column)

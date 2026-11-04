@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Formatting;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -112,7 +113,7 @@ internal static class LandingQuickFixes
             arguments.Add(value);
         }
         var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        if (Clause(lines, tokens, function, rejection) is not { } clause)
+        if (Clause(lines, tokens, function, rejection, Formatter.DetectNewline(source)) is not { } clause)
             return null;
         var row = $"({string.Join(", ", arguments)}) rejects {rejection}";
         if (VerifyRowInsertion.For(source, tokens, function, row) is not { } witness)
@@ -150,9 +151,10 @@ internal static class LandingQuickFixes
             || !string.Equals(text.Substring(start, reading.Expression.Length), reading.Expression, StringComparison.Ordinal))
             return null;
         var indent = text[..(text.Length - text.TrimStart(' ', '\t').Length)];
-        var wrapped = $"match {alias.Name}({reading.Expression}) {{\n"
-            + $"{indent}  {rejection} => {fallback}\n"
-            + $"{indent}  landed => landed\n"
+        var newline = Formatter.DetectNewline(source);
+        var wrapped = $"match {alias.Name}({reading.Expression}) {{{newline}"
+            + $"{indent}  {rejection} => {fallback}{newline}"
+            + $"{indent}  landed => landed{newline}"
             + $"{indent}}}";
         return new Fix(
             $"Handle `{rejection}`: wrap `{reading.Expression}` in `match {alias.Name}(…)`",
@@ -163,7 +165,7 @@ internal static class LandingQuickFixes
     /// channel on a one-line clause, or a new clause line before the
     /// function's first clause or body.</summary>
     private static VerifyRowInsertion.Edit? Clause(
-        List<string> lines, IReadOnlyList<Token> tokens, FunctionDecl function, string rejection)
+        List<string> lines, IReadOnlyList<Token> tokens, FunctionDecl function, string rejection, string newline)
     {
         string LineAt(int line) => line >= 1 && line <= lines.Count ? lines[line - 1] : "";
         if (function.RejectsClauseLocation is { } existing)
@@ -196,7 +198,7 @@ internal static class LandingQuickFixes
         var clauseIndent = function.Checks.Count > 0 && function.Checks[0].Location.Line > header
             ? Indentation(LineAt(function.Checks[0].Location.Line))
             : functionIndent + "  ";
-        return new VerifyRowInsertion.Edit(next - 1, 0, next - 1, 0, $"{clauseIndent}rejects {rejection}\n");
+        return new VerifyRowInsertion.Edit(next - 1, 0, next - 1, 0, $"{clauseIndent}rejects {rejection}{newline}");
     }
 
     private static bool IsName(string text) =>

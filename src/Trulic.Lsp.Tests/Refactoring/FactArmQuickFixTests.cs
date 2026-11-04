@@ -91,10 +91,13 @@ public class FactArmQuickFixTests
         return [.. workspace.GetDiagnostics(Uri).Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}")];
     }
 
-    [Fact]
-    public async Task AVariantNoFactNames_GetsACatchAllThatChangesNothing()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task AVariantNoFactNames_GetsACatchAllThatChangesNothing(string newline)
     {
         var source = Lamp("      Surge: _ => Broken");
+        source = source.ReplaceLineEndings(newline);
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
 
@@ -102,7 +105,9 @@ public class FactArmQuickFixTests
 
         Assert.Equal("Take `PowerEvent.Restored` in every state it is not taken: `Restored: _ => unchanged`", fix.Title);
         var fixedSource = Apply(source, fix);
-        Assert.Contains("      Surge: _ => Broken\n      Restored: _ => unchanged\n    }\n", fixedSource, StringComparison.Ordinal);
+        Assert.Equal(1, source.Split($"      Surge: _ => Broken{newline}", StringSplitOptions.None).Length - 1);
+        Assert.Equal(source.Replace($"      Surge: _ => Broken{newline}",
+            $"      Surge: _ => Broken{newline}      Restored: _ => unchanged{newline}", StringComparison.Ordinal), fixedSource);
         Assert.Equal([], Errors(fixedSource));
     }
 
@@ -137,11 +142,14 @@ public class FactArmQuickFixTests
     /// union, named by its type, so the fix takes it by that name. The title
     /// names it as the member it is, not as a variant of the union.
     /// </summary>
-    [Fact]
-    public async Task ATypeCaseNoFactNames_GetsACatchAllNamedByItsType()
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task ATypeCaseNoFactNames_GetsACatchAllNamedByItsType(string newline)
     {
         var source = Lamp("      Surge: _ => Broken\n      Restored: _ => unchanged")
             .Replace("union PowerEvent {", "shape Reading {\n  Volts: Integer\n}\n\nunion PowerEvent(Reading) {", StringComparison.Ordinal);
+        source = source.ReplaceLineEndings(newline);
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, source);
 
@@ -149,7 +157,9 @@ public class FactArmQuickFixTests
 
         Assert.Equal("Take `Reading` of `PowerEvent` in every state it is not taken: `Reading: _ => unchanged`", fix.Title);
         var fixedSource = Apply(source, fix);
-        Assert.Contains("      Restored: _ => unchanged\n      Reading: _ => unchanged\n    }\n", fixedSource, StringComparison.Ordinal);
+        Assert.Equal(1, source.Split($"      Restored: _ => unchanged{newline}", StringSplitOptions.None).Length - 1);
+        Assert.Equal(source.Replace($"      Restored: _ => unchanged{newline}",
+            $"      Restored: _ => unchanged{newline}      Reading: _ => unchanged{newline}", StringComparison.Ordinal), fixedSource);
         Assert.Equal([], Errors(fixedSource));
     }
 }

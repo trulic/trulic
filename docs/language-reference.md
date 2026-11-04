@@ -55,7 +55,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Contract-First**: Behavior is defined via explicit preconditions and data invariants (`check`). Validation is **fail-fast**; only the first failing invariant is reported.
 - **Verified Builds (Specification Runner)**: Verifications are not unit tests that can be skipped. They are executed by a verification runner against the domain logic artifacts produced by tooling. If a verification fails during execution, the build fails.
 - **Logic Completeness via Contract-Based Scenario Obligations**: Tooling enforces complete specification of public contracts through deterministic, contract-driven obligations.
-  - **Contract Verification Obligations**: Every public function requires at least one happy-path verification and one verification per declared rejection kind.
+  - **Contract Verification Obligations**: Visibility sets the own-row requirement; rejection evidence follows the contract (§6.6.1).
   - **Outcome Obligation**: Every outcome of every decision in a function body is taken by a verify row, a proof or a sample (§6.6.1, `TRULIC3005`). Cyclomatic complexity (CC, strict McCabe over the Trulic source, §6.6.2) measures the paths and sets no count.
   - **No Dead Contract Members**: Every declared rejection kind must be demonstrated by at least one verification. No `unreachable` loopholes.
   - **Closed Rejection Set**: Functions cannot reject with kinds not declared in their contract.
@@ -72,7 +72,20 @@ A pure, contract-driven specification language designed for narrative readabilit
 
 - **Extension**: Source files use `.trulic`.
 - **Module Definition**: Files declare a module namespace.
-- **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
+- **Visibility**: Types and ordinary functions are public by default. `private` restricts a declaration to its module.
+
+Write `private` before `type`, `trait`, `union`, `enum`, `error`, `shape`,
+`entity`, `pure` or `contextual`. Imports cannot expose a private declaration,
+including qualified and member spellings (`TRULIC2176`). A public declaration
+cannot expose a private type in its signature, fields, cases or rejection
+contract (`TRULIC2177`). A public shape may fulfil a private trait. Private
+declarations emit as internal C# declarations and have no host facade.
+
+A bare `extern` remains library-internal and importable by other Trulic modules;
+`public extern` also exposes a host wrapper (ADR-0005). `private extern` is
+invalid. Documentation retains private declarations in a marked Private section
+and records every type's and function's visibility in `docs.json`. Verification
+obligations follow §6.6.1.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
 ```trulic ignore
@@ -571,7 +584,7 @@ pure CalculateDiscount(amount: Money): Money
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
-- **The obligation map (#204).** Documentation shows rejection counts and missing obligations, for example `Rejections 2/3 (missing: TooLarge)`. A missing happy-path row of the function's own remains visible as `Happy paths 0/1`, even when callers exercise the function. Satisfied happy-path counts are omitted, and an empty summary adds no Markdown line or HTML table row. `docs.json` retains the numeric counts under `obligations` and uses the same documentation summary. The happy-path count follows the minimum-own-row obligation in §6.6.1; rejection counts compare the variants a function can produce with those its rows demonstrate. The CodeLens retains the complete counts: a click goes to the first covering row when every obligation is met, and otherwise to where the next row goes.
+- **The obligation map (#204).** Documentation shows rejection counts and missing obligations, for example `Rejections 2/3 (missing: TooLarge)`. A missing happy-path row of the function's own remains visible as `Happy paths 0/1`, even when callers exercise the function. Satisfied happy-path counts are omitted, and an empty summary adds no Markdown line or HTML table row. `docs.json` retains the numeric counts under `obligations` and uses the same documentation summary. The happy-path count follows the minimum-own-row obligation in §6.6.1; rejection counts follow the evidence rules in §6.6.1, including valid caller records for private functions. The CodeLens retains the complete counts and uses current measured private rejection evidence when it is available; it uses static counts before that evidence arrives. A private function without its own rows navigates to its declaration. Other clicks go to the first covering row when every obligation is met, and otherwise to where the next row goes.
 - **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
   - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
   - `refused`: a `forall` claim that neither Z3 nor sampling answered.
@@ -5176,6 +5189,9 @@ The call graph the rule reads is the one a call can follow at run time: a functi
 
 ## 4.1 Function Kinds
 
+`private pure` and `private contextual` have the same execution rules as their
+public forms. Module visibility follows §2; their evidence obligations follow §6.6.1.
+
 ### Pure Functions
 
 Pure functions have no access to system capabilities:
@@ -7284,12 +7300,23 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 
 ### 6.6.1 Contract Verification Obligations
 
-**Definition**: For every exported/public Trulic function, specific verifications are required based on the function's contract and complexity.
+**Definition**: Every function owes evidence for its outcomes and rejection contract. Public functions also owe a worked row of their own.
+
+A valid caller row counts where its recorded subject calls the function.
+Input expressions, expected expressions, failed rows and unrelated calls do not
+provide evidence. A private rejection requires a Verified subject call of the
+exact callee that exits with the exact qualified rejection kind. A private
+function with no callers still owes each reachable outcome (`TRULIC3005`) and
+rejection (`TRULIC3002`); it never acquires an own-row requirement.
+`OutcomeObligationTests.PrivateRejection_CallerRowsDischargeWithoutOwnRows`,
+`PrivateRejectionEvidenceTests` and
+`OutcomeObligationTests.PrivateWithoutCallers_OwesOutcomesInsteadOfOwnRows`
+check these boundaries.
 
 **Required Verifications**:
 
 1. **Happy Path Obligation**
-   - At least one verification of the function's own must exist where the function returns a success outcome (`TRULIC3001`).
+   - A public function with a body requires one successful row of its own (`TRULIC3001`). A private function requires zero own rows.
    - How many more its paths need is the outcome obligation's to say, below: every outcome of its body is taken.
 2. **Contract Rejection Obligations**
    - For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that specific rejection kind.
@@ -7884,7 +7911,7 @@ name, or names under a different short-circuit guard, keeps its obligation, so
 
 ### 6.9.4 Relationship to obligations
 
-A `forall` block does not discharge a contract obligation (§6.6.1); the obligation checker reads only `verify` blocks without `forall`. A happy-path obligation is judged on execution traces, which Z3 never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `forall` block either: a `rejects` row inside `forall` is a parse error (§6.9.1), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
+A `forall` block can supply outcome evidence under §6.6.1. It does not replace a public function's own successful row or a rejection demonstration: a universal claim may hold vacuously when every input rejects. A `rejects` row inside `forall` is a parse error (§6.9.1).
 
 ### 6.9.5 Checked proof artifacts
 

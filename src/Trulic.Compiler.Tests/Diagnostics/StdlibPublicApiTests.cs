@@ -102,6 +102,10 @@ public class StdlibPublicApiTests
     // Kind ordering keeps related declarations grouped in the snapshot.
     private static (string SortKey, string Text)? RenderDecl(AstNode decl) => decl switch
     {
+        // A bare (internal) extern and a private declaration are not part of
+        // the public surface.
+        _ when VisibilityRules.Of(decl) is { } visibility && visibility != Visibility.Public => null,
+
         TypeAliasDecl t => Block("1", t.Name, RenderTypeAlias(t)),
 
         ShapeDecl s => Block("2", s.Name, RenderFielded("shape", s.Name, s.TypeParams, s.Fields)),
@@ -120,8 +124,6 @@ public class StdlibPublicApiTests
         TagDecl tag => Block("7", tag.Name,
             $"tag {tag.Name}" + (tag.Propagates ? " propagates" : "")),
 
-        // A bare (internal) extern is not part of the public surface.
-        FunctionDecl { Kind: FunctionKind.Extern, IsPublic: false } => null,
         FunctionDecl fn => Block("8", fn.Name, RenderFunction(fn)),
 
         ProjectionDecl p => Block("9", p.Name, $"projection {p.Name}: {p.EventUnion.Format()}"),
@@ -195,7 +197,7 @@ public class StdlibPublicApiTests
         {
             FunctionKind.Pure => "pure",
             FunctionKind.Contextual => "contextual",
-            FunctionKind.Extern => fn.IsPublic ? "public extern" : "extern",
+            FunctionKind.Extern => fn.Visibility == Visibility.Public ? "public extern" : "extern",
             _ => fn.Kind.ToString().ToLowerInvariant(),
         };
         var ps = string.Join(", ", fn.Params.Select(p => $"{p.Name}: {p.Type.Format()}"));

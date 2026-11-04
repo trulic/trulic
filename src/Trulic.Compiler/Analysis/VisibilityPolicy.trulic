@@ -1,0 +1,56 @@
+module Trulic.Compiler.Analysis.VisibilityPolicy
+
+/// Who can reach a declaration.
+enum DeclarationVisibility {
+  Public
+  Internal
+  Private
+}
+
+/// Whether another Trulic module can import the declaration.
+pure IsImportable(value: DeclarationVisibility): Boolean
+  verify "import visibility" {
+    (DeclarationVisibility.Public) == true
+    (DeclarationVisibility.Internal) == true
+    (DeclarationVisibility.Private) == false
+  }
+{
+  return value != DeclarationVisibility.Private;
+}
+
+/// Whether the host can name the emitted declaration.
+pure EmitsPublic(value: DeclarationVisibility): Boolean
+  verify "host visibility" {
+    (DeclarationVisibility.Public) == true
+    (DeclarationVisibility.Internal) == false
+    (DeclarationVisibility.Private) == false
+  }
+{
+  return value == DeclarationVisibility.Public;
+}
+
+/// The accessibility keyword of the emitted declaration.
+pure CSharpAccessibility(value: DeclarationVisibility): String
+  verify "emitted accessibility" {
+    (DeclarationVisibility.Public) == "public"
+    (DeclarationVisibility.Internal) == "internal"
+    (DeclarationVisibility.Private) == "internal"
+  }
+{
+  return if (EmitsPublic(value)) { "public" } else { "internal" };
+}
+
+/// The visibility recorded in documentation.
+pure DocName(value: DeclarationVisibility): String
+  verify "documented visibility" {
+    (DeclarationVisibility.Public) == "public"
+    (DeclarationVisibility.Internal) == "internal"
+    (DeclarationVisibility.Private) == "private"
+  }
+{
+  return match value {
+    DeclarationVisibility.Public => "public"
+    DeclarationVisibility.Internal => "internal"
+    DeclarationVisibility.Private => "private"
+  };
+}

@@ -1299,6 +1299,11 @@ internal static class GateProvenanceAudit
             ["ProjectionHandlerPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
+            ["PrivateDeclarationEmitTests"] = new(
+                Derived, "EveryPrivateDeclaration_EmitsInternal_AndTheHostSurfaceHoldsOnlyThePublicOnes",
+                "the emitted assembly supplies the declared types, exported types and public functions; "
+                    + "each complete population is compared with an independent expected surface",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.PrivateDeclarationEmitTests", "CompileAndLoad")),
             ["ProjectSourceIndexTests"] = new(
                 NoClaim, "",
                 "source-index fixtures pin parse counts, scope, and lookup refusals"),

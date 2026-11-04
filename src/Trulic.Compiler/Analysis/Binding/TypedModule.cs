@@ -285,6 +285,17 @@ internal sealed class TypedModule
             ? symbol
             : _symbolsAt.TryGetValue(SiteKey.Of(name), out symbol) ? symbol : null;
 
+    /// <summary>Every name the typing pass resolved, with what it resolves
+    /// to, in no set order.</summary>
+    internal IEnumerable<(AstNode Node, Symbol Symbol)> ResolvedNames =>
+        _symbols.Select(entry => (entry.Key, entry.Value));
+
+    /// <summary>Every record or variant construction the typing pass typed,
+    /// with its type, in no set order.</summary>
+    internal IEnumerable<(ConstructExpr Node, BoundType Type)> TypedConstructions =>
+        _types.Where(entry => entry.Key is ConstructExpr && entry.Value is not null)
+            .Select(entry => ((ConstructExpr)entry.Key, entry.Value!));
+
     /// <summary>The type of the parameter of <paramref name="lambda"/>.</summary>
     internal bool TryGetLambdaParameter(LambdaExpr lambda, out BoundType? type) =>
         _lambdaParameters.TryGetValue((lambda, 0), out type)

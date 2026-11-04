@@ -17,6 +17,25 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class TransitionDecorationTests
 {
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void FixtureEdit_RemovesExactlyTheRequiredRow(string newline)
+    {
+        var source = "verify \"payment\" {\n  Pay(4) rejects Bad\n  Pay(5) == Paid\n}".ReplaceLineEndings(newline);
+        Assert.Equal("verify \"payment\" {\n  Pay(5) == Paid\n}",
+            FixtureText.ReplaceOnce(source, "  Pay(4) rejects Bad\n", ""));
+    }
+
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("row\nrow\n", 2)]
+    public void FixtureEdit_RefusesMissingOrRepeatedTargets(string source, int count)
+    {
+        Assert.Equal(count, source.Split("row\n", StringSplitOptions.None).Length - 1);
+        Assert.Throws<Xunit.Sdk.EqualException>(() => FixtureText.ReplaceOnce(source, "row\n", ""));
+    }
+
     private static string Order(string block, string extra = "") => $$"""
         module Test.Decorated
 
@@ -56,7 +75,7 @@ public class TransitionDecorationTests
           }
         }
         {{extra}}
-        """;
+        """.ReplaceLineEndings("\n");
 
     private const string Clauses = """
             Pay(amount: Integer)
@@ -307,7 +326,7 @@ public class TransitionDecorationTests
     {
         // The shape's `check` owes a `rejects` row (TRULIC3002); the union's
         // arrows owe nothing more on the shape, whose union block holds them.
-        var source = Order(Clauses.Replace("      Pay(Order.Fresh, 4) rejects OrderError.WrongAmount\n", "", StringComparison.Ordinal));
+        var source = Order(Clauses.ReplaceOnce("      Pay(Order.Fresh, 4) rejects OrderError.WrongAmount\n", ""));
         var hit = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.MissingRejectionVerification, hit.Code);
     }
@@ -327,8 +346,8 @@ public class TransitionDecorationTests
         // The union's block owes, and holds, the rows for its own `check`
         // and its chain; the shape's rows pin its own clauses only.
         var source = Order(Clauses)
-            .Replace("  WrongAmount\n", "  WrongAmount\n  BadStamp\n", StringComparison.Ordinal)
-            .Replace("    Pay: Draft => Paid\n", pay + "\n", StringComparison.Ordinal)
+            .ReplaceOnce("  WrongAmount\n", "  WrongAmount\n  BadStamp\n")
+            .ReplaceOnce("    Pay: Draft => Paid\n", pay + "\n")
             .Replace("Pay(Draft) is Paid", rows, StringComparison.Ordinal)
             .Replace("Pay(Order.Fresh, 5)", "Pay(Order.Fresh, 1, 5)", StringComparison.Ordinal)
             .Replace("Pay(Order.Fresh, 4)", "Pay(Order.Fresh, 1, 4)", StringComparison.Ordinal);
@@ -555,7 +574,7 @@ public class TransitionDecorationTests
                 + "in the transitions the block takes over; a transition block rejects a single error union, so its helpers "
                 + "share one typed error channel",
             hit.Message);
-        Assert.Equal(Array.FindIndex(source.Split('\n'), line => line.Contains("check amount == Total", StringComparison.Ordinal)) + 1,
+        Assert.Equal(Array.FindIndex(source.ReplaceLineEndings("\n").Split('\n'), line => line.Contains("check amount == Total", StringComparison.Ordinal)) + 1,
             hit.Location.Line);
     }
 
@@ -648,7 +667,7 @@ public class TransitionDecorationTests
             "field 'Status' of shape 'Ledger' holds union 'OrderStatus', whose `transitions` block declares its graph, "
                 + "but no `transitions on Status` block governs it: a `with` update can set it to any state",
             hint.Message);
-        Assert.Equal(Array.LastIndexOf(source.Split('\n'), "  Status: OrderStatus") + 1, hint.Location.Line);
+        Assert.Equal(Array.LastIndexOf(source.ReplaceLineEndings("\n").Split('\n'), "  Status: OrderStatus") + 1, hint.Location.Line);
     }
 
     [Fact]

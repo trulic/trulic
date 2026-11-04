@@ -91,11 +91,6 @@ public class VariantOwnershipRatchetTests
                 (1, "raw is right: whether the union that owns a transitions block lists a type as a case "
                     + "decides how a row's expected state is written (#744 with #1241, D8), a HOST question; "
                     + "no variant is resolved"),
-            ["src/Trulic.Verification/Coverage/CallerRows.cs"] =
-                (1, "raw is right: a doc page quotes a caller's rejection by the error type of the callee's "
-                    + "`rejects` clause that DECLARES the kind (#1278 D, PR 3 decision 6), the name the "
-                    + "author wrote, bound in the caller's module (its own, then its imports; review N13); "
-                    + "an injected variant has no declaring clause to name"),
         };
 
     /// <summary>
@@ -118,6 +113,12 @@ public class VariantOwnershipRatchetTests
             // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
+            ["src/Trulic.Compiler/Analysis/SymbolTable.cs"] =
+                (2, "raw is right: remembers the author-declared cases of a hidden private declaration "
+                    + "to report its visibility diagnostic; injected extern faults have no private source declaration"),
+            ["src/Trulic.Compiler/Analysis/VisibilityAnalyzer.cs"] =
+                (2, "raw is right: checks author-declared union and error payload field signatures "
+                    + "for private types; injected extern faults declare no source payload fields"),
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs"] =
@@ -198,9 +199,6 @@ public class VariantOwnershipRatchetTests
                 (10, "raw is right: rename rewrites author-written occurrences only — injected variants have no "
                     + "source spans to rename, so the declared set is exactly the rename domain; two sites read "
                     + "an enum's declared members the same way (#353)"),
-            ["src/Trulic.Verification/Coverage/CallerRows.cs"] =
-                (1, "raw is right: a doc page quotes a caller's rejection qualified by the error type that "
-                    + "declares the kind (#1278 D), the name the author wrote"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
                 (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
                     + "the contract; enumerating injected variants (Unexpected, never produced by "

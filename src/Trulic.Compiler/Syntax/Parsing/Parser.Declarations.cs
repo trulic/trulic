@@ -318,6 +318,41 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
+        if (Kind == TokenKind.Private)
+        {
+            var privateToken = Advance();
+            var declaration = ParseDeclarationAfterModifiers(doc, tags, privateToken);
+            return MakePrivate(declaration!, new SourceLocation(privateToken.Line, privateToken.Column));
+        }
+        return ParseDeclarationAfterModifiers(doc, tags, privateToken: null);
+    }
+
+    /// <summary>
+    /// The declaration after its doc comment, its tags and its <c>private</c>
+    /// modifier. <paramref name="privateToken"/> is the modifier, or null when
+    /// the declaration has none; a declaration kind that takes no
+    /// <c>private</c> is refused at it.
+    /// </summary>
+    private AstNode? ParseDeclarationAfterModifiers(
+        DocComment? doc, List<TagApplication> tags, Token? privateToken)
+    {
+        if (privateToken is not null && Kind is TokenKind.Extern or TokenKind.Public or TokenKind.Tag
+            or TokenKind.Projection or TokenKind.Private)
+        {
+            throw Error(
+                Kind == TokenKind.Private
+                    ? "duplicate `private` modifier"
+                    : $"`private` cannot modify {DescribeActual(Current)}",
+                Current,
+                help: Kind switch
+                {
+                    TokenKind.Private => "write `private` once",
+                    TokenKind.Extern or TokenKind.Public =>
+                        "an extern's visibility is `extern` (library-internal) or `public extern` (ADR-0005)",
+                    _ => "`private` modifies a `pure` or `contextual` function, or a `type`, `shape`, `entity`, `union`, `enum`, `error` or `trait`",
+                });
+        }
+
         switch (Kind)
         {
             case TokenKind.Type:
@@ -359,11 +394,26 @@ public sealed partial class Parser
                 // A removed `namespace` clause behind a doc comment or tag
                 // application still gets the migration diagnostic (#400)
                 // instead of a generic expected-a-declaration error.
-                if (TryRejectNamespaceClause())
+                if (privateToken is null && TryRejectNamespaceClause())
                     return null;
                 throw ExpectedDeclarationError();
         }
     }
+
+    /// <summary>The declaration with <see cref="Visibility.Private"/>, its
+    /// span starting at the modifier.</summary>
+    private static AstNode MakePrivate(AstNode declaration, SourceLocation at) => declaration switch
+    {
+        FunctionDecl f => f with { Visibility = Visibility.Private, Location = at },
+        TypeAliasDecl t => t with { Visibility = Visibility.Private, Location = at },
+        ShapeDecl sh => sh with { Visibility = Visibility.Private, Location = at },
+        EntityDecl e => e with { Visibility = Visibility.Private, Location = at },
+        UnionDecl u => u with { Visibility = Visibility.Private, Location = at },
+        EnumDecl en => en with { Visibility = Visibility.Private, Location = at },
+        ErrorDecl er => er with { Visibility = Visibility.Private, Location = at },
+        TraitDecl tr => tr with { Visibility = Visibility.Private, Location = at },
+        _ => throw new InvalidOperationException($"`private` reached a {declaration.GetType().Name}"),
+    };
 
     private ParseFailureException ExpectedDeclarationError()
     {
@@ -1667,7 +1717,7 @@ public sealed partial class Parser
             Array.Empty<string>(), checks, verifies,
             null, doc, Array.Empty<string>(), loc)
         {
-            IsPublic = isPublic,
+            Visibility = isPublic ? Visibility.Public : Visibility.Internal,
             ForallBlocks = foralls,
             ReturnTags = returnTags,
             Because = because,

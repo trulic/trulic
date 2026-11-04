@@ -627,7 +627,7 @@ public class TrulicCoverageTests : IDisposable
 
         // Two blank lines above the function move every line by two; the
         // Logic Hash ignores locations, so the claim is still a cache hit.
-        File.WriteAllText(path, AbsSource.Replace("module Test.CoverageForall\n", "module Test.CoverageForall\n\n\n", StringComparison.Ordinal));
+        File.WriteAllText(path, AbsSource.ReplaceLineEndings("\n").Replace("module Test.CoverageForall\n", "module Test.CoverageForall\n\n\n", StringComparison.Ordinal));
         var warm = VerifyRunner.RunFiles([path], cacheRoot: cache);
 
         Assert.Equal(

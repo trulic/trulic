@@ -22,6 +22,17 @@ namespace Trulic.Lsp.Tests.Refactoring;
 /// </summary>
 public class TransitionExpressionLspTests
 {
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void FixtureBlock_StopsAtItsOwnBrace_WithEitherNewline(string newline)
+    {
+        var fixture = new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline));
+        Assert.Equal((53, 79), fixture.Block("shape Desk {"));
+        Assert.Equal(22, fixture.In("Seen", "shape Desk {").Count());
+        Assert.Equal(12, fixture.In("Marks", "shape Desk {").Count());
+    }
+
     private const string Uri = "file:///positions.trulic";
 
     private const string Module = """
@@ -203,20 +214,21 @@ public class TransitionExpressionLspTests
         ["Desk.q"] = ([.. On("q", "Captured(more): _")], "mark"),
     };
 
-    public static TheoryData<string> AllNames()
+    public static TheoryData<string, string> AllNames()
     {
-        var data = new TheoryData<string>();
-        foreach (var name in Names.Keys) data.Add(name);
+        var data = new TheoryData<string, string>();
+        foreach (var name in Names.Keys)
+            foreach (var newline in new[] { "\n", "\r\n" }) data.Add(name, newline);
         return data;
     }
 
     /// <summary>The names that are fields: go to definition lands on a
     /// field's name (a local and a binder have none to go to).</summary>
-    public static TheoryData<string> FieldNames()
+    public static TheoryData<string, string> FieldNames()
     {
-        var data = new TheoryData<string>();
+        var data = new TheoryData<string, string>();
         foreach (var name in Names.Keys.Where(name => name.Contains('.') && char.IsUpper(name[name.LastIndexOf('.') + 1])))
-            data.Add(name);
+            foreach (var newline in new[] { "\n", "\r\n" }) data.Add(name, newline);
         return data;
     }
 
@@ -225,23 +237,23 @@ public class TransitionExpressionLspTests
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void Rename_FromTheDeclaration_RewritesEveryPosition(string name) =>
-        Fixture.AssertRenameFromTheDeclaration(name, Names[name].Positions, Names[name].NewName);
+    public void Rename_FromTheDeclaration_RewritesEveryPosition(string name, string newline) =>
+        new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline)).AssertRenameFromTheDeclaration(name, Names[name].Positions, Names[name].NewName);
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void Rename_FromEveryRead_RewritesEveryPosition(string name) =>
-        Fixture.AssertRenameFromEveryRead(name, Names[name].Positions, Names[name].NewName);
+    public void Rename_FromEveryRead_RewritesEveryPosition(string name, string newline) =>
+        new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline)).AssertRenameFromEveryRead(name, Names[name].Positions, Names[name].NewName);
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void References_FindEveryPosition(string name) =>
-        Fixture.AssertReferences(Names[name].Positions);
+    public void References_FindEveryPosition(string name, string newline) =>
+        new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline)).AssertReferences(Names[name].Positions);
 
     [Theory]
     [MemberData(nameof(FieldNames))]
-    public void Definition_FromEveryRead_IsTheDeclaration(string name) =>
-        Fixture.AssertDefinition(name, Names[name].Positions);
+    public void Definition_FromEveryRead_IsTheDeclaration(string name, string newline) =>
+        new TransitionLspFixture(Uri, Module.ReplaceLineEndings(newline)).AssertDefinition(name, Names[name].Positions);
 
     /// <summary>A parameter named like a field (TRULIC2165 asks to rename
     /// it) is the parameter where the arrow reads it: the typed table says
@@ -279,7 +291,7 @@ public class TransitionExpressionLspTests
 /// error.</summary>
 internal sealed class TransitionLspFixture(string uri, string module)
 {
-    private readonly string[] _lines = module.Split('\n');
+    private readonly string[] _lines = module.ReplaceLineEndings("\n").Split('\n');
 
     public int LineCount => _lines.Length;
 

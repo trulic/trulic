@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.29; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.30; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.29",
-      "description": "Artifact schema version. Pinned to `0.29` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.30",
+      "description": "Artifact schema version. Pinned to `0.30` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -105,10 +105,11 @@
     },
     "typeAlias": {
       "type": "object",
-      "required": ["name", "baseType", "verifications"],
+      "required": ["name", "visibility", "baseType", "verifications"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)." },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
@@ -130,20 +131,22 @@
     },
     "trait": {
       "type": "object",
-      "required": ["name", "fields"],
+      "required": ["name", "visibility", "fields"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
       }
     },
     "union": {
       "type": "object",
-      "required": ["name", "variants", "cases"],
+      "required": ["name", "visibility", "variants", "cases"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are not allowed)." },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" }, "description": "The inline cases alone, in declaration order." },
@@ -169,10 +172,11 @@
     },
     "enumDecl": {
       "type": "object",
-      "required": ["name", "members"],
+      "required": ["name", "visibility", "members"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "members": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/enumMember" } }
       }
@@ -190,10 +194,11 @@
     },
     "errorDecl": {
       "type": "object",
-      "required": ["name", "variants"],
+      "required": ["name", "visibility", "variants"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
       }
@@ -214,10 +219,11 @@
     },
     "shape": {
       "type": "object",
-      "required": ["name", "fields", "examples", "transitionGraph"],
+      "required": ["name", "visibility", "fields", "examples", "transitionGraph"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the shape (e.g. `[\"T\"]` for `shape Page<T>`). Omitted for a non-generic shape. Inside a check these are opaque: only type-agnostic operations are allowed on a type-parameter value (TRULIC2089)." },
         "traits": { "type": "array", "items": { "type": "string" }, "description": "Implemented trait references (may include generic arguments)." },
@@ -237,10 +243,11 @@
     },
     "entity": {
       "type": "object",
-      "required": ["name", "identityFields", "fields", "examples", "transitionGraph"],
+      "required": ["name", "visibility", "identityFields", "fields", "examples", "transitionGraph"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
+        "visibility": { "$ref": "#/$defs/typeVisibility" },
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the entity. Omitted for a non-generic entity. An identity field may not be a generic (type-argument-bearing) type (TRULIC2090); identity stays a scalar or alias key." },
         "traits": { "type": "array", "items": { "type": "string" } },
@@ -623,9 +630,14 @@
         }
       }
     },
+    "typeVisibility": {
+      "type": "string",
+      "enum": ["public", "private"],
+      "description": "Who can reach the type (#1247): `public` by default, or `private` when written so. Only its own module names a private type: another module cannot import it, and the host cannot name it."
+    },
     "function": {
       "type": "object",
-      "required": ["name", "kind", "returns", "params", "verifications"],
+      "required": ["name", "kind", "visibility", "returns", "params", "verifications"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -633,8 +645,8 @@
         "kind": { "type": "string", "enum": ["pure", "contextual", "extern"] },
         "visibility": {
           "type": "string",
-          "enum": ["public", "internal"],
-          "description": "ADR-0005 visibility of an `extern` function's emitted C# wrapper: `public` is host-callable, `internal` is library-internal. Emitted only for `extern` functions (the only kind with a visibility concept today); absent on `pure`/`contextual`, which consumers treat as `public`."
+          "enum": ["public", "internal", "private"],
+          "description": "Who can reach the function (#1247). A `pure` or `contextual` function is `public`, or `private` when written so: only its own module calls it, and the host does not. An `extern` is `internal` (bare `extern`, library-internal) or `public` (`public extern`, host-callable, ADR-0005)."
         },
         "because": {
           "type": "string",
@@ -648,7 +660,7 @@
           "properties": {
             "summary": { "type": "string", "description": "The documentation summary, e.g. `Rejections 2/3 (missing: TooManyItems)`. Satisfied happy-path counts are omitted; an empty string has no presentation line. Numeric counts remain available." },
             "happyPaths": { "type": "integer", "minimum": 0, "description": "Happy-path rows, capped at `requiredHappyPaths`." },
-            "requiredHappyPaths": { "type": "integer", "minimum": 1 },
+            "requiredHappyPaths": { "type": "integer", "minimum": 0, "maximum": 1 },
             "rejections": { "type": "array", "items": { "type": "string" }, "description": "The rejection variants the function can produce, in ordinal order." },
             "missing": { "type": "array", "items": { "type": "string" }, "description": "The variants of `rejections` no verify row demonstrates." }
           }
@@ -701,7 +713,19 @@
           "items": { "$ref": "#/$defs/forallClaim" },
           "description": "`verify … forall` blocks (§6.9). Universal claims: Z3 proves each one, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none."
         }
-      }
+      },
+      "if": { "properties": { "kind": { "const": "extern" } } },
+      "then": { "properties": { "visibility": { "enum": ["public", "internal"] } } },
+      "else": { "properties": { "visibility": { "enum": ["public", "private"] } } },
+      "allOf": [{
+        "if": { "properties": { "visibility": { "const": "private" } } },
+        "then": { "properties": { "obligations": { "properties": {
+          "requiredHappyPaths": { "const": 0 }, "happyPaths": { "const": 0 }
+        } } } },
+        "else": { "properties": { "obligations": { "properties": {
+          "requiredHappyPaths": { "const": 1 }
+        } } } }
+      }]
     },
     "verificationStatus": {
       "type": "string",

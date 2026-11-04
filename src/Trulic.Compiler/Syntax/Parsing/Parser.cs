@@ -545,7 +545,7 @@ public sealed partial class Parser
     private static bool IsDeclarationStart(TokenKind kind) => kind is
         TokenKind.Type or TokenKind.Trait or TokenKind.Union or TokenKind.Enum or TokenKind.Error
         or TokenKind.Entity or TokenKind.Shape or TokenKind.Pure or TokenKind.Contextual
-        or TokenKind.Extern or TokenKind.Public or TokenKind.Tag or TokenKind.Projection;
+        or TokenKind.Extern or TokenKind.Public or TokenKind.Private or TokenKind.Tag or TokenKind.Projection;
 
     private static bool IsStatementStart(TokenKind kind) => kind is
         TokenKind.Let or TokenKind.Return or TokenKind.Reject or TokenKind.Emit or TokenKind.If;

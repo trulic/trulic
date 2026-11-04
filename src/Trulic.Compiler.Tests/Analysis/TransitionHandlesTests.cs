@@ -14,6 +14,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class TransitionHandlesTests
 {
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void FactGroupPositions_KeepTheCompletePopulation_WithEitherNewline(string newline)
+    {
+        var source = "union A {\n  transitions {\n    Ev {\n    }\n    Ev {\n    }\n  }\n}".ReplaceLineEndings(newline);
+        Assert.Equal([(3, 5), (5, 5)], EvGroups(source));
+    }
+
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
@@ -167,9 +176,9 @@ public class TransitionHandlesTests
     [Fact]
     public void AFactNamedLikeACommand_IsTRULIC2003()
     {
-        var error = Assert.Single(Errors(Lamp(Covered).Replace(
+        var error = Assert.Single(Errors(Lamp(Covered).ReplaceOnce(
             "union PowerEvent {\n  Surge\n  Restored\n}",
-            "union PowerEvent {\n  Surge\n  Restored\n  Toggle\n}", StringComparison.Ordinal).Replace(
+            "union PowerEvent {\n  Surge\n  Restored\n  Toggle\n}").Replace(
             "Restored: _ => unchanged", "Restored: _ => unchanged\n      Toggle: _ => unchanged", StringComparison.Ordinal)));
 
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
@@ -289,7 +298,7 @@ public class TransitionHandlesTests
                 verify "power" {
                   [PowerEvent.Surge] == Broken
                 }
-            """).Replace("init Off\n", "", StringComparison.Ordinal)));
+            """).ReplaceOnce("init Off\n", "")));
 
         Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
         Assert.Equal("a row of facts in union 'Lamp' folds from the block's `init`, which the block does not seed", error.Message);
@@ -1218,7 +1227,7 @@ public class TransitionHandlesTests
                 + "since its type arguments are the host's to name per call, and a row of facts names none",
             error.Message);
         Assert.Equal("handle the facts in a block whose owner is not generic", error.Help);
-        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.TrimStart().StartsWith("Ev {", StringComparison.Ordinal)) + 1,
+        Assert.Equal(source.ReplaceLineEndings("\n").Split('\n').ToList().FindIndex(line => line.TrimStart().StartsWith("Ev {", StringComparison.Ordinal)) + 1,
             error.Location.Line);
     }
 
@@ -1300,7 +1309,7 @@ public class TransitionHandlesTests
         var error = Assert.Single(Errors(source));
         Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
         Assert.Contains($"A value of type `{written}` cannot fill the `Payload` slot", error.Message, StringComparison.Ordinal);
-        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.Contains("with { Last:", StringComparison.Ordinal)) + 1, error.Location.Line);
+        Assert.Equal(source.ReplaceLineEndings("\n").Split('\n').ToList().FindIndex(line => line.Contains("with { Last:", StringComparison.Ordinal)) + 1, error.Location.Line);
     }
 
     /// <summary>
@@ -1472,7 +1481,7 @@ public class TransitionHandlesTests
 
     /// <summary>The 1-based line and column of each group headed <c>Ev</c>.</summary>
     private static List<(int Line, int Column)> EvGroups(string source) =>
-        [.. source.Split('\n')
+        [.. source.ReplaceLineEndings("\n").Split('\n')
             .Select((line, at) => (Text: line, Line: at + 1))
             .Where(line => line.Text.TrimStart() == "Ev {")
             .Select(line => (line.Line, line.Text.Length - line.Text.TrimStart().Length + 1))];
@@ -1622,10 +1631,9 @@ public class TransitionHandlesTests
     [Fact]
     public void AnAliasHead_BesideTheUnionsHead_IsRefusedAsAnAlias_NotAsASecondGroup()
     {
-        var source = Tally("SA", "type SA: Status").Replace(
+        var source = Tally("SA", "type SA: Status").ReplaceOnce(
             "\n    SA {",
-            "\n    Status {\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }\n    SA {",
-            StringComparison.Ordinal);
+            "\n    Status {\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }\n    SA {");
         Assert.Contains("\n    Status {\n", source, StringComparison.Ordinal);
 
         var error = Assert.Single(Errors(source));

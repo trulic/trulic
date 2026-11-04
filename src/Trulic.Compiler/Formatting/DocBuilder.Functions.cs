@@ -26,11 +26,11 @@ internal sealed partial class DocBuilder
 
     private Doc BuildFunction(FunctionDecl f)
     {
-        var prefix = f.Kind switch
+        var prefix = PrivatePrefix(f.Visibility) + f.Kind switch
         {
             FunctionKind.Pure => "pure ",
             FunctionKind.Contextual => "contextual ",
-            _ => f.IsPublic ? "public extern " : "extern ",
+            _ => f.Visibility == Visibility.Public ? "public extern " : "extern ",
         };
 
         var returnTags = string.Concat(f.ReturnTags.Select(t => "@" + t.Name + " "));

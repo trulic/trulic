@@ -245,24 +245,26 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
   - `(1, 1, 0, 2)` == MutationLoss.VariantsLost
   - `(0, 0, 0, 1)` == MutationLoss.NoLoss
 
-### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean`
+### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
 
 Whether an assessed variant surfaces the per-declaration contract
-diagnostic (TRULIC3017): only an indistinguishable variant on a public
-declaration — the under-constraint finding on an exported surface.
+diagnostic (TRULIC3017): only an indistinguishable variant, the
+under-constraint finding, and not on a library-internal extern (a bare
+`extern`, exempt from the exported surface's obligations). A private
+function's survivors surface: its callers' rows are its oracle (#1278).
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.
 
 **Verified behaviors:**
 
 - **Contract diagnostic surface** _[verified]_
-  - `(MutationOutcome.Indistinguishable, true)` == true
-  - `(MutationOutcome.Indistinguishable, false)` == false
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == false
-  - `(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), true)` == false
-  - `(MutationOutcome.NoIndependentOracle, true)` == false
-  - `(MutationOutcome.Unassessed, true)` == false
-  - `(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), true)` == false
+  - `(MutationOutcome.Indistinguishable, false)` == true
+  - `(MutationOutcome.Indistinguishable, true)` == false
+  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), false)` == false
+  - `(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), false)` == false
+  - `(MutationOutcome.NoIndependentOracle, false)` == false
+  - `(MutationOutcome.Unassessed, false)` == false
+  - `(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false
 
 ### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
 

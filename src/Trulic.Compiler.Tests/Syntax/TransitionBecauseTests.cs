@@ -47,7 +47,7 @@ public class TransitionBecauseTests
             }
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     private const string Members = """
             Submit because "an order is checked before it is paid" {

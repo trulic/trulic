@@ -11,6 +11,14 @@ public class SemanticTokensHandlerTests
         Lexer.Tokenize(source).Tokens;
 
     [Fact]
+    public void PrivateModifier_HasExactSemanticTokenEncoding()
+    {
+        Assert.Equal("modifier", TrulicSemanticTokenTypes.Legend[11]);
+        Assert.Equal(new[] { 0, 0, 7, 11, 0 },
+            SemanticTokensEncoder.Encode(Tokenize("private")));
+    }
+
+    [Fact]
     public void Handle_Keywords_MappedToKeywordType()
     {
         Assert.Equal(TrulicSemanticTokenTypes.Keyword, SemanticTokensEncoder.MapTokenKind(TokenKind.Module));

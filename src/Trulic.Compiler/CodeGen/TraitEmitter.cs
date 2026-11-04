@@ -14,7 +14,7 @@ public static class TraitEmitter
         var ifaceName = EmittedTypeNames.ForTrait(decl.Name);
 
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
-        sb.AppendLine($"public interface {ifaceName}");
+        sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} interface {ifaceName}");
         sb.AppendLine("{");
 
         foreach (var field in decl.Fields)

@@ -239,7 +239,7 @@ public class TransitionTypeCaseTests
     {
         var source = StMachine(AllFacts + "\n      " + member)
             .Replace("union Ev {", $"union Ev({held}) {{", StringComparison.Ordinal)
-            .Replace("      [Ev.Go] == Running\n", $"      [Ev.Go] == Running\n      {moves}\n      {stays}\n", StringComparison.Ordinal);
+            .ReplaceOnce("      [Ev.Go] == Running\n", $"      [Ev.Go] == Running\n      {moves}\n      {stays}\n");
 
         Assert.Contains(moves, source, StringComparison.Ordinal);
         Assert.Empty(Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error)

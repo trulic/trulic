@@ -40,8 +40,9 @@ public static class FacadeEmitter
 
         foreach (var func in functions)
         {
-            // Skip extern functions (host-provided implementations)
-            if (func.Kind == FunctionKind.Extern) continue;
+            // Skip extern functions (host-provided implementations), and a
+            // private function, which the host does not call (#1247).
+            if (func.Kind == FunctionKind.Extern || !func.Visibility.EmitsPublic()) continue;
 
             // Check if any parameter uses a type alias
             var aliasParams = new List<(ParamDecl Param, TypeAliasDecl Alias)>();

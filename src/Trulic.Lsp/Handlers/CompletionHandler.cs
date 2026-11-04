@@ -34,7 +34,7 @@ public static class CompletionProvider
     private static readonly string[] TopLevelKeywords =
     [
         "module", "import", "type", "shape", "union", "enum", "trait", "error",
-        "pure", "contextual", "extern", "tag", "verify",
+        "pure", "contextual", "extern", "private", "tag", "verify",
         "example", "transitions", "rationale"
     ];
 

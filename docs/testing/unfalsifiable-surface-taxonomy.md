@@ -24,6 +24,15 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
+observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
+identity, exit, verification state and own rows.
+`ObligationCodeLensProviderTests` exercises the live handler after measured
+reports arrive and after a newer workspace edit makes those reports stale.
+`PrivateRejectionEvidenceTests.ModuleAnalysisReads_DoNotScaleWithTheNumberOfPrivateRejecters`
+counts analysis input reads for one and twelve helpers; it does not measure
+other work or wall-clock performance.
+
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
 pins the full E2E solution build so `DocCommentOwnershipTests` retains its population
@@ -107,6 +116,16 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+A declaration population derived only from switch labels misses modifiers
+consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks
+a prefix independently of the switch; the grammar recovery gate uses both.
+
+
+A source-spelled visibility toggle can also move node locations, so the location
+fingerprint can hide a missing visibility dependency. `MutationRatchetTests.VisibilityToggle_InvalidatesMeasurementsWithoutChangingExecutableHash`
+changes only the AST visibility and keeps every location fixed.
+
+
 Direct literals cannot expose redaction gaps under printable wrappers.
 `DocSurfacingAndRedactionTests` and `CallerRowsTests` pin composite rows and their caller quotes.
 The redacting-field census derives its population from field-bearing AST types, including metadata and rejection fields.
@@ -128,6 +147,17 @@ Text edits can leave a fixture unchanged when its newline convention differs
 from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
 checks both newline conventions against the gate's exact refusal.
+
+`TransitionDecorationTests.FixtureEdit_RemovesExactlyTheRequiredRow` checks the
+required removal with LF and CRLF; `FixtureEdit_RefusesMissingOrRepeatedTargets`
+rejects a missing or repeated target. `TransitionHandlesTests.FactGroupPositions_KeepTheCompletePopulation_WithEitherNewline`
+and `TransitionExpressionLspTests.FixtureBlock_StopsAtItsOwnBrace_WithEitherNewline`
+pin complete line/group boundaries so a carriage return cannot extend the expected
+reference population into a later declaration.
+
+`DocArtifactGoldenTests` compares the emitted HTML without newline normalization.
+`DocumentationHtmlEmitterTests.EmbeddedAssets_UseLf_AndPreserveTheSuppliedMermaidBytes`
+separates stable embedded asset bytes from the supplied script's newline convention.
 
 `TransitionHandlesExecutionTests.AFieldMachineWithAStateSeed_HasNoReplay`
 exercises LF and CRLF fixtures so its source edit cannot depend on checkout

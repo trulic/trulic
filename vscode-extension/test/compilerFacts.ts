@@ -81,8 +81,8 @@ export function parseKeywordLexemes(source: string): Map<string, string> {
 
 /**
  * The token kinds `Parser.ParseDeclaration` dispatches on: every word that can
- * open a declaration at the top of a file. The switch's `default:` arm throws,
- * so the cases above it are the whole set.
+ * open a declaration at the top of a file, including prefixes consumed before
+ * the dispatch switch. Its `default:` arm throws.
  */
 export function parseDeclarationKinds(source: string): Set<string> {
   const method = source.indexOf("AstNode? ParseDeclaration()");
@@ -101,7 +101,8 @@ export function parseDeclarationKinds(source: string): Set<string> {
     if (!kind) throw new Error(`ParseDeclaration holds a case label this reader cannot read: ${label}`);
     return kind[1];
   });
-  return nonEmpty("declaration token kinds", kinds);
+  const prefixes = [...source.slice(method, open).matchAll(/TokenKind\.(\w+)/g)].map(match => match[1]);
+  return nonEmpty("declaration token kinds", [...prefixes, ...kinds]);
 }
 
 /**
@@ -143,10 +144,11 @@ export function fileHeaderKeywords(): Set<string> {
  */
 export function topLevelDeclarationKeywords(): Set<string> {
   const lexemes = parseKeywordLexemes(readFileSync(TOKEN_CS, "utf-8"));
-  const words = [...parseDeclarationKinds(readFileSync(PARSER_CS, "utf-8"))].map((kind) => {
+  const words = [...parseDeclarationKinds(readFileSync(PARSER_CS, "utf-8"))].flatMap((kind) => {
+    if (kind === "At") return [];
     const word = lexemes.get(kind);
     if (!word) throw new Error(`no keyword lexeme for TokenKind.${kind}`);
-    return word;
+    return [word];
   });
   const headers = [...fileHeaderKeywords()].filter((word) => !NOT_A_LINE_OPENER.has(word));
   return atLeast("top-level declaration keywords", new Set([...words, ...headers]), 15);

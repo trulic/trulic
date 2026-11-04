@@ -1,0 +1,3 @@
+module Probe.Channels
+private type Fault: Integer
+  check value > 0 rejects Bad("bad")

@@ -1232,6 +1232,8 @@ public static class UndefinedReferenceAnalyzer
         // contexts), or a type name (constructor/receiver positions).
         if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
             return;
+        if (RefusePrivate(id.Name, id.Location, context))
+            return;
 
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);
@@ -1284,6 +1286,8 @@ public static class UndefinedReferenceAnalyzer
         var head = qualified.Parts[0];
         if (scope.Contains(head) || context.IsDefinedHead(head))
             return;
+        if (RefusePrivate(head, qualified.Location, context))
+            return;
 
         // The suggestion pool is the ADMISSION set — the same four sources
         // `IsDefinedHead` consults plus the scope, so a head one letter off a
@@ -1305,6 +1309,17 @@ public static class UndefinedReferenceAnalyzer
                   + $"field, type, function, variant, or import; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
             qualified.Location));
+    }
+
+    /// <summary>A name that resolves to nothing here because it names a
+    /// private declaration of a module this one imports is TRULIC2176, not
+    /// an undefined name (#1247).</summary>
+    private static bool RefusePrivate(string name, SourceLocation at, Context context)
+    {
+        if (context.Symbols.PrivateDeclarationSpelled(name) is not { } hidden)
+            return false;
+        context.Diagnostics.Add(SymbolTable.PrivateReference(hidden, at));
+        return true;
     }
 
     private static void CheckCallTarget(IdentifierExpr target, HashSet<string> scope, Context context)
@@ -1329,6 +1344,8 @@ public static class UndefinedReferenceAnalyzer
                 target.Location));
             return;
         }
+        if (RefusePrivate(target.Name, target.Location, context))
+            return;
 
         var candidates = new List<string>(context.FunctionNames);
         candidates.AddRange(context.VariantNames);
@@ -1354,6 +1371,8 @@ public static class UndefinedReferenceAnalyzer
         // stay member-shaped when the receiver type can't be inferred) are the
         // two legitimate member-call forms.
         if (IntrinsicMemberCalls.IsReserved(memberName) || context.IsFunction(memberName))
+            return;
+        if (RefusePrivate(memberName, location, context))
             return;
         // A member renamed by #1249 names its new spelling, and the fix.
         if (MemberSpellings.CurrentOf(memberName) is not null)

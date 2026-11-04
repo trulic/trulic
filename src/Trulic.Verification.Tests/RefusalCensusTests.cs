@@ -800,6 +800,47 @@ public class RefusalCensusTests
                 .ToArray());
     }
 
+    [Fact]
+    public void CopilotChannelFixtures_AddThreeVerifiedCheckObligations()
+    {
+        var count = 0;
+        foreach (var kind in new[] { "error", "alias", "shape", "entity" })
+        {
+            var path = Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Compiler.Tests.E2E",
+                "probes", $"1304-private-foreign-{kind}-channel", "Lib.trulic");
+            var run = VerifyRunner.RunFiles([path]);
+            Assert.NotNull(run.Analysis);
+            Assert.DoesNotContain(run.Analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            var actual = run.Results.Where(result => result.Claim != ModuleVcClaim.None)
+                .Select(result => (result.EntryName, result.Claim, result.State)).ToArray();
+            Assert.Equal(kind == "error" ? []
+                : new[] { ("vc.check.Fault", ModuleVcClaim.CheckSatisfiability, VerificationState.Verified) }, actual);
+            count += actual.Length;
+        }
+        Assert.Equal(3, count);
+    }
+
+    [Fact]
+    public void PrivateModifierFixtures_AddThreeVerifiedCheckObligations()
+    {
+        string[] fixtures =
+        [
+            "src/Trulic.Compiler.Tests/Formatting/Snapshots/private-modifier/every-kind.expected.trulic",
+            "src/Trulic.Compiler.Tests/Formatting/Snapshots/private-modifier/every-kind.input.trulic",
+            "src/Trulic.Compiler.Tests/Syntax/Snapshots/private-modifier.trulic",
+        ];
+        foreach (var fixture in fixtures)
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, fixture)]);
+            Assert.NotNull(run.Analysis);
+            Assert.DoesNotContain(run.Analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(
+                new[] { ("vc.check.Cents", ModuleVcClaim.CheckSatisfiability, VerificationState.Verified) },
+                run.Results.Where(result => result.Claim != ModuleVcClaim.None)
+                    .Select(result => (result.EntryName, result.Claim, result.State)).ToArray());
+        }
+    }
+
     /// <summary>
     /// Every whole-module VC the corpus produces, by state.
     /// </summary>
@@ -823,42 +864,10 @@ public class RefusalCensusTests
             Enum.GetNames<VerificationState>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
             census.ModuleVcStates.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        // Probe 860-b's `vc.reject.Both.Bad` and `vc.reject.Host.Bad` count as
-        // Verified: a match over a callee that both rejects and emits
-        // propagates the call (§4.2). 192 -> 183 in #922 B2: the CLI policy
-        // module lost the fail-on and empty-input tables, and their nine
-        // table-reach VCs with them. 183 -> 184 in #922 B4: `Clamp` in
-        // examples/Shared.trulic and its two callers gained a `check` that
-        // rejects `ClampError.BoundsCrossed`, which adds one verified VC.
-        // 184 -> 188 in #1241: `IntrinsicCallPolicy.ResultOf` gained the four
-        // temporal `add` rows, and each is one verified table-reach VC.
-        // 188 -> 187 in #744: probe 989 is refused at analysis (TRULIC3004),
-        // so its verified `vc.reject.Uses.Nope` is no longer produced.
-        // -1 verified and 6 -> 5 refused in #1246: IntegerRangePolicy keeps
-        // one range, which drops one verified VC, and probe 1150 is refused
-        // by analysis now (a width is a foreign spelling, TRULIC2159), so its
-        // refused collection-member VC is never reached.
-        // 187 -> 189 in #1241 (D16): probe 1109 is analysis-clean now that a
-        // lowercase name binds, so its two table-reach VCs run, and verify.
-        // +4 verified with #744's guarded arrows: DeletionStatus in
-        // examples/Core.trulic adds three arrow claims and one fallthrough.
-        // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
-        // adds two arrow-reachability VCs. +8 verified with the landing gate
-        // (#751): the measured corpus holds eight landings that owe a proof,
-        // and each is a verified `AliasLanding` VC. -2 in #744 PR4: probe
-        // 619-state-outside-init is retired with the projection handler's
-        // implicit `state` (D5), and its two verified table-reach VCs on
-        // `Box` go with it. +1 verified with the entry re-check (#751, Q1 =
-        // B): the record-entry-check snapshot's `Guarded` raises
-        // `Account.Overdrawn` through a function `check`, one verified
-        // `vc.reject` VC. 201 -> 204 in #1276 pass 8 (B12):
-        // `ConfigSeverityPolicy.IsOverridable` gained the three rows that
-        // lock TRULIC0001, TRULIC3004 and TRULIC3012, each one verified
-        // table-reach VC.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 204),
+                ("Verified", 210),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
