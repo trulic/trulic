@@ -128,6 +128,38 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
+    public void RetypedRecordRowWhoseSlotCheckCannotEncode_CreditsNoOutcome()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.UnreadRetypedRecordCheck
+
+            error E { Negative }
+
+            shape Bag {
+              Count: Integer
+
+              check [Count, 0][0] >= 0 rejects E.Negative
+            }
+
+            pure Size(q: Bag): Integer
+              verify "concrete" {
+                (Bag { Count: 1 }) == 1
+              }
+              verify "non-negative" forall (q: Integer) {
+                (Bag { Count: q }) >= 0
+              }
+            {
+              if (q.Count < 0) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
     public void ClaimWhoseWhereExcludesEveryInput_ReachesNothing()
     {
         var (module, fn, analysis) = Parse(AbsSource.Replace("where n >= 0", "where n > n"));

@@ -1408,11 +1408,16 @@ internal sealed partial class SmtEncoder : IDisposable
     private List<RowSlotLandingCheck> EncodeRowSlotLandingChecks(
         ParamDecl parameter,
         Expr input,
-        Environment callEnv)
+        Environment callEnv,
+        bool tolerateUnknownChecks)
     {
         var encoded = new List<RowSlotLandingCheck>();
         if (_analysis.BindType(parameter.Type) is not { } bound)
-            return encoded;
+        {
+            if (tolerateUnknownChecks)
+                return encoded;
+            throw new EncoderUnknownException($"the type of parameter `{parameter.Name}` does not bind");
+        }
         var aliasEnv = new Environment();
         aliasEnv.Bind("value", input);
         foreach (var check in _analysis.AliasChecksOf(bound))
@@ -1442,9 +1447,9 @@ internal sealed partial class SmtEncoder : IDisposable
                 recordChecks,
                 depth: 0,
                 includeNested: false,
-                tolerateUnknownChecks: true);
+                tolerateUnknownChecks: tolerateUnknownChecks);
         }
-        catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+        catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
         {
             _exprEncoder.DropObligationsSince(recordMark);
             recordChecks.Clear();
@@ -1469,7 +1474,11 @@ internal sealed partial class SmtEncoder : IDisposable
         List<UnsatCoreAssumption> tracked,
         List<DefectRegion> regions)
     {
-        foreach (var check in EncodeRowSlotLandingChecks(parameter, input, callEnv))
+        foreach (var check in EncodeRowSlotLandingChecks(
+                     parameter,
+                     input,
+                     callEnv,
+                     tolerateUnknownChecks: true))
         {
             var earlier = new List<BoolExpr>(assumptions);
             assumptions.Add(check.Term);

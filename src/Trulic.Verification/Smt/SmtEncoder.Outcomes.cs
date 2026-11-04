@@ -211,7 +211,11 @@ internal sealed partial class SmtEncoder
                         RefuseSlotMismatch(value, slot, $"row input {i + 1}");
                         BindIntoSlot(value, slot.Type, slot.Name);
                         callEnv.Bind(slot.Name, value);
-                        checks.AddRange(EncodeRowSlotLandingChecks(slot, value, callEnv)
+                        checks.AddRange(EncodeRowSlotLandingChecks(
+                                slot,
+                                value,
+                                callEnv,
+                                tolerateUnknownChecks: false)
                             .Select(landing => (landing.Term, slot.Location.Line)));
                     }
                 }
