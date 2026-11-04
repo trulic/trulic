@@ -1,5 +1,7 @@
 # #1285 sampling build report
 
+Historical report for 7078e94e. Round 1 found S1-1: its green checks did not establish faithful typed slot conversion. See sampling-r1-repair.md for the repair, extended cause audit and separate validation; prior measurements below remain attributed to the original sampling phase.
+
 Source lineage and decisions: sampling-state.md. Independent phase review is pending; no push or PR. No genuine unmade product choice or source ownership blocker remains in this phase.
 
 | Requirement | Implementation and regression observable |
