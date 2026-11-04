@@ -94,6 +94,7 @@ public sealed class AliasResolutionProofTests : IDisposable
             pure IsSmall(n: Integer): Boolean
               verify "zero" {
                 (0) == true
+                (-1) == false
               }
             {
               return n >= 0;
@@ -103,6 +104,17 @@ public sealed class AliasResolutionProofTests : IDisposable
               Quantity: Integer
 
               check IsSmall(Quantity) rejects E.Bad
+            }
+
+            pure Construct(n: Integer): Integer
+              rejects E.Bad
+              verify "bag boundaries" {
+                (-1) rejects E.Bad
+                (0) == 0
+              }
+            {
+              let bag = Bag { Quantity: n };
+              return n;
             }
             """, """
             module Test.App
