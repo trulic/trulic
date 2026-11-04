@@ -1412,6 +1412,11 @@ internal sealed partial class SmtEncoder : IDisposable
         bool tolerateUnknownChecks)
     {
         var encoded = new List<RowSlotLandingCheck>();
+        // Defensive: semantic analysis rejects a parameter type that does not
+        // resolve (TRULIC2001) before any claim reaches the encoder, so no test
+        // reaches this branch. If it is ever reached, a strict caller (outcome
+        // credit) must fail the row rather than credit it, and a tolerant
+        // caller (proof discharge) only loses an antecedent.
         if (_analysis.BindType(parameter.Type) is not { } bound)
         {
             if (tolerateUnknownChecks)
