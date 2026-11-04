@@ -207,8 +207,6 @@ The Status change itself goes through the Confirm transition — a direct
 `with { Status: … }` write is rejected (TRULIC2092) because Status is
 governed by the transitions block.
 
-**Obligations:** Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)
-
 **Rejects:** `OrderError`
 
 **Uses capabilities:** `Moment`

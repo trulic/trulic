@@ -104,9 +104,7 @@ internal sealed class MutationRunner : IMutationRunner
     /// <summary>
     /// The equivalence verdict, asked again, on each variant
     /// <paramref name="pick"/> chooses among the derived variants of the
-    /// declarations <paramref name="targets"/> admits. No row runs: the build
-    /// asks this of the accepted survivors of unchanged declarations, whose
-    /// rows hash pins their judges, so only the verdict can have moved (#922).
+    /// declarations <paramref name="targets"/> admits. No row runs.
     /// <paramref name="pick"/> sees each declaration's variants together, in
     /// the order a run derives them.
     /// </summary>

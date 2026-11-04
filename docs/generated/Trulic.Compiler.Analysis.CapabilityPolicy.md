@@ -20,6 +20,10 @@
 Every capability a `using [...]` clause may declare, in declaration order —
 which is the order a row's positional capability inputs pair against.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **the closed set** _[verified]_
@@ -28,6 +32,10 @@ which is the order a row's positional capability inputs pair against.
 ### `pure DeclaredCapability(spelling: String): String`
 
 The declared capability a written spelling names, or "" when it names none.
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -48,6 +56,10 @@ The Trulic type a capability's slot holds, or "" when the spelling names no
 capability. `Instant` is a zoned point in time, which is what the emitted
 parameter's host type is the mapping of.
 
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **a capability's slot type** _[verified]_
@@ -61,6 +73,10 @@ parameter's host type is the mapping of.
 
 Whether a built-in type exists only as a synthesized capability slot.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **only Collation is capability-only** _[verified]_
@@ -69,7 +85,15 @@ Whether a built-in type exists only as a synthesized capability slot.
   - `"Uuid"` == false
   - `"String"` == false
 
+## Module evidence
+
+**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

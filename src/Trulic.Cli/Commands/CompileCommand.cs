@@ -37,7 +37,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string[] Reports { get; init; } = [];
 
         [CommandOption("--update-baseline")]
-        [Description("Write mutation-baseline.json at the root from this build: every declaration's hashes, and each refused survivor awaiting its reason")]
+        [Description("Write mutation-baseline.json at the root with each declaration's hashes, typed variant verdicts and sample evidence")]
         public bool UpdateBaseline { get; init; }
     }
 
@@ -245,10 +245,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             cancellationToken);
         errors += mutation.Errors;
 
-        // The docs render after the mutation step, so the trust report lists
-        // the acceptances this build honoured, including the ones
-        // `--update-baseline` just wrote.
-        var docs = DocsOutput.Write(system, run, verifies, mutation.Honoured, cancellationToken);
+        // Docs consume this build's measured or retained mutation evidence.
+        var docs = DocsOutput.Write(system, run, verifies, mutation.Evidence, cancellationToken);
         errors += docs.Errors;
         if (docs.Replaced)
         {

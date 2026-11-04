@@ -19,12 +19,12 @@ public static class TrustKind
     /// <summary>A verify block of a contextual function whose rows observe a canonical capability default.</summary>
     public const string ContextualDefault = "contextualDefault";
 
-    /// <summary>A mutation survivor accepted in the baseline with a reason (#776).</summary>
-    public const string AcceptedSurvivor = "acceptedSurvivor";
+    /// <summary>A mutation equivalence supported by deterministic sampling.</summary>
+    public const string SampledEquivalence = "sampledEquivalence";
 
     /// <summary>Every kind, in report order.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [ExternReached, Refused, Sampled, ContextualDefault, AcceptedSurvivor];
+        [ExternReached, Refused, Sampled, ContextualDefault, SampledEquivalence];
 
     /// <summary>The words a page shows for <paramref name="kind"/>.</summary>
     public static string Label(string kind) => kind switch
@@ -33,7 +33,7 @@ public static class TrustKind
         Refused => "refused",
         Sampled => "sampled",
         ContextualDefault => "contextual default",
-        AcceptedSurvivor => "accepted survivor",
+        SampledEquivalence => "sampled equivalence",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a trust kind"),
     };
 }
@@ -44,10 +44,11 @@ public static class TrustKind
 /// </summary>
 /// <param name="Kind">One of <see cref="TrustKind"/>.</param>
 /// <param name="Declaration">The declaration in the module the entry is about.</param>
-/// <param name="Subject">What it rests on: the extern reached, the claim or verify block, or the accepted edit.</param>
+/// <param name="Subject">What it rests on: the extern reached, the claim or verify block, or the sampled mutation edit.</param>
 /// <param name="Reason">Why it is trusted, or <c>null</c> when nothing states it (an extern with no <c>because</c>, or a blank reason).</param>
 public sealed record TrustEntry(string Kind, string Declaration, string Subject, string? Reason)
 {
+    public DocMutationVariant? Mutation { get; init; }
     /// <summary>A blank reason states nothing, so it is <c>null</c>.</summary>
     public string? Reason { get; init; } = string.IsNullOrWhiteSpace(Reason) ? null : Reason;
 }
@@ -57,7 +58,7 @@ public sealed record ModuleTrustEntry(string Module, TrustEntry Entry);
 
 /// <summary>
 /// Collects a module's trust entries. The extern and capability-default
-/// entries follow from the source alone; the claim and survivor entries come
+/// entries follow from the source alone; the claim and mutation entries come
 /// from a build, which passes them in.
 /// </summary>
 public static class TrustReport

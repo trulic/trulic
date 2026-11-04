@@ -298,16 +298,16 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash, exact verdict counts and typed per-variant evidence, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:
-A hash over every `verify` block, with or without `forall`, and every example block that can judge a declaration's variants — its own, and those of every declaration whose logic reaches it — folded with the Logic Hash of the names those blocks reference. The mutation baseline stores it beside the Logic Hash, so a new row re-measures the declarations it judges even though their logic is unchanged.
+A source-bound hash over every `verify` block, with or without `forall`, and every example block that can judge a declaration's variants — its own, and those of every declaration whose logic reaches it — folded with the Logic Hash of the names those blocks reference. The mutation baseline stores it beside the Logic Hash, so a new row re-measures the declarations it judges even though their logic is unchanged.
 _Avoid_: spec hash, test hash.
 
-**Accepted survivor**:
-An indistinguishable variant the mutation baseline lets stand, named by its operator, its edit and its occurrence in the declaration, with the author's reason. Only a survivor whose equivalence check **refused** may be accepted; a **disproved** one never may, because Z3 named the input and the row that kills it. An acceptance holds while both stored hashes match. One whose survivor is gone (a row now kills it, or Z3 now proves it equivalent) is a **stale acceptance**, which fails the build.
-_Avoid_: ignored mutant, suppressed survivor.
+**Mutation equivalence evidence**:
+A comparison of a variant with the original over the declared input domain. Z3 compares their modeled fault domains and successful observations. Deterministic sampling compares shared inputs and retains counts, loss, seed, boundary inputs and input digest. Sampling carries TRULIC3006; a refusal remains a real survivor. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
 The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's mutation counts and the quick fix that inserts the row Z3 found. An entry counts only while the editor's hashes of its declaration match the measured ones.
@@ -317,7 +317,7 @@ _Avoid_: mutation cache (that is the variant outcome cache).
 The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Trust report**:
-What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and an **accepted survivor**. A module with none says "No trust entries".
+What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. The report also gives exact coverage and mutation totals, without percentages. A module with none says "No trust entries".
 _Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
 **System**:

@@ -14,14 +14,13 @@ namespace Trulic.Cli.Tests;
 /// whose Logic Hash or rows hash changed since the baseline, or that it does
 /// not name, are mutated; a survivor among them fails the build with
 /// TRULIC3017. A disproved survivor names the row that kills it and is never
-/// accepted; a refused one may be accepted with a reason, pinned to both
-/// hashes. Each test pins what the build prints after its summary table whole,
+/// treated as equivalent; a refused one remains a real survivor. Each test pins what the build prints after its summary table whole,
 /// because that is everything the step says.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class MutationGateTests : IDisposable
 {
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -174,6 +173,26 @@ public sealed class MutationGateTests : IDisposable
         + "equivalence interpreter cannot compare: statement `RejectStatement`; statement `RejectStatement`. ";
 
     [Fact]
+    public void ARefusedSurvivor_RemainsAnErrorOnAnUnchangedBuild()
+    {
+        Write("Refused.trulic", RefusedSource);
+        var initial = Compile("--update-baseline");
+        Assert.Equal(1, initial.ExitCode);
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath));
+        var variants = json.RootElement.GetProperty("Declarations").GetProperty("Examples.Refused.Cap").GetProperty("Variants").EnumerateArray().ToArray();
+        Assert.Equal(2, variants.Length);
+        Assert.Single(variants, variant => variant.GetProperty("Verdict").GetString() == "DistinguishedByRowFailure");
+        var survivor = Assert.Single(variants, variant => variant.GetProperty("Verdict").GetString() == "Indistinguishable");
+        Assert.Equal("Indistinguishable", survivor.GetProperty("Verdict").GetString());
+        Assert.Equal("Refused", survivor.GetProperty("Equivalence").GetString());
+        var warm = Compile();
+        Assert.Equal(1, warm.ExitCode);
+        Assert.Contains("ERR TRULIC3017", warm.Output, StringComparison.Ordinal);
+        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("accept it", warm.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NoBaseline_TheStepIsOff()
     {
         Write("Weak.trulic", WeakSource);
@@ -223,7 +242,7 @@ public sealed class MutationGateTests : IDisposable
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -243,7 +262,7 @@ public sealed class MutationGateTests : IDisposable
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -261,14 +280,19 @@ public sealed class MutationGateTests : IDisposable
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
-        // The declaration stays out of the baseline, so the next build mutates
-        // it again rather than taking the survivor as settled.
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n",
-            File.ReadAllText(BaselinePath));
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath));
+        var persisted = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee");
+        Assert.Equal(1, persisted.GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
+        Assert.Equal("Disproved", Assert.Single(persisted.GetProperty("Variants").EnumerateArray()).GetProperty("Equivalence").GetString());
+        Assert.DoesNotContain("Accepted", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
+        var replay = Compile();
+        Assert.Equal(1, replay.ExitCode);
+        Assert.Contains("Mutation: 0 variant(s)", replay.Output, StringComparison.Ordinal);
+        Assert.Contains("TRULIC3017", replay.Output, StringComparison.Ordinal);
+
     }
 
     [Fact]
@@ -280,21 +304,23 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, writeExit);
         Assert.Equal(
             Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n"),
             Flat(AfterSummary(writeOutput)));
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
-            + "    \"Examples.MutationStrengthened.ParcelFee\": {\n"
-            + $"      \"Logic\": \"{StrengthenedLogic}\",\n"
-            + $"      \"Rows\": \"{StrengthenedRows}\"\n"
-            + "    }\n  }\n}\n",
-            File.ReadAllText(BaselinePath));
+        using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath)))
+        {
+            var entry = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationStrengthened.ParcelFee");
+            Assert.Equal(StrengthenedLogic, entry.GetProperty("Logic").GetString());
+            Assert.Equal(StrengthenedRows, entry.GetProperty("Rows").GetString());
+            Assert.Equal("{\"Variants\":1,\"ByRow\":1,\"ByDefect\":0,\"ByAnalysis\":0,\"ByProof\":0,\"EquivalentZ3\":0,\"EquivalentSampled\":0,\"Survivors\":0,\"NoIndependentOracle\":0,\"Unassessed\":0}",
+                System.Text.Json.JsonSerializer.Serialize(entry.GetProperty("Verdicts")));
+            Assert.Single(entry.GetProperty("Variants").EnumerateArray());
+        }
 
         var (exit, output) = Compile();
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -318,10 +344,8 @@ public sealed class MutationGateTests : IDisposable
         """.ReplaceLineEndings("\n");
 
     /// <summary>
-    /// The variant inside the else arm TRULIC3005 names is not mutated (#302),
-    /// so no survivor is reported for it, and the written baseline records
-    /// nothing for it: the declaration's entry is its two hashes, with no
-    /// acceptance, and its rows hash folds in the untaken else arm. Only the then arm's `+` is mutated, and its row kills it.
+    /// The rows hash folds in the untaken else arm, whose variant is omitted.
+    /// Only the then arm's `+` is measured and stored; its row kills it.
     /// </summary>
     [Fact]
     public void AVariantOnAnUntakenArm_IsNotMutated_AndTheBaselineRecordsNothingForIt()
@@ -337,16 +361,15 @@ public sealed class MutationGateTests : IDisposable
             output, StringComparison.Ordinal);
         Assert.Equal(
             Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n"),
             Flat(AfterSummary(output)));
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
-            + "    \"Examples.MutationUntakenArm.Step\": {\n"
-            + "      \"Logic\": \"b8e0efcc793c1f00\",\n"
-            + "      \"Rows\": \"bbfd99d2c9dfa0bc\"\n"
-            + "    }\n  }\n}\n",
-            File.ReadAllText(BaselinePath));
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(BaselinePath));
+        var persisted = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUntakenArm.Step");
+        Assert.Equal(1, persisted.GetProperty("Verdicts").GetProperty("Variants").GetInt32());
+        Assert.Equal(1, persisted.GetProperty("Verdicts").GetProperty("ByRow").GetInt32());
+        Assert.Equal("+ -> -", Assert.Single(persisted.GetProperty("Variants").EnumerateArray()).GetProperty("Edit").GetString());
+
     }
 
     /// <summary>
@@ -373,7 +396,7 @@ public sealed class MutationGateTests : IDisposable
             Flat("  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
             + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
             + "Z3 found an input that tells it apart (n = -9223372036854775808, up = false): add a verify row for that input.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
     }
@@ -405,7 +428,7 @@ public sealed class MutationGateTests : IDisposable
             "  WRN TRULIC3005 Untaken.trulic(13,10): Step: else branch of `if (up)` (line 13) is reached by no verify row",
             output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
         Assert.Equal(stored, File.ReadAllText(BaselinePath));
@@ -440,7 +463,7 @@ public sealed class MutationGateTests : IDisposable
             $"  WRN TRULIC3005 Untaken.trulic({line},10): Step: else branch of `if (up)` (line {line}) is reached by no verify row",
             output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
         Assert.Equal(stored, File.ReadAllText(BaselinePath));
@@ -462,242 +485,9 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
-    }
-
-    [Fact]
-    public void ARefusedSurvivor_FailsTheBuild_AndSaysItMayBeAccepted()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Write("mutation-baseline.json", EmptyBaseline);
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            RefusedDiagnostic
-            + "Add a verify row that pins the edited behavior, or accept it in mutation-baseline.json with a reason \n"
-            + "(`trulic compile --update-baseline` records it).\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-    }
-
-    [Fact]
-    public void UpdateBaseline_RecordsARefusedSurvivor_WhichFailsUntilItHasAReason()
-    {
-        Write("Refused.trulic", RefusedSource);
-
-        var (exit, output) = Compile("--update-baseline");
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
-            + "Write why this survivor may stand in its `Reason`.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-            + "Build failed.\n"),
-            Flat(AfterSummary(output)));
-        // CapError's rows hash is Cap's: Cap's rows construct its error.
-        Assert.Equal(
-            """
-            {
-              "SchemaVersion": "0.3",
-              "Catalog": 2,
-              "Declarations": {
-                "Examples.Refused.Cap": {
-                  "Logic": "0c3bbc841170c737",
-                  "Rows": "f22f231537ed747f",
-                  "Accepted": [
-                    {
-                      "Op": "RelationalSwap",
-                      "Edit": "> -> >=",
-                      "Occurrence": 1,
-                      "Reason": ""
-                    }
-                  ]
-                },
-                "Examples.Refused.CapError": {
-                  "Logic": "fb2e6d3346e2a60b",
-                  "Rows": "f22f231537ed747f"
-                }
-              }
-            }
-
-            """.ReplaceLineEndings("\n"),
-            File.ReadAllText(BaselinePath));
-    }
-
-    [Fact]
-    public void AnAcceptedSurvivor_WithAReason_PassesTheBuild_AndIsCounted()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(0, exit);
-        Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 1 accepted.\n"
-            + "Build passed.\n",
-            AfterSummary(output));
-    }
-
-    /// <summary>
-    /// A baseline an older catalog measured (#755): every declaration is
-    /// mutated again, so the new edits meet code the old catalog held as
-    /// measured, and an acceptance whose two hashes still match holds through
-    /// that build and keeps its reason when the baseline is written again.
-    /// </summary>
-    [Fact]
-    public void ABaselineAnOlderCatalogMeasured_IsMeasuredAgain_AndItsAcceptancesHold()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-        var current = File.ReadAllText(BaselinePath);
-        var older = current.Replace("\"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,", "\"SchemaVersion\": \"0.2\",", StringComparison.Ordinal);
-        Assert.NotEqual(current, older);
-        File.WriteAllText(BaselinePath, older);
-
-        // A plain build does not write the baseline, so each one measures
-        // again and says how to stop it.
-        foreach (var _ in new[] { 1, 2 })
-        {
-            var (exit, output) = Compile();
-
-            Assert.Equal(0, exit);
-            Assert.Equal(
-                OlderCatalogNote
-                + "Mutation: 2 variant(s) from 1 declaration(s) measured again for the catalog with variants "
-                + "(against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-                + "Build passed.\n",
-                AfterSummary(output));
-            Assert.Equal(older, File.ReadAllText(BaselinePath));
-        }
-
-        var (written, _) = Compile("--update-baseline");
-        Assert.Equal(0, written);
-        Assert.Equal(current, File.ReadAllText(BaselinePath));
-    }
-
-    private const string OlderCatalogNote =
-        "Note: mutation-baseline.json was measured with mutation catalog 1; this build measures every declaration again with "
-        + "catalog 2. `trulic compile --update-baseline` records the new catalog.\n";
-
-    /// <summary>The baseline file at catalog 1, with its acceptances replaced
-    /// by <paramref name="accepted"/> for <c>Examples.Refused.Cap</c>.</summary>
-    private void WriteCatalog1Baseline(params System.Text.Json.Nodes.JsonObject[] accepted)
-    {
-        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!.AsObject();
-        root["SchemaVersion"] = "0.2";
-        root.Remove("Catalog");
-        var cap = root["Declarations"]!["Examples.Refused.Cap"]!.AsObject();
-        cap.Remove("Accepted");
-        if (accepted.Length > 0) cap["Accepted"] = new System.Text.Json.Nodes.JsonArray(accepted);
-        File.WriteAllText(BaselinePath, root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
-    }
-
-    [Fact]
-    public void ABaselineAnOlderCatalogMeasured_ReportsASurvivorItsUnchangedHashesHid()
-    {
-        // The older catalog never derived this survivor, so its baseline holds
-        // no acceptance for it. The hashes alone would skip the declaration.
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        WriteCatalog1Baseline();
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Contains(RefusedDiagnostic, AfterSummary(output), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ABaselineAnOlderCatalogMeasured_DoesNotAcceptAStaleAcceptance()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        WriteCatalog1Baseline(
-            new System.Text.Json.Nodes.JsonObject
-            {
-                ["Op"] = "RelationalSwap", ["Edit"] = "> -> >=", ["Occurrence"] = 1, ["Reason"] = "n == 10 is the boundary",
-            },
-            new System.Text.Json.Nodes.JsonObject
-            {
-                ["Op"] = "RelationalSwap", ["Edit"] = "< -> <=", ["Occurrence"] = 1, ["Reason"] = "no such edit",
-            });
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        var after = AfterSummary(output);
-        Assert.Contains("stale acceptance in mutation-baseline.json for 'Examples.Refused.Cap': `< -> <=`", after, StringComparison.Ordinal);
-        Assert.Contains("1 survivor(s), 1 accepted.", after, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AChangeToTheDeclarationOrItsRows_VoidsTheAcceptance()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-
-        // Another row that still leaves n == 10 unprobed: the survivor
-        // stands, but the acceptance was pinned to the old rows.
-        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            RefusedDiagnostic
-                .Replace("(14,7)", "(15,7)", StringComparison.Ordinal)
-                .Replace("2 oracle row(s)", "3 oracle row(s)", StringComparison.Ordinal)
-            + "Its acceptance in mutation-baseline.json no longer holds, because the declaration or the rows that \n"
-            + "judge it changed; `trulic compile --update-baseline` records the survivors again.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-    }
-
-    [Fact]
-    public void TheAcceptanceAWrittenBaselineRecords_IsInTheSameBuildsTrustReport()
-    {
-        // The docs render after the mutation step, so one build agrees with
-        // itself: no second build is needed before the docs can be committed.
-        Write("Refused.trulic", RefusedSource);
-
-        Compile("--update-baseline");
-
-        Assert.Equal(
-            """
-            ## Trust
-
-            | Kind | Declaration | Rests on | Reason |
-            |------|-------------|----------|--------|
-            | accepted survivor | `Cap` | `RelationalSwap > -> >= #1` | _none stated_ |
-
-
-            """.ReplaceLineEndings("\n"),
-            TrustSection("Examples.Refused"));
-    }
-
-    [Fact]
-    public void AVoidedAcceptance_IsNotInTheTrustReport()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-
-        // The acceptance was pinned to the old rows, so the build does not
-        // honour it, and the docs do not list it.
-        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
-        Compile();
-
-        Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.Refused"));
     }
 
     [Fact]
@@ -711,7 +501,7 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile("--update-baseline");
         Assert.Equal(0, exit);
         Assert.Equal(Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Mutation: 2 variant(s) from 2 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\nBuild passed.\n"), Flat(AfterSummary(output)));
+            + "Mutation: 2 variant(s) from 2 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\nBuild passed.\n"), Flat(AfterSummary(output)));
     }
 
     [Theory]
@@ -733,205 +523,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         var count = failedAlias ? 0 : 1;
         Assert.Equal(Flat($"Mutation: {count} variant(s) from {count} changed declaration(s) with variants (against mutation-baseline.json), "
-            + "0 survivor(s), 0 accepted; 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
+            + "0 survivor(s); 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
         Assert.Equal(EmptyBaseline, File.ReadAllText(BaselinePath));
-    }
-
-    [Fact]
-    public void ADeclarationWhoseRowsFailed_HasNoAcceptanceInTheTrustReport()
-    {
-        // An extern's host code can change under an unchanged declaration:
-        // its hashes still match the baseline, but its row now fails. The step
-        // skips that declaration (Q48), so it does not judge the acceptance.
-        Write("Failing.trulic", FailingRowSource);
-        var modules = new[] { TrulicParser.Parse(FailingRowSource) };
-        var logic = LogicHasher.ComputeTargetHashes(modules)["Examples.FailingRow.Fee"];
-        var rows = LogicHasher.ComputeRowHashes(modules)["Examples.FailingRow.Fee"];
-        Write("mutation-baseline.json", $$"""
-            { "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { "Examples.FailingRow.Fee": {
-              "Logic": "{{logic:x16}}", "Rows": "{{rows:x16}}",
-              "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "the boundary is unobservable" } ]
-            } } }
-            """);
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), "
-            + "0 survivor(s), 0 accepted; 1 declaration(s) skipped because their rows failed.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-        Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.FailingRow"));
-    }
-
-    [Fact]
-    public void ABuildThatSkipsTheMutationStep_ListsNoAcceptance()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-
-        // The rows change, which voids the acceptance, and the config raises
-        // a hint to an error, so the claims run but the step does not, and
-        // judges nothing. The docs then cannot say the build honours the
-        // acceptance.
-        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
-        Write("trulic.json", """{ "diagnostics": { "TRULIC6001": "error" } }""");
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Contains("Mutation analysis skipped: the build has errors.", output, StringComparison.Ordinal);
-        Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.Refused"));
-    }
-
-    [Fact]
-    public void AnAcceptanceNoSurvivorNeeds_IsAStaleAcceptanceError()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-
-        // The boundary row kills the variant the baseline accepted.
-        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (10) == 10", StringComparison.Ordinal));
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            "Error: stale acceptance in mutation-baseline.json for 'Examples.Refused.Cap': `> -> >=` (occurrence 1) no longer survives. "
-            + "Remove it; `trulic compile --update-baseline` drops it.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-
-        // The next written baseline drops it.
-        Assert.Equal(0, Compile("--update-baseline").ExitCode);
-        Assert.DoesNotContain("Accepted", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
-    }
-
-    // A baseline written while the equivalence check still refused ParcelFee's
-    // survivor: both hashes match WeakSource, so the declaration is unchanged
-    // and no row runs.
-    private const string AcceptedWhileRefusedBaseline = $$"""
-        {
-          "SchemaVersion": "0.3",
-          "Catalog": 2,
-          "Declarations": {
-            "Examples.MutationUnderConstrained.ParcelFee": {
-              "Logic": "{{WeakLogic}}",
-              "Rows": "{{WeakRows}}",
-              "Accepted": [
-                {
-                  "Op": "RelationalSwap",
-                  "Edit": "> -> >=",
-                  "Occurrence": 1,
-                  "Reason": "accepted while the equivalence check refused it"
-                }
-              ]
-            }
-          }
-        }
-        """;
-
-    [Fact]
-    public void AnAcceptanceTheProverNowDisproves_IsStale_OnAColdBuild()
-    {
-        Write("Weak.trulic", WeakSource);
-        Write("mutation-baseline.json", AcceptedWhileRefusedBaseline);
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            "Error: stale acceptance in mutation-baseline.json for 'Examples.MutationUnderConstrained.ParcelFee': `> -> >=` (occurrence 1) "
-            + "is now disproved, and a disproved survivor is never accepted. Z3 found an \n"
-            + "input that tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-
-        // A written baseline leaves the declaration out, so the next build
-        // mutates it and reports the survivor in full.
-        Assert.Equal(1, Compile("--update-baseline").ExitCode);
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n",
-            File.ReadAllText(BaselinePath));
-    }
-
-    // `>=` -> `>` changes only x == 10, where both branches give 10.
-    private const string FloorSource = """
-        module Examples.Minimum
-
-        pure AtLeastTen(x: Integer): Integer
-          verify "floors at ten" {
-            (20) == 20
-            (3) == 10
-          }
-        {
-          return if (x >= 10) { x } else { 10 };
-        }
-        """;
-
-    [Fact]
-    public void AnAcceptanceTheProverNowProves_IsStale_AndAWrittenBaselineDropsIt()
-    {
-        Write("Floor.trulic", FloorSource);
-        Assert.Equal(0, Compile("--update-baseline").ExitCode);
-        var written = File.ReadAllText(BaselinePath);
-        File.WriteAllText(
-            BaselinePath,
-            written.Replace(
-                "\"\n    }\n  }",
-                "\",\n      \"Accepted\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
-                + "\"Reason\": \"accepted while the equivalence check refused it\" } ]\n    }\n  }",
-                StringComparison.Ordinal));
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            "Error: stale acceptance in mutation-baseline.json for 'Examples.Minimum.AtLeastTen': `>= -> >` (occurrence 1) is now proved "
-            + "equivalent, so no survivor needs it. Remove it; `trulic compile \n"
-            + "--update-baseline` drops it.\n"
-            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-
-        Assert.Equal(0, Compile("--update-baseline").ExitCode);
-        Assert.Equal(written, File.ReadAllText(BaselinePath));
-    }
-
-    [Fact]
-    public void AWithdrawnAcceptance_LeavesTheResults_AsAFreshMeasurementWould()
-    {
-        Write("Floor.trulic", FloorSource);
-        Assert.Equal(0, Compile("--update-baseline").ExitCode);
-        var resultsPath = Path.Combine(_dir, ".trulic", "mutation-results.json");
-        var measured = File.ReadAllText(resultsPath);
-        // As a prover that refused `>=` -> `>` left both files: the survivor
-        // accepted with a reason, and the editor's results listing it.
-        File.WriteAllText(
-            BaselinePath,
-            File.ReadAllText(BaselinePath).Replace(
-                "\"\n    }\n  }",
-                "\",\n      \"Accepted\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
-                + "\"Reason\": \"accepted while the equivalence check refused it\" } ]\n    }\n  }",
-                StringComparison.Ordinal));
-        File.WriteAllText(
-            resultsPath,
-            measured.Replace(
-                "\"Equivalent\": 1,\n      \"Survivors\": []",
-                "\"Equivalent\": 0,\n      \"Survivors\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
-                + "\"Verdict\": \"Refused\", \"Witness\": null, \"Row\": null, \"Accepted\": true } ]",
-                StringComparison.Ordinal));
-        Assert.NotEqual(measured, File.ReadAllText(resultsPath));
-
-        // The prover now proves the variant equivalent, so the written
-        // baseline drops the acceptance, and the declaration, unchanged, is
-        // not mutated again: the results must not keep the accepted survivor.
-        Assert.Equal(0, Compile("--update-baseline").ExitCode);
-
-        Assert.Equal(measured, File.ReadAllText(resultsPath));
     }
 
     [Fact]
@@ -942,37 +535,23 @@ public sealed class MutationGateTests : IDisposable
 
         Compile();
 
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"1\",\n  \"Declarations\": {\n"
-            + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
-            + $"      \"Logic\": \"{WeakLogic}\",\n"
-            + $"      \"Rows\": \"{WeakRows}\",\n"
-            + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
-            + "      \"Survivors\": [\n        {\n"
-            + "          \"Op\": \"RelationalSwap\",\n"
-            + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
-            + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
-            + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false,\n"
-            + "          \"Severity\": \"Error\",\n"
-            + "          \"Message\": \"Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
-            + "2 oracle row(s) ran and passed. Z3 found an input that tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block "
-            + "of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\"\n"
-            + "        }\n      ]\n"
-            + "    }\n  }\n}\n",
-            File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        Assert.Equal("2", json.RootElement.GetProperty("SchemaVersion").GetString());
+        var entry = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee");
+        Assert.Equal(1, entry.GetProperty("Variants").GetInt32());
+        Assert.Equal(1, entry.GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
+        var survivor = Assert.Single(entry.GetProperty("Survivors").EnumerateArray());
+        Assert.Equal("Disproved", survivor.GetProperty("Verdict").GetString());
+        Assert.Equal("weightKg = 20", survivor.GetProperty("Witness").GetString());
+        Assert.Equal("(20) == 5", survivor.GetProperty("Row").GetString());
+        Assert.False(survivor.TryGetProperty("Accepted", out _));
+        var detail = Assert.Single(entry.GetProperty("Details").EnumerateArray());
+        Assert.Equal("Indistinguishable", detail.GetProperty("Verdict").GetString());
     }
 
     // ParcelFee's logic is StrengthenedSource's; only the rows differ.
     private const string WeakLogic = StrengthenedLogic;
     private const string WeakRows = "ce8c697f13d5179a";
-
-    private void GiveTheReason() =>
-        File.WriteAllText(
-            BaselinePath,
-            File.ReadAllText(BaselinePath).Replace(
-                "\"Reason\": \"\"",
-                "\"Reason\": \"n == 10 is the documented boundary; it is covered by the cap rule's own row in Pricing\"",
-                StringComparison.Ordinal));
 
     [Fact]
     public void Trulic3017_DemotedToWarning_DoesNotFailTheBuild()
@@ -985,11 +564,11 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Contains("WRN TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
-        Assert.EndsWith("1 survivor(s), 0 accepted.\nBuild passed.\n", AfterSummary(output), StringComparison.Ordinal);
+        Assert.EndsWith("1 survivor(s).\nBuild passed.\n", AfterSummary(output), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void UpdateBaseline_UnderADemotedTrulic3017_StillLeavesADisprovedSurvivorOut()
+    public void UpdateBaseline_UnderADemotedTrulic3017_StillReplaysADisprovedSurvivor()
     {
         // The baseline does not depend on the severity: a written Logic Hash
         // would stop the declaration being mutated under any later config.
@@ -1002,56 +581,16 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(0, updateExit);
-        Assert.Equal("{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {}\n}\n", written);
+        using var json = System.Text.Json.JsonDocument.Parse(written);
+        Assert.Equal(1, json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee").GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
         Assert.Equal(1, exit);
         Assert.Equal(
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
-    }
-
-    [Fact]
-    public void UpdateBaseline_UnderADemotedTrulic3017_StillRecordsARefusedSurvivor()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
-        Compile("--update-baseline");
-        Write("trulic.json", "{}");
-
-        var (exit, output) = Compile();
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
-            + "Write why this survivor may stand in its `Reason`.\n"
-            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 1 accepted.\n"
-            + "Build failed.\n",
-            AfterSummary(output));
-    }
-
-    [Fact]
-    public void AVoidedAcceptance_RecordedAgain_KeepsNoReason_AndTheErrorNamesTheOldOne()
-    {
-        Write("Refused.trulic", RefusedSource);
-        Compile("--update-baseline");
-        GiveTheReason();
-        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
-
-        var (exit, output) = Compile("--update-baseline");
-
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            Flat($"Mutation baseline written to {BaselinePath}.\n"
-            + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
-            + "It was accepted before the declaration changed, because \"n == 10 is the documented \n"
-            + "boundary; it is covered by the cap rule's own row in Pricing\". Write why it may still stand in its `Reason`.\n"
-            + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-            + "Build failed.\n"),
-            Flat(AfterSummary(output)));
-        Assert.Contains("\"Reason\": \"\"", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1066,7 +605,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, exit);
         Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build passed.\n",
             AfterSummary(output));
     }
@@ -1099,7 +638,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            Flat($"Error: {BaselinePath} is a schema 0.1 baseline, which stores no rows hash and no accepted survivors. `trulic compile "
+            Flat($"Error: {BaselinePath} uses retired mutation evidence (#1285). `trulic compile "
             + "\n--update-baseline` rewrites it.\n"
             + "Build failed.\n"),
             Flat(AfterSummary(output)));
@@ -1112,7 +651,7 @@ public sealed class MutationGateTests : IDisposable
         // against it would misread the declaration as changed.
         Write("Weak.trulic", WeakSource);
         Write("mutation-baseline.json", """
-            { "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
+            { "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
             """);
 
         var (exit, output) = Compile();
@@ -1136,7 +675,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Mutation analysis assessed nothing: 1 of 1 variant(s) report no independent oracle "
             + "and none entered the denominator.\n"
-            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
     }
@@ -1156,7 +695,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Contains("ERR TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
         Assert.DoesNotContain("'Examples.FailingRow.Fee'", output, StringComparison.Ordinal);
         Assert.Contains(
-            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted; "
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s); "
             + "1 declaration(s) skipped because their rows failed.",
             output,
             StringComparison.Ordinal);
@@ -1218,16 +757,16 @@ public sealed class MutationGateTests : IDisposable
         var result = Compile("--update-baseline");
         Assert.Equal(expectedExit, result.ExitCode);
         var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3006 Sample.trulic(7,11): Sampled mutation equivalence of 'Probe.SampledGate.Adjust': equivalent on 1000 sampled inputs; seed 1285.\n";
-        var measured = severity == "error" ? "declaration(s) measured for TRULIC3006 severity" : "changed declaration(s)";
+        var measured = "changed declaration(s)";
         var verdict = expectedExit == 0 ? "Build passed.\n" : "Build failed.\n";
-        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n";
+        var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants (against mutation-baseline.json), 0 survivor(s).\n";
         Assert.Equal(diagnostic + $"Mutation baseline written to {Path.Combine("ROOT", "mutation-baseline.json")}.\n" + summary + verdict,
             AfterSummary(result.Output).Replace(_dir, "ROOT", StringComparison.Ordinal));
         if (severity == "error")
         {
             var unchanged = Compile();
             Assert.Equal(1, unchanged.ExitCode);
-            Assert.Equal(diagnostic + summary + verdict, AfterSummary(unchanged.Output));
+            Assert.Equal(diagnostic + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n" + verdict, AfterSummary(unchanged.Output));
         }
     }
 
@@ -1249,7 +788,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "  ERR TRULIC3017 Sample.trulic(7,14): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10.0): add the row `(10.0) == ___` to a verify block of `Grade` and fill its expected side from the rule.\n"
-            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\nBuild failed.\n",
+            + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));
     }
 }

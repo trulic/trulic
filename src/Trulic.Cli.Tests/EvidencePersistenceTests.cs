@@ -1,0 +1,161 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+[Collection("CliConsole")]
+public sealed class EvidencePersistenceTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-evidence-" + Guid.NewGuid().ToString("N"));
+
+    public EvidencePersistenceTests()
+    {
+        CliCommandHarness.MakeRoot(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Probe.EvidencePersistence
+            pure Adjust(n: Decimal): Decimal
+              verify "quotient" { (0.0) == 0.0 (3.0) == 1.0 }
+            { return (n + 0.0) / 3.0; }
+            """.Replace("== 0.0 (3.0)", "== 0.0\n    (3.0)", StringComparison.Ordinal));
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", arguments);
+
+    [Fact]
+    public void CountsAndSampleEvidence_SurviveAnUnchangedBuildWithoutLocalCache()
+    {
+        var cold = Compile("--update-baseline");
+        Assert.True(cold.ExitCode == 0, cold.Output);
+        var baseline = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
+        using var document = JsonDocument.Parse(baseline);
+        var entry = document.RootElement.GetProperty("Declarations").GetProperty("Probe.EvidencePersistence.Adjust");
+        Assert.Equal(2, entry.GetProperty("Verdicts").GetProperty("Variants").GetInt32());
+        Assert.Equal(1, entry.GetProperty("Verdicts").GetProperty("EquivalentSampled").GetInt32());
+        Assert.False(entry.TryGetProperty("Accepted", out _));
+        var sample = Assert.Single(entry.GetProperty("Variants").EnumerateArray(), variant => variant.GetProperty("Verdict").GetString() == "EquivalentBySampling").GetProperty("Sampling");
+        Assert.Equal(new[] { 1000, 1000, 1000, 0, 0 }, new[] { "Requested", "Attempted", "Compared", "Excluded", "Lost" }.Select(name => sample.GetProperty(name).GetInt32()));
+        Assert.Equal(1285UL, sample.GetProperty("Seed").GetUInt64());
+        Assert.True(sample.GetProperty("BoundariesComplete").GetBoolean());
+        Assert.Equal(sample.GetProperty("RequiredBoundaryCases").GetInt32(), sample.GetProperty("BoundaryInputs").GetArrayLength());
+        Assert.Equal(new[] { "n: Decimal" }, sample.GetProperty("ParameterDomains").EnumerateArray().Select(value => value.GetString()));
+        Assert.Matches("^[0-9a-f]{64}$", sample.GetProperty("InputDigest").GetString()!);
+        var docs = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
+        using (var rendered = JsonDocument.Parse(docs))
+        {
+            var module = rendered.RootElement.GetProperty("modules")[0];
+            var measured = module.GetProperty("outcomeOwners")[0].GetProperty("evidence");
+            Assert.Equal(2, measured.GetProperty("mutation").GetProperty("variants").GetInt32());
+            Assert.Equal(1, measured.GetProperty("mutation").GetProperty("equivalentSampled").GetInt32());
+            var trust = Assert.Single(module.GetProperty("trust").EnumerateArray());
+            Assert.Equal("sampledEquivalence", trust.GetProperty("kind").GetString());
+            Assert.Equal(sample.GetProperty("InputDigest").GetString(), trust.GetProperty("mutation").GetProperty("sampling").GetProperty("inputDigest").GetString());
+        }
+        var schema = Json.Schema.JsonSchema.FromFile(Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(), "docs/spec/doc-artifact.schema.json"));
+        Assert.True(schema.Evaluate(JsonNode.Parse(docs)).IsValid);
+        var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
+        Assert.DoesNotContain("**Obligations:**", markdown, StringComparison.Ordinal);
+        Assert.Contains("**Mutation:** 2 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)", markdown, StringComparison.Ordinal);
+        Assert.Contains(sample.GetProperty("InputDigest").GetString()!, markdown, StringComparison.Ordinal);
+        var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
+        Assert.Contains(sample.GetProperty("InputDigest").GetString()!, html, StringComparison.Ordinal);
+        Assert.Contains("<td>Total</td>", html, StringComparison.Ordinal);
+
+        Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
+        var warm = Compile();
+        Assert.True(warm.ExitCode == 0, warm.Output);
+        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+        Assert.Equal(baseline, File.ReadAllText(Path.Combine(_root, "mutation-baseline.json")));
+        Assert.Equal(docs, File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        File.Delete(Path.Combine(_root, "mutation-baseline.json"));
+        var repeated = Compile("--update-baseline");
+        Assert.True(repeated.ExitCode == 0, repeated.Output);
+        Assert.Equal(baseline, File.ReadAllText(Path.Combine(_root, "mutation-baseline.json")));
+        Assert.Equal(docs, File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+    }
+
+    [Fact]
+    public void PersistedSampling_ReplaysPromotedDiagnosticWithoutRemeasuring()
+    {
+        var initial = Compile("--update-baseline");
+        Assert.True(initial.ExitCode == 0, initial.Output);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "diagnostics": { "TRULIC3006": "error" } }""");
+        var strict = Compile();
+        Assert.Equal(1, strict.ExitCode);
+        Assert.Contains("ERR TRULIC3006", strict.Output, StringComparison.Ordinal);
+        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", strict.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAcceptedKey_IsExplicitlyRejectedWithTheMigrationIssue()
+    {
+        var initial = Compile("--update-baseline");
+        Assert.True(initial.ExitCode == 0, initial.Output);
+        var path = Path.Combine(_root, "mutation-baseline.json");
+        var baseline = JsonNode.Parse(File.ReadAllText(path))!;
+        baseline["Declarations"]!["Probe.EvidencePersistence.Adjust"]!["Accepted"] = new JsonArray();
+        File.WriteAllText(path, baseline.ToJsonString());
+        var result = Compile();
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("#1285", result.Output, StringComparison.Ordinal);
+    }
+    [Fact]
+    public void TransitionCells_NameTheRowsThatActuallyTookEachArrow()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Probe.EvidencePersistence
+            union Door {
+              Open
+              Shut
+              transitions {
+                Close(n: Integer) { Open => Shut when n > 0
+                  Open => unchanged }
+                verify "closes" { Close(Open, 1) == Door.Shut
+                  Close(Open, 0) == Door.Open }
+              }
+            }
+            """);
+        var result = Compile();
+        Assert.True(result.ExitCode == 0, result.Output);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var module = json.RootElement.GetProperty("modules")[0];
+        var cell = module.GetProperty("unions")[0].GetProperty("transitionCoverage").EnumerateArray()
+            .Single(cell => cell.GetProperty("state").GetString() == "Open");
+        var references = cell.GetProperty("arrows").EnumerateArray().Select(arrow => arrow.GetProperty("references").EnumerateArray().ToArray()).ToArray();
+        Assert.Equal(new[] { 1, 1 }, references.Select(items => items.Length));
+        Assert.All(references.SelectMany(items => items), reference => Assert.Equal("row", reference.GetProperty("kind").GetString()));
+        Assert.Equal(new[] { "Door_closes_Case1", "Door_closes_Case2" }, references.Select(items => items[0].GetProperty("entry").GetString()));
+        Assert.All(references.SelectMany(items => items), reference => Assert.Equal("Probe.EvidencePersistence.Door", reference.GetProperty("target").GetString()));
+        var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
+        Assert.All(references.SelectMany(items => items), reference => Assert.Contains(reference.GetProperty("entry").GetString()!, markdown, StringComparison.Ordinal));
+        Assert.Equal(4, module.GetProperty("outcomeOwners")[0].GetProperty("evidence").GetProperty("outcomes").GetArrayLength());
+    }
+
+    [Fact]
+    public void ProofOnlyOutcome_RetainsItsClaimReferenceAndDistinctEvidenceKind()
+    {
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
+            module Probe.EvidencePersistence
+            pure Positive(n: Integer): Boolean
+              verify "positive" { (1) == true }
+              verify "nonpositive" forall (n) where n <= 0 { (n) == false }
+            { return if (n > 0) { true } else { false }; }
+            """);
+        var result = Compile();
+        Assert.True(result.ExitCode == 0, result.Output);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var evidence = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners")[0].GetProperty("evidence");
+        Assert.Equal(2, evidence.GetProperty("outcomes").GetArrayLength());
+        Assert.Equal(new[] { 1, 1, 0, 0, 0, 0 }, evidence.GetProperty("coverage").EnumerateObject().Select(property => property.Value.GetInt32()));
+        var outcome = Assert.Single(evidence.GetProperty("outcomes").EnumerateArray(), outcome => outcome.GetProperty("evidence").GetString() == "ByProofOnly");
+        var reference = Assert.Single(outcome.GetProperty("references").EnumerateArray());
+        Assert.Equal("proof", reference.GetProperty("kind").GetString());
+        Assert.Equal("Probe.EvidencePersistence.Positive", reference.GetProperty("target").GetString());
+        Assert.Equal("forall_Positive_nonpositive", reference.GetProperty("entry").GetString());
+    }
+
+}
