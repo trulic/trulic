@@ -356,6 +356,44 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_FunctionParameter_ToExistingForallBinding_IsRefused()
+    {
+        const string uri = "file:///claim-capture.trulic";
+        const string source = """
+            module Rn.ClaimCapture
+            pure Use(amount: Integer): Integer
+              verify "scope" forall (amount, n: Integer) { (amount) >= n }
+            { return amount; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "n");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal!.Code);
+        Assert.Contains("'n' is already bound", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Rename_FunctionParameter_RewritesTheWholeDecomposedForallBinding()
+    {
+        const string uri = "file:///claim-nfd.trulic";
+        const string source = "module Rn.ClaimNfd\n"
+            + "pure Use(cafe\u0301: Integer): Integer\n"
+            + "  verify \"scope\" forall (cafe\u0301) { (cafe\u0301) == cafe\u0301 }\n"
+            + "{ return cafe\u0301; }";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "value");
+
+        Assert.Null(outcome.Refusal);
+        var binding = Assert.Single(outcome.Edits!, edit => edit.Line == 3 && edit.Column == 26);
+        Assert.Equal("cafe\u0301".Length, binding.Length);
+    }
+
+    [Fact]
     public void Rename_EditsCarryDocumentVersions()
     {
         var workspace = CreateWorkspace();

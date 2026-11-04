@@ -498,7 +498,8 @@ internal sealed class DocumentSymbolWalker
                     var key = new SymbolKey(
                         SymbolKind.Local, _module.Name, function.Name, binding.Name);
                     var span = new SymbolSpan(
-                        _uri, binding.Location.Line, binding.Location.Column, binding.Name.Length);
+                        _uri, binding.Location.Line, binding.Location.Column,
+                        RawSpanLengthAt(binding.Location, binding.Name));
                     _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
                 }
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,

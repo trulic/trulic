@@ -314,16 +314,46 @@ public class UndefinedReferenceAnalyzerTests
     [Fact]
     public void OmittedQualifiedHead_DoesNotAlsoReportUnknownMember()
     {
-        var diagnostics = Analyze("""
+        var source = """
             module Test.Cascade
             shape Holder { V: Integer }
             pure Keep(omitted: Holder, listed: Holder): Holder
               verify "scope" forall (listed) { (listed) == omitted.V }
             { return listed; }
-            """);
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
         Assert.Single(diagnostics, d => d.Code == "TRULIC2178");
         Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2123");
+    }
+
+    [Theory]
+    [InlineData("{ (listed) == Omitted.V }", false)]
+    [InlineData("where Omitted.V == listed { (listed) == listed }", true)]
+    public void FunctionClaim_PascalCaseOmittedParameterUsesAQualifiedIdentifier(
+        string claim, bool inWhere)
+    {
+        var source = $$"""
+            module Test.QualifiedRead
+            shape Holder { V: Integer }
+            pure Keep(Omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) {{claim}}
+            { return listed; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var expression = inWhere
+            ? Assert.IsType<BinaryExpr>(block.Where).Left
+            : block.Assertions.Single().Expected.EqualityValue;
+        var qualified = Assert.IsType<QualifiedIdentifierExpr>(expression);
+        Assert.Equal(["Omitted", "V"], qualified.Parts);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == "TRULIC2178");
+        var offset = source.IndexOf("Omitted.V", source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     public static TheoryData<string, string> ForallReadCells()

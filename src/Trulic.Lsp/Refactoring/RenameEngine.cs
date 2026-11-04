@@ -481,6 +481,25 @@ public static class RenameEngine
 
             case SymbolKind.Local:
             {
+                if (graph.GetDefinition(key)?.Declaration is ParamDecl)
+                {
+                    var function = workspace.GetAllModules()
+                        .FirstOrDefault(module => module.Name == key.Module)?
+                        .Declarations.OfType<FunctionDecl>()
+                        .FirstOrDefault(candidate => candidate.Name == key.Container);
+                    var conflictingBinding = function?.ForallBlocks
+                        .Where(block => block.Bindings.Any(binding => binding.Name == key.Name))
+                        .SelectMany(block => block.Bindings)
+                        .FirstOrDefault(binding => binding.Name == newName);
+                    if (conflictingBinding is not null)
+                    {
+                        return new RenameRefusal(
+                            DiagnosticCodes.RenameConflict,
+                            $"Cannot rename '{key.Name}' to '{newName}': '{newName}' is already bound by a forall claim at line {conflictingBinding.Location.Line}.",
+                            span.Uri, span.Line, span.Column);
+                    }
+                }
+
                 var sibling = graph.AllDefinitions.FirstOrDefault(d =>
                     d.Key.Kind == SymbolKind.Local &&
                     d.Key.Module == key.Module &&
