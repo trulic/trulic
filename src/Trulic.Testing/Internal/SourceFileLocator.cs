@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.IO;
+using System.Linq;
 
 namespace Trulic.Testing.Internal;
 
@@ -14,11 +15,18 @@ namespace Trulic.Testing.Internal;
 internal static class SourceFileLocator
 {
     private static readonly SearchValues<char> Separators = SearchValues.Create("/\\");
+    private static readonly char[] InvalidCharacters = Path.GetInvalidFileNameChars()
+        .Where(character => character != Path.DirectorySeparatorChar
+            && character != Path.AltDirectorySeparatorChar && character != Path.VolumeSeparatorChar)
+        .ToArray();
 
     public static string Resolve(string sourceFile, string baseDirectory)
+        => Resolve(sourceFile, baseDirectory, File.Exists);
+
+    internal static string Resolve(string sourceFile, string baseDirectory, Func<string, bool> fileExists)
     {
         if (string.IsNullOrEmpty(sourceFile)) return sourceFile;
-        if (Exists(sourceFile)) return sourceFile;
+        if (Exists(sourceFile, fileExists)) return sourceFile;
         if (string.IsNullOrEmpty(baseDirectory)) return sourceFile;
 
         var native = sourceFile
@@ -32,28 +40,22 @@ internal static class SourceFileLocator
         {
             if (Path.IsPathRooted(candidate)) continue;
             var probed = Path.Combine(baseDirectory, candidate);
-            if (Exists(probed)) return probed;
+            if (Exists(probed, fileExists)) return probed;
         }
 
         return sourceFile;
     }
 
     /// <summary>
-    /// The guard is unreachable on net10.0: <c>File.Exists</c> answers false
-    /// for a path this platform cannot express and catches the argument
-    /// exception itself, and neither <c>Path.IsPathRooted</c> nor
-    /// <c>Path.Combine</c> has validated characters since .NET Core 2.1. It
-    /// stays because the recorded path is arbitrary text from another build
-    /// machine, and because one throw here ends discovery for the whole
-    /// session. <c>SourceFileLocatorTests</c> re-takes that measurement, and
-    /// pins the one call this method must not make: <c>Path.GetFullPath</c>
-    /// still throws on an embedded NUL.
+    /// Reject invalid characters before a UNC path can start network access.
+    /// A manifest can carry paths from another platform.
     /// </summary>
-    private static bool Exists(string path)
+    private static bool Exists(string path, Func<string, bool> fileExists)
     {
+        if (path.IndexOfAny(InvalidCharacters) >= 0) return false;
         try
         {
-            return File.Exists(path);
+            return fileExists(path);
         }
         catch (ArgumentException)
         {

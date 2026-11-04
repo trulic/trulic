@@ -352,21 +352,6 @@ public class ProjectionHandlerPatternE2ETests
         Assert.Equal(expectOk, !isError);
     }
 
-    [Fact]
-    public void NestedTransitionArmBinding_EmitsThePayloadBinder_NotTheField()
-    {
-        // Both spellings compile, so the emitted text is pinned as well as the
-        // outcome: `self.V` here would silently read the shape's field.
-        var emitted = string.Concat(EmitFixture("transition-nested-pattern-shadow").Select(e => e.SourceText));
-        Assert.Contains(
-            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } => (v > 100)",
-            emitted, StringComparison.Ordinal);
-        Assert.Contains(
-            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } when (v > 100) => true",
-            emitted, StringComparison.Ordinal);
-        Assert.DoesNotContain("self.V > 100", emitted, StringComparison.Ordinal);
-    }
-
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------

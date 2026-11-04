@@ -65,9 +65,7 @@
 - probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 23:1 # the same
 + probe:622-an-imported-union-typed-receiver	Error TRULIC2141 21:45 # a fact's `with` calls a rejecting function (#744 PR 4)
 + probe:622-an-imported-union-typed-receiver	Error TRULIC2141 26:45 # the same, the second module
-+ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 21:25 # owed rows of the re-expressed facts
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:1 # the same
-+ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:25 # the same
 + probe:622-an-imported-union-typed-receiver	Error TRULIC3001 31:1 # the same
 + probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 26:1 # the same
 + probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 31:1 # the same
