@@ -336,6 +336,26 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_FunctionParameter_RewritesSameNamedForallBinding()
+    {
+        const string uri = "file:///claim-rename.trulic";
+        const string source = """
+            module Rn.Claim
+            pure Use(amount: Integer): Integer
+              verify "scope" forall (amount) { (amount) == amount }
+            { return amount; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "value");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(5, outcome.Edits!.Count);
+        Assert.Contains(outcome.Edits, edit => edit.Line == 3 && edit.Column == 26);
+    }
+
+    [Fact]
     public void Rename_EditsCarryDocumentVersions()
     {
         var workspace = CreateWorkspace();

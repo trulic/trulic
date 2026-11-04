@@ -411,11 +411,14 @@ internal static class ExpressionRootEnumerator
                     yield return root;
     }
 
-    private static IEnumerable<ExpressionRoot> TagRoots(IReadOnlyList<TagApplication> tags)
+    private static IEnumerable<ExpressionRoot> TagRoots(
+        IReadOnlyList<TagApplication> tags,
+        IReadOnlyDictionary<string, string>? scope = null,
+        IReadOnlyDictionary<string, TypeRef>? types = null)
     {
         foreach (var tag in tags)
             foreach (var arg in tag.Args)
-                yield return new ExpressionRoot(arg.Value, EmptyScope);
+                yield return new ExpressionRoot(arg.Value, scope ?? EmptyScope, types);
     }
 
     private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(
@@ -446,7 +449,9 @@ internal static class ExpressionRootEnumerator
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope, types);
-        foreach (var root in AssertionRoots(assertions, scope, filter, transitionRows: false, types))
+        foreach (var root in AssertionRoots(
+                     assertions, scope, filter, transitionRows: false, types,
+                     predicateSubject: ExternContracts.GetSuccessType(owner)))
             yield return root;
     }
 
@@ -583,7 +588,7 @@ internal static class ExpressionRootEnumerator
             // would spend an error on text the output does not contain
             // (`probes/600-non-total-match-in-a-tag-expectation`).
             if (expected.TaggedWith is not null && !filter.HasFlag(RootFilter.Emitted))
-                foreach (var root in TagRoots(expected.TaggedWith))
+                foreach (var root in TagRoots(expected.TaggedWith, scope, types))
                     yield return root;
         }
     }

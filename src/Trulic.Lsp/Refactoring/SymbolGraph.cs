@@ -491,9 +491,20 @@ internal sealed class DocumentSymbolWalker
                 WalkVerify(verify, function.ReturnType.Name);
 
             foreach (var forall in function.ForallBlocks)
+            {
+                foreach (var binding in forall.Bindings)
+                {
+                    if (!function.Params.Any(param => param.Name == binding.Name)) continue;
+                    var key = new SymbolKey(
+                        SymbolKind.Local, _module.Name, function.Name, binding.Name);
+                    var span = new SymbolSpan(
+                        _uri, binding.Location.Line, binding.Location.Column, binding.Name.Length);
+                    _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
+                }
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
                     forall.Location, function.ReturnType.Name,
                     binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
+            }
 
             if (function.Body is not null)
                 WalkBlock(function.Body);

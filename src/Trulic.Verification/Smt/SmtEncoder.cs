@@ -1161,6 +1161,7 @@ internal sealed partial class SmtEncoder : IDisposable
     {
         var inputs = new List<RecordInput>();
         var names = proof.Bindings.Select(b => b.Name)
+            .Distinct(StringComparer.Ordinal)
             .Where(n => !unionInputs.Any(u => string.Equals(u.Name, n, StringComparison.Ordinal)));
         foreach (var name in names)
         {
@@ -1172,8 +1173,8 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// Each binding whose type is a union this tier has the effective variants
-    /// of. Such an input is one of its variants and not two
+    /// Each binding whose type is a union this tier has the
+    /// effective variants of. Such an input is one of its variants and not two
     /// of them, the facts a matched subject carries, so they are asserted for
     /// every union input rather than only for a matched one.
     /// </summary>

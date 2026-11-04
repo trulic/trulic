@@ -16,7 +16,8 @@ namespace Trulic.Cli.Commands;
 /// migrations, the retired-<c>projection</c> merge (#744), the
 /// <c>DateTime</c> → <c>LocalDateTime</c> rename (TRULIC2159, ADR-0038) and
 /// the value-name rename (TRULIC2165, #1241) and the removal of a dead outcome
-/// (TRULIC3022, #1276) — and then reprints each file in Trulic's canonical format
+/// (TRULIC3022, #1276), and adds omitted claim bindings (TRULIC2178, #1310) -
+/// and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. The suggested verify rows (TRULIC3005, #1276 Q2) are

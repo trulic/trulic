@@ -151,7 +151,11 @@ public static class UndefinedReferenceAnalyzer
                     .Select(p => p.Name), StringComparer.Ordinal);
                 context.Claim = block;
                 foreach (var root in Binding.ExpressionRootEnumerator.FunctionClaimValueRoots(block, fn))
-                    Walk(root.Node, Scope(root.Scope.Keys), context);
+                {
+                    var scope = Scope(root.Scope.Keys);
+                    scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+                    Walk(root.Node, scope, context);
+                }
             }
         }
         context.OmittedClaimParameters.Clear();

@@ -51,6 +51,32 @@ public class ForallBindingQuickFixTests
         Assert.Contains("forall (b, z, a) where", Apply(Source, edit), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task QuickFix_IsNotOfferedWithoutTheForallDiagnostic()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, Source);
+        var handler = new TrulicCodeActionHandler(workspace);
+        var diagnostic = new LspDiagnostic
+        {
+            Code = DiagnosticCodes.UndefinedSymbol,
+            Message = "Value 'a' is not defined",
+            Range = new LspRange(new Position(2, 36), new Position(2, 37)),
+        };
+
+        var result = await handler.Handle(
+            new CodeActionParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+                Range = diagnostic.Range,
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
+            },
+            CancellationToken.None);
+
+        Assert.DoesNotContain(result ?? [], item => item.IsCodeAction
+            && item.CodeAction!.Title.Contains("forall", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static string Apply(string source, TextEdit edit)
     {
         var lines = source.Split('\n').ToList();

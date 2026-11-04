@@ -190,7 +190,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("forall (n)", 1)]
     [InlineData("forall (n, Integer)", 0)]
-    public void BareBuiltInCalls_ClaimsPreserveTheParameterScope(
+    public void BareBuiltInCalls_ClaimsUseOnlyTheirBindings(
         string bindings,
         int expectedErrors)
     {
@@ -270,6 +270,104 @@ public class UndefinedReferenceAnalyzerTests
             """);
 
         Assert.DoesNotContain(errors, d => d.Code == "TRULIC2184");
+    }
+
+    [Theory]
+    [InlineData("(h) is { V >= 0 }")]
+    [InlineData("(h) is { V: > 0 }")]
+    [InlineData("(h) is { V: 0 }")]
+    [InlineData("(h) is { Amount: == amount }")]
+    public void FunctionClaim_PredicateFieldsAreNotParameterReads(string row)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.PredicateScope
+            shape Holder {
+              V: Integer
+              Amount: Integer
+            }
+            pure Keep(V: Integer, Amount: Integer, amount: Integer, h: Holder): Holder
+              verify "field" forall (h, amount) { {{row}} }
+            { return h; }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code is "TRULIC2178" or DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Theory]
+    [InlineData("forall (h, amount)", 0)]
+    [InlineData("forall (h)", 1)]
+    public void FunctionClaim_TagArgumentsUseTheClaimScope(string bindings, int expected)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.TagScope
+            tag Flag { V: Integer }
+            shape Holder { V: Integer }
+            pure Keep(amount: Integer, h: Holder): Holder
+              verify "tag" {{bindings}} { (h) is h tagged [@Flag(V: amount)] }
+            { return h; }
+            """);
+
+        Assert.Equal(expected, diagnostics.Count(d => d.Code == "TRULIC2178"));
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void OmittedQualifiedHead_DoesNotAlsoReportUnknownMember()
+    {
+        var diagnostics = Analyze("""
+            module Test.Cascade
+            shape Holder { V: Integer }
+            pure Keep(omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) { (listed) == omitted.V }
+            { return listed; }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == "TRULIC2178");
+        Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2123");
+    }
+
+    public static TheoryData<string, string> ForallReadCells()
+    {
+        var reads = new[] { "omitted", "omitted.V", "omitted(listed)" };
+        var positions = new[]
+        {
+            "{ (__READ__) == listed }",
+            "{ (listed) == __READ__ }",
+            "where __READ__ == listed { (listed) == listed }",
+            "{ (listed) is { V: __READ__ } }",
+            "{ (listed) is { V == __READ__ } }",
+            "{ (listed) == listed emits [Evt.Done(__READ__)] }",
+            "{ (listed) is listed tagged [@Flag(V: __READ__)] }",
+        };
+        var data = new TheoryData<string, string>();
+        foreach (var read in reads)
+        foreach (var position in positions)
+            data.Add(read, position.Replace("__READ__", read, StringComparison.Ordinal));
+        return data;
+    }
+
+    [Fact]
+    public void ForallReadGrid_HasEverySelectedCell() => Assert.Equal(21, ForallReadCells().Count);
+
+    [Theory]
+    [MemberData(nameof(ForallReadCells))]
+    public void FunctionClaim_OmittedParameterReadSites_ReportExactlyOneDiagnostic(string read, string claim)
+    {
+        var source = $$"""
+            module Test.ReadGrid
+            tag Flag { V: Integer }
+            union Evt { Done(V: Integer) }
+            shape Holder { V: Integer }
+            pure Keep(omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) {{claim}}
+            { return listed; }
+            """;
+
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == "TRULIC2178");
+        var offset = source.IndexOf(read, source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Theory]

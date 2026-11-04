@@ -282,16 +282,6 @@ public sealed class ConjectureSampler
                 seed, casesRun);
     }
 
-    /// <summary>
-    /// The names the sampler draws a value for: exactly the block's bindings.
-    /// </summary>
-    internal static IReadOnlyList<ForallBinding> DrawnBindings(
-        ForallBlock block, FunctionDecl enclosingFunction)
-    {
-        _ = enclosingFunction;
-        return block.Bindings;
-    }
-
     private static Result SampleCore(
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
@@ -328,7 +318,7 @@ public sealed class ConjectureSampler
         // sort, so values the alias excludes must be filtered out or they
         // surface as impossible counter-examples.
         var bindings = new List<DrawnBinding>();
-        foreach (var b in DrawnBindings(conjecture, enclosingFunction))
+        foreach (var b in conjecture.Bindings)
         {
             // A binding its uses type (#1241, D12) reads the typing pass.
             var typeRef = ForallBindingTypes.Resolved(b, analysis.Typed);

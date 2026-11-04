@@ -1848,6 +1848,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         string uri, Container<LspDiagnostic>? diagnostics)
     {
         if (diagnostics is null) yield break;
+        if (!diagnostics.Any(d => d.Code?.String == DiagnosticCodes.ForallParameterNotBound)) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
         var plans = ForallBindingRewriter.Plans(source).Plans;

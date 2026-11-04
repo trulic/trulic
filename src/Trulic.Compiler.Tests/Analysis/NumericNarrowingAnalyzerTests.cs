@@ -833,8 +833,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// Seeding the claim's scope from the enclosing parameters must not let a
-    /// parameter answer for a name the quantifier rebound. The two unions differ
+    /// A listed binding takes its own declared type. The two unions differ
     /// only in their payload type, so the position is legal under the binding's
     /// union and a narrowing under the parameter's — the assertion is which
     /// declaration typed it, not whether anything fired.
