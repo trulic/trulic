@@ -40,8 +40,9 @@ internal enum MutationVariantOutcome
     Unassessed,
 
     /// <summary>The SMT tier proved variant ≡ original over the declared
-    /// domain, defect-freedom side-conditions included.</summary>
+    /// domain, including equal modeled fault behavior.</summary>
     EquivalentProved,
+    EquivalentBySampling,
 }
 
 /// <summary>What the lazy equivalence check concluded (C# mirror of the
@@ -49,6 +50,7 @@ internal enum MutationVariantOutcome
 internal enum EquivalenceVerdict
 {
     Proved,
+    EquivalentBySampling,
     Disproved,
     Refused,
 }
@@ -178,6 +180,8 @@ internal static class MutationOutcomePolicy
         MutationVariantOutcome.Indistinguishable => Policy.MutationOutcome.Indistinguishable,
         MutationVariantOutcome.NoIndependentOracle => Policy.MutationOutcome.NoIndependentOracle,
         MutationVariantOutcome.Unassessed => Policy.MutationOutcome.Unassessed,
+        MutationVariantOutcome.EquivalentBySampling =>
+            Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled),
         MutationVariantOutcome.EquivalentProved =>
             Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped variant outcome"),
@@ -186,6 +190,7 @@ internal static class MutationOutcomePolicy
     public static Policy.EquivalenceVerdict ToPolicy(EquivalenceVerdict verdict) => verdict switch
     {
         EquivalenceVerdict.Proved => Policy.EquivalenceVerdict.Proved,
+        EquivalenceVerdict.EquivalentBySampling => Policy.EquivalenceVerdict.EquivalentBySampling,
         EquivalenceVerdict.Disproved => Policy.EquivalenceVerdict.Disproved,
         EquivalenceVerdict.Refused => Policy.EquivalenceVerdict.RefusedCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "unmapped equivalence verdict"),
@@ -197,7 +202,8 @@ internal static class MutationOutcomePolicy
         Policy.MutationOutcome.Variants.Indistinguishable => MutationVariantOutcome.Indistinguishable,
         Policy.MutationOutcome.Variants.NoIndependentOracle => MutationVariantOutcome.NoIndependentOracle,
         Policy.MutationOutcome.Variants.Unassessed => MutationVariantOutcome.Unassessed,
-        Policy.MutationOutcome.Variants.Equivalent => MutationVariantOutcome.EquivalentProved,
+        Policy.MutationOutcome.Variants.Equivalent { Evidence: Policy.EquivalenceEvidence.Variants.Sampled } => MutationVariantOutcome.EquivalentBySampling,
+        Policy.MutationOutcome.Variants.Equivalent { Evidence: Policy.EquivalenceEvidence.Variants.Proved } => MutationVariantOutcome.EquivalentProved,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped mutation outcome"),
     };
 

@@ -42,7 +42,7 @@ namespace Trulic.Verification.Smt;
 /// boolean operators. Constructs it cannot evaluate trigger an Unverified
 /// result rather than a crash.</para>
 /// </summary>
-public sealed class ConjectureSampler
+public sealed partial class ConjectureSampler
 {
     public const int DefaultCaseCount = 200;
 
@@ -1211,7 +1211,7 @@ public sealed class ConjectureSampler
     }
 
     private sealed record ScalarGen(
-        string BaseType, IReadOnlyList<CheckClause> AliasChecks, IReadOnlyList<object> Boundaries) : ValueGen
+        string BaseType, IReadOnlyList<CheckClause> AliasChecks, List<object> Boundaries) : ValueGen
     {
         public override bool HasChecks => AliasChecks.Count > 0;
     }
@@ -1291,25 +1291,31 @@ public sealed class ConjectureSampler
     /// #1286), and <c>Box&lt;Integer&gt;</c>'s <c>Item: T</c> draws an
     /// <c>Integer</c>. One with no generator refuses as any field does.
     /// </summary>
-    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth)
+    private static (ValueGen? Gen, string? WhyNot) GenFor(BoundType type, ModuleAnalysis analysis, int depth, IReadOnlyList<LiteralExpr>? equivalenceLiterals = null)
     {
         if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1)
         {
             var elementType = type.TypeArguments[0];
             if (RecordDeclarationOf(elementType, analysis) is not null && depth >= MaxRecordDepth)
                 return (new ListGen(null), null);
-            var element = GenFor(elementType, analysis, depth);
+            var element = GenFor(elementType, analysis, depth, equivalenceLiterals);
             return element.Gen is null ? element : (new ListGen(element.Gen), null);
         }
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return (null, "for which no generator exists yet");
         var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
+        if (baseName == "String" && equivalenceLiterals is not null)
+            return (new FiniteGen(StringBoundaries(equivalenceLiterals), analysis.AliasChecksOf(type), FillStrings: true), null);
+        if (equivalenceLiterals is not null && baseName is null
+            && analysis.EffectiveVariantsOf(resolved.Base.Type.Name) is { Count: > 0 } variants
+            && variants.All(variant => variant.IsPayloadFree))
+            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Type.Name, variant.Name)).ToArray(), analysis.AliasChecksOf(type)), null);
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
         if (baseName is not null && Generators.ContainsKey(baseName))
         {
             var aliasChecks = analysis.AliasChecksOf(type);
-            return (new ScalarGen(baseName, aliasChecks, BoundariesFor(baseName, aliasChecks)), null);
+            return (new ScalarGen(baseName, aliasChecks, EquivalenceBoundaries(baseName, aliasChecks, equivalenceLiterals)), null);
         }
         var declaration = RecordDeclarationOf(type, analysis);
         var (fields, checks, typeParams, name) = declaration switch
@@ -1331,7 +1337,7 @@ public sealed class ConjectureSampler
             var fieldType = analysis.MemberTypeOf(resolved.Base, field.Name);
             var fieldGen = fieldType is null
                 ? (null, "for which no generator exists yet")
-                : GenFor(fieldType, analysis, depth + 1);
+                : GenFor(fieldType, analysis, depth + 1, equivalenceLiterals);
             if (fieldGen.Gen is null)
             {
                 // Each record on the way out names the field that holds the
@@ -1343,7 +1349,7 @@ public sealed class ConjectureSampler
             // reads, so a check's edge is drawn rather than missed. Over-
             // approximate on purpose, as for an alias.
             if (fieldGen.Gen is ScalarGen scalar && checks.Count > 0)
-                fieldGen = (scalar with { Boundaries = BoundariesFor(scalar.BaseType, [.. scalar.AliasChecks, .. checks]) }, null);
+                fieldGen = (scalar with { Boundaries = EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. checks], equivalenceLiterals) }, null);
             drawnFields.Add((field.Name, fieldGen.Gen!));
         }
         // A type that names the record through an alias narrows it with the
@@ -1364,6 +1370,15 @@ public sealed class ConjectureSampler
     {
         switch (gen)
         {
+            case FiniteGen finite:
+                while (budget > 0)
+                {
+                    var value = finite.FillStrings && rng.Next(0, 3) != 0
+                        ? RandomEquivalenceText(rng) : finite.Values[rng.Next(finite.Values.Count)];
+                    if (interp.ChecksHold(finite.Checks, ValueEnv(value))) return value;
+                    budget--;
+                }
+                return null;
             case ScalarGen scalar:
                 while (budget > 0)
                 {
@@ -1539,7 +1554,7 @@ public sealed class ConjectureSampler
     /// the SMT encoder, but produces concrete CLR values instead of Z3
     /// formulas.
     /// </summary>
-    private sealed class Interpreter
+    private sealed partial class Interpreter
     {
         private readonly FunctionDecl _enclosing;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
@@ -1551,6 +1566,8 @@ public sealed class ConjectureSampler
         // alias `.Value` (R2.10). A node it did not type (an imported
         // callee's) reads neither, as before.
         private readonly ModuleAnalysis? _analysis;
+        private readonly bool _equivalence;
+        private readonly EquivalenceCalls? _equivalenceCalls;
         private readonly Func<AstNode, int, bool>? _readsAliasValue;
         // The functions whose bodies or checks are running, innermost last.
         // Empty while a row's inputs are evaluated. A null frame is a lambda's
@@ -1561,8 +1578,10 @@ public sealed class ConjectureSampler
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
             IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
-            ModuleAnalysis? analysis = null)
+            ModuleAnalysis? analysis = null, bool equivalence = false, EquivalenceCalls? equivalenceCalls = null)
         {
+            _equivalence = equivalence;
+            _equivalenceCalls = equivalenceCalls;
             _enclosing = enclosing;
             _functionsByName = functionsByName;
             _handlingForms = handlingForms;
@@ -1801,6 +1820,8 @@ public sealed class ConjectureSampler
                     return EvalCall(call, env);
                 case MatchExpr match:
                     return EvalMatch(match, env);
+                case TableExpr table when _equivalence:
+                    return EvalEquivalenceTable(table, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
                 case MemberAccessExpr member when ReadField(member, env) is { } field:
@@ -1929,6 +1950,15 @@ public sealed class ConjectureSampler
 
         public object EvalBlock(Block block, Dictionary<string, object> env)
         {
+            var value = EvalStatementBlock(block, env);
+            return ReferenceEquals(value, Fallthrough)
+                ? throw new InterpreterUnknownException("block has no trailing value") : value;
+        }
+
+        private static readonly object Fallthrough = new();
+
+        private object EvalStatementBlock(Block block, Dictionary<string, object> env)
+        {
             var local = new Dictionary<string, object>(env, StringComparer.Ordinal);
             foreach (var stmt in block.Statements)
             {
@@ -1945,13 +1975,13 @@ public sealed class ConjectureSampler
                         Took(ifs.Location, BranchSiteKind.If, cb ? 1 : 0);
                         if (cb)
                         {
-                            // Then-branch may early-return; reuse EvalBlock
-                            // and propagate the value out of this block.
-                            return EvalBlock(ifs.ThenBlock, local);
+                            var value = EvalStatementBlock(ifs.ThenBlock, local);
+                            if (!ReferenceEquals(value, Fallthrough)) return value;
                         }
                         else if (ifs.ElseBlock is not null)
                         {
-                            return EvalBlock(ifs.ElseBlock, local);
+                            var value = EvalStatementBlock(ifs.ElseBlock, local);
+                            if (!ReferenceEquals(value, Fallthrough)) return value;
                         }
                         break;
                     // A STATEMENT-shaped match, in either spelling the parser
@@ -1970,7 +2000,7 @@ public sealed class ConjectureSampler
             }
             if (block.TrailingExpr is null)
             {
-                throw new InterpreterUnknownException("block has no trailing value");
+                return Fallthrough;
             }
             return Eval(block.TrailingExpr, local);
         }
@@ -2133,7 +2163,7 @@ public sealed class ConjectureSampler
                     LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
                     LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
                     LiteralKind.Boolean => lit.RawValue is "true",
-                    LiteralKind.String when _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
+                    LiteralKind.String when _equivalence || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
                     _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
                 };
             }
@@ -2247,6 +2277,8 @@ public sealed class ConjectureSampler
             if (_analysis is not null && call.Arguments.Count == 1 && _analysis.AliasCall(call.Target) is { } aliasCall
                 && (foreign is null || _analysis.NamesAliasIn(call.Target, aliasCall.AliasType, foreign)))
                 return Eval(call.Arguments[0], env);
+            if (_equivalenceCalls is not null)
+                return _equivalenceCalls.Evaluate(this, _frames.LastOrDefault() ?? _enclosing, call, env, foreign);
             var name = call.Target switch
             {
                 IdentifierExpr i => i.Name,

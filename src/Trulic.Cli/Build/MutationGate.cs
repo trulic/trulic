@@ -133,8 +133,11 @@ internal static class MutationGate
         // A baseline another catalog measured is measured again in full; an
         // acceptance whose declaration and rows are unchanged still holds.
         var catalogChanged = storedCatalog != MutationRatchet.CatalogVersion;
+        // Schema 0.3 cannot retain sampled verdicts for an unchanged declaration.
+        var requireFreshEquivalence = system.Config.Diagnostics.TryGetValue(DiagnosticCodes.ProofRefusedNonExactOperation, out var sampleSeverity)
+            && sampleSeverity == ConfigSeverityOverride.Error;
         bool HashesChanged(string target) => MutationRatchet.IsChanged(target, current, stored);
-        bool Changed(string target) => catalogChanged || HashesChanged(target);
+        bool Changed(string target) => catalogChanged || HashesChanged(target) || requireFreshEquivalence;
         if (catalogChanged && !updateBaseline)
         {
             // Only a written baseline records the catalog, so until then every
@@ -172,6 +175,9 @@ internal static class MutationGate
         var unacceptable = new HashSet<string>(StringComparer.Ordinal);
         var refusedIdentities = new HashSet<(string Target, string Op, string Edit, int Occurrence)>();
         var reported = new Dictionary<MutationVariant, Diagnostic>(ReferenceEqualityComparer.Instance);
+
+        foreach (var variant in report.Variants.Where(variant => variant.Outcome == MutationVariantOutcome.EquivalentBySampling))
+            errors += ReportSampling(baseline, variant.Variant, variant.EquivalenceAssessment!);
 
         foreach (var v in survivors)
         {
@@ -352,7 +358,8 @@ internal static class MutationGate
             ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed"
             : "";
         // A changed declaration that yields no variant is not counted.
-        var measured = catalogChanged ? "declaration(s) measured again for the catalog" : "changed declaration(s)";
+        var measured = requireFreshEquivalence ? "declaration(s) measured for TRULIC3006 severity"
+            : catalogChanged ? "declaration(s) measured again for the catalog" : "changed declaration(s)";
         AnsiConsole.MarkupLine(
             $"Mutation: {report.Variants.Count} variant(s) from {declarations} {measured} with variants "
             + $"(against {BaselineFileName}), {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
@@ -424,12 +431,15 @@ internal static class MutationGate
                         $"[red]Error:[/] {subject} no longer survives. Remove it; `trulic compile --update-baseline` drops it.");
                     errors++;
                 }
-                else if (verdict.Assessment.Verdict == EquivalenceVerdict.Proved)
+                else if (verdict.Assessment.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentBySampling)
                 {
                     withdrawn.Add(key);
+                    if (verdict.Assessment.Verdict == EquivalenceVerdict.EquivalentBySampling)
+                        errors += ReportSampling(baseline, verdict.Variant, verdict.Assessment);
                     if (updateBaseline) continue;
+                    var evidence = verdict.Assessment.Verdict == EquivalenceVerdict.Proved ? "proved" : "sampled";
                     AnsiConsole.MarkupLine(
-                        $"[red]Error:[/] {subject} is now proved equivalent, so no survivor needs it. "
+                        $"[red]Error:[/] {subject} is now {evidence} equivalent, so no survivor needs it. "
                         + "Remove it; `trulic compile --update-baseline` drops it.");
                     errors++;
                 }
@@ -471,6 +481,10 @@ internal static class MutationGate
     private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
+        if (assessment.Sampling is not null)
+            return assessment.Row is null
+                ? $" Sampling found an input that tells it apart ({assessment.Witness}); add a verify row for that input."
+                : $" Sampling found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}` and fill its expected side from the rule.";
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
@@ -480,6 +494,17 @@ internal static class MutationGate
                 $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
             _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",
         };
+    }
+
+    private static int ReportSampling(MutationBaseline baseline, MutationVariant variant, EquivalenceAssessment assessment)
+    {
+        var diagnostic = new Diagnostic(assessment.DiagnosticCode
+            ?? throw new InvalidOperationException("A sampled equivalence must carry its diagnostic code."),
+            $"Sampled mutation equivalence of '{variant.TargetFqn}': {assessment.Cause}.",
+            DiagnosticSeverity.Warning, variant.Location);
+        if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, baseline.Config ?? TrulicProjectConfig.Empty, out var adjusted)) return 0;
+        DiagnosticOutput.WriteDiagnosticLine(adjusted, SourceFileOf(baseline.ConfigDirectory ?? ".", baseline, variant.TargetFqn));
+        return adjusted.Severity == DiagnosticSeverity.Error ? 1 : 0;
     }
 
     private static string EditText(MutationVariantResult v) =>

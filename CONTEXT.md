@@ -206,7 +206,7 @@ The verify rows entitled to judge a variant — those whose expression closure e
 _Avoid_: test suite, killing tests.
 
 **Equivalent variant**:
-A variant proved — over the declared input domain, including defect-freedom side-conditions — to compute the same function as the original, and excluded from distinguishing-power measurement with a certificate. A refused equivalence check leaves the variant **indistinguishable** and records its diagnostic code and cause.
+A variant judged equivalent by proof or deterministic sampling, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:

@@ -504,12 +504,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             [
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote =  }",
+                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling =  }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote =  }",
+                    + "Witness = , Row = , RowNote = , Sampling =  }",
             ],
             verdicts);
     }
@@ -1522,10 +1522,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         {
             Assert.NotNull(variant.EquivalenceAssessment);
             Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment.Verdict);
-            Assert.Equal("TRULIC3007", variant.EquivalenceAssessment.DiagnosticCode);
+            Assert.Equal("TRULIC3006", variant.EquivalenceAssessment.DiagnosticCode);
+            Assert.NotNull(variant.EquivalenceAssessment.Sampling);
+            Assert.Equal(1, variant.EquivalenceAssessment.Sampling.Lost);
+            Assert.Equal(0, variant.EquivalenceAssessment.Sampling.Compared);
+            Assert.Equal("TRULIC3007", variant.EquivalenceAssessment.Sampling.ProverDiagnosticCode);
             Assert.Equal(
                 "encoder could not translate construct: qualified name `MrrMovement.NoMovement` is not a bound value projection",
-                variant.EquivalenceAssessment.Cause);
+                variant.EquivalenceAssessment.Sampling.ProverCause);
             Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
         });
     }

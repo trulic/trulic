@@ -1,0 +1,315 @@
+using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Verification.Mutation;
+
+namespace Trulic.Verification.Smt;
+
+public sealed partial class ConjectureSampler
+{
+    private sealed class EquivalenceCalls
+    {
+        private readonly IReadOnlyList<ModuleDecl> _modules;
+        private readonly CallGraph _graph;
+        private readonly Dictionary<string, FunctionDecl> _functions = new(StringComparer.Ordinal);
+        private readonly Dictionary<FunctionDecl, string> _owners = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, ModuleAnalysis> _analyses = new(StringComparer.Ordinal);
+        private readonly HashSet<FunctionDecl> _active = new(ReferenceEqualityComparer.Instance);
+
+        public EquivalenceCalls(ModuleAnalysis root)
+        {
+            _modules = root.BuiltOver;
+            _graph = CallGraph.Build(_modules);
+            _analyses[root.Module.Name] = root;
+            foreach (var module in _modules)
+            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            {
+                _functions[module.Name + "." + function.Name] = function;
+                _owners[function] = module.Name;
+            }
+        }
+
+        public object Evaluate(Interpreter caller, FunctionDecl owner, CallExpr call,
+            Dictionary<string, object> env, ModuleDecl? checkOwner)
+        {
+            var (qualifier, name) = call.Target switch
+            {
+                IdentifierExpr identifier => ((string?)null, identifier.Name),
+                QualifiedIdentifierExpr qualified => (string.Join(".", qualified.Parts.Take(qualified.Parts.Count - 1)), qualified.Parts[^1]),
+                _ => throw new InterpreterUnknownException("equivalence call target"),
+            };
+            var callerModule = checkOwner?.Name ?? (_owners.TryGetValue(owner, out var declared) ? declared
+                : throw new InterpreterUnknownException("equivalence call has no declaring module"));
+            var target = _graph.Resolve(qualifier, name, callerModule);
+            if (target is null || !_functions.TryGetValue(target, out var callee) || callee.Body is null || callee.Kind == FunctionKind.Extern)
+                throw new InterpreterUnknownException($"equivalence call `{name}` has no executable pure target");
+            var analysis = AnalysisOf(callee);
+            if (call.Arguments.Count != callee.Params.Count) throw new InterpreterUnknownException("equivalence call arity");
+            var arguments = callee.Params.Select((parameter, index) => (parameter.Name, Value: caller.Eval(call.Arguments[index], env)))
+                .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
+            foreach (var capability in callee.Capabilities)
+                if (env.TryGetValue(capability, out var value)) arguments[capability] = value;
+            if (!_active.Add(callee)) throw new InterpreterUnknownException("recursive equivalence call");
+            try
+            {
+                var interpreter = new Interpreter(callee, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: this);
+                interpreter.Enter(callee);
+                Interpreter.RequireChecksPass(callee, arguments, interpreter);
+                return interpreter.EvalBlock(callee.Body, arguments);
+            }
+            finally { _active.Remove(callee); }
+        }
+
+        public Interpreter InterpreterFor(FunctionDecl function)
+        {
+            var analysis = AnalysisOf(function);
+            return new Interpreter(function, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: this);
+        }
+
+        private ModuleAnalysis AnalysisOf(FunctionDecl function)
+        {
+            var moduleName = _owners[function];
+            if (!_analyses.TryGetValue(moduleName, out var analysis))
+                _analyses[moduleName] = analysis = ModuleAnalysis.Build(_modules.Single(module => module.Name == moduleName), _modules);
+            return analysis;
+        }
+    }
+
+    private sealed partial class Interpreter
+    {
+        private object EvalEquivalenceTable(TableExpr table, Dictionary<string, object> env)
+        {
+            var inputs = table.InputVars.Select(input => Eval(input, env)).ToArray();
+            foreach (var row in table.Rows)
+            {
+                if (row.Patterns.Count != inputs.Length) throw new InterpreterUnknownException("table row arity");
+                var bindings = new Dictionary<string, object>(env, env.Comparer);
+                if (row.Patterns.Select((pattern, index) => PatternTakes(pattern, inputs[index], bindings)).All(takes => takes))
+                    return row.Result is Block block ? EvalBlock(block, bindings) : Eval(row.Result, bindings);
+            }
+            throw new InterpreterUnknownException("no table row takes the input");
+        }
+    }
+
+    private sealed record FiniteGen(IReadOnlyList<object> Values, IReadOnlyList<CheckClause> Checks, bool FillStrings = false) : ValueGen
+    {
+        public override bool HasChecks => Checks.Count > 0;
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Seeded equivalence samples are reproducible test inputs, not security values.")]
+    private static string RandomEquivalenceText(Random random) =>
+        new(Enumerable.Range(0, random.Next(1, 13)).Select(_ => (char)random.Next('a', 'z' + 1)).ToArray());
+
+    private static object[] StringBoundaries(IReadOnlyList<LiteralExpr> literals)
+    {
+        var values = literals.Where(literal => literal.Kind == LiteralKind.String)
+            .Select(literal => literal.RawValue).Append("").Distinct(StringComparer.Ordinal)
+            .OrderBy(value => value, StringComparer.Ordinal).ToList();
+        var unseen = "__trulic_unseen";
+        while (values.Contains(unseen, StringComparer.Ordinal)) unseen += "_";
+        values.Add(unseen);
+        return values.Cast<object>().ToArray();
+    }
+
+    private static List<object> EquivalenceBoundaries(string type, IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<LiteralExpr>? literals)
+    {
+        var values = BoundariesFor(type, checks).ToList();
+        if (literals is null || !Generators.TryGetValue(type, out var generator) || generator.Domain is not { } domain)
+            return values;
+        foreach (var literal in literals.Where(literal => literal.Kind is LiteralKind.Integer or LiteralKind.Decimal))
+        {
+            if (!decimal.TryParse(literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) continue;
+            foreach (var signed in new[] { number, -number })
+            foreach (var offset in new[] { -1m, 0m, 1m })
+            {
+                decimal value;
+                try { value = signed + offset; }
+                catch (OverflowException) { continue; }
+                if (value < domain.Min || value > domain.Max || type == "Integer" && decimal.Truncate(value) != value) continue;
+                object drawn = type == "Integer" ? new BigInteger(value) : value;
+                if (!values.Contains(drawn)) values.Add(drawn);
+            }
+        }
+        return values;
+    }
+
+    private static IReadOnlyList<object> EquivalenceValues(ValueGen gen) => gen switch
+    {
+        ScalarGen scalar => scalar.Boundaries,
+        FiniteGen finite => finite.Values,
+        RecordGen record => RecordBoundaries(record),
+        _ => [],
+    };
+
+    private static List<object> RecordBoundaries(RecordGen record)
+    {
+        var axes = record.Fields.Select(field => EquivalenceValues(field.Gen)).ToArray();
+        if (axes.Any(axis => axis.Count == 0)) return [];
+        var values = new List<object>();
+        for (var field = 0; field < axes.Length; field++)
+        foreach (var value in axes[field])
+        {
+            var fields = record.Fields.Select((slot, index) => (slot.Name, Value: index == field ? value : axes[index][0]))
+                .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
+            values.Add(new RecordValue(record.TypeName, fields, record.EqualityFields));
+        }
+        return values;
+    }
+
+    internal static EquivalenceAssessment SampleEquivalence(
+        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        IReadOnlyList<LiteralExpr> literals, ulong seed, int count, CancellationToken cancellationToken)
+    {
+        var attempted = 0;
+        var compared = 0;
+        var excluded = 0;
+        var lost = 0;
+        var required = 0;
+        EquivalenceSamplingEvidence Evidence(string? detail = null) =>
+            new(seed, count, attempted, compared, excluded, lost, required, required > 0 && attempted >= required, detail);
+        EquivalenceAssessment Refused(string detail) => EquivalenceAssessment.Refused("TRULIC3006", detail)
+            with { Sampling = Evidence(detail) };
+        try
+        {
+            var originalCalls = new EquivalenceCalls(originalAnalysis);
+            var candidateCalls = new EquivalenceCalls(candidateAnalysis);
+            var interpreter = new Interpreter(original, originalAnalysis.FunctionsByName, null, originalAnalysis,
+                equivalence: true, equivalenceCalls: originalCalls);
+            var generators = new List<ValueGen>();
+            foreach (var parameter in original.Params)
+            {
+                var built = originalAnalysis.BindType(parameter.Type) is { } type
+                    ? GenFor(type, originalAnalysis, 0, literals) : (Gen: null, WhyNot: "unresolved parameter type");
+                if (built.Gen is null) return Refused($"equivalence sampling cannot draw `{parameter.Name}`: {built.WhyNot}");
+                generators.Add(built.Gen);
+            }
+            var boundaries = generators.Select(EquivalenceValues).ToArray();
+            if (boundaries.Any(axis => axis.Count == 0)) return Refused("equivalence sampling has an unsupported boundary domain");
+            // Every boundary appears in each position before the optional cross and random fill.
+            required = 1 + boundaries.Sum(axis => axis.Count);
+            if (required > count) return Refused($"the {count}-case budget cannot cover {required} required boundary assignments");
+            var schedule = new List<object[]> { boundaries.Select(axis => axis[0]).ToArray() };
+            for (var axis = 0; axis < boundaries.Length; axis++)
+            foreach (var value in boundaries[axis])
+            {
+                var tuple = boundaries.Select(values => values[0]).ToArray();
+                tuple[axis] = value;
+                schedule.Add(tuple);
+            }
+            long cross = 1;
+            foreach (var axis in boundaries) cross = Math.Min(count + 1L, cross * axis.Count);
+            if (cross + schedule.Count <= count)
+            {
+                for (var cell = 0; cell < cross; cell++)
+                {
+                    var offset = cell;
+                    var tuple = new object[boundaries.Length];
+                    for (var axis = 0; axis < boundaries.Length; axis++)
+                    {
+                        tuple[axis] = boundaries[axis][offset % boundaries[axis].Count];
+                        offset /= boundaries[axis].Count;
+                    }
+                    schedule.Add(tuple);
+                }
+            }
+            var random = new Random(unchecked((int)(seed ^ (seed >> 32))));
+            for (; attempted < count;)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var budget = RecordDrawBudget;
+                var tuple = attempted < schedule.Count ? schedule[attempted]
+                    : generators.Select(gen => DrawValue(gen, random, interpreter, ref budget)).ToArray();
+                attempted++;
+                if (tuple.Any(value => value is null)) { lost++; continue; }
+                var arguments = original.Params.Select((parameter, index) => (parameter.Name, Value: tuple[index]!))
+                    .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
+                if (!generators.Select((gen, index) => ValidInput(gen, tuple[index]!, interpreter)).All(valid => valid))
+                { excluded++; continue; }
+                var left = Observe(original, originalAnalysis, originalCalls, arguments);
+                var right = Observe(candidate, candidateAnalysis, candidateCalls, arguments);
+                if (left.Kind == ObservationKind.Unknown || right.Kind == ObservationKind.Unknown)
+                { lost++; return Refused($"equivalence interpreter cannot compare: {left.Value}; {right.Value}"); }
+                compared++;
+                if (left.Kind == right.Kind && ValueEquals(left.Value, right.Value)) continue;
+                var inputs = original.Params.Select(parameter =>
+                    EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalAnalysis)).ToArray();
+                var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
+                    : EquivalenceWitness.Describe(original, originalAnalysis, arguments);
+                var row = inputs.Any(input => input is null) ? null : "(" + string.Join(", ", inputs) + ") == ___";
+                return EquivalenceAssessment.Disproved(witness, row) with { Sampling = Evidence() };
+            }
+            if (compared == 0 || lost > 0) return Refused("equivalence sampling lost inputs or compared no inputs");
+            return new EquivalenceAssessment(EquivalenceVerdict.EquivalentBySampling,
+                DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence());
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception)
+        {
+            lost++;
+            return Refused($"equivalence sampling stopped: {exception.GetType().Name}: {exception.Message}");
+        }
+    }
+
+    private static bool ValidInput(ValueGen gen, object value, Interpreter interpreter) => gen switch
+    {
+        ScalarGen scalar => interpreter.ChecksHold(scalar.AliasChecks, ValueEnv(value)),
+        FiniteGen finite => interpreter.ChecksHold(finite.Checks, ValueEnv(value)),
+        RecordGen record when value is RecordValue drawn =>
+            record.Fields.All(field => ValidInput(field.Gen, drawn.Fields[field.Name], interpreter))
+            && interpreter.ChecksHold(record.Checks, Interpreter.RecordEnv(drawn))
+            && interpreter.ChecksHold(record.AliasChecks, ValueEnv(value)),
+        _ => false,
+    };
+
+    private enum ObservationKind { Returned, Rejected, Faulted, Unknown }
+    private readonly record struct Observation(ObservationKind Kind, object Value);
+
+    private static Observation Observe(FunctionDecl function, ModuleAnalysis analysis,
+        EquivalenceCalls calls, IReadOnlyDictionary<string, object> arguments)
+    {
+        var interpreter = new Interpreter(function, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: calls);
+        var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
+        try
+        {
+            interpreter.Enter(function);
+            Interpreter.RequireChecksPass(function, env, interpreter);
+            return new(ObservationKind.Returned, interpreter.EvalBlock(function.Body
+                ?? throw new InterpreterUnknownException("bodyless function"), env));
+        }
+        catch (SampleRejectedException rejected)
+        {
+            try
+            {
+                if (RejectionForms.Resolve(rejected.Check.RejectsExpr) is not { } form)
+                    return new(ObservationKind.Unknown, "unresolved rejection");
+                var declaring = analysis.VisibleModules.FirstOrDefault(module =>
+                    module.Declarations.OfType<FunctionDecl>().Any(function => ReferenceEquals(function, rejected.Owner))) ?? analysis.Module;
+                var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+                var written = form.Owner is null ? null : RejectionForms.WrittenOwner(form, scope);
+                var kinds = RejectionChannels.Of(rejected.Owner, scope.Domains).Kinds
+                    .Where(kind => kind.Variant.Name == form.Variant && (form.Owner is null || written is not null && kind.Group.SameAs(written))).ToArray();
+                if (kinds.Length != 1) return new(ObservationKind.Unknown, "ambiguous rejection identity");
+                var payload = form.PositionalPayload ?? (form.NamedPayload is { } named
+                    ? kinds[0].Variant.Fields.Select(field => named.Single(value => value.Path.Count == 1 && value.Path[0] == field.Name).Value).ToArray() : []);
+                var payloadInterpreter = calls.InterpreterFor(rejected.Owner);
+                return new(ObservationKind.Rejected, new VariantValue(
+                    kinds[0].Identity, form.Variant,
+                    payload.Select(value => payloadInterpreter.Eval(value, new Dictionary<string, object>(rejected.Arguments, StringComparer.Ordinal))).ToArray()));
+            }
+            catch (Exception exception) { return FailedObservation(exception); }
+        }
+        catch (Exception exception)
+        {
+            return FailedObservation(exception);
+        }
+    }
+
+    private static Observation FailedObservation(Exception exception) => DefectOf(exception) is { } defect
+        ? new(ObservationKind.Faulted, defect.ToString())
+        : new(ObservationKind.Unknown, exception.Message);
+}
