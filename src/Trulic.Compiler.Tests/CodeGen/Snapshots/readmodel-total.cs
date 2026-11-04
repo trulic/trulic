@@ -197,6 +197,15 @@ public static class CounterTransitions
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
     public static Counter Apply(Counter self, global::Snapshot.ReadModels.CounterEvent @event)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.ReadModels.Counter.handles:CounterEvent", 0, new object?[] { self, @event }) : -1;
+        long __line = 0;
+        try
+        {
+            Counter __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Counter>(__call, 0, __line, __result);
+            Counter __Run()
+            {
         switch (@event)
         {
             case global::Snapshot.ReadModels.CounterEvent.Variants.Incremented __fact:
@@ -204,19 +213,23 @@ public static class CounterTransitions
                 global::Snapshot.ReadModels.CounterEvent.Variants.Incremented evt = __fact;
                 return self switch
                 {
-                    _ => self with { Total = checked(self.Total + evt.By) },
+                    _ => (((__line = 20) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? self with { Total = ((__line = 20) >= 0 ? checked(self.Total + evt.By) : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             case global::Snapshot.ReadModels.CounterEvent.Variants.Reset _:
             {
                 return self switch
                 {
-                    _ => self with { Total = 0 },
+                    _ => (((__line = 21) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? self with { Total = ((__line = 21) >= 0 ? 0 : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             default:
                 throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
         }
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>

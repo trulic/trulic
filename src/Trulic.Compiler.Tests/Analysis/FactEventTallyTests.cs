@@ -61,30 +61,6 @@ public class FactEventTallyTests
             .Select(d => d.Message)];
 
     /// <summary>
-    /// A BARE head credits nothing. The row takes fact <c>B</c> — the local
-    /// <c>A</c> returns <c>Ev.B</c> — so crediting <c>A</c> from the spelling
-    /// would drop the one diagnostic that says <c>A</c> is untaken.
-    /// </summary>
-    [Fact]
-    public void ABareEventHead_CreditsNoFact()
-    {
-        Assert.Contains(MissingRows(Module("A(1)")), m => m.Contains("'Ledger.A'", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// A BARE head that no function claims takes the handled union from the
-    /// sequence, so the fact it names is credited.
-    /// </summary>
-    [Fact]
-    public void ABareEventHeadTheSlotResolves_CreditsItsFact()
-    {
-        var missing = MissingRows(Module("A(1)", functionA: false));
-
-        Assert.DoesNotContain(missing, m => m.Contains("'Ledger.A'", StringComparison.Ordinal));
-        Assert.Contains(missing, m => m.Contains("'Ledger.B'", StringComparison.Ordinal));
-    }
-
-    /// <summary>
     /// A QUALIFIED head names its type, so no scope can re-root it: the fact
     /// is credited and its obligation is discharged.
     /// </summary>

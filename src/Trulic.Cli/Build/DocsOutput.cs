@@ -140,7 +140,9 @@ internal static class DocsOutput
                     run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
                     config: config,
                     verificationStatus: verificationStatus,
-                    buildTrust: buildTrust, callerCredit: callerCredit));
+                    buildTrust: buildTrust, callerCredit: callerCredit,
+                    ownerFigures: verified ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
+                        .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal) : null));
             }
 
             // The pages are rendered whatever the formats, because their

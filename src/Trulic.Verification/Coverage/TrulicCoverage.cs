@@ -52,6 +52,7 @@ public enum CoverageEvidence
 /// <param name="Evidence">The strongest evidence that establishes it.</param>
 public sealed record OutcomeCoverage(OutcomeKey Key, CoverageEvidence Evidence)
 {
+    public bool RequiresEvidence { get; init; } = true;
     /// <summary>The evidence the obligation reads: <see cref="Evidence"/>
     /// with a <c>Failed</c> row read as a row that ran with no judged result,
     /// as an <c>Unverified</c> one is (#302). It differs from
@@ -209,7 +210,7 @@ public sealed record FunctionCoverage(
     /// proof or a sample. An outcome only an <c>Unverified</c> row ran is
     /// one of them.</summary>
     public IEnumerable<OutcomeCoverage> UnmetObligations() =>
-        Outcomes.Where(o => o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation);
+        Outcomes.Where(o => o.RequiresEvidence && o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation);
 }
 
 /// <summary>
@@ -358,8 +359,40 @@ public static class TrulicCoverage
         {
             if (!VerificationStatePolicy.IsForall(result) || result.State != VerificationState.Verified) continue;
             var reached = run.ClaimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
-            credits.Add(new ClaimCredit(
-                result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)));
+            var transition = run.Modules.SelectMany(module => TransitionOwners.Of(module))
+                .FirstOrDefault(owner => owner.Command is not null && owner.Host == result.TargetFunction
+                    && owner.Block.ForallBlocks.Any(block =>
+                        VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Verification.ClaimKind.Forall,
+                            owner.Host.Substring(owner.Host.LastIndexOf('.') + 1), block.Name) == result.EntryName
+                        && ReferenceEquals(TransitionClaims.EntryOf(block, owner.Block), owner.Command)));
+            if (transition is null)
+            {
+                credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)));
+                continue;
+            }
+            var mapped = new HashSet<OutcomeKey>();
+            foreach (var key in reached ?? [])
+                foreach (var arrow in transition.Arrows)
+                {
+                    if (key.Kind == BranchSiteKind.If && key.OutcomeId == 1
+                        && arrow.Location == new SourceLocation(key.Line, key.Column))
+                        mapped.Add(OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0));
+                    if (arrow.Guard is { } guard) Map(guard, BranchSiteKind.Guard);
+                    foreach (var check in arrow.Checks) Map(check.Condition, BranchSiteKind.Check);
+                    void Map(AstNode condition, BranchSiteKind kind)
+                    {
+                        var compound = condition is BinaryExpr { Operator: "&&" or "||" };
+                        var location = compound ? condition.Location : Smt.TransitionClaimFunctions.ConditionSite(condition);
+                        if (location != new SourceLocation(key.Line, key.Column)) return;
+                        if (key.Kind == (compound ? BranchSiteKind.Condition : BranchSiteKind.If))
+                            mapped.Add(OutcomeKey.At(condition.Location, kind, key.OutcomeId));
+                    }
+                }
+            var emitted = (run.BranchTables.GetValueOrDefault(transition.Target) ?? [])
+                .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))).ToHashSet();
+            mapped.UnionWith((reached ?? []).Where(emitted.Contains));
+            credits.Add(new ClaimCredit(transition.Target, reached is null ? null : mapped,
+                Sampled: !VerificationStatePolicy.IsProven(result)));
         }
         return credits;
     }
@@ -466,6 +499,78 @@ public static class TrulicCoverage
                     RowsThatRanBody = runs.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
+                });
+            }
+            foreach (var owner in TransitionOwners.Of(module))
+            {
+                var decisions = sites.GetValueOrDefault(owner.Target) ?? [];
+                var ownerRows = rows.Select(row =>
+                {
+                    var credited = SubjectCalls(row.Row);
+                    var took = new HashSet<OutcomeKey>();
+                    for (var call = 0; call < (row.Row.Calls?.Count ?? 0); call++)
+                        if (credited[call] && row.Row.Calls![call].Function == owner.Target)
+                            took.UnionWith(row.CallTaken[call]);
+                    var calls = (row.Row.Calls ?? []).Where((call, index) => credited[index] && call.Function == owner.Target).ToList();
+                    return (row.Row, Took: took, Calls: calls);
+                }).Where(r => r.Calls.Count > 0).ToList();
+                var plain = owner.Arrows.Where(TransitionOwners.IsPlain).Select(a => a.Location).ToHashSet();
+                var lines = new LineAccumulator();
+                foreach (var site in decisions)
+                    foreach (var outcome in site.Outcomes)
+                    {
+                        var key = OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId);
+                        var taken = ownerRows.Where(r => r.Took.Contains(key)).ToList();
+                        var proof = claimsByTarget[owner.Target].Count(c => !c.Sampled && c.Reached?.Contains(key) == true);
+                        var sampled = claimsByTarget[owner.Target].Count(c => c.Sampled && c.Reached?.Contains(key) == true);
+                        var reach = new Reach(taken.Count(r => r.Row.State != VerificationState.Unverified),
+                            taken.Count(r => r.Row.State == VerificationState.Failed),
+                            taken.Count(r => r.Row.State == VerificationState.Unverified), proof, sampled,
+                            deadOutcomes?.GetValueOrDefault(owner.Target)?.Contains(key) == true);
+                        var covered = new OutcomeCoverage(key, reach.Evidence)
+                        {
+                            ObligationEvidence = reach.ObligationEvidence,
+                            RequiresEvidence = site.Kind != BranchSiteKind.Arrow || !plain.Contains(site.Location),
+                            ThroughCallers = reach.Evidence == CoverageEvidence.ByExample
+                                && !taken.Any(row => row.Row.TargetFunction == owner.Host && row.Row.State != VerificationState.Unverified)
+                                    ? taken.Where(row => row.Row.State != VerificationState.Unverified).Select(row => row.Row).ToList() : [],
+                        };
+                        lines.AddBranchLine(outcome.Location.Line, reach, [covered]);
+                    }
+                foreach (var site in decisions)
+                {
+                    var entered = ownerRows.Where(r => r.Calls.Any(c => c.LastLine == site.Location.Line)).ToList();
+                    if (entered.Count == 0) continue;
+                    lines.AddLine(site.Location.Line, new Reach(
+                        entered.Count(r => r.Row.State != VerificationState.Unverified),
+                        entered.Count(r => r.Row.State == VerificationState.Failed),
+                        entered.Count(r => r.Row.State == VerificationState.Unverified), 0, 0, false));
+                }
+                var roots = Trulic.Compiler.Analysis.Binding.CodeRootEnumerator.Enumerate(module, modules)
+                    .Where(root => root.Kind is Trulic.Compiler.Analysis.Binding.CodeRootKind.TransitionTarget
+                        or Trulic.Compiler.Analysis.Binding.CodeRootKind.TransitionWithUpdate).ToList();
+                foreach (var arrow in owner.Arrows)
+                {
+                    var values = roots.Where(root => ReferenceEquals(root.Node, arrow.TargetVariant)
+                        || arrow.WithUpdates.Any(update => ReferenceEquals(update.Value, root.Node))).Select(root => root.Node).ToList();
+                    var positions = values.Select(value => value.Location.Line).ToHashSet();
+                    var selected = OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0);
+                    foreach (var value in values)
+                    {
+                        var entered = ownerRows.Where(row => row.Took.Contains(selected)
+                            && row.Calls.Any(call => positions.Contains(call.LastLine) && call.LastLine >= value.Location.Line)).ToList();
+                        var proof = claimsByTarget[owner.Target].Count(c => !c.Sampled && c.Reached?.Contains(selected) == true);
+                        var samples = claimsByTarget[owner.Target].Count(c => c.Sampled && c.Reached?.Contains(selected) == true);
+                        lines.AddLine(value.Location.Line, new Reach(
+                            entered.Count(r => r.Row.State != VerificationState.Unverified),
+                            entered.Count(r => r.Row.State == VerificationState.Failed),
+                            entered.Count(r => r.Row.State == VerificationState.Unverified), proof, samples,
+                            deadOutcomes?.GetValueOrDefault(owner.Target)?.Contains(selected) == true));
+                    }
+                }
+                coverage.Add(new FunctionCoverage(owner.Target, module.Name, path, lines.ToLines())
+                {
+                    RowsThatRanBody = ownerRows.Count(r => r.Calls.Any(call => call.BodyEntered)),
                 });
             }
         }

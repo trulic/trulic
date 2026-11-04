@@ -1,9 +1,46 @@
 {
-  "version": "0.30",
+  "version": "0.31",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.AdvancedPatterns.AttachmentSize",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.AdvancedPatterns.DiscountTier",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "check:Examples.AdvancedPatterns.UserId",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.AdvancedPatterns.CreateAuditStamp",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.AdvancedPatterns.FirstPage",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "This file keeps common advanced patterns in one place: contextual\ncapabilities, generic envelopes, and small binary payload handling.",
       "imports": [
         {
@@ -438,6 +475,15 @@
     {
       "name": "Examples.AliasVerification",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Examples.AliasVerification.RadiusKm",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [
@@ -514,6 +560,50 @@
     {
       "name": "Examples.CodedDispatch",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.CodedDispatch.IsInternalSwedish",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CodedDispatch.CountryField",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CodedDispatch.FinalTag",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CodedDispatch.UniqueTags",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CodedDispatch.AllTags",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CodedDispatch.WithoutDestination",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "Coded dispatch rules validate fixed fields and maintain immutable routing\ndata. The rules keep tag batches ordered while they remove duplicates and\nexpose the final tag as an optional value.",
       "imports": [],
       "tags": [],
@@ -842,6 +932,15 @@
     {
       "name": "Examples.Collation",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.Collation.SortNames",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "A contextual rule names the linguistic order it needs. The host supplies\nthe table for that order. A verify row names the order with a BCP 47\ncollation identifier.",
       "imports": [],
       "tags": [],
@@ -947,6 +1046,127 @@
     {
       "name": "Examples.Core",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.Core.ChannelLabel",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Examples.Core.AddItem",
+          "kind": "function",
+          "cc": 1,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.Core.MarkPriority",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Core.ApplyDiscount",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Core.SplitEvenly",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Core.CompletionRatio",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.Core.PageCount",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.Core.SplitBill",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Core.ShippingFee",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Examples.Core.Order.Confirm",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 1
+        },
+        {
+          "target": "Examples.Core.Order.Pay",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 3,
+          "outcomes": 3
+        },
+        {
+          "target": "Examples.Core.Order.Ship",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 1
+        },
+        {
+          "target": "Examples.Core.Order.Cancel",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 1
+        },
+        {
+          "target": "Examples.Core.DeletionStatus.MarkForReview",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 1
+        },
+        {
+          "target": "Examples.Core.DeletionStatus.Succeed",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 1
+        },
+        {
+          "target": "Examples.Core.DeletionStatus.Fail",
+          "kind": "transition",
+          "cc": 4,
+          "lines": 2,
+          "outcomes": 6
+        },
+        {
+          "target": "Examples.Core.DeletionStatus.Retry",
+          "kind": "transition",
+          "cc": 2,
+          "lines": 2,
+          "outcomes": 4
+        }
+      ],
       "rationale": "This file groups core Trulic modeling patterns in one place:\ntraits, constrained types, attached examples, declarative state\ntransitions, decision-table logic, deep path immutable updates,\nand division/rounding strategies.\n\nThe goal is clarity over coverage: this is intentionally concise,\nnot an exhaustive catalog.",
       "imports": [
         {
@@ -1356,7 +1576,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "DeletionCandidate"
+                  "to": "DeletionCandidate",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -1386,7 +1607,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Deleted"
+                  "to": "Deleted",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -1397,10 +1619,12 @@
               "arrows": [
                 {
                   "to": "NeedsManualDeletion",
+                  "requiresEvidence": true,
                   "when": "reason == Permanent || attempts >= 3"
                 },
                 {
-                  "to": "Failed"
+                  "to": "Failed",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -1451,6 +1675,7 @@
               "arrows": [
                 {
                   "to": "DeletionCandidate",
+                  "requiresEvidence": true,
                   "when": "attempts < 3"
                 }
               ],
@@ -2020,7 +2245,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Confirmed"
+                  "to": "Confirmed",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -2040,7 +2266,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Cancelled"
+                  "to": "Cancelled",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -2055,7 +2282,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Paid"
+                  "to": "Paid",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -2070,7 +2298,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Cancelled"
+                  "to": "Cancelled",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -2090,7 +2319,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Shipped"
+                  "to": "Shipped",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -2100,7 +2330,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Cancelled"
+                  "to": "Cancelled",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -2798,6 +3029,36 @@
     {
       "name": "Examples.EventsAndProjections",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.EventsAndProjections.DiscountedTotal",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.EventsAndProjections.SubmitOrder",
+          "kind": "function",
+          "cc": 2,
+          "lines": 5,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent",
+          "kind": "facts",
+          "cc": 1,
+          "lines": 8,
+          "outcomes": 3
+        },
+        {
+          "target": "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent",
+          "kind": "facts",
+          "cc": 1,
+          "lines": 4,
+          "outcomes": 5
+        }
+      ],
       "rationale": "This file groups event emission and projection patterns in one compact,\nend-to-end example. It demonstrates write-side events and read-side\naggregation without attempting exhaustive coverage.\n\nIt also demonstrates cross-module trait polymorphism: Order implements\nExamples.Core's Billable trait, so Core's trait-typed functions accept\nit directly.",
       "imports": [
         {
@@ -3485,6 +3746,22 @@
     {
       "name": "Examples.FunctionImports",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.FunctionImports.BoundedValue",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.FunctionImports.BoundedValueQualified",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Demonstrates cross-module function imports and the two call forms\navailable after importing: direct call and UFCS (Uniform Function Call\nSyntax), which allows calling a function as if it were a method on its\nfirst argument.",
       "imports": [
         {
@@ -3792,6 +4069,36 @@
     {
       "name": "Examples.Governance",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.Governance.ExtractEmailDomain",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Governance.RedactEmail",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Governance.RedactName",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.Governance.SanitizeForPublic",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "This file groups typed tags, governance metadata, and safe boundary\ntransformations. It keeps a small set of representative patterns.",
       "imports": [
         {
@@ -4150,6 +4457,64 @@
     {
       "name": "Examples.GroupAndRank",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.GroupAndRank.Placeholder",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.Row",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.GroupingKey",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.Counts",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.TotalFor",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.GroupAndRank.Accumulate",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.Totals",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.GroupAndRank.TopMedia",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 0
+        }
+      ],
       "rationale": "A group-and-rank rule: sum a measure per key, drop the rows that do not\ncount, rank the result, and keep the top few.\n\nThis shape was inexpressible before #729. Grouping needs a map to fold\ninto, ranking needs a descending order that a negated key cannot give a\nString, and a top-N cut needs a bounded truncation. Each of the three was\nmissing, so the whole class of rule was out of reach rather than merely\nawkward.\n\nThe rule is ported from a .NET rule set, where the grouping key was folded\nwith a culture-sensitive ToLower. Here the locale is named, so the merge\nmeans the same thing on every machine.",
       "imports": [],
       "tags": [],
@@ -4665,6 +5030,15 @@
     {
       "name": "Examples.MutationStrengthened",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.MutationStrengthened.ParcelFee",
+          "kind": "function",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        }
+      ],
       "rationale": "The strengthened half of the mutation-analysis worked pair\n(ADR-0019): the boundary row `(20) == 5` distinguishes the\nrelational variant `>` -> `>=` that\nExamples.MutationUnderConstrained cannot separate — under the\nvariant a 20 kg parcel takes the bulk rate, so the row fails and\nthe oracle has done its job.",
       "imports": [],
       "tags": [],
@@ -4749,6 +5123,57 @@
     {
       "name": "Commerce.Orders",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Commerce.Orders.Money",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Commerce.Orders.Rate",
+          "kind": "check",
+          "cc": 3,
+          "lines": 1,
+          "outcomes": 4
+        },
+        {
+          "target": "Commerce.Orders.AmountDue",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Commerce.Orders.IsOverdue",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Commerce.Orders.Order.Pay",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 3
+        },
+        {
+          "target": "Commerce.Orders.Order.Ship",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 1
+        },
+        {
+          "target": "Commerce.Orders.Order.Cancel",
+          "kind": "transition",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 1
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [
@@ -5098,6 +5523,23 @@
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
                     }
+                  },
+                  {
+                    "inputs": [
+                      "Cancel(Order.Draft, \"customer request\")"
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Cancelled { Reason: \"customer request\" }"
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -5110,7 +5552,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Paid"
+                  "to": "Paid",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -5125,7 +5568,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Cancelled"
+                  "to": "Cancelled",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -5140,7 +5584,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Shipped"
+                  "to": "Shipped",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -5150,7 +5595,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Cancelled"
+                  "to": "Cancelled",
+                  "requiresEvidence": true
                 }
               ]
             },
@@ -5373,6 +5819,43 @@
     {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.PropertyVerification.Double",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "check:Examples.PropertyVerification.Amount",
+          "kind": "check",
+          "cc": 3,
+          "lines": 1,
+          "outcomes": 4
+        },
+        {
+          "target": "Examples.PropertyVerification.Sum",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.PropertyVerification.Abs",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.PropertyVerification.ApplyDiscount",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "A `verify` block with `forall` is Trulic's property-based\nverification surface. It states a claim over a function's\ninputs, and two tiers answer it, in order.\n\n- Z3 tries it first, under the encoding `Decimal` -> `Real`,\n  `Integer` -> `Int`. The claim is proven, failed (with a\n  counter-example model), or refused. A refusal has two causes:\n  the body holds a non-exact operation (rounded division,\n  division over Decimal, opaque external call), or the engine\n  cannot show the body reaches no defect over the whole domain\n  -- an arithmetic result that leaves the runtime range of its\n  type throws (ADR-0009), for an `Integer` and a `Decimal` alike.\n- When Z3 refuses, a randomised sampler with a deterministic\n  seed tries it. A sampled claim means \"no counter-example in\n  N seeded cases\", never \"proven\", and the refusal still warns.\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
       "imports": [],
       "tags": [],
@@ -5829,6 +6312,57 @@
     {
       "name": "Examples.Shared",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Examples.Shared.Money",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Examples.Shared.Quantity",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Examples.Shared.Sku",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Examples.Shared.Email",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Examples.Shared.ZipCode",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Examples.Shared.Rate",
+          "kind": "check",
+          "cc": 3,
+          "lines": 1,
+          "outcomes": 4
+        },
+        {
+          "target": "Examples.Shared.Clamp",
+          "kind": "function",
+          "cc": 3,
+          "lines": 6,
+          "outcomes": 6
+        }
+      ],
       "rationale": "Shared aliases used across examples to demonstrate module imports\nand avoid repeating core primitives in every file.",
       "imports": [],
       "tags": [],
@@ -6328,6 +6862,15 @@
     {
       "name": "Examples.TrustEntries",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Examples.TrustEntries.IsPastDeadline",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "A trust entry (#1047) the examples can show without weakening a claim.\nThe examples corpus documents no refused or sampled claim, and builds\nwithout the stdlib externs, so those kinds show elsewhere: the accepted\nsurvivors in the policy modules, and the stdlib externs in the HTML\npage's extern justifications.",
       "imports": [],
       "tags": [],
@@ -6417,6 +6960,64 @@
     {
       "name": "Patterns.Money",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Patterns.Money.Add",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Patterns.Money.Subtract",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Patterns.Money.Multiply",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Patterns.Money.LessThan",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Patterns.Money.GreaterThan",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Patterns.Money.Allocate",
+          "kind": "function",
+          "cc": 6,
+          "lines": 12,
+          "outcomes": 14
+        },
+        {
+          "target": "Patterns.Money.AllocateEvenly",
+          "kind": "function",
+          "cc": 1,
+          "lines": 2,
+          "outcomes": 2
+        },
+        {
+          "target": "Patterns.Money.AllocationDrift",
+          "kind": "function",
+          "cc": 1,
+          "lines": 4,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Currency-safe monetary arithmetic: every operation either matches\ncurrencies or rejects, and allocation never creates or destroys a\nminor unit. This module is a copy-ready template (ADR-0015): copy it\ninto your domain, rename the module, and adjust the decision points\nmarked DECISION below. The verification travels with the source, so\nyour own build discharges it from the moment of copy.",
       "imports": [],
       "tags": [],
@@ -7375,6 +7976,113 @@
     {
       "name": "Trulic.BuildTools.MutationReportPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.Detected",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.Scored",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.MatrixComplete",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.FloorFault",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.MayWrite",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.Complete",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.ReportFault",
+          "kind": "function",
+          "cc": 4,
+          "lines": 1,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.ReportComplete",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.MarkerValid",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.ShardsComplete",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.HasScore",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.MarkersComplete",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.Badge",
+          "kind": "function",
+          "cc": 5,
+          "lines": 1,
+          "outcomes": 8
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.Overlaps",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.BuildTools.MutationReportPolicy.TargetMet",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [],
@@ -8884,6 +9592,22 @@
     {
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Cli.CliPolicy.ReportKindOf",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],
@@ -9219,6 +9943,36 @@
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
       "rationale": "The contextual-capability vocabulary: which names a `using [...]` clause\nmay declare, and what Trulic type each one's slot holds. The set is\nCLOSED, so a spelling outside it answers with the empty name — a decline\nthe seam reads as \"no capability\" rather than as a slot named after\nwhatever was written — `using [Seed]` reaches the unknown-capability\ndiagnostic like any other typo (ADR-0017). A verify row labels its\ncapability inputs freely, so a spelling is matched case-insensitively and\nevery consumer reads the DECLARED name back. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -9586,6 +10340,57 @@
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep",
+          "kind": "function",
+          "cc": 5,
+          "lines": 9,
+          "outcomes": 10
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf",
+          "kind": "function",
+          "cc": 7,
+          "lines": 8,
+          "outcomes": 7
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin",
+          "kind": "function",
+          "cc": 5,
+          "lines": 9,
+          "outcomes": 10
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf",
+          "kind": "function",
+          "cc": 3,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
+          "kind": "function",
+          "cc": 4,
+          "lines": 7,
+          "outcomes": 6
+        }
+      ],
       "rationale": "The conversion lattice of the typing pass (#1241, the language reference's\n\"Type inference\" section): which step a value of one type takes to fill a\nslot of another, which type two numbers join at, and what a join over\ncandidate traits gives. The C# adapter ConversionLattice classifies a pair\nof bound types into this vocabulary, and the typing pass, the emitter and\nthe slot rules read the one answer. Compiled into Trulic.Compiler through\nthe checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -10633,6 +11438,15 @@
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        }
+      ],
       "rationale": "IntegerRangeAnalyzer supplies range facts from the bound operand and the\nliteral. This policy refuses a literal the runtime cannot represent and\nretains advisory diagnostics for representable dead constraints.",
       "imports": [],
       "tags": [],
@@ -10772,6 +11586,43 @@
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup",
+          "kind": "function",
+          "cc": 10,
+          "lines": 11,
+          "outcomes": 10
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf",
+          "kind": "function",
+          "cc": 25,
+          "lines": 26,
+          "outcomes": 25
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf",
+          "kind": "function",
+          "cc": 26,
+          "lines": 27,
+          "outcomes": 26
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf",
+          "kind": "function",
+          "cc": 12,
+          "lines": 13,
+          "outcomes": 12
+        }
+      ],
       "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, equality requirement, and collection-lambda binding.\nThe C# seam translates these domain rows to TypeRef operations and diagnostics.\nThe compiler uses the checked-in bootstrap snapshot from ADR-0018.",
       "imports": [],
       "tags": [],
@@ -12711,6 +13562,43 @@
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+          "kind": "function",
+          "cc": 13,
+          "lines": 14,
+          "outcomes": 13
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral",
+          "kind": "function",
+          "cc": 6,
+          "lines": 7,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern",
+          "kind": "function",
+          "cc": 8,
+          "lines": 9,
+          "outcomes": 8
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        }
+      ],
       "rationale": "Whether a match arm's literal pattern can ever match its subject. Both\nsides reduce to a scalar class first — the literal by its lexed kind,\nthe subject by the type name its alias chain terminates at — and the\ncross of the two classes decides. Anything outside the closed scalar\nvocabulary reduces to Unclassified, which yields Undetermined so the\nanalyzer declines instead of guessing: a subject whose terminal is a\nunion, a shape, or a type this table does not name is not refused, and\nneither is a literal kind that has no scalar class. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -14024,6 +14912,29 @@
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed",
+          "kind": "function",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Single source of truth for the happy-path obligation of a function\n(#302, #1278): every outcome of every recorded decision in its body has\nevidence that meets the obligation, whoever's row took it, and a public\nfunction also owes one verify row of its own, because it is API surface\nand its page needs a worked example. A private function owes no rows of its own. ContractValidator asks the judgement\nbefore any row runs, and the outcome-obligation rule after the rows ran,\nthrough the functions generated from this module and compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).\nWhich outcomes are untaken is measured in C# by source coverage; the\njudgement lives here.",
       "imports": [],
       "tags": [],
@@ -14318,6 +15229,85 @@
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult",
+          "kind": "function",
+          "cc": 3,
+          "lines": 3,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline",
+          "kind": "function",
+          "cc": 6,
+          "lines": 7,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",
+          "kind": "function",
+          "cc": 8,
+          "lines": 9,
+          "outcomes": 8
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        }
+      ],
       "rationale": "What an operator over two built-in scalars denotes, and which names are\nnumbers. Which scalar fills which slot is the conversion lattice's\n(ConversionLatticePolicy), which the typing pass reads. ExpressionTypes\nkeeps the questions it shares with the rest of the compiler (which names\nare temporal, which are aggregates) and asks this policy for the answer\nonce a pair is known to be its business. The prose of every refusal stays\nin C#; this module decides only which type an operator denotes. Compiled\ninto Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -15776,6 +16766,22 @@
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice",
+          "kind": "function",
+          "cc": 16,
+          "lines": 17,
+          "outcomes": 16
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Each built-in has exactly one spelling (ADR-0038). A name another\nlanguage uses for a built-in is not an alias: in a type position it is\nTRULIC2159, and the message names the Trulic type to write. The width\nspellings name Integer and a check clause, because Integer is the only\nwhole number and a bound is the author's to state. DateTime names\nLocalDateTime, the zoneless label, or Instant, the point in time. A\nname outside this table is no foreign spelling and resolves, or not, as\nany other name. Compiled into Trulic.Compiler through the checked-in\nbootstrap snapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -16173,6 +17179,36 @@
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic",
+          "kind": "function",
+          "cc": 1,
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility",
+          "kind": "function",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Analysis.VisibilityPolicy.DocName",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [],
@@ -16477,6 +17513,22 @@
     {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType",
+          "kind": "function",
+          "cc": 17,
+          "lines": 18,
+          "outcomes": 17
+        },
+        {
+          "target": "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable",
+          "kind": "function",
+          "cc": 11,
+          "lines": 12,
+          "outcomes": 11
+        }
+      ],
       "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the only whole number and emits as long at every slot\n(ADR-0038); Instant carries an offset by design (DateTimeOffset), and\nLocalDateTime carries none (System.DateTime with Kind.Unspecified);\nDuration is a fixed number of ticks (TimeSpan), so it names a window\nand never a calendar span, and CalendarDuration is the other half of\nthat pair; an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
       "imports": [],
       "tags": [],
@@ -16992,6 +18044,36 @@
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable",
+          "kind": "function",
+          "cc": 14,
+          "lines": 15,
+          "outcomes": 14
+        }
+      ],
       "rationale": "Single source of truth for the trulic.json diagnostic-severity rules:\nwhich severity tokens are recognized, how an override renders as a\ndiagnostic severity, which diagnostic codes may be overridden at all\n(band 1 syntax and band 2 semantic codes are locked, with documented\nexceptions), and what applying an override does to a diagnostic. The\nloader calls the functions generated from this module — compiled into\nTrulic.Compiler itself through the checked-in bootstrap snapshot\n(ADR-0018), the first Trulic inside the compiler.",
       "imports": [],
       "tags": [],
@@ -17882,6 +18964,22 @@
     {
       "name": "Trulic.Lsp.LspPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Lsp.LspPolicy.CompletionRendering",
+          "kind": "function",
+          "cc": 6,
+          "lines": 7,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Lsp.LspPolicy.SymbolRendering",
+          "kind": "function",
+          "cc": 12,
+          "lines": 13,
+          "outcomes": 12
+        }
+      ],
       "rationale": "Single source of truth for how Trulic's symbol vocabulary renders in\nthe Language Server Protocol: which LSP completion-item kind each\ncompletion suggestion carries, and which LSP symbol kind each\ndeclaration gets in the document outline. The handlers call the\nfunctions generated from this module instead of keeping their own\nswitch — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],
@@ -18457,6 +19555,141 @@
     {
       "name": "Trulic.Verification.VerificationPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.VerificationPolicy.RefusalOutcome",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.DefectLabel",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.TrxOutcome",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.JUnitOutcome",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.TestNodeOutcome",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.CountsAsFailure",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.CountsAsSkipped",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.DocBadge",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.SeverityRank",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.WorstOf",
+          "kind": "function",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.ProofOutcomeState",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.SampledForallState",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.IsCacheable",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.DiagnosticFor",
+          "kind": "function",
+          "cc": 13,
+          "lines": 14,
+          "outcomes": 13
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.RejectionVerdict",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.RejectionState",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.FailingCount",
+          "kind": "function",
+          "cc": 5,
+          "lines": 5,
+          "outcomes": 8
+        },
+        {
+          "target": "Trulic.Verification.VerificationPolicy.VerifyExitCode",
+          "kind": "function",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        }
+      ],
       "rationale": "Single source of truth for how the four-state verification outcome model\n(ADR-0002) is folded, exported, and rendered by the toolchain: TRX and\nJUnit export outcomes, documentation badges, worst-outcome precedence,\nproof-engine outcome classification, diagnostic selection, proof-cache\neligibility, and the CLI exit-code decision. The exporters, converters,\nand commands call the functions generated from this module instead of\nre-implementing the policy — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],
@@ -21161,6 +22394,29 @@
     {
       "name": "Trulic.Verification.CoveragePolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.CoveragePolicy.EvidenceOf",
+          "kind": "function",
+          "cc": 6,
+          "lines": 1,
+          "outcomes": 10
+        },
+        {
+          "target": "Trulic.Verification.CoveragePolicy.CountsInReport",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
+          "kind": "function",
+          "cc": 4,
+          "lines": 5,
+          "outcomes": 4
+        }
+      ],
       "rationale": "Single source of truth for which evidence source coverage credits a\ndecision outcome or a line with (#1276), and what each kind is worth: of\nwhat reaches it, the strongest kind wins, in the order by example, by\nproof only, sampled only, unverified only, dead, unestablished. A row is\nan executed example; a proven forall claim covers every input of its\ndomain; a sampled one held on the cases it ran; an Unverified row ran the\ncode but finished with no judged result (#1281); a dead outcome is one Z3\nproves no legal input reaches, which a path some evidence reaches cannot\nbe. The report counts every kind but dead and unestablished; an\nobligation is met by a row, a proof or a sample, not by an Unverified\nrow. Source coverage calls the functions generated from this module; the\nC# adapter translates vocabulary only.",
       "imports": [],
       "tags": [],
@@ -22170,6 +23426,78 @@
     {
       "name": "Trulic.Verification.MutationPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.MutationPolicy.SignalOf",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.CombineSignals",
+          "kind": "function",
+          "cc": 4,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.Classify",
+          "kind": "function",
+          "cc": 5,
+          "lines": 4,
+          "outcomes": 7
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.ApplyProofTier",
+          "kind": "function",
+          "cc": 3,
+          "lines": 3,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.ApplyEquivalence",
+          "kind": "function",
+          "cc": 3,
+          "lines": 5,
+          "outcomes": 4
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
+          "kind": "function",
+          "cc": 5,
+          "lines": 1,
+          "outcomes": 10
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic",
+          "kind": "function",
+          "cc": 2,
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.CountsInDenominator",
+          "kind": "function",
+          "cc": 3,
+          "lines": 4,
+          "outcomes": 3
+        }
+      ],
       "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by a forall claim), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
       "imports": [],
       "tags": [],
@@ -23865,6 +25193,50 @@
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.SortFamily",
+          "kind": "function",
+          "cc": 9,
+          "lines": 10,
+          "outcomes": 9
+        },
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor",
+          "kind": "function",
+          "cc": 6,
+          "lines": 7,
+          "outcomes": 6
+        },
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality",
+          "kind": "function",
+          "cc": 11,
+          "lines": 12,
+          "outcomes": 11
+        },
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation",
+          "kind": "function",
+          "cc": 5,
+          "lines": 6,
+          "outcomes": 5
+        },
+        {
+          "target": "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf",
+          "kind": "function",
+          "cc": 14,
+          "lines": 15,
+          "outcomes": 14
+        }
+      ],
       "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal encodes as Real; List encodes as a sequence, so length and slicing carry\n(#729, ADR-0028); everything else — strings, shapes, traits, maps — is\na per-name uninterpreted sort. Alongside it, the #367 equality\ncontract: which declared equality (§3.7.5) the encoder expands at an\n`==` site, so an entity compares by its identity projection and a\nposition the encoder cannot express refuses instead of discharging.\nA wider sort is not a wider equality: a sequence has a structural `=`\nin Z3 and still answers Inexpressible below.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, an element-typed sequence)\nmeans changing this file.",
       "imports": [],
       "tags": [],
@@ -25398,6 +26770,50 @@
     {
       "name": "Standard.Digests",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Standard.Digests.Sha256Digest",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Standard.Digests.Sha512Digest",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Standard.Digests.HmacSha256Tag",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Standard.Digests.HmacSha512Tag",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Standard.Digests.Md5Digest",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "check:Standard.Digests.Sha1Digest",
+          "kind": "check",
+          "cc": 2,
+          "lines": 1,
+          "outcomes": 2
+        }
+      ],
       "rationale": "A digest and an authentication tag are byte strings of a FIXED length,\nand the length is what a caller checks by hand today. Each alias states\nit once, so a hash function's return type carries the guarantee and the\ncheck runs at the boundary rather than in every rule downstream.\n\nRETURN types only. A parameter stays Bytes: an input is whatever the\ncaller has, and Standard.Security already rejects a weak salt through\nSecurityError rather than through a type. The module is not extern,\nbecause an extern module may hold only extern declarations, error types\nand unions (ADR-0001); Standard.Security imports these.",
       "imports": [],
       "tags": [],
@@ -25709,6 +27125,7 @@
     {
       "name": "Standard.Encoding",
       "isExtern": true,
+      "outcomeOwners": [],
       "implPaths": [
         "Encoding.impl.cs"
       ],
@@ -26191,6 +27608,7 @@
     {
       "name": "Standard.Security",
       "isExtern": true,
+      "outcomeOwners": [],
       "implPaths": [
         "Security.impl.cs"
       ],

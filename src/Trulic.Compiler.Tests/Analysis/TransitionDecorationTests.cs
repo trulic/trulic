@@ -18,6 +18,24 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class TransitionDecorationTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DecoratedOwners_ChargeOnlyTheirOwnDecisionBody(bool ownClauses)
+    {
+        var source = Order(ownClauses ? Clauses : "").Replace("Pay: Draft => Paid", "Pay { Draft => Paid when true\n Draft => Draft }", StringComparison.Ordinal);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(new[] {
+            ("Test.Decorated.OrderStatus.Pay", 3),
+            ("Test.Decorated.OrderStatus.Ship", 1),
+            ("Test.Decorated.Order.Pay", 1),
+            ("Test.Decorated.Order.Ship", 1),
+        }, TransitionOwners.Of(analysis.Modules[0]).Select(owner => (owner.Target, owner.CyclomaticComplexity)));
+        Assert.Equal(new[] { false, true, !ownClauses, true }, TransitionOwners.Of(analysis.Modules[0])
+            .Select(owner => TransitionOwners.IsPlain(owner.Arrows.First())));
+    }
+
+    [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
     public void FixtureEdit_RemovesExactlyTheRequiredRow(string newline)
@@ -321,15 +339,7 @@ public class TransitionDecorationTests
         Assert.StartsWith("transition 'Pay' declares clauses and no arrow", hit.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ARowOfTheDecoratingBlock_OwesItsClauses_AndNotTheUnionsArrows()
-    {
-        // The shape's `check` owes a `rejects` row (TRULIC3002); the union's
-        // arrows owe nothing more on the shape, whose union block holds them.
-        var source = Order(Clauses.ReplaceOnce("      Pay(Order.Fresh, 4) rejects OrderError.WrongAmount\n", ""));
-        var hit = Assert.Single(Errors(source));
-        Assert.Equal(DiagnosticCodes.MissingRejectionVerification, hit.Code);
-    }
+
     [Theory]
     [InlineData("""
             Pay(at: Integer): Draft => Paid

@@ -596,42 +596,6 @@ public class ContractValidatorTests
     }
 
     [Fact]
-    public void Transition_NonTrivialEntry_NoVerify_ProducesTRULIC3001AndTRULIC3002()
-    {
-        var transitions = new TransitionsBlock(
-            "Status", [],
-            [new TransitionEntry("Pay", [], [NonTrivialArrow()], Loc)],
-            [], [], Loc);
-        var shape = ShapeWithTransitions(transitions);
-
-        var diagnostics = ValidateModule(shape);
-
-        Assert.Contains(diagnostics, d =>
-            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
-            d.Message.Contains("Order.Pay"));
-        Assert.Contains(diagnostics, d =>
-            d.Code == DiagnosticCodes.MissingRejectionVerification &&
-            d.Message.Contains("InvalidPayment"));
-    }
-
-    [Fact]
-    public void Transition_NonTrivialEntry_HappyOnly_ProducesTRULIC3002()
-    {
-        var transitions = new TransitionsBlock(
-            "Status", [],
-            [new TransitionEntry("Pay", [], [NonTrivialArrow()], Loc)],
-            [],
-            [MakeVerifyBlock("happy-only", TransitionHappyAssertion("Pay"))],
-            Loc);
-        var shape = ShapeWithTransitions(transitions);
-
-        var diagnostics = ValidateModule(shape);
-
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
-    }
-
-    [Fact]
     public void Transition_PureArrow_NoVerify_NoObligation()
     {
         var transitions = new TransitionsBlock(
@@ -644,38 +608,6 @@ public class ContractValidatorTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
-    }
-
-    [Fact]
-    public void Transition_RejectionDiagnostic_PointsAtRejectsExprLocation()
-    {
-        // Each `check ... rejects <Variant>` clause carries its own source
-        // location; an unverified rejection should be reported at that
-        // location rather than at the entry header. This makes the
-        // diagnostic actionable when an entry has multiple checks.
-        var rejectsLoc = new SourceLocation(42, 7);
-        var arrow = new TransitionArrow(
-            ["Draft"],
-            new IdentifierExpr("Active", Loc),
-            [new CheckClause(
-                Label: null,
-                new IdentifierExpr("ok", Loc),
-                new QualifiedIdentifierExpr(["OrderError", "InvalidPayment"], rejectsLoc),
-                null, Loc)],
-            [],
-            [], Loc);
-        var transitions = new TransitionsBlock(
-            "Status", [],
-            [new TransitionEntry("Pay", [], [arrow], Loc)],
-            [],
-            [MakeVerifyBlock("happy-only", TransitionHappyAssertion("Pay"))],
-            Loc);
-        var shape = ShapeWithTransitions(transitions);
-
-        var diagnostics = ValidateModule(shape);
-
-        var rejectionDiag = diagnostics.Single(d => d.Code == DiagnosticCodes.MissingRejectionVerification);
-        Assert.Equal(rejectsLoc, rejectionDiag.Location);
     }
 
     [Fact]
@@ -707,30 +639,6 @@ public class ContractValidatorTests
         var diagnostics = ValidateModule(shape);
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-    }
-
-    [Fact]
-    public void Transition_WithOnlyArrow_NoVerify_ProducesTRULIC3001()
-    {
-        // A `with` update without any check is still non-trivial — the update
-        // is the behavior under test.
-        var withOnlyArrow = new TransitionArrow(
-            ["Paid"], new IdentifierExpr("Shipped", Loc), [],
-            [new FieldAssignment(new[] { "Audit", "UpdatedAt" }, new IdentifierExpr("Moment", Loc), Loc)],
-            [], Loc);
-        var transitions = new TransitionsBlock(
-            "Status", [],
-            [new TransitionEntry("Ship", [], [withOnlyArrow], Loc)],
-            [], [], Loc);
-        var shape = ShapeWithTransitions(transitions);
-
-        var diagnostics = ValidateModule(shape);
-
-        Assert.Contains(diagnostics, d =>
-            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
-            d.Message.Contains("Order.Ship"));
-        // No rejection variants declared — no TRULIC3002 either.
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
     }
 
     // =========================================================================
@@ -782,17 +690,6 @@ public class ContractValidatorTests
     }
 
     [Fact]
-    public void Fact_ThatMoves_NoRow_ProducesTRULIC3001()
-    {
-        var diagnostics = ValidateFacts(Moves, "unchanged", "");
-
-        Assert.Contains(diagnostics, d =>
-            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
-            d.Message.Contains("Dashboard") &&
-            d.Message.Contains("Submitted"));
-    }
-
-    [Fact]
     public void Fact_Unchanged_NoRow_NoError()
     {
         var diagnostics = ValidateFacts("unchanged", "unchanged", "");
@@ -822,19 +719,6 @@ public class ContractValidatorTests
             "    verify \"ok\" { [OrderEvent.Submitted(1)] is { Count: 1 } }");
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-    }
-
-    [Fact]
-    public void Fact_MixOfFacts_OnlyTheUntakenOneThatMovesFires()
-    {
-        // `Submitted` moves and no row takes it (fires); `InventoryReserved`
-        // is unchanged (exempt). Exactly one TRULIC3001.
-        var diagnostics = ValidateFacts(Moves, "unchanged", "");
-
-        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
-        Assert.Contains(diagnostics, d =>
-            d.Code == DiagnosticCodes.MissingHappyPathVerification &&
-            d.Message.Contains("Submitted"));
     }
 
     // =========================================================================

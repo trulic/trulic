@@ -60,8 +60,12 @@ public sealed class DocsTransitionCoverageTests
         Assert.Equal(0, exit);
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Coverage.md"));
-        Assert.Contains("| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (uncertified) | not allowed |", md);
-        Assert.Contains("| `Closed` | not allowed | → `Locked` when `turns > 1`; keeps `Closed` |", md);
+        Assert.Equal(new[]
+        {
+            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (plain arrow; no row owed) (uncertified) | not allowed |",
+            "| `Closed` | not allowed | → `Locked` when `turns > 1`; keeps `Closed` (plain arrow; no row owed) |",
+            "| `Locked` | not allowed | not allowed |",
+        }, md.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)));
 
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var cells = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
@@ -136,8 +140,14 @@ public sealed class DocsTransitionCoverageTests
             }
             """, "Test.Docs.Decorated");
 
-        const string Row = "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (uncertified) |";
-        Assert.Equal(2, md.Split(Row).Length - 1);
+        Assert.Equal(new[]
+        {
+            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (plain arrow; no row owed) (uncertified) |",
+            "| `Closed` | not allowed |",
+            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (uncertified) |",
+            "| `Closed` | not allowed |",
+        }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
+            || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
         Assert.True(CellOf(module.GetProperty("unions")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }

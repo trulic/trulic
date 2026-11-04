@@ -28,7 +28,7 @@ internal static class TransitionCoverage
     /// <summary>One arrow of a cell: its target, whether it keeps the state,
     /// its rendered guard, and its source as written where it is a pattern
     /// that binds (<c>Hold h</c>, #744 with #1241 D16), which the guard reads.</summary>
-    internal sealed record Step(string Target, bool Unchanged, string? When, string? Pattern = null);
+    internal sealed record Step(string Target, bool Unchanged, string? When, string? Pattern = null, bool Plain = false);
 
     /// <summary>What <see cref="Command"/> does from <see cref="State"/>.</summary>
     internal sealed record Cell(
@@ -94,7 +94,7 @@ internal static class TransitionCoverage
                     arrow.EnteredCase ?? (arrow.TargetVariant is { } to ? CommonEmitter.ResolveVariantName(to) : state),
                     arrow.IsUnchanged,
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null,
-                    fromInit ? null : SourcePattern(arrow, state)));
+                    fromInit ? null : SourcePattern(arrow, state), TransitionChains.IsPlain(arrow)));
                 uncertified |= verificationStatus is not null
                     && verificationStatus.TryGetValue(
                         DocVerificationStatus.KeyFor(

@@ -23,11 +23,11 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.AliasUnionCheck.Accepted", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(7, 0, 1, value switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, value switch
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 0) ? true : default!),
-            Grade.Variants.Merit => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 1) ? true : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 2) ? false : default!),
+            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? true : default!),
+            Grade.Variants.Merit => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? true : default!),
+            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 2) ? false : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         }));
         }

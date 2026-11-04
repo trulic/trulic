@@ -101,6 +101,9 @@ Counterfactual runs must fail its guard; the compile phase must reject invalid e
 
 ### Wrong altitude
 
+A static per-target transition tally cannot establish per-arrow execution. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` observes emitted sites and executed outcomes instead.
+
+
 A closed literal row cannot establish which value names a verify row admits.
 `UndefinedReferenceAnalyzerTests.ClosedVerifyRows_StaySilent` is only a silence
 control; `ClosedRoots_DoNotInheritUnrelatedValueBindings` crosses the selected

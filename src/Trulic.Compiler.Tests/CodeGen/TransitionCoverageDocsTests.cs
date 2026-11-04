@@ -66,10 +66,10 @@ public class TransitionCoverageDocsTests
             + "\n"
             + "| State | `Open` | `Pay` | `Cancel` | `Touch` |\n"
             + "| --- | --- | --- | --- | --- |\n"
-            + "| `init` | → `Draft` | — | — | — |\n"
-            + "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` | → `Cancelled` | not allowed |\n"
-            + "| `Paid` | — | not allowed | → `Cancelled` | not allowed |\n"
-            + "| `Cancelled` | — | not allowed | not allowed | keeps `Cancelled` |\n"
+            + "| `init` | → `Draft` (plain arrow; no row owed) | — | — | — |\n"
+            + "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` | → `Cancelled` (plain arrow; no row owed) | not allowed |\n"
+            + "| `Paid` | — | not allowed | → `Cancelled` (plain arrow; no row owed) | not allowed |\n"
+            + "| `Cancelled` | — | not allowed | not allowed | keeps `Cancelled` (plain arrow; no row owed) |\n"
             + "\n",
             Matrix(Markdown(Lifecycle)));
     }
@@ -100,7 +100,7 @@ public class TransitionCoverageDocsTests
               }
             }
             """);
-        Assert.Contains("| `Open` | → `Closed` when `force \\|\\| wind`; keeps `Open` |", Matrix(md));
+        Assert.Contains("| `Open` | → `Closed` when `force \\|\\| wind`; keeps `Open` (plain arrow; no row owed) |", Matrix(md));
     }
 
     [Fact]
@@ -127,8 +127,8 @@ public class TransitionCoverageDocsTests
             + "\n"
             + "| State | `Make` | `Ship` |\n"
             + "| --- | --- | --- |\n"
-            + "| `init` | → `Draft` | — |\n"
-            + "| `Draft` | — | → `Shipped` |\n"
+            + "| `init` | → `Draft` (plain arrow; no row owed) | — |\n"
+            + "| `Draft` | — | → `Shipped` (plain arrow; no row owed) |\n"
             + "| `Shipped` | — | not allowed |\n"
             + "\n",
             Matrix(md));
@@ -268,7 +268,7 @@ public class TransitionCoverageDocsTests
             + "\n"
             + "| State | `Go` |\n"
             + "| --- | --- |\n"
-            + "| `Red` | → `Green` |\n"
+            + "| `Red` | → `Green` (plain arrow; no row owed) |\n"
             + "| `Green` | not allowed |\n"
             + "\n",
             Matrix(md));
@@ -308,7 +308,7 @@ public class TransitionCoverageDocsTests
         var md = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _, verificationStatus: status);
 
         Assert.Contains(
-            "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` (uncertified) | → `Cancelled` | not allowed |",
+            "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` (uncertified) | → `Cancelled` (plain arrow; no row owed) | not allowed |",
             Matrix(md));
         Assert.DoesNotContain("`Cancelled` (uncertified)", md);
     }
@@ -339,16 +339,16 @@ public class TransitionCoverageDocsTests
     public void TheJsonArtifact_CarriesOneCellPerStateAndCommand_TheCommandApplies()
     {
         Assert.Equal(
-            """[{"state":"init","command":"Open","allowed":true,"arrows":[{"to":"Draft"}]},"""
-            + """{"state":"Draft","command":"Pay","allowed":true,"arrows":[{"to":"Paid","when":"amount \u003E= 10"}],"otherwise":"PayError.Short"},"""
-            + """{"state":"Draft","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled"}]},"""
+            """[{"state":"init","command":"Open","allowed":true,"arrows":[{"to":"Draft","requiresEvidence":false}]},"""
+            + """{"state":"Draft","command":"Pay","allowed":true,"arrows":[{"to":"Paid","requiresEvidence":true,"when":"amount \u003E= 10"}],"otherwise":"PayError.Short"},"""
+            + """{"state":"Draft","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false}]},"""
             + """{"state":"Draft","command":"Touch","allowed":false},"""
             + """{"state":"Paid","command":"Pay","allowed":false},"""
-            + """{"state":"Paid","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled"}]},"""
+            + """{"state":"Paid","command":"Cancel","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false}]},"""
             + """{"state":"Paid","command":"Touch","allowed":false},"""
             + """{"state":"Cancelled","command":"Pay","allowed":false},"""
             + """{"state":"Cancelled","command":"Cancel","allowed":false},"""
-            + """{"state":"Cancelled","command":"Touch","allowed":true,"arrows":[{"to":"Cancelled","unchanged":true}]}]""",
+            + """{"state":"Cancelled","command":"Touch","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"unchanged":true}]}]""",
             JsonSerializer.Serialize(Coverage(Lifecycle, "unions")));
     }
 
@@ -425,8 +425,8 @@ public class TransitionCoverageDocsTests
             + "\n"
             + "| State | `Start` | `Park` | `Resume` |\n"
             + "| --- | --- | --- | --- |\n"
-            + "| `Card` | not allowed | not allowed | → `Idle` |\n"
-            + "| `Idle` | → `Running` | not allowed | not allowed |\n"
+            + "| `Card` | not allowed | not allowed | → `Idle` (plain arrow; no row owed) |\n"
+            + "| `Idle` | → `Running` (plain arrow; no row owed) | not allowed | not allowed |\n"
             + "| `Running` | not allowed | → `Card` | not allowed |\n"
             + "\n",
             Matrix(markdown));
@@ -436,7 +436,7 @@ public class TransitionCoverageDocsTests
             .Single(u => u.GetProperty("name").GetString() == "St")
             .GetProperty("transitionCoverage").EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Running" && c.GetProperty("command").GetString() == "Park");
-        Assert.Equal("""[{"to":"Card"}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
+        Assert.Equal("""[{"to":"Card","requiresEvidence":true}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
     }
 
     /// <summary>

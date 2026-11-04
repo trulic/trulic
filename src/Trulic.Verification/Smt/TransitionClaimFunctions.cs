@@ -35,6 +35,9 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class TransitionClaimFunctions
 {
+    /// <summary>Hidden wrappers use negative columns to keep their decisions distinct from source expressions.</summary>
+    internal static SourceLocation ConditionSite(AstNode condition) =>
+        new(condition.Location.Line, -condition.Location.Column);
     /// <summary>The name the state parameter takes; the transition rewrite
     /// roots a field read on it.</summary>
     private const string Self = "self";
@@ -140,7 +143,7 @@ internal static class TransitionClaimFunctions
 
         // Each arrow, top down: when it is taken, whether its checks pass,
         // and what it yields.
-        var taken = new List<(AstNode When, AstNode Checks, AstNode Yields)>();
+        var taken = new List<(AstNode When, AstNode Checks, AstNode Yields, AstNode? Source, TransitionArrow Arrow)>();
         foreach (var arrow in entry.Arrows)
         {
             // A source that is a pattern (#744 with #1241, D16) binds the
@@ -218,7 +221,7 @@ internal static class TransitionClaimFunctions
                     return Refuse($"an arrow of `{entry.Name}` updates fields of a union value");
                 yields = target ?? new IdentifierExpr(Self, at);
             }
-            taken.Add((when, checks, yields));
+            taken.Add((when, checks, yields, source, arrow));
         }
         if (taken.Count == 0)
             return Refuse($"`{entry.Name}` has no arrow");
@@ -231,7 +234,13 @@ internal static class TransitionClaimFunctions
         for (var i = taken.Count - 1; i >= 0; i--)
         {
             accepts = new IfExpr(taken[i].When, taken[i].Checks, accepts, at);
-            value = new IfExpr(taken[i].When, taken[i].Yields, value, at);
+            var item = taken[i];
+            AstNode selected = new IfExpr(True(), item.Yields, item.Yields, item.Arrow.Location);
+            foreach (var check in item.Arrow.Checks.Reverse())
+                selected = new IfExpr(check.Condition, selected, value, ConditionSite(check.Condition));
+            if (item.Arrow.Guard is { } guard)
+                selected = new IfExpr(guard, selected, value, ConditionSite(guard));
+            value = item.Source is { } source ? new IfExpr(source, selected, value, at) : selected;
         }
 
         var parameters = new List<ParamDecl>();

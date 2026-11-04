@@ -585,9 +585,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// <see cref="DeadOutcomeRule.Fingerprint"/> (a finding names lines), so
     /// any change to the function, or to what its rows call, asks again.
     /// <para>
-    /// A <c>transitions</c> block with verify rows gets one too, named for its
-    /// declaration (Codex r4441000755): no outcome of it is owed, but its rows
-    /// credit the helpers its guards and updates call, as in
+    /// A <c>transitions</c> block gets one too, named for its
+    /// declaration: its rows credit its outcomes and the helpers its guards
+    /// and updates call, as in
     /// <c>trulic compile</c>, and the editor's obligation reads rows only from
     /// these reports. Its hash is the declaration's transitive Logic Hash
     /// with its rows and what they reference.
@@ -660,7 +660,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 UnionDecl u => (u.Name, u.Transitions),
                 _ => (null, null),
             };
-            if (name is not null && block is { VerifyBlocks.Count: > 0 })
+            if (name is not null && block is not null)
                 yield return (name, block, decl.Location);
         }
     }
