@@ -1671,7 +1671,8 @@ public sealed partial class ConjectureSampler
 
         public object Eval(AstNode node, Dictionary<string, object> env)
         {
-            var value = EvalNode(node, env);
+            var convert = ConverterFor(ConversionFor(node));
+            var value = convert(EvalNode(node, env));
             if (_guardLeaves.Count > 0 && value is bool leafValue && _guardLeaves.TryGetValue(node, out var leaf))
                 Took(new SourceLocation(leaf.Line, leaf.Column), leaf.Kind, leaf.OutcomeId + (leafValue ? 1 : 0));
             if (_analysis is not null)

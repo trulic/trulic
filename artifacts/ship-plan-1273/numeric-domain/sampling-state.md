@@ -1,6 +1,6 @@
 # #1285 sampling phase state
 
-Status: implemented and affected validation complete; independent parent review pending.
+Status: sampling round 1 returned CHANGES at 7078e94e for S1-1. Its repair and round 2 validation are recorded separately in sampling-r1-repair.md and sampling-r1-validation.md.
 
 Implementation parent: approved 97fca98571646a28a2d5295d91f3b81b553e9813. Approved numeric foundation fe42ff6cad3042279cdc0606c42f9a9d6d23f946 remains a separate ancestor. Original pinned base: 013ceae5171cb6b94436da628ec575e9da634c0d. Same prepared checkout and branch; no other checkout or delegate. Windows only, SDK 10.0.400. Usage unavailable.
 
@@ -26,3 +26,7 @@ ADR-0019 and only mutation sections of CONTEXT.md/language-reference.md change. 
 The mechanism classifies all twelve current migration identities: two Proved and ten EquivalentBySampling, with all ten comparing 1000 inputs and losing none. The committed fixture preserves the original identities/reasons and retired historical row 6. Root Accepted entries remain unchanged. See sampling-validation.md and sampling-build-report.md for assertions, native counts and integration work.
 
 Next: parent independent review of this commit, then serialized #1277/#1280 integration. The acceptance schema/path removal, stored verdict counts, sampled trust/docs presentation, unchanged-build evidence and root artifact regeneration remain required for #1285. This phase is not whole #1285 complete.
+
+## Sampling round 1 repair
+
+Read sampling-review.md in full. S1-1 identified fabricated overflow from omitted Integer-to-Decimal call-slot conversion. The repair consumes TypedModule recorded conversions at shared Eval, with declaring-module ownership for foreign checks. SampledConversionTests captures the original probe and agreeing control, independently compiles/executes emitted programs and crosses the other raw slot boundaries. See the separate repair report for cause sweep, red proof and current validation. Sampling review ledger remains round 1 CHANGES, with round 2 requested after this repair; correction allowance unused. Numeric/shared-fault approvals remain retained. No transition source ownership or root artifact integration changed.
