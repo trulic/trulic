@@ -50,8 +50,8 @@ coordinator. Link shared validation records instead of repeating their results.
 Do not launch nested review agents.
 
 The builder checks each finding and its severity against the code. Classify a
-finding by its consequence, not by the source's headline or the remaining
-budget. Rarity, an alternate path, or a small repair cost does not make a
+finding by its consequence, not by the source's headline, the round count, or
+the remaining allowance. Rarity, an alternate path, or a small repair cost does not make a
 confirmed bug a nit. A required standard can block even when it does not
 change runtime behavior.
 
@@ -67,7 +67,7 @@ launches them; reviewers still start no subagents. Register personas in
 
 **Personas** is a design review, so it does not converge. Run
 `/review-with-personas` once per PR on the round-1 diff, alongside round 1.
-It shares that round and spends none of the budget. The coordinator files its
+It shares that round and adds no round. The coordinator files its
 output before the builder starts. A confirmed bug linked to the diff gets the
 next ledger ID, a severity, and outcome `open`. A conflict between personas
 is not a ledger row: triage it under
@@ -76,7 +76,7 @@ needs goes to the checkpoint and otherwise the current behavior stays. A
 preference is declined in one line in the review file. Re-run the panel only
 when the PR's shape changes, such as a redo or a re-scope; a split PR gets
 its own round-1 panel. A re-run shares the next round on that revision and
-spends none of the budget.
+adds no round.
 
 **Council** replaces the single independent reviewer for the local loop. The
 Codex delegate is the main skill's reviewer model; the other two are the

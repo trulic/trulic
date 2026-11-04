@@ -50,11 +50,12 @@ Read the named issues, their comments, and the umbrella's acceptance criteria.
 Follow references only when they settle a requirement, decision, or dependency;
 record unresolved references instead of treating unread assumptions as settled.
 Group the plan by cause before you sequence it. A list of issues is a list of
-symptoms, and one PR per symptom is the most expensive shape. Ask which single
-wrong decision produces each issue, make each work item one cause, and record
-the issues it closes. Check each cause against the owning code. Items that
-resist grouping stay separate. An umbrella arrives grouped, so only check its
-cause. Prefer one PR per work item; stack only under [Stacked PRs](#stacked-prs). Respect
+symptoms, and one PR per symptom is the most expensive shape. Decide which
+single wrong decision produces each issue; do not ask the user. Make each work
+item one cause, and record the issues it closes. Check each cause against the
+owning code. Items that resist grouping stay separate. An umbrella arrives
+grouped, so only check its cause; when the code disagrees, take that to a
+checkpoint. Prefer one PR per work item; stack only under [Stacked PRs](#stacked-prs). Respect
 the plan's build order and sequence changes to shared files.
 
 Record each PR's observable requirements, exclusions, expected subsystems,
@@ -107,7 +108,7 @@ one dialog can hold. Record one mode from the answers: yes and yes is Both,
 and no and no is Neither.
 
 [Extra review sources](references/review.md#extra-review-sources) defines how
-each one fits the loop and its budget.
+each one fits the loop and its rounds.
 
 Recommend drive to ready when the plan changes a public contract or a Trulic
 soundness guarantee; otherwise recommend drive to merged. Recommend decide
@@ -263,10 +264,11 @@ Review before the PR exists. Do not push to a PR during the loop.
 - Round 1 covers the complete diff against the pinned base and the agreed
   requirements. Later rounds check only changed code, affected behavior, and
   open findings.
-- The loop has no fixed round count. It continues while rounds converge:
-  each round finds fewer `blocker` and `should` findings, or finds them in
-  code that the last fix changed. [Rounds that do not converge](#rounds-that-do-not-converge)
-  defines the analysis at round 4 and the stop at round 10.
+- The loop has no fixed round count. A round converges when it returns fewer
+  open `blocker` and `should` findings than the round before, and none of its
+  new ones lie outside the code that the last fix changed.
+  [Rounds that do not converge](#rounds-that-do-not-converge) defines the
+  analysis at round 4 and when the loop stops.
 - Batch each round's fixes, validate them, then start the next round. Stop
   early when a round returns only nits. Declined nits need no new round.
   Edits qualify for no new round only under
@@ -274,8 +276,9 @@ Review before the PR exists. Do not push to a PR during the loop.
   documented behavior or skill instructions as substantive changes.
 - The loop ends approved when the reviewer approves the current behavior diff,
   no `blocker` or `should` is open, and the builder has no concern of its own.
-- The loop ends stuck when a finding stays disputed after two replies, or when
-  the rounds stop converging. Use the checkpoint below.
+- The loop ends stuck when a finding stays disputed after two replies; use
+  the checkpoint below. A loop that stops converging ends under
+  [Rounds that do not converge](#rounds-that-do-not-converge).
 
 Fight scope growth in every round. Answer a finding with the smallest fix,
 prefer deleting or narrowing code, and decline out-of-scope work in one line.
@@ -285,39 +288,46 @@ as rounds.
 ### Rounds that do not converge
 
 When round 4 still returns a `blocker` or `should`, the rounds probably
-describe one wrong decision from several angles. Hold that round's fixes and
-start one read-only analysis agent. This is the named hard decision that
-`gpt-6-astra` is reserved for. Give it the ledger, each fix, and what each fix
-changed. It answers two questions:
+describe one wrong decision from several angles. Hold that round's fixes,
+and the coordinator starts one read-only analysis agent. This is the named
+hard decision that `gpt-6-astra` is reserved for, not the checkpoint's
+specialist. Give it the ledger, each fix, and what each fix changed. It answers
+two questions:
 
 - **The cause:** the single decision, in the diff or in the code under it,
   that produces the findings. It shows the chain to each finding and names the
   findings it does not explain.
-- **The prior art:** open and closed issues and PRs, `docs/adr/`, and
-  `CONTEXT.md` that describe this defect or settle the decision.
+- **The prior art:** open and closed issues and PRs with their review
+  threads, `docs/adr/`, `CONTEXT.md`, and `docs/language-reference.md` that
+  describe this defect or settle the decision. "None found" names the queries
+  and paths searched.
 
 Act on the verdict:
 
 - **Cause in the diff:** one fix at the cause replaces that round's fixes.
 - **Cause under the diff:** fix it in this PR under
   [Keep scope stable](#keep-scope-stable) when its link to the diff is stated.
-  A feature-sized cause, or one that needs an owner decision, goes to the
-  checkpoint.
+  An unlinked cause gets its own PR in the plan. A feature-sized cause goes to
+  the checkpoint.
 - **Already settled:** decline the findings that argue against the settled
   decision without new evidence, with the link. New evidence against it goes
   to the checkpoint.
+- **Owner decision:** the code, the issues, and the docs do not settle the
+  behavior. It goes to the checkpoint.
 
-The findings that the cause does not explain continue in the loop. Record the
-verdict in `state.md`.
+Fix the findings that the cause does not explain in the same batch. Record the
+verdict in `state.md`. Run the analysis again when a later round returns a
+`blocker` or `should` outside what the recorded verdicts cover; scope it to
+those findings and give it the earlier verdicts.
 
-Rounds that converge shrink and stay local. When later rounds keep finding
-real bugs in new areas, or round 10 still returns a `blocker` or `should`, the
-shape of the change is wrong. Stop the fixes and choose one: split the PR along
-the seams where the findings cluster, re-scope it to the slice that converged,
-or redo it from a fresh branch. Write the next brief from the rounds: the
-analysis verdicts, every open finding, and what the last attempt got wrong.
-A split or a redo is the coordinator's decision. Dropping promised scope goes
-to the checkpoint.
+After the first analysis, two rounds in a row that do not converge, or a
+`blocker` or `should` at round 10, mean that the shape of the change is wrong.
+Stop the fixes and choose one: split the PR along the seams where the findings
+cluster, re-scope it to the slice that converged, or redo it from a fresh
+branch. A re-scope makes the rest its own work item in the plan. Each choice
+starts again at round 1, with the round-1 brief plus the analysis verdicts,
+every open finding, and what the last attempt got wrong. The choice is the
+coordinator's. Removing work from the plan goes to the checkpoint.
 
 ### Correction batch
 
@@ -365,13 +375,13 @@ For other work, distinguish a known localized correction from a failed repair,
 an uncertain cause, or design expansion. Stop that PR's repair loop and
 present the exact remaining defect, evidence, spent allowance, and smallest
 repair plus validation and review needed. Recommend a bounded extension for a
-known fix; propose investigation for an uncertain cause. Do not stop with only
+known fix, and record an extension with its limit in `state.md`; propose investigation for an uncertain cause. Do not stop with only
 "review allowance exhausted" or defer the defect to a report. Use at most one
 specialist for an unresolved question. Get the decision on additional work under the checkpoint mode before
 restarting; unaffected items can proceed. Replacing an agent or starting a
 fresh session preserves spent review rounds, the correction allowance, and any
-user budget. A split or a redo starts its own round count from the brief that
-[Rounds that do not converge](#rounds-that-do-not-converge) defines. Record an explicit extension with its limit.
+user budget. A split, a re-scope, or a redo starts again at round 1, as
+[Rounds that do not converge](#rounds-that-do-not-converge) defines.
 In ask me mode, ask with the question tool so the thread shows that it waits.
 In decide yourself mode, and after the PR's loop approves, take the
 recommendation instead and record it.
@@ -389,8 +399,9 @@ for information or pauses the work:
 - Build complete: start the next local review round, with the personas
   panel when it shares that round.
 - Round complete, once every source sharing the round has returned: send
-  open findings to the builder,
-  or, after approval, rebase, run the local CI gate, open the draft, and
+  open findings to the builder, unless
+  [Rounds that do not converge](#rounds-that-do-not-converge) holds them for
+  the analysis or stops the loop; or, after approval, rebase, run the local CI gate, open the draft, and
   request Copilot.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
@@ -433,7 +444,7 @@ across the coordinator and workers. Use per-response deltas, distinguish cached
 input, and treat reasoning as part of output. Mark incomplete telemetry and
 skill attribution as estimates. Do not poll usage or invent quota percentages.
 Honor a user-specified spending limit with a resumable checkpoint; otherwise
-the worker and review limits above bound overhead without an intake budget quiz.
+the worker limits and the loop's stops bound overhead without an intake budget quiz.
 
 ## Publish and finish
 
