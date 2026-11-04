@@ -18,6 +18,22 @@ namespace Test.AliasUnionCheck;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Accepted : global::System.IComparable<Accepted>
 {
+    private static bool __Check0(Grade value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.AliasUnionCheck.Accepted", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(7, 0, 1, value switch
+        {
+            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 0) ? true : default!),
+            Grade.Variants.Merit => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 1) ? true : default!),
+            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 2) ? false : default!),
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        }));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 20, __thrown))
+        { throw; }
+    }
     private readonly Grade __value;
 
     public Accepted(Grade Value)
@@ -35,26 +51,14 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
     /// <summary>The value as a Accepted, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Accepted, global::Test.AliasUnionCheck.GradeError> Create(Grade value)
     {
-        if (!(value switch
-        {
-            Grade.Variants.Pass => true,
-            Grade.Variants.Merit => true,
-            Grade.Variants.Fail => false,
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        }))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Accepted, global::Test.AliasUnionCheck.GradeError>(GradeError.NotAccepted("a failing grade is not accepted"));
         return global::Trulic.Runtime.Result.Ok<Accepted, global::Test.AliasUnionCheck.GradeError>(new Accepted(value, __checked: true));
     }
 
     private static Accepted Checked(Grade value)
     {
-        if (!(value switch
-        {
-            Grade.Variants.Pass => true,
-            Grade.Variants.Merit => true,
-            Grade.Variants.Fail => false,
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        }))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
                 "Test.AliasUnionCheck.GradeError.NotAccepted", null, nameof(value),
@@ -65,13 +69,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
 
     public static bool Validate(Grade value)
     {
-        if (!(value switch
-        {
-            Grade.Variants.Pass => true,
-            Grade.Variants.Merit => true,
-            Grade.Variants.Fail => false,
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        })) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 

@@ -44,6 +44,7 @@ internal static class RecordGuardEmitter
         if (checks.Count == 0)
             return;
 
+        CheckOwnerEmitter.Emit(sb, name, fields, checks);
         var parameters = string.Join(", ", fields.Select(f => $"{f.Type} {f.Name}"));
         var arguments = string.Join(", ", fields.Select(f => f.Name));
         var own = string.Join(", ", fields.Select(f => $"this.{f.Name}"));
@@ -57,8 +58,9 @@ internal static class RecordGuardEmitter
         sb.AppendLine($"    private static bool __Guard({parameters})");
         sb.AppendLine("    {");
         sb.AppendLine("        if (__unguarded > 0) return true;");
-        foreach (var check in checks)
+        for (var clause = 0; clause < checks.Count; clause++)
         {
+            var check = checks[clause];
             var failure = CheckFailureDescriptor.Of(check, name, declaredType, allowInference: true, rejectionIdentity);
             var message = failure.Message is null
                 ? "null"
@@ -72,7 +74,7 @@ internal static class RecordGuardEmitter
             var rejection = TypeEmitter.NamedRejectionOf(check) is null
                 ? "null"
                 : TypeEmitter.RejectionValueOf(check, name);
-            sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, fields)}))");
             sb.AppendLine($"            throw new {EmittedTypeNames.RecordValidationException}(");
             sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"{name}\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
             sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, null,");
@@ -87,9 +89,10 @@ internal static class RecordGuardEmitter
         sb.AppendLine($"    /// <summary>The record, or the rejection of the first check its fields fail.</summary>");
         sb.AppendLine($"    public static {result} Create({parameters})");
         sb.AppendLine("    {");
-        foreach (var check in checks)
+        for (var clause = 0; clause < checks.Count; clause++)
         {
-            sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
+            var check = checks[clause];
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, fields)}))");
             sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{type}, {createError}>({TypeEmitter.AsCreateError(createError, CreateValueOf(check, name))});");
         }
         sb.AppendLine("        __unguarded++;");

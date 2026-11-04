@@ -935,7 +935,7 @@ public class BindingWalkConvergenceTests
         Assert.Equal(
             new[]
             {
-                "CSharpEmitter", "CommonEmitter", "EntityEmitter", "EnumEmitter", "ExpressionEmitter",
+                "CSharpEmitter", "CheckOwnerEmitter", "CommonEmitter", "EntityEmitter", "EnumEmitter", "ExpressionEmitter",
                 "FacadeEmitter", "FunctionEmitter", "ManifestEmitter", "ParserEmitter",
                 "RecordGuardEmitter", "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
                 "UnionEmitter",

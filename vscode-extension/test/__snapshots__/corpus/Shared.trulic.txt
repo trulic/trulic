@@ -12,111 +12,135 @@
    | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
  9 |   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
    | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidMoney"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Money cannot be negative"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-11 | type Quantity: Integer
-   | "type"→storage.type.definition.trulic  "Quantity"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
-12 |   check value > 0 rejects InvalidQuantity("Quantity must be positive")
-   | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidQuantity"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Quantity must be positive"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-13 |   verify "positive" {
-   | "verify"→keyword.declaration.verify.trulic  "\"positive\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-14 |     (0) rejects InvalidQuantity
-   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidQuantity"→entity.name.type.custom.trulic
-15 |     (1) == 1
-   | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "1"→constant.numeric.decimal.trulic
-16 |   }
-   | "}"→punctuation.section.block.end.trulic
-18 | type Sku: String
-   | "type"→storage.type.definition.trulic  "Sku"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-19 |   check value.Length > 0 rejects InvalidSku("SKU cannot be empty")
-   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "SKU cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-20 |   verify "not empty" {
-   | "verify"→keyword.declaration.verify.trulic  "\"not empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-21 |     ("") rejects InvalidSku
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic
-22 |     ("A") == "A"
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "A"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "A"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-23 |   }
-   | "}"→punctuation.section.block.end.trulic
-25 | type Email: String
-   | "type"→storage.type.definition.trulic  "Email"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-26 |   check value.contains("@") rejects InvalidEmail("Invalid email format")
-   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "@"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.type.trulic  "rejects"→keyword.control.trulic  "InvalidEmail"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Invalid email format"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-28 | type ZipCode: String
-   | "type"→storage.type.definition.trulic  "ZipCode"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-29 |   check value.Length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
-   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidZipCode"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "ZipCode must be 5 characters"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-31 | type Rate: Decimal
-   | "type"→storage.type.definition.trulic  "Rate"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
-32 |   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
-   | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " value "→meta.type.trulic  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidRate"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Rate must be between 0.0 and 1.0"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
-33 |   verify "both bounds belong to the range" {
-   | "verify"→keyword.declaration.verify.trulic  "\"both bounds belong to the range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-34 |     (-0.1) rejects InvalidRate
-   | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "0.1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidRate"→entity.name.type.custom.trulic
-35 |     (0.0) == 0.0
+10 |   verify "money admits zero and refuses debt" {
+   | "verify"→keyword.declaration.verify.trulic  "\"money admits zero and refuses debt\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+11 |     (-0.01) rejects InvalidMoney
+   | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "0.01"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidMoney"→entity.name.type.custom.trulic
+12 |     (0.0) == 0.0
    | "    ("→meta.verify.attached.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic
-36 |     (1.0) == 1.0
+13 |   }
+   | "}"→punctuation.section.block.end.trulic
+15 | type Quantity: Integer
+   | "type"→storage.type.definition.trulic  "Quantity"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+16 |   check value > 0 rejects InvalidQuantity("Quantity must be positive")
+   | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidQuantity"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Quantity must be positive"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+17 |   verify "positive" {
+   | "verify"→keyword.declaration.verify.trulic  "\"positive\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+18 |     (0) rejects InvalidQuantity
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidQuantity"→entity.name.type.custom.trulic
+19 |     (1) == 1
+   | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "1"→constant.numeric.decimal.trulic
+20 |   }
+   | "}"→punctuation.section.block.end.trulic
+22 | type Sku: String
+   | "type"→storage.type.definition.trulic  "Sku"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+23 |   check value.Length > 0 rejects InvalidSku("SKU cannot be empty")
+   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ">"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "SKU cannot be empty"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+24 |   verify "not empty" {
+   | "verify"→keyword.declaration.verify.trulic  "\"not empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+25 |     ("") rejects InvalidSku
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidSku"→entity.name.type.custom.trulic
+26 |     ("A") == "A"
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "A"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "A"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+27 |   }
+   | "}"→punctuation.section.block.end.trulic
+29 | type Email: String
+   | "type"→storage.type.definition.trulic  "Email"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+30 |   check value.contains("@") rejects InvalidEmail("Invalid email format")
+   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "@"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.type.trulic  "rejects"→keyword.control.trulic  "InvalidEmail"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Invalid email format"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+31 |   verify "an address needs its separator" {
+   | "verify"→keyword.declaration.verify.trulic  "\"an address needs its separator\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+32 |     ("local") rejects InvalidEmail
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "local"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidEmail"→entity.name.type.custom.trulic
+33 |     ("a@b") == "a@b"
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a@b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "a@b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+34 |   }
+   | "}"→punctuation.section.block.end.trulic
+36 | type ZipCode: String
+   | "type"→storage.type.definition.trulic  "ZipCode"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
+37 |   check value.Length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
+   | "check"→keyword.control.trulic  " value"→meta.type.trulic  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidZipCode"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "ZipCode must be 5 characters"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+38 |   verify "a zip code has five characters" {
+   | "verify"→keyword.declaration.verify.trulic  "\"a zip code has five characters\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+39 |     ("1234") rejects InvalidZipCode
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "1234"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidZipCode"→entity.name.type.custom.trulic
+40 |     ("12345") == "12345"
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "12345"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "12345"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
+41 |   }
+   | "}"→punctuation.section.block.end.trulic
+43 | type Rate: Decimal
+   | "type"→storage.type.definition.trulic  "Rate"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
+44 |   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
+   | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " value "→meta.type.trulic  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidRate"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Rate must be between 0.0 and 1.0"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
+45 |   verify "both bounds belong to the range" {
+   | "verify"→keyword.declaration.verify.trulic  "\"both bounds belong to the range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+46 |     (-0.1) rejects InvalidRate
+   | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "0.1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidRate"→entity.name.type.custom.trulic
+47 |     (0.0) == 0.0
+   | "    ("→meta.verify.attached.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic
+48 |     (1.0) == 1.0
    | "    ("→meta.verify.attached.trulic  "1.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic
-37 |     (1.1) rejects InvalidRate
+49 |     (1.1) rejects InvalidRate
    | "    ("→meta.verify.attached.trulic  "1.1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "InvalidRate"→entity.name.type.custom.trulic
-38 |   }
+50 |   }
    | "}"→punctuation.section.block.end.trulic
-40 | error ClampError {
+52 | error ClampError {
    | "error"→storage.type.error.trulic  "ClampError"→entity.name.enum.trulic  "{"→punctuation.section.block.begin.trulic
-41 |   BoundsCrossed
+53 |   BoundsCrossed
    | "BoundsCrossed"→variable.other.variant.trulic
-42 | }
+54 | }
    | "}"→punctuation.section.block.end.trulic
-44 | pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+56 | pure Clamp(value: Integer, min: Integer, max: Integer): Integer
    | "pure"→storage.type.function.trulic  "Clamp"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "value"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "min"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "max"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
-45 |   rejects ClampError
+57 |   rejects ClampError
    | "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic
-46 |   check min <= max rejects ClampError.BoundsCrossed
+58 |   check min <= max rejects ClampError.BoundsCrossed
    | "check"→keyword.control.trulic  " min "→-  "<="→keyword.operator.comparison.trulic  " max "→-  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
-47 |   verify "below minimum is clamped up" {
+59 |   verify "below minimum is clamped up" {
    | "verify"→keyword.declaration.verify.trulic  "\"below minimum is clamped up\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-48 |     (0, 10, 100) == 10
+60 |     (0, 10, 100) == 10
    | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-49 |   }
-   | "}"→punctuation.section.block.end.trulic
-50 |   verify "above maximum is clamped down" {
-   | "verify"→keyword.declaration.verify.trulic  "\"above maximum is clamped down\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-51 |     (200, 0, 100) == 100
-   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
-52 |   }
-   | "}"→punctuation.section.block.end.trulic
-53 |   verify "value in range is unchanged" {
-   | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-54 |     (50, 0, 100) == 50
-   | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "50"→constant.numeric.decimal.trulic
-55 |   }
-   | "}"→punctuation.section.block.end.trulic
-56 |   verify "equal bounds give that bound" {
-   | "verify"→keyword.declaration.verify.trulic  "\"equal bounds give that bound\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-57 |     (0, 0, 0) == 0
-   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
-58 |   }
-   | "}"→punctuation.section.block.end.trulic
-59 |   verify "crossed bounds are rejected" {
-   | "verify"→keyword.declaration.verify.trulic  "\"crossed bounds are rejected\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-60 |     (1, 1, 0) rejects ClampError.BoundsCrossed
-   | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
 61 |   }
    | "}"→punctuation.section.block.end.trulic
-62 | {
+62 |   verify "above maximum is clamped down" {
+   | "verify"→keyword.declaration.verify.trulic  "\"above maximum is clamped down\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+63 |     (200, 0, 100) == 100
+   | "    ("→meta.verify.attached.trulic  "200"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
+64 |   }
+   | "}"→punctuation.section.block.end.trulic
+65 |   verify "value in range is unchanged" {
+   | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+66 |     (50, 0, 100) == 50
+   | "    ("→meta.verify.attached.trulic  "50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "50"→constant.numeric.decimal.trulic
+67 |   }
+   | "}"→punctuation.section.block.end.trulic
+68 |   verify "equal bounds give that bound" {
+   | "verify"→keyword.declaration.verify.trulic  "\"equal bounds give that bound\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+69 |     (0, 0, 0) == 0
+   | "    ("→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
+70 |   }
+   | "}"→punctuation.section.block.end.trulic
+71 |   verify "crossed bounds are rejected" {
+   | "verify"→keyword.declaration.verify.trulic  "\"crossed bounds are rejected\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+72 |     (1, 1, 0) rejects ClampError.BoundsCrossed
+   | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
+73 |   }
+   | "}"→punctuation.section.block.end.trulic
+74 | {
    | "{"→-
-63 |   if (value < min) {
+75 |   if (value < min) {
    | "if"→keyword.control.trulic  " (value "→-  "<"→keyword.operator.comparison.trulic  " min) {"→-
-64 |     return min;
+76 |     return min;
    | "return"→keyword.control.trulic  " min"→-  ";"→punctuation.terminator.statement.trulic
-65 |   }
+77 |   }
    | "  }"→-
-66 |   if (value > max) {
+78 |   if (value > max) {
    | "if"→keyword.control.trulic  " (value "→-  ">"→keyword.operator.comparison.trulic  " max) {"→-
-67 |     return max;
+79 |     return max;
    | "return"→keyword.control.trulic  " max"→-  ";"→punctuation.terminator.statement.trulic
-68 |   }
+80 |   }
    | "  }"→-
-69 |   return value;
+81 |   return value;
    | "return"→keyword.control.trulic  " value"→-  ";"→punctuation.terminator.statement.trulic
-70 | }
+82 | }
    | "}"→-

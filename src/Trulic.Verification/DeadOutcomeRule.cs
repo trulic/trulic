@@ -78,7 +78,7 @@ public static class DeadOutcomeRule
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             bool Asked(string function) => targets is null || targets.Contains($"{name}.{function}");
-            if (!modules[i].Declarations.OfType<FunctionDecl>().Any(f => f.Body is not null && Asked(f.Name)))
+            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f.Name)))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
@@ -86,11 +86,11 @@ public static class DeadOutcomeRule
             // A finding names its function by name, so a name the module
             // declares twice (a module mid-edit) names neither, and both are
             // left out.
-            var written = modules[i].Declarations.OfType<FunctionDecl>()
+            var written = CheckOwners.Functions(modules[i])
                 .GroupBy(f => f.Name, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1 && g.Single() is { Body: not null } f && Asked(f.Name))
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
-            foreach (var fn in normalized.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(fn.Name, out var original))
                     work.Add((i, original, fn, normalized, analysis, gate));
         }
@@ -171,6 +171,24 @@ public static class DeadOutcomeRule
                 return (Report(fn, arm.Location,
                     $"{fn.Name}: match arm {key.OutcomeId + 1} (line {arm.Location.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."),
                     arm.End);
+            }
+            case BranchSiteKind.Check when sites.Checks.TryGetValue(site, out var check):
+            {
+                var leaves = ExpressionEmitter.GuardLeaves(check);
+                if (key.OutcomeId / 2 >= leaves.Count) return null;
+                var leaf = leaves[key.OutcomeId / 2];
+                var side = key.OutcomeId % 2 == 0 ? "false" : "true";
+                return (Report(fn, leaf.Location,
+                    $"{fn.Name}: check leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
+            }
+            case BranchSiteKind.Condition when sites.Conditions.TryGetValue(site, out var condition):
+            {
+                var leaves = ExpressionEmitter.GuardLeaves(condition);
+                if (key.OutcomeId / 2 >= leaves.Count) return null;
+                var leaf = leaves[key.OutcomeId / 2];
+                var side = key.OutcomeId % 2 == 0 ? "false" : "true";
+                return (Report(fn, leaf.Location,
+                    $"{fn.Name}: condition leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
             }
             case BranchSiteKind.Guard when sites.Guards.TryGetValue(site, out var guarded):
             {

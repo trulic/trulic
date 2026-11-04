@@ -16,25 +16,49 @@ rationale {
 /// A SHA-256 hash: 32 bytes.
 type Sha256Digest: Bytes
   check value.Length == 32 rejects InvalidSha256Digest("A SHA-256 digest is 32 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidSha256Digest
+    (Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")) == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
+  }
 
 /// A SHA-512 hash: 64 bytes.
 type Sha512Digest: Bytes
   check value.Length == 64 rejects InvalidSha512Digest("A SHA-512 digest is 64 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidSha512Digest
+    (Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")) == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+  }
 
 /// An HMAC-SHA256 authentication tag: 32 bytes.
 type HmacSha256Tag: Bytes
   check value.Length == 32 rejects InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidHmacSha256Tag
+    (Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")) == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
+  }
 
 /// An HMAC-SHA512 authentication tag: 64 bytes.
 type HmacSha512Tag: Bytes
   check value.Length == 64 rejects InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidHmacSha512Tag
+    (Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")) == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+  }
 
 /// An MD5 hash: 16 bytes. MD5 is broken; the alias exists for legacy
 /// interoperability, exactly as Standard.Security.Md5 does.
 type Md5Digest: Bytes
   check value.Length == 16 rejects InvalidMd5Digest("An MD5 digest is 16 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidMd5Digest
+    (Bytes.FromHex("00000000000000000000000000000000")) == Bytes.FromHex("00000000000000000000000000000000")
+  }
 
 /// A SHA-1 hash: 20 bytes. SHA-1 is broken; the alias exists for legacy
 /// interoperability, exactly as Standard.Security.Sha1 does.
 type Sha1Digest: Bytes
   check value.Length == 20 rejects InvalidSha1Digest("A SHA-1 digest is 20 bytes")
+  verify "the digest has its declared length" {
+    (Bytes.Empty) rejects InvalidSha1Digest
+    (Bytes.FromHex("0000000000000000000000000000000000000000")) == Bytes.FromHex("0000000000000000000000000000000000000000")
+  }

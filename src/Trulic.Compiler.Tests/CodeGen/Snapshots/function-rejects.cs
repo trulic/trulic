@@ -100,7 +100,7 @@ public static class FunctionsFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
-            if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0))))
+            if (!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0)))))
             {
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<decimal, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator)));
             }

@@ -50,8 +50,8 @@ public class LandingQuickFixTests
         }
         var result = Apply(source, action);
         Assert.Equal(expected, result);
-        AssertBuilds(result, declare ? null :
-            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+        AssertBuilds(result, declare ? [] : [MissingWireIdBoundary,
+            "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested"]);
     }
 
     [Theory]
@@ -113,6 +113,9 @@ public class LandingQuickFixTests
         Assert.Equal((0, 49, 0, 50, "\n  verify \"boundary\" {\n    (2) == 2\n  }\n"),
             (edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter, edit.Text));
     }
+
+    private const string MissingWireIdBoundary =
+        "TRULIC3005 4:9 WireId: the false side of check `value >= 0` (line 4) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
 
     private const string Uri = "file:///landing.trulic";
 
@@ -261,11 +264,10 @@ public class LandingQuickFixTests
     /// <summary>
     /// The fixed module builds as <c>trulic compile</c> builds it: no error,
     /// from the analysis, the landing gate or a row. A fix that wraps the value in a match adds a
-    /// rejection arm no existing row takes, so the build names that arm
-    /// (TRULIC3005, #302) and nothing else: <paramref name="untakenArm"/> is
-    /// the whole diagnostic, until the author writes the row.
+    /// rejection arm no existing row takes. The build names that arm and
+    /// the alias check side it reaches until the author writes the row.
     /// </summary>
-    private static void AssertBuilds(string source, string? untakenArm = null)
+    private static void AssertBuilds(string source, params string[] expectedErrors)
     {
         var directory = Path.Combine(Path.GetTempPath(), "trulic-landing-fix-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -274,7 +276,7 @@ public class LandingQuickFixTests
             File.WriteAllText(Path.Combine(directory, "Fixed.trulic"), source);
             var run = Trulic.Verification.VerifyRunner.Run(directory);
             Assert.Equal(
-                untakenArm is null ? [] : [untakenArm],
+                expectedErrors,
                 run.Diagnostics
                     .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
                     .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
@@ -349,7 +351,7 @@ public class LandingQuickFixTests
             }
             """.ReplaceLineEndings(newline),
             Apply(source, action));
-        AssertBuilds(Apply(source, action),
+        AssertBuilds(Apply(source, action), MissingWireIdBoundary,
             "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 0` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
@@ -372,7 +374,7 @@ public class LandingQuickFixTests
         Assert.Equal(1, source.Split("  let w: WireId = i;", StringSplitOptions.None).Length - 1);
         Assert.Equal(source.Replace("  let w: WireId = i;",
             $"  let w: WireId = match WireId(i) {{{newline}    WireId.OutOfRange => 1{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
-        AssertBuilds(fixedSource,
+        AssertBuilds(fixedSource, MissingWireIdBoundary.Replace("value >= 0", "value > 0", StringComparison.Ordinal),
             "TRULIC3005 12:5 Bare: arm `WireId.OutOfRange => 1` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 
@@ -408,6 +410,7 @@ public class LandingQuickFixTests
         Assert.Equal(source.Replace("  let o: On = b;",
             $"  let o: On = match On(b) {{{newline}    On.IsOff => true{newline}    landed => landed{newline}  }};", StringComparison.Ordinal), fixedSource);
         AssertBuilds(fixedSource,
+            "TRULIC3005 4:9 On: the false side of check `value` (line 4) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
             "TRULIC3005 12:5 Lit: arm `On.IsOff => true` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
     }
 

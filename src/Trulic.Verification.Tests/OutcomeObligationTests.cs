@@ -101,7 +101,11 @@ public sealed class OutcomeObligationTests : IDisposable
               verify "success only" { (1) == 1 }
             { return Helper(n); }
             """);
-        Assert.Equal(new[] { "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification" }, Errors(run));
+        Assert.Equal(new[] { "TRULIC3002", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal(new[] {
+            "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification",
+            "TRULIC3005 4:9 Helper: the false side of check `n > 0` (line 4) is reached by no verify row",
+        }, OutcomeObligationRule.Check(run.Modules, TrulicCoverage.Compute(run)).Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
     }
 
     [Theory]
@@ -157,8 +161,9 @@ public sealed class OutcomeObligationTests : IDisposable
             """);
         Assert.Equal(rejectionRow ? [] : new[] {
             "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Leaf' but has no verification",
+            "TRULIC3005 4:9 Leaf: the false side of check `n > 0` (line 4) is reached by no verify row",
             "TRULIC3002 6:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification",
-        }, Errors(run));
+        }, OutcomeObligationRule.Check(run.Modules, TrulicCoverage.Compute(run)).Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
     }
 
     [Theory]

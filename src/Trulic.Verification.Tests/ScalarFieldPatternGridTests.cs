@@ -142,6 +142,10 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
 
             type Code: String
               check value.Length > 0 rejects EmptyCode("a code is not empty")
+              verify "empty and nonempty" {
+                ("") rejects EmptyCode
+                ("a") == "a"
+              }
 
             type Day: Date
 

@@ -145,7 +145,7 @@ The per-function counts of the verification obligation (#204), judged by the obl
 _Avoid_: coverage report, coverage percentage.
 
 **Outcome obligation**:
-The rule that every outcome of every decision in a function body (an `if`'s sides, a `match` arm, a `when` guard leaf, a `table` row) is taken by a `Verified` verify row, reached by a proven `forall` claim, or run by a sampled one (#302). A row counts in every function its path runs, so a caller's row takes a callee's outcomes. An outcome with none is `TRULIC3005`, which names the row `trulic compile fix` adds; an outcome Z3 proves no input reaches is dead (`TRULIC3022`) and owes nothing. See [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
+The rule that every outcome of every decision in a function body (the decisions listed in language-reference §6.6.1) is taken by a `Verified` verify row, reached by a proven `forall` claim, or run by a sampled one (#302). A row counts in every function its path runs, so a caller's row takes a callee's outcomes. An outcome with none is `TRULIC3005`, which names the row `trulic compile fix` adds; an outcome Z3 proves no input reaches is dead (`TRULIC3022`) and owes nothing. See [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):

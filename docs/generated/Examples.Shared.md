@@ -15,6 +15,12 @@
 
 - `value >= 0.0` rejects `InvalidMoney("Money cannot be negative")`
 
+**Verified construction:**
+
+- **money admits zero and refuses debt** _[verified]_
+  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
+  - `0.0` == 0.0
+
 ### `Quantity`
 
 **Base type:** `Integer`
@@ -51,6 +57,12 @@
 
 - `value.contains("@")` rejects `InvalidEmail("Invalid email format")`
 
+**Verified construction:**
+
+- **an address needs its separator** _[verified]_
+  - `"local"` rejects InvalidEmail — inferred: `InvalidEmail: ValidationError`
+  - `"a@b"` == "a@b"
+
 ### `ZipCode`
 
 **Base type:** `String`
@@ -58,6 +70,12 @@
 **Constraints:**
 
 - `value.Length == 5` rejects `InvalidZipCode("ZipCode must be 5 characters")`
+
+**Verified construction:**
+
+- **a zip code has five characters** _[verified]_
+  - `"1234"` rejects InvalidZipCode — inferred: `InvalidZipCode: ValidationError`
+  - `"12345"` == "12345"
 
 ### `Rate`
 

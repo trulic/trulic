@@ -119,8 +119,7 @@ internal sealed class MutationOracleIndex
     /// span (straight-line positions, check clauses, spans the parser left
     /// open) contribute nothing — the documented over-approximation: such a
     /// site is treated as reached by every row that reaches the declaration,
-    /// same direction as the short-circuit blind spot inside if-conditions
-    /// (docs/coverage.md), which records only the enclosing decision. Code
+    /// so it can select extra execution but cannot skip a judge. Code
     /// that no span holds but that runs only after an outcome (the statements
     /// after an <c>if</c> whose then block leaves the function, a guard leaf
     /// after the operand that lets evaluation go on) needs that outcome too
@@ -128,15 +127,18 @@ internal sealed class MutationOracleIndex
     /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
-        if (variant.SubjectKind != MutationSubjectKind.Function)
-            return Array.Empty<(int, int)>();
-        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites))
+        if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias
+                or MutationSubjectKind.Shape or MutationSubjectKind.Entity)
+            || !variant.Module.Declarations.Any(declaration =>
+                MutationVariantGenerator.SubjectKindOf(declaration) == variant.SubjectKind
+                && $"{variant.Module.Name}.{LogicHasher.DeclName(declaration)}" == variant.TargetFqn)
+            || !_branchTables.TryGetValue(variant.TargetFqn, out var sites))
             return Array.Empty<(int, int)>();
 
         var required = new List<(int, int)>();
         foreach (var site in sites)
         {
-            if (site.Kind == BranchSiteKind.Guard) continue;
+            if (site.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check) continue;
             foreach (var outcome in site.Outcomes)
             {
                 if (outcome.End is not { } end) continue;

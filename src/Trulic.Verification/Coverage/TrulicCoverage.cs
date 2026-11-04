@@ -327,10 +327,8 @@ public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<str
 /// path to which holds one. A match guard is its own decision
 /// (#403): each leaf of its short-circuit spine reports a false/true outcome,
 /// and because a guard runs while its arm is probed, its outcomes are gated by
-/// the chain enclosing the match rather than by the arm. Documented blind spot:
-/// <c>&amp;&amp;</c>/<c>||</c> short-circuits inside an <c>if</c> condition are
-/// not branch-instrumented — only the enclosing decision's outcome is
-/// recorded.</para>
+/// the chain enclosing the match rather than by the arm. If conditions and
+/// checks record the same short-circuit leaf pairs.</para>
 /// </summary>
 public static class TrulicCoverage
 {
@@ -444,7 +442,7 @@ public static class TrulicCoverage
         {
             var module = modules[i];
             var path = modulePaths[i];
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(module))
             {
                 if (fn.Body is null) continue; // extern: no Trulic body to cover
                 var target = $"{module.Name}.{fn.Name}";
@@ -497,7 +495,9 @@ public static class TrulicCoverage
         /// names the decision on that line, the call also reached it.</summary>
         public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
         {
-            if (line > RanThrough) return false;
+            if (line > RanThrough && !(site is { } recorded && Outcomes.Any(k => k.Line == recorded.Line && k.Column == recorded.Column && k.Kind == recorded.Kind))
+                && !chain.Any(s => s.Key.Kind == BranchSiteKind.Check)
+                && !(RanThrough == 0 && Outcomes.Any(k => k.Kind == BranchSiteKind.Check) && chain.Any(s => Outcomes.Contains(s.Key)))) return false;
             foreach (var step in chain)
             {
                 if (!Outcomes.Contains(step.Key)) return false;
@@ -744,6 +744,8 @@ public static class TrulicCoverage
         for (var clause = 0; clause < fn.Checks.Count; clause++)
         {
             var reached = rows.Where(r => r.ChecksReached > clause).ToList();
+            WalkDecision(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, state, chain,
+                walkOutcomes: (_, ch) => Walk(fn.Checks[clause].Condition, state, ch));
             state.Lines.AddLine(fn.Checks[clause].Condition.Location.Line, entry with
             {
                 Rows = reached.Count(r => !r.Unverified),
@@ -861,7 +863,7 @@ public static class TrulicCoverage
                 WalkDecision(ifs.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
-                        Walk(ifs.Condition, state, ch);
+                        WalkCondition(ifs.Condition, state, ch);
                         WalkOutcome(ifs.ThenBlock, site, 1, state, ch);
                         if (ifs.ElseBlock is not null)
                             WalkOutcome(ifs.ElseBlock, site, 0, state, ch);
@@ -880,7 +882,7 @@ public static class TrulicCoverage
                 WalkDecision(ife.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
-                        Walk(ife.Condition, state, ch);
+                        WalkCondition(ife.Condition, state, ch);
                         var thenChain = Extend(ch, site, 1);
                         AddLine(state, ife.ThenBranch.Location.Line, thenChain);
                         Walk(ife.ThenBranch, state, thenChain);
@@ -928,13 +930,20 @@ public static class TrulicCoverage
             default:
                 // Everything else (let/return/reject/emit bodies, call args,
                 // lambdas, ...) may still contain a nested decision — recurse
-                // through the shared child surface. Boolean operators are not
-                // branch-instrumented (documented blind spot), so their
-                // children inherit the current chain.
+                // through the shared child surface. The condition walker
+                // records short-circuit sites before visiting their children.
                 foreach (var child in AstWalk.Children(node))
                     Walk(child, state, chain);
                 break;
         }
+    }
+
+    private static void WalkCondition(AstNode condition, WalkState state, List<Step> chain)
+    {
+        if (condition is BinaryExpr { Operator: "&&" or "||" })
+            WalkDecision(condition.Location, BranchSiteKind.Condition, state, chain,
+                walkOutcomes: (_, ch) => Walk(condition, state, ch));
+        else Walk(condition, state, chain);
     }
 
     /// <summary>
@@ -960,8 +969,7 @@ public static class TrulicCoverage
     /// instrumented this construct) and delegates to the per-outcome walk.
     /// <paramref name="kind"/> is part of the lookup key so two sites sharing
     /// a position resolve to the right one.
-    /// A construct absent from the branch table — a function without verify
-    /// blocks is emitted without instrumentation — degrades to plain line
+    /// A construct absent from the branch table degrades to plain line
     /// coverage with an unextended chain.
     /// </summary>
     private static void WalkDecision(

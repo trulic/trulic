@@ -7,6 +7,10 @@ rationale {
 
 type Money: Decimal
   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+  verify "money admits zero and refuses debt" {
+    (-0.01) rejects InvalidMoney
+    (0.0) == 0.0
+  }
 
 type Quantity: Integer
   check value > 0 rejects InvalidQuantity("Quantity must be positive")
@@ -24,9 +28,17 @@ type Sku: String
 
 type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
+  verify "an address needs its separator" {
+    ("local") rejects InvalidEmail
+    ("a@b") == "a@b"
+  }
 
 type ZipCode: String
   check value.Length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
+  verify "a zip code has five characters" {
+    ("1234") rejects InvalidZipCode
+    ("12345") == "12345"
+  }
 
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")

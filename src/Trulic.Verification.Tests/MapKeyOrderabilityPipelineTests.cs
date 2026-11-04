@@ -73,6 +73,10 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
 
             type Money: Decimal
               check value >= 0.0 rejects InvalidMoney.Negative("Money cannot be negative")
+              verify "money boundaries" {
+                (-0.01) rejects InvalidMoney.Negative
+                (0.0) == 0.0
+              }
 
             pure Distinct(xs: List<Money>): Integer
               verify "repeated amounts collapse" {
@@ -86,7 +90,7 @@ public class MapKeyOrderabilityPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(2, run.Results.Count);
+        Assert.Equal(4, run.Results.Count);
         Assert.All(run.Results, result =>
             Assert.Equal(VerificationState.Verified, result.State));
         Assert.Contains(run.Results, result => result.TargetFunction == "Test.AliasKey.Distinct");

@@ -16,6 +16,303 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public class TrulicCoverageTests : IDisposable
 {
+    [Theory]
+    [InlineData("&&", false)]
+    [InlineData("||", false)]
+    [InlineData("&&", true)]
+    [InlineData("||", true)]
+    public void IfCondition_RecordsEveryEvaluatedLeaf(string op, bool expression)
+    {
+        var body = expression
+            ? $"return if (a {op} b) {{ 1 }} else {{ 0 }};"
+            : $"if (a {op} b) {{ return 1; }} else {{ return 0; }}";
+        var run = RunSource("Leaves.trulic", $$"""
+            module Test.Leaves
+            pure Pick(a: Boolean, b: Boolean): Integer
+              verify "truth table" {
+                (false, false) == 0
+                (false, true) == {{(op == "||" ? 1 : 0)}}
+                (true, false) == {{(op == "||" ? 1 : 0)}}
+                (true, true) == 1
+              }
+            { {{body}} }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(4, run.Results.Count(r => r.State == VerificationState.Verified));
+        var sites = run.BranchTables["Test.Leaves.Pick"];
+        Assert.Equal(new[] { "If", "Condition" }, sites.Select(s => s.Kind.ToString()));
+        Assert.Equal(new[] { 2, 4 }, sites.Select(s => s.Outcomes.Count));
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(6, fn.Lines.Sum(l => l.TotalOutcomes));
+        Assert.Equal(6, fn.Lines.Sum(l => l.ExampleOutcomes));
+        var paths = run.Results.Select(r => string.Join(",", r.BranchPath!.Where(step => step.BranchId == sites[1].BranchId).Select(step => step.OutcomeId)));
+        Assert.Equal(op == "&&" ? new[] { "0", "0", "1,2", "1,3" } : new[] { "0,2", "0,3", "1", "1" }, paths);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IfCondition_ProofCreditsLeafSides_OnColdAndWarmBuild(bool expression)
+    {
+        var body = expression ? "return if (n > 0 && n < 10) { 1 } else { 0 };"
+            : "if (n > 0 && n < 10) { return 1; } return 0;";
+        var path = Path.Combine(_dir, "ProofLeaves.trulic");
+        File.WriteAllText(path, $$"""
+            module Test.ProofLeaves
+            pure Pick(n: Integer): Integer
+              verify "inside" { (5) == 1 }
+              verify "never negative" forall (n) { (n) >= 0 }
+            { {{body}} }
+            """);
+        var cache = Path.Combine(_dir, "cache");
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var run = VerifyRunner.RunFiles([path], cacheRoot: cache);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+            var fn = Assert.Single(TrulicCoverage.Compute(run));
+            Assert.Equal(6, fn.Outcomes.Count());
+            Assert.Equal(3, fn.Outcomes.Count(o => o.Evidence == CoverageEvidence.ByExample));
+            Assert.Equal(3, fn.Outcomes.Count(o => o.Evidence == CoverageEvidence.ByProofOnly));
+            Assert.All(fn.Outcomes, o => Assert.True(o.MeetsObligation));
+        }
+    }
+
+    [Fact]
+    public void IfCondition_SamplesCreditLeafSides_OnColdAndWarmBuild()
+    {
+        var path = Path.Combine(_dir, "SampleLeaves.trulic");
+        File.WriteAllText(path, SampledHalfSource.Replace("if (x > 100.0)", "if (x > 100.0 && x < 10000.0)", StringComparison.Ordinal));
+        var cache = Path.Combine(_dir, "cache");
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var run = VerifyRunner.RunFiles([path], cacheRoot: cache);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+            var fn = Assert.Single(TrulicCoverage.Compute(run));
+            Assert.Equal(6, fn.Outcomes.Count());
+            Assert.Equal(2, fn.Outcomes.Count(o => o.Evidence == CoverageEvidence.ByExample));
+            Assert.Equal(4, fn.Outcomes.Count(o => o.Evidence == CoverageEvidence.SampledOnly));
+            Assert.All(fn.Outcomes, o => Assert.True(o.MeetsObligation));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CheckOwnerCases))]
+    public void CheckOwners_RecordEveryLeaf_ThroughSubjectRows(string kind, string op, bool full)
+    {
+        var declaration = kind switch
+        {
+            "alias" => "type Item: Integer check value > 0 && value < 10 rejects Fault.Bad",
+            "shape" => "shape Item {\n N: Integer\n check N > 0 && N < 10 rejects Fault.Bad\n}",
+            "entity" => "entity Item {\n Id: Integer\n check Id > 0 && Id < 10 rejects Fault.Bad\n}",
+            _ => "",
+        };
+        var check = kind == "function" ? "check n > 0 && n < 10 rejects Fault.Bad" : "";
+        var body = kind switch
+        {
+            "alias" => "let item = Item(n); return n;",
+            "shape" => "let item = Item { N: n }; return n;",
+            "entity" => "let item = Item { Id: n }; return n;",
+            _ => "return n;",
+        };
+        if (op == "||")
+        {
+            declaration = declaration.Replace(" > 0 && ", " == 1 || ", StringComparison.Ordinal).Replace(" < 10", " == 2", StringComparison.Ordinal);
+            check = check.Replace(" > 0 && ", " == 1 || ", StringComparison.Ordinal).Replace(" < 10", " == 2", StringComparison.Ordinal);
+        }
+        var last = full ? (op == "&&" ? "(10) rejects Fault.Bad" : "(2) == 2") : "";
+        var run = RunSource("CheckLeaves.trulic", $$"""
+            module Test.CheckLeaves
+            error Fault { Bad }
+            {{declaration}}
+            pure Caller(n: Integer): Integer
+              rejects Fault
+              {{check}}
+              verify "all leaves" {
+                (1) == 1
+                (0) rejects Fault.Bad
+                {{last}}
+              }
+            { {{body}} }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        Assert.Equal(full ? 3 : 2, run.Results.Count(r => r.State == VerificationState.Verified && RowOutcomes.Ran(r)));
+        var target = "Test.CheckLeaves." + (kind == "function" ? "Caller" : "Item");
+        var site = Assert.Single(run.BranchTables[target]);
+        Assert.Equal("Check", site.Kind.ToString());
+        Assert.Equal(new[] { 0, 1, 2, 3 }, site.Outcomes.Select(o => o.OutcomeId));
+        var covered = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == target);
+        Assert.Equal(4, covered.Outcomes.Count());
+        var missing = op == "&&" ? 2 : 3;
+        Assert.Equal(Enumerable.Range(0, 4).Select(i => !full && i == missing ? CoverageEvidence.None : CoverageEvidence.ByExample),
+            covered.Outcomes.OrderBy(o => o.Key.OutcomeId).Select(o => o.ObligationEvidence));
+        Assert.Equal(full ? Array.Empty<(string, int)>() : new[] { ("TRULIC3005", missing) },
+            OutcomeObligationRule.Check(run.Modules, TrulicCoverage.Compute(run)).Select(f => (f.Diagnostic.Code, f.Key!.Value.OutcomeId)));
+    }
+
+    public static System.Collections.Generic.IEnumerable<object[]> CheckOwnerCases =>
+        from kind in new[] { "function", "alias", "shape", "entity" }
+        from op in new[] { "&&", "||" }
+        from full in new[] { false, true }
+        select new object[] { kind, op, full };
+
+    [Fact]
+    public void CheckOwners_ShareOneProjectBranchIdSession()
+    {
+        var run = RunSource("AllCheckOwners.trulic", """
+            module Test.AllCheckOwners
+            error Fault { Bad }
+            type Alias: Integer check value > 0 rejects Fault.Bad
+            shape Shape {
+              N: Integer
+              check N > 0 rejects Fault.Bad
+            }
+            entity Entity {
+              Id: Integer
+              check Id > 0 rejects Fault.Bad
+            }
+            pure Pick(n: Integer): Integer rejects Fault
+              check n > 0 rejects Fault.Bad
+              verify "boundaries" {
+                (0) rejects Fault.Bad
+                (1) == 1
+              }
+            {
+              let alias = Alias(n);
+              let shapeValue = Shape { N: n };
+              let entityValue = Entity { Id: n };
+              return if (n > 1 && n < 3) { 2 } else { 1 };
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var sites = run.BranchTables.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "Test.AllCheckOwners.Alias", "Test.AllCheckOwners.Entity", "Test.AllCheckOwners.Pick", "Test.AllCheckOwners.Shape" }, sites.Select(pair => pair.Key));
+        Assert.Equal(new[] { "Check", "Check", "Check,If,Condition", "Check" }, sites.Select(pair => string.Join(",", pair.Value.Select(site => site.Kind))));
+        var ids = sites.SelectMany(pair => pair.Value).Select(site => site.BranchId).ToArray();
+        Assert.Equal(6, ids.Length);
+        Assert.Equal(6, ids.Distinct().Count());
+        Assert.Equal(14, sites.SelectMany(pair => pair.Value).Sum(site => site.Outcomes.Count));
+        var coverage = TrulicCoverage.Compute(run).OrderBy(owner => owner.Target, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { 1, 1, 4, 1 }, coverage.Select(owner => owner.Outcomes.Count(outcome => outcome.ObligationEvidence == CoverageEvidence.ByExample)));
+        Assert.Equal(new[] { 2, 2, 8, 2 }, coverage.Select(owner => owner.Outcomes.Count()));
+    }
+
+    [Theory]
+    [InlineData("shape", "N")]
+    [InlineData("entity", "Id")]
+    public void RecordChecks_UseTheIndependentValidateDomain(string kind, string field)
+    {
+        var run = RunSource("IndependentChecks.trulic", $$"""
+            module Test.IndependentChecks
+            error Fault { Bad }
+            {{kind}} Item {
+              {{field}}: Integer
+              check {{field}} > 0 rejects Fault.Bad
+              check {{field}} >= 0 rejects Fault.Bad
+            }
+            pure Caller(n: Integer): Integer rejects Fault
+              verify "construction" {
+                (0) rejects Fault.Bad
+                (1) == 1
+              }
+            {
+              let item = Item { {{field}}: n };
+              return n;
+            }
+            """);
+        Assert.Equal(new[] { "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Empty(DeadOutcomeRule.Run(run.Modules).Findings);
+        var owner = Assert.Single(TrulicCoverage.Compute(run), fn => fn.Target == "Test.IndependentChecks.Item");
+        Assert.Equal(new[] { CoverageEvidence.ByExample, CoverageEvidence.ByExample, CoverageEvidence.None, CoverageEvidence.ByExample }, owner.Outcomes.Select(outcome => outcome.ObligationEvidence));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckLeaves_AreJudged_WhenNoInputReachesTheBody(bool alias)
+    {
+        var source = alias ? """
+            module Test.ImpossibleCheck
+            type Item: Integer
+              check value > 0 && value < 0 rejects Bad("impossible")
+              verify "rejections" {
+                (0) rejects Bad
+                (1) rejects Bad
+              }
+            """ : """
+            module Test.ImpossibleCheck
+            error Fault { Bad }
+            private pure Item(value: Integer): Integer rejects Fault
+              check value > 0 && value < 0 rejects Fault.Bad
+              verify "rejections" {
+                (0) rejects Fault.Bad
+                (1) rejects Fault.Bad
+              }
+            { return value; }
+            """;
+        var run = RunSource("ImpossibleCheck.trulic", source);
+        Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(new[] { CoverageEvidence.ByExample, CoverageEvidence.ByExample, CoverageEvidence.ByExample, CoverageEvidence.Dead }, owner.Outcomes.Select(outcome => outcome.Evidence));
+    }
+
+    [Fact]
+    public void AliasOwnRows_RecordEveryClause_InOneSubject()
+    {
+        var run = RunSource("AliasOwnLeaves.trulic", """
+            module Test.AliasOwnLeaves
+            type Item: Integer
+              check value > 0 rejects Bad("positive")
+              check value < 10 rejects Bad("small")
+              verify "both clauses" {
+                (0) rejects Bad
+                (1) == 1
+                (10) rejects Bad
+              }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var covered = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(4, covered.Outcomes.Count());
+        Assert.All(covered.Outcomes, o => Assert.Equal(CoverageEvidence.ByExample, o.ObligationEvidence));
+        Assert.Equal(2, run.BranchTables["Test.AliasOwnLeaves.Item"].Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CheckLeaf_DeadSideUsesEarlierChecksOnly_AndCanBeRemoved(bool alias)
+    {
+        var source = alias ? """
+            module Test.DeadCheckLeaf
+            type Item: Integer
+              check value > 0 && value >= 0 rejects Bad("positive")
+              verify "boundaries" {
+                (0) rejects Bad
+                (1) == 1
+              }
+            """ : """
+            module Test.DeadCheckLeaf
+            error Fault { Bad }
+            pure Item(value: Integer): Integer rejects Fault
+              check value > 0 && value >= 0 rejects Fault.Bad
+              verify "boundaries" {
+                (0) rejects Fault.Bad
+                (1) == 1
+              }
+            { return value; }
+            """;
+        var run = RunSource("DeadCheck.trulic", source);
+        Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code));
+        var covered = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(new[] { CoverageEvidence.ByExample, CoverageEvidence.ByExample, CoverageEvidence.Dead, CoverageEvidence.ByExample },
+            covered.Outcomes.OrderBy(o => o.Key.OutcomeId).Select(o => o.Evidence));
+        var finding = Assert.Single(DeadOutcomeRule.Run(run.Modules).Findings);
+        var removal = Assert.IsType<DeadOutcomeRemoval.Removal>(DeadOutcomeRemoval.Plan(source, finding));
+        var rewritten = DeadOutcomeRemoval.Apply(source, removal);
+        var fixedRun = RunSource("DeadCheck.trulic", rewritten);
+        Assert.DoesNotContain(fixedRun.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(2, Assert.Single(TrulicCoverage.Compute(fixedRun)).Outcomes.Count());
+    }
+
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-coverage-").FullName;
     private static readonly System.Text.Json.JsonSerializerOptions Indented = new() { WriteIndented = true };
 
@@ -1219,7 +1516,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (9, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (9, 2, 0, 2, 2, CoverageEvidence.ByExample, "9:9:Check:0=ByExample 9:9:Check:1=ByExample"),
                 (17, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
@@ -1596,8 +1893,8 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (10, 3, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (11, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (10, 3, 0, 2, 2, CoverageEvidence.ByExample, "10:9:Check:0=ByExample 10:9:Check:1=ByExample"),
+                (11, 2, 0, 2, 2, CoverageEvidence.ByExample, "11:9:Check:0=ByExample 11:9:Check:1=ByExample"),
                 (18, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(fn));
@@ -1649,6 +1946,13 @@ public class TrulicCoverageTests : IDisposable
             {
               return rate.Value;
             }
+
+            pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
+              verify "lower bound" {
+                (-1) rejects RateError.OutOfRange
+                (0) == 0
+              }
+            { let rate: Rate = n; return n; }
             """);
         Assert.Equal(
             ["TRULIC2173 29"],
@@ -1656,14 +1960,15 @@ public class TrulicCoverageTests : IDisposable
                 .Select(d => $"{d.Code} {d.Location.Line}"));
         var boundary = Row(run, "Test.CoverageAliasBoundary.Share", 29);
         Assert.Equal(VerificationState.Unverified, boundary.State);
-        Assert.Equal(["Test.CoverageAliasBoundary.Plus(100) checks=0 body=True line=20 Returned 101"], Calls(boundary));
+        Assert.Equal(["Test.CoverageAliasBoundary.Plus(100) checks=0 body=True line=20 Returned 101",
+            "Test.CoverageAliasBoundary.Rate() checks=0 body=True line=9 Returned False"], Calls(boundary));
 
         var share = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageAliasBoundary.Share");
 
         Assert.Equal(
             new object[]
             {
-                (25, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (25, 2, 0, 2, 2, CoverageEvidence.ByExample, "25:9:Check:0=ByExample 25:9:Check:1=ByExample"),
                 (32, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(share));
@@ -1714,7 +2019,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (21, 2, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (21, 2, 0, 2, 2, CoverageEvidence.ByExample, "21:9:Check:0=ByExample 21:9:Check:1=ByExample"),
                 (27, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(guarded));
@@ -1750,6 +2055,13 @@ public class TrulicCoverageTests : IDisposable
               let rate: Rate = percent;
               return rate.Value;
             }
+
+            pure RateBoundary(n: Integer): Integer rejects RateError.OutOfRange
+              verify "lower bound" {
+                (-1) rejects RateError.OutOfRange
+                (0) == 0
+              }
+            { let rate: Rate = n; return n; }
             """);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
 
@@ -1763,7 +2075,8 @@ public class TrulicCoverageTests : IDisposable
                 (23, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(percent));
-        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=22 Rejected OutOfRange { }"], Calls(Row(run, percent.Target, 18)));
+        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=22 Rejected OutOfRange { }",
+            "Test.CoverageLanding.Rate() checks=0 body=True line=8 Returned False"], Calls(Row(run, percent.Target, 18)));
     }
 
     // Line numbers are load-bearing. `Cap` rejects through its check, which
@@ -1805,7 +2118,7 @@ public class TrulicCoverageTests : IDisposable
         // `let` hands the rejection on; it never reaches line 26.
         var run = RunSource("ThroughCallee.trulic", ThroughCalleeSource);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
-        Assert.Null(Row(run, "Test.CoverageThroughCallee.Twice", 22).BranchPath);
+        Assert.Equal(new[] { new BranchStep(0, 0) }, Row(run, "Test.CoverageThroughCallee.Twice", 22).BranchPath);
 
         var twice = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageThroughCallee.Twice");
 

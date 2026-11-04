@@ -70,7 +70,7 @@ public static class OutcomeObligationRule
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var functions = module.Declarations.OfType<FunctionDecl>()
+            var functions = CheckOwners.Functions(module)
                 .GroupBy(f => f.Name, StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
@@ -217,6 +217,11 @@ public static class OutcomeObligationRule
         public static Decisions Of(FunctionDecl fn)
         {
             var decisions = new Decisions();
+            foreach (var check in fn.Checks)
+            {
+                decisions._at.TryAdd((check.Condition.Location, BranchSiteKind.Check), check.Condition);
+                decisions.Visit(check.Condition);
+            }
             if (fn.Body is not null) decisions.Visit(fn.Body);
             return decisions;
         }
@@ -227,6 +232,9 @@ public static class OutcomeObligationRule
             {
                 case IfStatement or IfExpr:
                     _at.TryAdd((node.Location, BranchSiteKind.If), node);
+                    var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
+                    if (condition is BinaryExpr { Operator: "&&" or "||" })
+                        _at.TryAdd((condition.Location, BranchSiteKind.Condition), condition);
                     break;
                 case MatchExpr match:
                     _at.TryAdd((match.Location, BranchSiteKind.Match), match);
@@ -267,12 +275,12 @@ public static class OutcomeObligationRule
                 case TableExpr table when key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
                     var row = table.Rows[key.OutcomeId];
                     return ($"table row `{Formatter.FormatTableRow(row)}`", row.Location);
-                case AstNode guard when key.Kind == BranchSiteKind.Guard:
+                case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
                     var leaves = ExpressionEmitter.GuardLeaves(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
                     var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                    return ($"the {side} side of guard `{Formatter.FormatExpression(leaf)}`", leaf.Location);
+                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{Formatter.FormatExpression(leaf)}`", leaf.Location);
                 default:
                     return null;
             }

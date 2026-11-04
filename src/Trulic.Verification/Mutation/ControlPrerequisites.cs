@@ -37,10 +37,11 @@ internal static class ControlPrerequisites
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(module))
             {
                 if (fn.Body is null) continue;
                 var found = new List<Prerequisite>();
+                foreach (var check in fn.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
                 Visit(fn.Body, found);
                 if (found.Count > 0) all[$"{module.Name}.{fn.Name}"] = found;
             }
@@ -50,6 +51,8 @@ internal static class ControlPrerequisites
     private static void Visit(AstNode node, List<Prerequisite> found)
     {
         if (node is Block block) FallThrough(block, found);
+        var condition = node switch { IfStatement s => s.Condition, IfExpr e => e.Condition, _ => null };
+        if (condition is BinaryExpr { Operator: "&&" or "||" }) Guard(condition, found, BranchSiteKind.Condition);
         if (node is MatchExpr match)
             foreach (var arm in match.Arms)
                 if (arm.Guard is { } guard) Guard(guard, found);
@@ -71,30 +74,30 @@ internal static class ControlPrerequisites
         }
     }
 
-    private static void Guard(AstNode guard, List<Prerequisite> found)
+    private static void Guard(AstNode guard, List<Prerequisite> found, BranchSiteKind kind = BranchSiteKind.Guard)
     {
         var leaves = ExpressionEmitter.GuardLeaves(guard);
         var index = new Dictionary<AstNode, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < leaves.Count; i++) index[leaves[i]] = i;
-        Spine(guard, [], guard.Location, index, found);
+        Spine(guard, [], guard.Location, index, found, kind);
     }
 
     /// <summary>Walks the spine under <paramref name="node"/>, every leaf of
     /// which needs <paramref name="needed"/>.</summary>
     private static void Spine(
-        AstNode node, List<int> needed, SourceLocation site, Dictionary<AstNode, int> index, List<Prerequisite> found)
+        AstNode node, List<int> needed, SourceLocation site, Dictionary<AstNode, int> index, List<Prerequisite> found, BranchSiteKind kind)
     {
         if (node is BinaryExpr { Operator: "&&" or "||" } bin)
         {
-            Spine(bin.Left, needed, site, index, found);
+            Spine(bin.Left, needed, site, index, found, kind);
             // Leaf i reports 2i when false and 2i + 1 when true.
             var goOn = bin.Operator == "&&";
             var left = Evaluates(bin.Left, goOn, index);
-            Spine(bin.Right, left is null ? needed : [.. needed, .. left], site, index, found);
+            Spine(bin.Right, left is null ? needed : [.. needed, .. left], site, index, found, kind);
             return;
         }
         if (needed.Count > 0 && node.End is { } end)
-            found.Add(new Prerequisite(BranchSiteKind.Guard, site, node.Location, end, needed));
+            found.Add(new Prerequisite(kind, site, node.Location, end, needed));
     }
 
     /// <summary>The leaf outcomes that make <paramref name="node"/> evaluate

@@ -136,7 +136,7 @@ internal static class MutationRatchet
         var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var declarations = new Dictionary<string, FunctionDecl>(StringComparer.Ordinal);
         foreach (var module in modules)
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(module))
                 declarations.TryAdd($"{module.Name}.{fn.Name}", fn);
         foreach (var (target, hash) in logic)
         {

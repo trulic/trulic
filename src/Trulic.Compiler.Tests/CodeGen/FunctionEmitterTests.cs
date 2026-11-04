@@ -677,7 +677,9 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("if (!((x >= 0)))", code);
+        var tree = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText("class Host {" + code + "}");
+        var condition = Assert.Single(tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.IfStatementSyntax>()).Condition;
+        Assert.Equal("!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, (x >= 0)))", condition.ToString());
     }
 
     [Fact]

@@ -2092,7 +2092,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     // `if (c) { return a; } return b;`.
                     // Condition first (outside the branch guards), so its own
                     // arithmetic is not guarded by itself.
-                    var cond = Encode(ifs.Condition, localEnv);
+                    var cond = _exprEncoder.EncodeCondition(ifs.Condition, localEnv.Table);
                     if (cond is not BoolExpr bcond)
                     {
                         throw new EncoderUnknownException("if condition is not Boolean");

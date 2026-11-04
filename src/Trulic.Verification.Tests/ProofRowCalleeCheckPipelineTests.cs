@@ -1180,6 +1180,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             type Big: {{baseType}}
               check {{check}} rejects BigError.OutOfRange
+              verify "check evaluates" { ({{row}}) == {{row}} }
 
             pure Id(n: Big): {{baseType}}
               verify "concrete" { ({{row}}) == {{row}} }
@@ -1196,7 +1197,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(new[] { "TRULIC3022" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
 
         var proof = Entry(run, "forall_Id_bounded");
         Assert.Equal(VerificationState.Verified, proof.State);
@@ -1247,6 +1248,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             type Big: Integer
               check value + value >= value rejects BigError.OutOfRange
+              verify "check domain" {
+                (-1) rejects BigError.OutOfRange
+                (0) == 0
+              }
 
             pure Square(n: Big): Integer
               verify "concrete" { (2) == 4 }

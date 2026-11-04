@@ -103,9 +103,15 @@ public sealed class RowSuggestionTests : IDisposable
             [
                 "TRULIC3005 8:27 Pick: then branch of `if (flag && s == \"x\")` (line 8) is reached by no verify row. "
                 + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 8:9 Pick: the true side of condition `flag` (line 8) is reached by no verify row. "
+                + "The inputs (s = \"A\", flag = true) reach it: `trulic compile fix` adds the row `(\"A\", true) == ___`, and the expected value is yours to state",
+                "TRULIC3005 8:17 Pick: the false side of condition `s == \"x\"` (line 8) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 8:17 Pick: the true side of condition `s == \"x\"` (line 8) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(run));
-        Assert.Empty(run.SuggestedRows);
+        Assert.Single(run.SuggestedRows);
     }
 
     /// <summary>

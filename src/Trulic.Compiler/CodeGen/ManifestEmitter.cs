@@ -775,7 +775,14 @@ public static class ManifestEmitter
         var aliasType = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
         // The throwing conversion: Create returns the rejection as a value
         // (#751), and the row compares the identity the exception carries.
-        var call = $"(({aliasType})({input}))";
+        var baseType = CommonEmitter.ResolveType(alias.BaseType);
+        void BeginInput(string indent)
+        {
+            sb.AppendLine($"{indent}{baseType} __input = {input};");
+            sb.AppendLine($"{indent}{EmittedTypeNames.VerificationContext}.BeginSubject(null);");
+            sb.AppendLine($"{indent}{EmittedTypeNames.VerificationContext}.ReplayBegins();");
+        }
+        var call = $"{EmittedTypeNames.VerificationContext}.EndSubject<{aliasType}>(true, (({aliasType})(__input)))";
         if (assertion.Expected.RejectsValue is { } rejection)
         {
             var kind = CommonEmitter.ResolveVariantName(rejection);
@@ -783,6 +790,7 @@ public static class ManifestEmitter
                 rejection, AliasRejectionKinds.ChainOf(alias, _aliases!.Module, _aliases), Names()) ?? kind;
             sb.AppendLine("                    try");
             sb.AppendLine("                    {");
+            BeginInput("                        ");
             sb.AppendLine($"                        _ = {call};");
             sb.AppendLine($"                        ctx.Fail(\"<value>\", \"rejects {Escape(kind)}\");");
             sb.AppendLine("                    }");
@@ -794,8 +802,8 @@ public static class ManifestEmitter
             return;
         }
 
+        BeginInput("                    ");
         var expected = assertion.Expected.EqualityValue!;
-        var baseType = CommonEmitter.ResolveType(alias.BaseType);
         sb.AppendLine($"                    {baseType} __actual = {call}.Value;");
         sb.AppendLine($"                    {baseType} __expected = {ExpressionEmitter.EmitCoerced(expected, alias.BaseType)};");
         var castType = LiteralCastType(expected, alias.BaseType);

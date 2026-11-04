@@ -7366,8 +7366,12 @@ outcome of every decision in a function's body must be taken by evidence
 that meets it: a `Verified` verify row whose path takes it, a proven
 `verify … forall` claim whose domain reaches it, or a sampled claim that ran
 it (§6.6.3, `TRULIC3005`). The decisions are the sides of an `if` (statement
-or expression), the arms of a `match`, the leaves of a `when` guard and the
-rows of a `table`. One verify row can take many outcomes, so the number of
+or expression), each evaluated leaf of its `&&`/`||` condition, the arms of a
+`match`, the leaves of a `when` guard and the rows of a `table`.
+Function, alias, shape and entity checks use the same leaf rule
+(`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
+A short-circuited leaf records no outcome on that run
+(`TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf`). One verify row can take many outcomes, so the number of
 rows a function needs follows from its paths, not from a count: eight `if`s
 whose sides two rows take between them meet it
 (`OutcomeObligationTests.EightIfsAndTwoRowsTakingEverySide_MeetTheObligation`),

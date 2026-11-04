@@ -186,7 +186,7 @@ public static class EventsFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-            if (!(isDraft))
+            if (!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, isDraft)))
             {
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.AlreadyConfirmed));
             }

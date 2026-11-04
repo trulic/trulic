@@ -27,6 +27,55 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Fact]
+    public async Task ACallerEdit_RefreshesCheckOwnerEvidence()
+    {
+        const string libSource = """
+            module Gate.CheckLib
+            error Fault { Bad }
+            type Item: Integer
+              check value > 0 && value < 10 rejects Fault.Bad
+            pure Other(flag: Boolean): Integer
+              verify "other" { (false) == 0 }
+            {
+              if (flag) { return 1; }
+              return 0;
+            }
+            """;
+        const string appSource = """
+            module Gate.CheckApp
+            import Gate.CheckLib { Item, Fault }
+            pure Caller(n: Integer): Integer rejects Fault
+              verify "all leaves" {
+                (0) rejects Fault.Bad
+                (1) == 1
+                (10) rejects Fault.Bad
+              }
+            { let item = Item(n); return n; }
+            """;
+        const string sentinel = "TRULIC3005: Other: then branch of `if (flag)` (line 8) is reached by no verify row. "
+            + "The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        var lib = Parse(libSource);
+        var app = Parse(appSource);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        string[] Errors() => [.. coordinator.ExtraDiagnosticsForFile("lib.trulic")
+            .Where(d => d.Code == "TRULIC3005").Select(d => $"{d.Code}: {d.Message}")];
+        await WaitUntilAsync(() => Errors().Length == 1);
+        Assert.Equal(new[] { sentinel }, Errors());
+        var edited = Parse(appSource.Replace("(10) rejects Fault.Bad", "", System.StringComparison.Ordinal));
+        await coordinator.OnDocumentChangedAsync("app.trulic", edited);
+        await WaitUntilAsync(() => Errors().Length == 2);
+        Assert.Equal(new[] {
+            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+            sentinel,
+        }, Errors());
+    }
+
     private sealed class RecordingPublisher : ILiveDecorationPublisher
     {
         public ConcurrentQueue<LiveDecorationsParams> Notifications { get; } = new();

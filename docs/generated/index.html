@@ -110,7 +110,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 </ul>
 <h2><code>Standard</code></h2>
 <ul>
-<li><a href="#m-Standard.Digests"><code>Digests</code></a> <em>[no claims]</em> — A digest and an authentication tag are byte strings of a FIXED length, and the length is what a caller checks by hand today.</li>
+<li><a href="#m-Standard.Digests"><code>Digests</code></a> <em>[verified]</em> — A digest and an authentication tag are byte strings of a FIXED length, and the length is what a caller checks by hand today.</li>
 <li><a href="#m-Standard.Encoding"><code>Encoding</code></a> <em>[verified]</em> — Safe, explicit conversion between Bytes and String formats prevents encoding confusion bugs and "String as Bytes" anti-patterns.</li>
 <li><a href="#m-Standard.Security"><code>Security</code></a> <em>[verified]</em> — Security operations require deterministic, pure implementations for data integrity, password handling, and legacy system interoperability.</li>
 </ul>
@@ -1568,6 +1568,7 @@ the oracle has done its job.</p>
 <ul>
 <li><strong>a rate is a share of the whole</strong> <em>[verified]</em>
 <ul>
+<li><code>-0.01</code> rejects OrderError.InvalidRate</li>
 <li><code>1.01</code> rejects OrderError.InvalidRate</li>
 <li><code>1.00</code> == 1.00</li>
 </ul>
@@ -1902,6 +1903,15 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("Money cannot be negative")</code></li>
 </ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>money admits zero and refuses debt</strong> <em>[verified]</em>
+<ul>
+<li><code>-0.01</code> rejects InvalidMoney — inferred: <code>InvalidMoney: ValidationError</code></li>
+<li><code>0.0</code> == 0.0</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Examples.Shared.Quantity" data-name="quantity">
 <h3><code>Quantity</code></h3>
@@ -1944,6 +1954,15 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><code>value.contains("@")</code> rejects <code>InvalidEmail("Invalid email format")</code></li>
 </ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>an address needs its separator</strong> <em>[verified]</em>
+<ul>
+<li><code>"local"</code> rejects InvalidEmail — inferred: <code>InvalidEmail: ValidationError</code></li>
+<li><code>"a@b"</code> == "a@b"</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Examples.Shared.ZipCode" data-name="zipcode">
 <h3><code>ZipCode</code></h3>
@@ -1951,6 +1970,15 @@ and avoid repeating core primitives in every file.</p>
 <p><strong>Constraints:</strong></p>
 <ul>
 <li><code>value.Length == 5</code> rejects <code>InvalidZipCode("ZipCode must be 5 characters")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>a zip code has five characters</strong> <em>[verified]</em>
+<ul>
+<li><code>"1234"</code> rejects InvalidZipCode — inferred: <code>InvalidZipCode: ValidationError</code></li>
+<li><code>"12345"</code> == "12345"</li>
+</ul>
+</li>
 </ul>
 </div>
 <div class="decl" id="d-Examples.Shared.Rate" data-name="rate">
@@ -5631,6 +5659,15 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><code>value.Length == 32</code> rejects <code>InvalidSha256Digest("A SHA-256 digest is 32 bytes")</code></li>
 </ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidSha256Digest — inferred: <code>InvalidSha256Digest: ValidationError</code></li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Sha512Digest" data-name="sha512digest">
 <h3><code>Sha512Digest</code></h3>
@@ -5639,6 +5676,15 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Constraints:</strong></p>
 <ul>
 <li><code>value.Length == 64</code> rejects <code>InvalidSha512Digest("A SHA-512 digest is 64 bytes")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidSha512Digest — inferred: <code>InvalidSha512Digest: ValidationError</code></li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</li>
+</ul>
+</li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.HmacSha256Tag" data-name="hmacsha256tag">
@@ -5649,6 +5695,15 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <ul>
 <li><code>value.Length == 32</code> rejects <code>InvalidHmacSha256Tag("An HMAC-SHA256 tag is 32 bytes")</code></li>
 </ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidHmacSha256Tag — inferred: <code>InvalidHmacSha256Tag: ValidationError</code></li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Standard.Digests.HmacSha512Tag" data-name="hmacsha512tag">
 <h3><code>HmacSha512Tag</code></h3>
@@ -5657,6 +5712,15 @@ and unions (ADR-0001); Standard.Security imports these.</p>
 <p><strong>Constraints:</strong></p>
 <ul>
 <li><code>value.Length == 64</code> rejects <code>InvalidHmacSha512Tag("An HMAC-SHA512 tag is 64 bytes")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidHmacSha512Tag — inferred: <code>InvalidHmacSha512Tag: ValidationError</code></li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")</li>
+</ul>
+</li>
 </ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Md5Digest" data-name="md5digest">
@@ -5668,6 +5732,15 @@ interoperability, exactly as Standard.Security.Md5 does.</p>
 <ul>
 <li><code>value.Length == 16</code> rejects <code>InvalidMd5Digest("An MD5 digest is 16 bytes")</code></li>
 </ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidMd5Digest — inferred: <code>InvalidMd5Digest: ValidationError</code></li>
+<li><code>Bytes.FromHex("00000000000000000000000000000000")</code> == Bytes.FromHex("00000000000000000000000000000000")</li>
+</ul>
+</li>
+</ul>
 </div>
 <div class="decl" id="d-Standard.Digests.Sha1Digest" data-name="sha1digest">
 <h3><code>Sha1Digest</code></h3>
@@ -5677,6 +5750,15 @@ interoperability, exactly as Standard.Security.Sha1 does.</p>
 <p><strong>Constraints:</strong></p>
 <ul>
 <li><code>value.Length == 20</code> rejects <code>InvalidSha1Digest("A SHA-1 digest is 20 bytes")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>the digest has its declared length</strong> <em>[verified]</em>
+<ul>
+<li><code>Bytes.Empty</code> rejects InvalidSha1Digest — inferred: <code>InvalidSha1Digest: ValidationError</code></li>
+<li><code>Bytes.FromHex("0000000000000000000000000000000000000000")</code> == Bytes.FromHex("0000000000000000000000000000000000000000")</li>
+</ul>
+</li>
 </ul>
 </div>
 <h2>Trust</h2>

@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-11-02
+amended: 2026-11-04
 ---
 
 # Unified verification runtime
@@ -12,8 +12,8 @@ amended: 2026-11-02
 > kinds; `PrivateRejectionEvidenceTests` checks the recording boundary.
 
 > **Amendment 2026-11-02 (#302, #1273).** The runtime judges the outcome
-> obligation after the rows ran: every outcome of every decision in a body (an
-> `if`'s sides, a `match` arm, a `when` guard's sides, a `table` row) is taken
+> obligation after the rows ran: every outcome of every decision in a body (each
+> decision listed in language-reference §6.6.1) is taken
 > by a `Verified` row whose recorded path takes it, a proven claim whose
 > domain reaches it, or a sample that ran it, and `TRULIC3005` names each one
 > that is not, at its line

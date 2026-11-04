@@ -104,14 +104,14 @@ public class ExamplesCorpusTests
         // chain claims, and Order's Confirm row one. 166 -> 168: DeletionStatus
         // carries two claims about a transition (#744, §6.9.6). 168 -> 175
         // with the landing gate (#751): seven landings in the examples owe a
-        // proof, and each is a verified `AliasLanding` VC. 175 -> 176 with
+        // proof, and each is a verified `AliasLanding` VC. 175 -> 183 with
         // #755: BoundedValueQualified gains the row that kills its argument
         // transposition.
-        Assert.Equal(176, baselineVerdicts.Length);
+        Assert.Equal(183, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 175,
+            [VerificationState.Verified] = 182,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -160,6 +160,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(176, sequential.Results.Count);
+        Assert.Equal(183, sequential.Results.Count);
     }
 }

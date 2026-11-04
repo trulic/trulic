@@ -579,10 +579,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
     {
         var bodied = closure
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+            .SelectMany(m => CheckOwners.Functions(m)
                 .Where(f => f.Body is not null)
                 .Select(f => $"{m.Name}.{f.Name}"))
             .ToHashSet(StringComparer.Ordinal);
+        var checkNodes = closure.SelectMany(module => CheckOwners.Functions(module)
+            .Where(owner => !module.Declarations.OfType<FunctionDecl>().Any(fn => fn.Name == owner.Name))
+            .Select(owner => (Owner: $"{module.Name}.{owner.Name}", Node: CallGraph.CheckNodeKey(module.Name, owner.Name))))
+            .ToDictionary(pair => pair.Owner, pair => pair.Node, StringComparer.Ordinal);
+        var checkOwners = checkNodes.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
         // A transitions block's rows run the functions its guards and
         // updates call (Codex r4441000755). The call graph has no node for
@@ -613,13 +618,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
             foreach (var start in from)
             {
                 if (start != caller) reached.Add(start);
-                pending.Push(start);
+                pending.Push(checkNodes.GetValueOrDefault(start, start));
             }
             while (pending.Count > 0)
                 foreach (var callee in edges.GetValueOrDefault(pending.Pop()) ?? [])
                     if (reached.Add(callee)) pending.Push(callee);
-            foreach (var callee in reached)
+            foreach (var reachedNode in reached)
             {
+                var callee = checkOwners.GetValueOrDefault(reachedNode, reachedNode);
                 if (callee == caller) continue;
                 if (!callers.TryGetValue(callee, out var of))
                     callers[callee] = of = new HashSet<string>(StringComparer.Ordinal);
@@ -674,7 +680,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var module = closure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in CheckOwners.Functions(module))
         {
             var target = $"{module.Name}.{fn.Name}";
             if (fn.Body is null || !current.TryGetValue(target, out var own)
@@ -947,7 +953,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (open) files.Add(report.SourceFile);
             }
             foreach (var (file, module) in _modules)
-                if (module.Declarations.OfType<FunctionDecl>().Any(f => credited.Contains($"{module.Name}.{f.Name}")))
+                if (CheckOwners.Functions(module).Any(f => credited.Contains($"{module.Name}.{f.Name}")))
                     files.Add(file);
         }
         foreach (var file in files)

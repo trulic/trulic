@@ -17,7 +17,7 @@ namespace Trulic.Compiler.CodeGen;
 public sealed record BranchOutcome(int OutcomeId, SourceLocation Location, SourceLocation? End);
 
 /// <summary>
-/// One instrumented decision point in an emitted function body, keyed by the
+/// One instrumented decision point in an emitted owner, keyed by the
 /// same <c>BranchId</c> the emitted <c>RecordBranch(branchId, outcomeId)</c>
 /// calls report at runtime — unique across the whole project emission (see
 /// <c>ExpressionEmitter.BeginBranchIdSession</c>), so a callee's records in
@@ -41,11 +41,17 @@ public enum BranchSiteKind
 
     /// <summary>A decision <c>table</c>: one outcome per row, in source order.</summary>
     Table,
+
+    /// <summary>An if condition: a false/true pair per short-circuit leaf.</summary>
+    Condition,
+
+    /// <summary>A check: a false/true pair per evaluated leaf.</summary>
+    Check,
 }
 
 /// <summary>
 /// Collects, during emission, the branch-instrumentation table for every
-/// function body: target FQN (<c>Module.Function</c>, the same key
+/// owner: target FQN (<c>Module.Function</c>, the same key
 /// <see cref="Trulic.Compiler.CodeGen.ManifestEmitter"/> stamps on
 /// <c>VerifyEntry.TargetFunction</c>) → its <see cref="EmittedBranchSite"/>s.
 /// Inactive unless a caller brackets emission with <see cref="Begin"/> /
@@ -74,14 +80,14 @@ public static class BranchTableCollector
         return tables;
     }
 
-    /// <summary>Opens the per-function site list. No-op when not collecting.</summary>
+    /// <summary>Opens the per-owner site list. No-op when not collecting.</summary>
     internal static void BeginFunction()
     {
         if (_tables is not null)
             _current = new List<EmittedBranchSite>();
     }
 
-    /// <summary>Closes the per-function list under its target FQN. No-op when not collecting.</summary>
+    /// <summary>Closes the per-owner list under its target FQN. No-op when not collecting.</summary>
     internal static void EndFunction(string targetFqn)
     {
         if (_tables is not null && _current is not null)
@@ -89,6 +95,6 @@ public static class BranchTableCollector
         _current = null;
     }
 
-    /// <summary>Records one decision point of the function being emitted. No-op when not collecting.</summary>
+    /// <summary>Records one decision point of the owner being emitted. No-op when not collecting.</summary>
     internal static void Record(EmittedBranchSite site) => _current?.Add(site);
 }

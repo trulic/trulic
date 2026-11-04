@@ -11,6 +11,16 @@ namespace Snapshot.EmitOutcomes;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Quantity : global::System.IComparable<Quantity>
 {
+    private static bool __Check0(long value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.EmitOutcomes.Quantity", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (value > 0)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 24, __thrown))
+        { throw; }
+    }
     private readonly long __value;
 
     public Quantity(long Value)
@@ -58,14 +68,14 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
     /// <summary>The value as a Quantity, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Quantity, Rejection> Create(long value)
     {
-        if (!((value > 0)))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Quantity, Rejection>(Quantity.InvalidQuantity);
         return global::Trulic.Runtime.Result.Ok<Quantity, Rejection>(new Quantity(value, __checked: true));
     }
 
     private static Quantity Checked(long value)
     {
-        if (!((value > 0)))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidQuantity", "must be positive"),
                 "Snapshot.EmitOutcomes.Quantity.InvalidQuantity", null, nameof(value),
@@ -76,7 +86,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
 
     public static bool Validate(long value)
     {
-        if (!((value > 0))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -512,7 +522,7 @@ public static class EmitOutcomesFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "orderId", orderId);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "isDraft", isDraft);
             global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>();
-            if (!(isDraft))
+            if (!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, isDraft)))
             {
                 return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(OrderError.NotDraft));
             }

@@ -34,6 +34,11 @@ travel together.
   (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
   and, for a contextual function, the capabilities it ran with
   (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
+- **Check owners**: function, alias, shape and entity checks record a false/true
+  pair for every evaluated leaf. Their outcomes use the same obligation as
+  body decisions (`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
+  Alias-owned rows mark only their conversion as the subject
+  (`TrulicCoverageTests.AliasOwnRows_RecordEveryClause_InOneSubject`).
 - **`check` lines**: a `check` line counts the rows that reached it. A row
   the first clause rejects counts on the first clause's line and not on the
   next (`TrulicCoverageTests.CheckLine_IsCreditedOnlyByTheRowsThatReachedIt`).
@@ -503,12 +508,14 @@ An outcome every reaching input overflows on the way to gets no row either
 Encoding a `String` literal as a value of its own is the change that would
 reach most of them.
 
+`if` conditions record each `&&`/`||` leaf as a false/true pair in a sibling
+condition site. Short-circuited leaves record nothing;
+`TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
+
 ## What is outside the report
 
-- `&&`/`||` leaves of an `if` condition: only the `if`'s two outcomes are
-  recorded (#1279).
-- Transitions (commands and facts) and alias `check` clauses: their rows
-  run, but they have no line in the report (#1277).
+- Transitions (commands and facts), including their guards and checks, still
+  have no decision table in the report (#1277).
 - Cyclomatic complexity: the root, each package and each class carry
   `complexity="0"`
   (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`, #1282).

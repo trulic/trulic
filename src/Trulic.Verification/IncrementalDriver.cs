@@ -489,7 +489,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             var function = moduleList
                 .Select((module, i) => (module, i))
                 .Where(m => string.Equals(pathList[m.i], descriptor.SourceFile, StringComparison.Ordinal))
-                .SelectMany(m => m.module.Declarations.OfType<FunctionDecl>()
+                .SelectMany(m => CheckOwners.Functions(m.module)
                     .Where(f => string.Equals($"{m.module.Name}.{f.Name}", descriptor.TargetFunction, StringComparison.Ordinal)))
                 .FirstOrDefault();
             reports.Add(new DeadOutcomeReport(
@@ -604,7 +604,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // whose transitions carry rows and that shares a function's name
             // shares its rows' target, so it folds into that entry (review B8).
             var functionEntries = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var fn in snapshot.Module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(snapshot.Module))
             {
                 if (fn.Body is null) continue;
                 var fqn = $"{snapshot.Module.Name}.{fn.Name}";
@@ -712,7 +712,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(module))
                 if (fn.Body is not null)
                     hashes.TryAdd($"{module.Name}.{fn.Name}", DeadOutcomeHash(targetHashes, rowHashes, $"{module.Name}.{fn.Name}", fn));
             foreach (var (name, block, _) in TransitionRowOwners(module))
@@ -758,7 +758,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             ArgumentNullException.ThrowIfNull(targetFunction);
             var functions = modules
-                .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+                .SelectMany(m => CheckOwners.Functions(m)
                     .Where(f => f.Body is not null
                         && string.Equals($"{m.Name}.{f.Name}", targetFunction, StringComparison.Ordinal)))
                 .Take(2)
@@ -848,9 +848,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            foreach (var decl in module.Declarations)
+            foreach (var fn in CheckOwners.Functions(module))
             {
-                if (decl is not FunctionDecl fn) continue;
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var assertion in block.Assertions)

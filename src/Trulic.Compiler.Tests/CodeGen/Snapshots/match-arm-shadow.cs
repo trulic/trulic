@@ -17,6 +17,20 @@ namespace Test.MatchArmShadow;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Rating : global::System.IComparable<Rating>
 {
+    private static bool __Check0(Shape value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Rating", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 214, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, value switch
+        {
+            Shape.Variants.Circle { Radius: long __arm0_errors } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? (__arm0_errors >= 0) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? true : default!),
+        }));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 211, __thrown))
+        { throw; }
+    }
     private readonly Shape __value;
 
     public Rating(Shape Value)
@@ -34,22 +48,14 @@ public readonly record struct Rating : global::System.IComparable<Rating>
     /// <summary>The value as a Rating, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Rating, string> Create(Shape value)
     {
-        if (!(value switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        }))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Rating, string>("negative radius");
         return global::Trulic.Runtime.Result.Ok<Rating, string>(new Rating(value, __checked: true));
     }
 
     private static Rating Checked(Shape value)
     {
-        if (!(value switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        }))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Unknown", null),
                 "Unknown", null, nameof(value),
@@ -60,11 +66,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
 
     public static bool Validate(Shape value)
     {
-        if (!(value switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        })) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -767,6 +769,20 @@ public sealed record Box(
         return 0;
     }
 
+    private static bool __Check0(Shape Content)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.MatchArmShadow.Box", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 166, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, Content switch
+        {
+            Shape.Variants.Circle { Radius: long __arm0_errors } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (__arm0_errors >= 0) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? true : default!),
+        }));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 163, __thrown))
+        { throw; }
+    }
 
     // The validating constructor (§3.6): the first check the arguments fail throws.
     private readonly bool __guarded = __Guard(Content);
@@ -776,11 +792,7 @@ public sealed record Box(
     private static bool __Guard(Shape Content)
     {
         if (__unguarded > 0) return true;
-        if (!(Content switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        }))
+        if (!(__Check0(Content)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Box", "Custom:Unknown", null),
                 "Unknown", null, null,
@@ -792,11 +804,7 @@ public sealed record Box(
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Box, string> Create(Shape Content)
     {
-        if (!(Content switch
-        {
-            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
-            _ => true,
-        }))
+        if (!(__Check0(Content)))
             return global::Trulic.Runtime.Result.Error<Box, string>("circle radius must be non-negative");
         __unguarded++;
         try { return global::Trulic.Runtime.Result.Ok<Box, string>(new Box(Content)); }
@@ -1162,11 +1170,11 @@ public static class MatchArmShadowFunctions
         try
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
-            if (!(s switch
+            if (!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, s switch
         {
-            Shape.Variants.Circle { Radius: long __arm0_r } => (__arm0_r > 0),
-            _ => true,
-        }))
+            Shape.Variants.Circle { Radius: long __arm0_r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? (__arm0_r > 0) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? true : default!),
+        })))
             {
                 throw new global::System.InvalidOperationException("Unexpected rejection: " + "non-positive circle");
             }
@@ -1177,8 +1185,8 @@ public static class MatchArmShadowFunctions
             __line = 184;
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
-            Shape.Variants.Circle { Radius: long q } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(q + r) : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
+            Shape.Variants.Circle { Radius: long q } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? checked(q + r) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? r : default!),
         });
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

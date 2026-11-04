@@ -77,7 +77,7 @@ public static class VisibilityPolicyFunctions
             #line default
             __line = 40;
             #line 40 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (EmitsPublic(value) ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 1) ? "public" : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 0) ? "internal" : default!)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (EmitsPublic(value) ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 1) ? "public" : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 0) ? "internal" : default!)));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -105,9 +105,9 @@ public static class VisibilityPolicyFunctions
             #line 51 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, value switch
         {
-            DeclarationVisibility.Public => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 0) ? "public" : default!),
-            DeclarationVisibility.Internal => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 1) ? "internal" : default!),
-            DeclarationVisibility.Private => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 2) ? "private" : default!),
+            DeclarationVisibility.Public => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 0) ? "public" : default!),
+            DeclarationVisibility.Internal => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 1) ? "internal" : default!),
+            DeclarationVisibility.Private => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(48, 2) ? "private" : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         });
             #line default

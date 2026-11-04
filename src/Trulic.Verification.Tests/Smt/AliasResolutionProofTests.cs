@@ -313,6 +313,12 @@ public sealed class AliasResolutionProofTests : IDisposable
         shape Box {
           Inner: Bag
         }
+        pure Construct(n: Integer): Integer rejects E.Bad
+          verify "library bag" {
+            (-1) rejects E.Bad
+            (0) == 0
+          }
+        { let bag = Bag { Quantity: n }; return n; }
         """, $$"""
         module Test.App
 
@@ -341,6 +347,12 @@ public sealed class AliasResolutionProofTests : IDisposable
           }
           return x.Inner.Quantity;
         }
+        pure Construct(n: Integer): Integer rejects F.Small
+          verify "local bag" {
+            (99) rejects F.Small
+            (100) == 100
+          }
+        { let bag = Bag { Quantity: n }; return n; }
         """), "forall_Level_" + claim.Replace(' ', '_'));
 
     [Fact]

@@ -77,6 +77,16 @@ namespace Snapshot.Types;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money : global::System.IComparable<Money>
 {
+    private static bool __Check0(decimal value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Types.Money", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 9, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (value >= 0.0m)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 9, __thrown))
+        { throw; }
+    }
     private readonly decimal __value;
 
     public Money(decimal Value)
@@ -124,14 +134,14 @@ public readonly record struct Money : global::System.IComparable<Money>
     /// <summary>The value as a Money, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Money, Rejection> Create(decimal value)
     {
-        if (!((value >= 0.0m)))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Money, Rejection>(Money.InvalidMoney);
         return global::Trulic.Runtime.Result.Ok<Money, Rejection>(new Money(value, __checked: true));
     }
 
     private static Money Checked(decimal value)
     {
-        if (!((value >= 0.0m)))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
                 "Snapshot.Types.Money.InvalidMoney", null, nameof(value),
@@ -142,7 +152,7 @@ public readonly record struct Money : global::System.IComparable<Money>
 
     public static bool Validate(decimal value)
     {
-        if (!((value >= 0.0m))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 

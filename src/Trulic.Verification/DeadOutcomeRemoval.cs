@@ -129,8 +129,9 @@ public static class DeadOutcomeRemoval
                     // still finds it.
                     var function = module is null
                         ? finding.Function
-                        : module.Declarations.OfType<FunctionDecl>()
-                            .First(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal));
+                        : CheckOwners.Functions(module)
+                            .FirstOrDefault(f => string.Equals(f.Name, finding.Function.Name, StringComparison.Ordinal));
+                    if (function is null) continue;
                     if (Plan(current[index], finding with { Function = function }) is not { } edit)
                         continue;
                     var output = Apply(current[index], edit);
@@ -244,6 +245,15 @@ public static class DeadOutcomeRemoval
         var at = new SourceLocation(key.Line, key.Column);
         switch (key.Kind)
         {
+            case BranchSiteKind.Check when sites.Checks.TryGetValue(at, out var check):
+                if (ConditionLeaf(source, check, key.OutcomeId) is { } checkLeaf) return checkLeaf;
+                if (key.OutcomeId == 0 && CannotFail(check)
+                    && ExpressionEmitter.GuardLeaves(check).Count == 1
+                    && fn.Checks.FirstOrDefault(c => c.Condition.Location == at) is { End: { } checkEnd } clause)
+                    return new Removal(clause.Location, checkEnd, "");
+                return null;
+            case BranchSiteKind.Condition when sites.Conditions.TryGetValue(at, out var condition):
+                return ConditionLeaf(source, condition, key.OutcomeId);
             case BranchSiteKind.If when sites.Ifs.TryGetValue(at, out var node) && node is IfStatement ifs:
             {
                 var live = key.OutcomeId == 1 ? ifs.ElseBlock : ifs.ThenBlock;
@@ -276,6 +286,29 @@ public static class DeadOutcomeRemoval
                 return new Removal(arm.Location, armEnd, "");
             default:
                 return null;
+        }
+    }
+
+    private static Removal? ConditionLeaf(string source, AstNode root, int outcome)
+    {
+        var leaves = ExpressionEmitter.GuardLeaves(root);
+        if (outcome / 2 >= leaves.Count) return null;
+        var leaf = leaves[outcome / 2];
+        if (!CannotFail(leaf)) return null;
+        return Parent(root);
+
+        Removal? Parent(AstNode node)
+        {
+            if (node is not BinaryExpr { Operator: "&&" or "||" } binary) return null;
+            if (ReferenceEquals(binary.Left, leaf) || ReferenceEquals(binary.Right, leaf))
+            {
+                var value = outcome % 2 == 0;
+                if ((binary.Operator == "&&") != value) return null;
+                var other = ReferenceEquals(binary.Left, leaf) ? binary.Right : binary.Left;
+                return binary.End is { } end && other.End is { } otherEnd
+                    ? new Removal(binary.Location, end, "(" + Slice(source, other.Location, otherEnd) + ")") : null;
+            }
+            return Parent(binary.Left) ?? Parent(binary.Right);
         }
     }
 

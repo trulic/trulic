@@ -189,6 +189,13 @@ public static partial class ExpressionEmitter
             ? $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
 
+    internal static string EmitCheckCondition(AstNode condition) => EmitGuard(condition, BranchSiteKind.Check);
+
+    private static string EmitCondition(AstNode condition) =>
+        condition is BinaryExpr { Operator: "&&" or "||" }
+            ? EmitGuard(condition, BranchSiteKind.Condition)
+            : Emit(condition);
+
     /// <summary>
     /// Emits a match-arm <c>when</c> guard, instrumented so its outcome is
     /// part of the trace fingerprint (#403). A guard is its own decision
@@ -205,7 +212,7 @@ public static partial class ExpressionEmitter
     /// the arm — see <c>TrulicCoverage</c>.
     /// </para>
     /// </summary>
-    private static string EmitGuard(AstNode guard)
+    private static string EmitGuard(AstNode guard, BranchSiteKind kind = BranchSiteKind.Guard)
     {
         if (!_emitBranchTracking)
             return Emit(guard);
@@ -214,7 +221,7 @@ public static partial class ExpressionEmitter
         // gets a larger id, matching the if / match / table convention.
         var guardBranchId = NextBranchId();
         var leaves = GuardLeaves(guard);
-        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, BranchSiteKind.Guard, guard.Location,
+        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, kind, guard.Location,
         [
             .. leaves.SelectMany((leaf, i) => new[]
             {
@@ -2746,7 +2753,7 @@ public static partial class ExpressionEmitter
                         new BranchOutcome(0, ifs.ElseBlock?.Location ?? ifs.Location, ifs.ElseBlock?.End),
                     ]));
                 }
-                sb.AppendLine($"{indent}if ({Emit(ifs.Condition)})");
+                sb.AppendLine($"{indent}if ({EmitCondition(ifs.Condition)})");
                 sb.AppendLine($"{indent}{{");
                 sb.Append(RecordBranchCall(ifBranchId, 1, indent + "    "));
                 sb.Append(EmitBlock(ifs.ThenBlock, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
@@ -5848,7 +5855,7 @@ public static partial class ExpressionEmitter
             new BranchOutcome(1, ife.ThenBranch.Location, ife.ThenBranch.End),
             new BranchOutcome(0, ife.ElseBranch.Location, ife.ElseBranch.End),
         ]));
-        var condition = Emit(ife.Condition);
+        var condition = EmitCondition(ife.Condition);
         var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch, emitBranch);
         var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch, emitBranch);
         return $"({condition} ? {thenValue} : {elseValue})";

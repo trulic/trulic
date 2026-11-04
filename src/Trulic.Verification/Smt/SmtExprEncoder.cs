@@ -1613,11 +1613,27 @@ internal sealed class SmtExprEncoder
         };
     }
 
+    internal Expr EncodeCondition(AstNode condition, IReadOnlyDictionary<string, Expr> env, BranchSiteKind kind = BranchSiteKind.Condition)
+    {
+        if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Encode(condition, env);
+        var leaves = ExpressionEmitter.GuardLeaves(condition);
+        try
+        {
+            for (var i = 0; i < leaves.Count; i++)
+                _guardLeaves[leaves[i]] = OutcomeKey.At(condition.Location, kind, 2 * i);
+            return Encode(condition, env);
+        }
+        finally
+        {
+            foreach (var leaf in leaves) _guardLeaves.Remove(leaf);
+        }
+    }
+
     private Expr EncodeIfExpr(IfExpr ife, IReadOnlyDictionary<string, Expr> env)
     {
         // The condition is evaluated before either branch, so encode it OUTSIDE
         // the pushed guard — its own arithmetic is not guarded by itself.
-        var cond = Encode(ife.Condition, env);
+        var cond = EncodeCondition(ife.Condition, env);
         if (cond is not BoolExpr bcond)
         {
             throw new EncoderUnknownException("if expression condition is not Boolean");

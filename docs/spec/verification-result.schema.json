@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.10; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.10",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.11; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.11",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -118,7 +118,7 @@
         { "type": "null" },
         { "$ref": "#/$defs/callSpan" }
       ],
-      "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Null when the run marked no subject: an alias row, a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
+      "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Alias rows mark the conversion after their input evaluates. Null when the run marked no subject: a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
     }
   },
   "$defs": {

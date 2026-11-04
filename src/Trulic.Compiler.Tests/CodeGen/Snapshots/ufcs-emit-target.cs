@@ -15,6 +15,16 @@ namespace Test.UfcsEmitTarget;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>
 {
+    private static bool __Check0(Point value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.PositivePoint", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 93, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, UfcsEmitTargetFunctions.Validate(value)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 93, __thrown))
+        { throw; }
+    }
     private readonly Point __value;
 
     public PositivePoint(Point Value)
@@ -32,14 +42,14 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     /// <summary>The value as a PositivePoint, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value)))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("not in the positive quadrant"));
         return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
     }
 
     private static PositivePoint Checked(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value)))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
@@ -50,7 +60,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     public static bool Validate(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -528,6 +538,16 @@ public sealed record Amount(
         return 0;
     }
 
+    private static bool __Check0(long V)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Amount", 0, new object[0]) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 99, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, UfcsEmitTargetFunctions.Positive(V)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 99, __thrown))
+        { throw; }
+    }
 
     // The validating constructor (§3.6): the first check the arguments fail throws.
     private readonly bool __guarded = __Guard(V);
@@ -537,7 +557,7 @@ public sealed record Amount(
     private static bool __Guard(long V)
     {
         if (__unguarded > 0) return true;
-        if (!(UfcsEmitTargetFunctions.Positive(V)))
+        if (!(__Check0(V)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Amount", "Custom:Invalid", "must be positive"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, null,
@@ -549,7 +569,7 @@ public sealed record Amount(
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
     {
-        if (!(UfcsEmitTargetFunctions.Positive(V)))
+        if (!(__Check0(V)))
             return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
         __unguarded++;
         try { return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V)); }

@@ -1547,6 +1547,11 @@ public sealed class CompileCommandTests
 
         type Amount: Decimal
           check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+          verify "check boundaries" {
+            (-1000001.0) rejects AmountError.OutOfRange
+            (0.0) == 0.0
+            (1000001.0) rejects AmountError.OutOfRange
+          }
 
         pure Add(a: Amount, b: Amount): Decimal
           verify "concrete case" {

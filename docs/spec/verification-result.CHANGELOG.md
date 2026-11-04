@@ -24,6 +24,13 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.11 — Check-owner subjects
+
+Alias rows mark their conversion as the subject after their input evaluates.
+Check owners use call records to attribute evaluated leaves. The record shape
+and enum vocabulary stay the same. `TrulicCoverageTests.AliasOwnRows_RecordEveryClause_InOneSubject`
+and `TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows` recheck the boundary.
+
 ## 0.10 — 2026-11 (current)
 
 `CallRecord.RejectionType` records the full CLR name of the exact rejected kind.
