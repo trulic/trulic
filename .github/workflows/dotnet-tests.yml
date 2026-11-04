@@ -18,10 +18,9 @@ on:
   # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
 
-# One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish.
+# PR runs share a group; push and manual runs keep separate groups because their diffs are independent.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -273,7 +272,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests' \
+            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests|FullyQualifiedName~GrammarKeywordCoverageTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: CLI documentation checks

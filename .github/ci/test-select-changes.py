@@ -41,6 +41,7 @@ class SelectionTests(unittest.TestCase):
             "skills-lock.json": (False, False, False),
             ".agents/skills/review/settings.json": (False, False, False),
             "vscode-extension/src/extension.ts": (False, True, True),
+            "vscode-extension/syntaxes/trulic.tmLanguage.json": (False, True, True),
             "vscode-extension/test/markdownGrammar.test.ts": (False, True, True),
             "vscode-extension/test/renamed.test.ts": (False, True, True),
             "vscode-extension/README.md": (False, True, True),

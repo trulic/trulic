@@ -14,10 +14,9 @@ on:
     # with no CI at all.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
-# One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish.
+# PR runs share a group; push and manual runs keep separate groups because their diffs are independent.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:

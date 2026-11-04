@@ -8,6 +8,27 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CiChangeSelectionTests
 {
+    [Theory]
+    [InlineData("dotnet-tests.yml")]
+    [InlineData("analyzer.yml")]
+    [InlineData("extension.yml")]
+    public void PushRuns_KeepTheirOwnConcurrencyGroup(string file)
+    {
+        var concurrency = WorkflowYaml.Child(WorkflowYaml.Root(".github/workflows/" + file), "concurrency");
+        Assert.Equal("${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+            WorkflowYaml.Scalar(concurrency, "group"));
+        Assert.Equal("true", WorkflowYaml.Scalar(concurrency, "cancel-in-progress"));
+    }
+
+    [Fact]
+    public void DocumentationSelection_CoversGrammarKeywordDrift()
+    {
+        var jobs = WorkflowYaml.Child(WorkflowYaml.Root(".github/workflows/dotnet-tests.yml"), "jobs");
+        var steps = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(WorkflowYaml.Child(jobs, "e2e"), "steps"));
+        var reference = Assert.Single(steps.Children, step => WorkflowYaml.Scalar(step, "name") == "Reference documentation checks");
+        Assert.Contains("FullyQualifiedName~GrammarKeywordCoverageTests", WorkflowYaml.Scalar(reference, "run"));
+    }
+
     [Fact]
     public void DocumentationSelection_CoversMarkdownAndTestingDocumentsReaders()
     {

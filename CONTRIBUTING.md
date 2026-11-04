@@ -156,6 +156,8 @@ coverage. Markdown fixtures under `src/` and generated docs select those gates t
 Other skill metadata skips these lanes. Unknown paths select both build lanes.
 Manual runs select every lane. Jobs still report a result when
 their work is unnecessary; the `test` job checks dependency results on every run.
+`CiChangeSelectionTests.PushRuns_KeepTheirOwnConcurrencyGroup` pins the groups
+that keep a later main push from cancelling earlier validation.
 The workflow safety gate always runs, including on draft pull requests.
 `CiChangeSelectionTests` checks workflow wiring; the workflow safety gate runs
 the selector's Python tests.

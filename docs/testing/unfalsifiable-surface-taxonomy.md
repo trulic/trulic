@@ -39,6 +39,8 @@ checks direct Markdown readers and callers of `TestingDocuments` or `TypingCorpu
 against the documentation filter. Its class summary states the limits of that scan.
 `CiChangeSelectionTests.DocumentationSelection_CoversTheCliProofChangelogReader`
 pins the CLI check that reads the proof result changelog.
+`CiChangeSelectionTests.DocumentationSelection_CoversGrammarKeywordDrift`
+pins the grammar keyword check in the focused lane.
 
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
@@ -458,6 +460,10 @@ define the remaining boundary, and
 the paraphrase gate that was declined.
 
 ### Never executed
+
+Different pushes can select different gates.
+`CiChangeSelectionTests.PushRuns_KeepTheirOwnConcurrencyGroup` pins their separate
+groups; GitHub evaluates those expressions and schedules the runs.
 
 An extension test-file citation can resolve even if the file contains no tests.
 The [output inventory's resolution limits](output-validation-inventory.md#what-holds-this-file-and-what-does-not)
