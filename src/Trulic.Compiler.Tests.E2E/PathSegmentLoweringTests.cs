@@ -602,7 +602,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
             pure Same(moment: Instant, other: Instant): Boolean
               verify "the parameter is read" {
-                (Instant("2026-01-01T00:00:00Z"), Instant("2026-01-01T00:00:00Z")) == true
+                (moment: Instant("2026-01-01T00:00:00Z"), other: Instant("2026-01-01T00:00:00Z")) == true
               }
             {
               {{body}}

@@ -336,11 +336,11 @@ public class LoweredRootReferenceSilenceTests
         /// Adds two numbers.
         pure Add(a: Integer, b: Integer): Integer
           verify "concrete case" {
-            (1, 2) == 3
+            (a: 1, b: 2) == 3
           }
           verify "addition commutes" forall (x: Integer, y: Integer)
             where x >= 0 && x <= 100 && y >= 0 && y <= 100 {
-            (x, y) == Add(y, x)
+            (a: x, b: y) == Add(y, x)
           }
         {
           return a + b;

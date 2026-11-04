@@ -1271,17 +1271,18 @@ public partial class ValueSlotTypingE2ETests
     /// seed and at a return; the host refused both before (CS1503). The
     /// refusal points at the item.</summary>
     [Theory]
-    [InlineData("List<Integer>, w: Decimal", "List<Integer>", "return xs.fold(List.Repeat(w, 1), acc => x => acc.add(x));", 30,
+    [InlineData("List<Integer>, w: Decimal", "([1], w: 1.0)", "List<Integer>", "return xs.fold(List.Repeat(w, 1), acc => x => acc.add(x));", 30,
         "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
         + "Narrowing is never implicit here \u2014 declare the value as an `Integer` (a `let` takes an annotation), or widen the slot.")]
-    [InlineData("List<Integer>", "List<Integer>", "return List.Repeat(true, 1);", 22,
+    [InlineData("List<Integer>", "([1])", "List<Integer>", "return List.Repeat(true, 1);", 22,
         "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
         + "and this language defines no conversion between them.")]
-    public void AListRepeatItemTheElementRefuses_IsRefused(string parameters, string result, string body, int column, string message) =>
+    public void AListRepeatItemTheElementRefuses_IsRefused(
+        string parameters, string row, string result, string body, int column, string message) =>
         AssertRefused($$"""
             module Test.Seed
             pure Build(xs: {{parameters}}): {{result}}
-              verify "v" { ([1]) == [1] }
+              verify "v" { {{row}} == [1] }
             {
               {{body}}
             }
