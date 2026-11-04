@@ -205,7 +205,15 @@ DO NOT use for new systems. Retained only for legacy integration.
   - `Bytes.Empty` == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709")
   - `Bytes.FromString("abc")` == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d")
 
+## Module evidence
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

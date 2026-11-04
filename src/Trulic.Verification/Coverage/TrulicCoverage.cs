@@ -224,7 +224,10 @@ public sealed record FunctionCoverage(
 /// <param name="Reached">The outcomes it reaches; empty when it reaches the
 /// body but no decision in it.</param>
 /// <param name="Sampled">True for a sampled claim, false for a proven one.</param>
-public sealed record ClaimCredit(string Target, IReadOnlySet<OutcomeKey>? Reached, bool Sampled);
+public sealed record ClaimCredit(string Target, IReadOnlySet<OutcomeKey>? Reached, bool Sampled)
+{
+    public string Name { get; init; } = "";
+}
 
 /// <summary>
 /// A verify row with the outcomes its run took, by the function whose body
@@ -367,7 +370,7 @@ public static class TrulicCoverage
                         && ReferenceEquals(TransitionClaims.EntryOf(block, owner.Block), owner.Command)));
             if (transition is null)
             {
-                credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)));
+                credits.Add(new ClaimCredit(result.TargetFunction, reached?.ToHashSet(), Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName });
                 continue;
             }
             var mapped = new HashSet<OutcomeKey>();
@@ -392,7 +395,7 @@ public static class TrulicCoverage
                 .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))).ToHashSet();
             mapped.UnionWith((reached ?? []).Where(emitted.Contains));
             credits.Add(new ClaimCredit(transition.Target, reached is null ? null : mapped,
-                Sampled: !VerificationStatePolicy.IsProven(result)));
+                Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName });
         }
         return credits;
     }
@@ -512,8 +515,11 @@ public static class TrulicCoverage
                     for (var call = 0; call < (row.Row.Calls?.Count ?? 0); call++)
                         if (credited[call] && row.Row.Calls![call].Function == owner.Target)
                             took.UnionWith(row.CallTaken[call]);
-                    var calls = (row.Row.Calls ?? []).Where((call, index) => credited[index] && call.Function == owner.Target).ToList();
-                    return (row.Row, Took: took, Calls: calls);
+                    var calls = (row.Row.Calls ?? []).Select((call, index) => (Call: call, Index: index))
+                        .Where(item => credited[item.Index] && item.Call.Function == owner.Target).ToArray();
+                    return (row.Row, Took: took, Calls: calls.Select(item => item.Call).ToList(),
+                        CallRuns: (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)calls
+                            .Select(item => (item.Call, row.CallTaken[item.Index])).ToArray());
                 }).Where(r => r.Calls.Count > 0).ToList();
                 var plain = owner.Arrows.Where(TransitionOwners.IsPlain).Select(a => a.Location).ToHashSet();
                 var lines = new LineAccumulator();
@@ -572,6 +578,7 @@ public static class TrulicCoverage
                 coverage.Add(new FunctionCoverage(owner.Target, module.Name, path, lines.ToLines())
                 {
                     RowsThatRanBody = ownerRows.Count(r => r.Calls.Any(call => call.BodyEntered)),
+                    Runs = ownerRows.Select(row => (row.Row, row.CallRuns)).ToArray(),
                 });
             }
         }

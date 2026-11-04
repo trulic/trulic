@@ -11,7 +11,9 @@ namespace Trulic.Verification.Mutation;
 internal sealed record EquivalenceSamplingEvidence(
     ulong Seed, int Requested, int Attempted, int Compared, int Excluded, int Lost,
     int RequiredBoundaryCases, bool BoundariesComplete, string? Limitation = null,
-    string? ProverDiagnosticCode = null, string? ProverCause = null);
+    string? ProverDiagnosticCode = null, string? ProverCause = null,
+    IReadOnlyList<string>? BoundaryInputs = null, string? InputDigest = null,
+    IReadOnlyList<string>? ParameterDomains = null);
 
 internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IEquivalenceProver
 {

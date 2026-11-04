@@ -42,10 +42,11 @@ public class SampledEquivalenceTests
     {
         var first = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());
         var second = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());
-        Assert.Equal(first, second);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(second));
         Assert.Equal(EquivalenceVerdict.EquivalentBySampling, first.Verdict);
         Assert.Equal(new EquivalenceSamplingEvidence(1285, 1000, 1000, 1000, 0, 0,
-            first.Sampling!.RequiredBoundaryCases, true, ProverDiagnosticCode: "TRULIC3015", ProverCause: "solver unknown"), first.Sampling);
+            first.Sampling!.RequiredBoundaryCases, true, ProverDiagnosticCode: "TRULIC3015", ProverCause: "solver unknown",
+            BoundaryInputs: first.Sampling.BoundaryInputs, InputDigest: first.Sampling.InputDigest, ParameterDomains: first.Sampling.ParameterDomains), first.Sampling);
         Assert.True(first.Sampling.RequiredBoundaryCases > 1);
         Assert.Equal("TRULIC3006", first.DiagnosticCode);
     }

@@ -328,9 +328,9 @@ public sealed class AliasResolutionProofTests : IDisposable
         // Read by name, `x.Inner.Quantity` would be this module's `Bag`'s.
         // The read is the library's (the field index keyed by identity,
         // #1286), so the claim is answered, and false: the library's `Bag`
-        // admits 90.
+        // admits values below a hundred.
         Assert.Equal(
-            "forall_Level_every_box_holds_a_hundred_or_more Failed counter-example at case 0: x = Box { Inner: Bag { Quantity: 90 } }"
+            "forall_Level_every_box_holds_a_hundred_or_more Failed counter-example at case 22: x = Box { Inner: Bag { Quantity: 30 } }"
             + Owed(28, "the false side of `if (x.Inner.Quantity >= 100)`"),
             BoxClaim(localBag: true, "every box holds a hundred or more", "(x) == 1"));
     }
@@ -586,8 +586,8 @@ public sealed class AliasResolutionProofTests : IDisposable
         // B1: read by name, `x.Inner == y.Inner` would compare `Code`, and
         // the claim would read Verified. It compares the library's `Id`.
         Assert.Equal(
-            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 30: "
-            + "x = Box { Inner: Bag { Id: 278, Code: 0 } }, y = Box { Inner: Bag { Id: 286, Code: 0 } }",
+            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 71: "
+            + "x = Box { Inner: Bag { Id: 931, Code: 1 } }, y = Box { Inner: Bag { Id: -117, Code: 1 } }",
             SameBagClaim("Code"));
     }
 
@@ -596,8 +596,8 @@ public sealed class AliasResolutionProofTests : IDisposable
     {
         // B1c: the same identity reads alike, and the claim is false.
         Assert.Equal(
-            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 192: "
-            + "x = Box { Inner: Bag { Id: 435, Code: 0 } }, y = Box { Inner: Bag { Id: -91, Code: 0 } }",
+            "forall_Same_same_code_is_the_same_bag Failed counter-example at case 71: "
+            + "x = Box { Inner: Bag { Id: 931, Code: 1 } }, y = Box { Inner: Bag { Id: -117, Code: 1 } }",
             SameBagClaim("Id"));
     }
 

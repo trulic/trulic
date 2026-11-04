@@ -23,6 +23,10 @@
 
 The C# type a Trulic scalar type name emits as.
 
+**Evidence:** 17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Scalar ABI mapping** _[verified]_
@@ -49,6 +53,10 @@ The C# type a Trulic scalar type name emits as.
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
 
+**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **orderable runtime scalars** _[verified]_
@@ -70,7 +78,15 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"Collation"` == false
   - `"ExternFault"` == false
 
+## Module evidence
+
+**Evidence:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 28
+
+**Mutation:** no variants
+
 ## Trust
+
+**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 28; mutation: no variants
 
 No trust entries.
 

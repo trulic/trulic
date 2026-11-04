@@ -1,0 +1,19 @@
+# Reviewed dependency and main overlap
+
+Initial dependency aef6834c is preserved by merge 69ab1b1d. Immutable 31a518e9bee45dc4522c9cb542244b1bed774573 was subsequently authorized, including main 7f3be259 and the reviewed 765ace94 / path-prefix repairs. Its common ancestor with this checkout is 013ceae5 because the primary rebased three patches. It has not been merged yet.
+
+Later main fe6ef2b85c71fc3242efefd1b8c6a3392739be39 lands #1308 named function-row inputs and diagnostic fixes. The primary owns reconciliation of fe6 with 31a518e9 and its independent review. Do not reproduce that builder's conflicts or read a mutable head as approved. Await the immutable approved combined head, then merge that once into this checkout and preserve both owners' changes. No external actions are authorized here.
+
+Read-only comparison 7f3be259..fe6ef2b85 identifies these exact interactions:
+
+- ScalarArithmeticPolicy.trulic: named verify-row inputs overlap the approved closed NumericKind foundation. Preserve the NumericKind parameter domain and case values while retaining the reviewed named labels. Regenerate bootstrap outputs from the combined source.
+- MutationPolicy.trulic: main names existing row arguments; preserve this branch's typed sampling verdict, named constants and row population. This is a source/test migration, not a reason to reset the sampling policy.
+- TypedModule.cs / Typer.Rows.cs: main records and orders named parameter slots; this branch must keep recorded conversions and the two-line call-identity metadata seam. Use WrittenRowSlotsOf and RowSlotOf at consumers when the combined contract requires them; do not re-derive positions.
+- SmtEncoder.cs: main substitutes typer-owned row slots in assertion encoding. Preserve approved shared-fault equivalence mode, ordinary forall defect-freedom, and the primary's two-line transition Block projection. No mutable encoder files were copied.
+- DocumentationJsonEmitter, DocumentationMarkdownEmitter and TrustReport: retain main's slot-aware argument rendering/redaction and widened TrustReport.For signature alongside typed evidence, counts, sample details and references.
+- AstNode.WrittenLocation is internal. LogicHasher.Readable enumerates public instance properties, so this layout metadata is already outside normalization; verify layout controls after integration. Named row FieldAssignments are traversed generically, their label strings are not dependencies, and their actual binder-owned values retain dependencies.
+- Baseline/generated docs/schema, README snippet, Orders lifecycle golden, taxonomy and census need serialized final regeneration/reconciliation after the primary-approved merge. Preserve schema 0.4 typed evidence and doc schema 0.32 fields; do not restore acceptance keys or the old malformed-UNC test.
+
+No concrete blocker prevents independent #1280/#1285 implementation or checkpoint tests. Final integration validation depends on the forthcoming immutable reviewed combined SHA. Current root measurements precede the new named-row source migration and must not be represented as that head's evidence.
+
+Checkpoint validation concretely reproduces the pending dependency's README Cancel-row and obsolete same-line transition fixture failures. The earlier native verification also reproduces its obsolete ArrowMutationRunner expected classification. `git diff aef6834c 31a518e9 -- README.md src/Trulic.Compiler.Tests.E2E/CodeGenCompilationTests.cs src/Trulic.Verification.Tests/Mutation/ArrowMutationRunnerTests.cs` confirms those repairs are in the approved dependency; none is duplicated here. This branch changes only its own prose census from 162 to 163 for new canonical claims, preserving the code set and warning count. Re-measure the combined population after the primary's named-row merge rather than resolving its pending census conflict twice.

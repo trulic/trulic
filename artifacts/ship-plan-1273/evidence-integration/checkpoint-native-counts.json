@@ -1,0 +1,241 @@
+{
+  "Base": "69ab1b1d536a533ad468c0ce0a2c1a4473390406",
+  "OS": "Microsoft Windows 10.0.26300",
+  "Configuration": "Debug, native Windows; applicability and analyzer flags in validation.md",
+  "SourceIdentity": "checkpoint-source-identity.json",
+  "Runs": [
+    {
+      "Id": "hash-population-red",
+      "Exit": null,
+      "Outcome": "Failed",
+      "Total": 3,
+      "Executed": 3,
+      "Passed": 0,
+      "Failed": 3,
+      "Skipped": 0,
+      "Start": "2026-11-04T23:27:20.9732854+01:00",
+      "Finish": "2026-11-04T23:27:23.318664+01:00",
+      "Failures": [
+        "Trulic.Compiler.Tests.Analysis.HashBindingIdentityTests.UnimportedEvidenceType_DoesNotChangeMutationPolicyLogicOrJudges(kind: \"specified\")",
+        "Trulic.Compiler.Tests.Analysis.HashBindingIdentityTests.UnimportedEvidenceType_DoesNotChangeMutationPolicyLogicOrJudges(kind: \"rows\")",
+        "Trulic.Compiler.Tests.Analysis.HashBindingIdentityTests.UnimportedEvidenceType_DoesNotChangeMutationPolicyLogicOrJudges(kind: \"logic\")"
+      ]
+    },
+    {
+      "Id": "persistence-red",
+      "Exit": 1,
+      "Outcome": "Failed",
+      "Total": 3,
+      "Executed": 3,
+      "Passed": 0,
+      "Failed": 3,
+      "Skipped": 0,
+      "Start": "2026-11-04T22:50:04.0848591+01:00",
+      "Finish": "2026-11-04T22:50:08.1269504+01:00",
+      "Failures": [
+        "Trulic.Cli.Tests.EvidencePersistenceTests.PersistedSampling_ReplaysPromotedDiagnosticWithoutRemeasuring",
+        "Trulic.Cli.Tests.EvidencePersistenceTests.CountsAndSampleEvidence_SurviveAnUnchangedBuildWithoutLocalCache",
+        "Trulic.Cli.Tests.EvidencePersistenceTests.AnAcceptedKey_IsExplicitlyRejectedWithTheMigrationIssue"
+      ]
+    },
+    {
+      "Id": "transition-reference-red",
+      "Exit": null,
+      "Outcome": "Failed",
+      "Total": 1,
+      "Executed": 1,
+      "Passed": 0,
+      "Failed": 1,
+      "Skipped": 0,
+      "Start": "2026-11-04T23:21:27.1670077+01:00",
+      "Finish": "2026-11-04T23:21:33.1895518+01:00",
+      "Failures": [
+        "Trulic.Cli.Tests.EvidencePersistenceTests.TransitionCells_NameTheRowsThatActuallyTookEachArrow"
+      ]
+    },
+    {
+      "Id": "compiler-native-final",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 12317,
+      "Executed": 12317,
+      "Passed": 12317,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-04T23:53:32.0193996+01:00",
+      "Finish": "2026-11-04T23:53:46.1150898+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "compiler-render-native",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 1298,
+      "Executed": 1298,
+      "Passed": 1298,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-04T23:59:37.0768068+01:00",
+      "Finish": "2026-11-04T23:59:42.1400886+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "verification-native-final",
+      "Exit": 1,
+      "Outcome": "Failed",
+      "Total": 2651,
+      "Executed": 2651,
+      "Passed": 2645,
+      "Failed": 6,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:01:25.1324487+01:00",
+      "Finish": "2026-11-05T00:04:22.6161295+01:00",
+      "Failures": [
+        "Trulic.Verification.Tests.Smt.SmtWorkSchedulerTests.For_DegreeTwo_OverlapsIndependentWork",
+        "Trulic.Verification.Tests.Smt.AliasResolutionProofTests.ClaimOverARecordWhoseFieldsEntityALocalEntityOfAnotherIdentityIsNamedLike_Refuses",
+        "Trulic.Verification.Tests.Smt.AliasResolutionProofTests.ClaimOverARecordWhoseFieldsRecordALocalRecordIsNamedLike_RefusesTheRead",
+        "Trulic.Verification.Tests.Mutation.MutationProofAndEquivalenceTests.SameNamedFunctionWithALocalAliasReference_RemainsARealOracle",
+        "Trulic.Verification.Tests.Mutation.ArrowMutationRunnerTests.EveryArrowEdit_IsToldApartByTheRowsTheChainOwes",
+        "Trulic.Verification.Tests.Smt.AliasResolutionProofTests.ClaimOverARecordWhoseFieldsEntityALocalEntityOfTheSameIdentityIsNamedLike_Fails"
+      ]
+    },
+    {
+      "Id": "checkpoint-verification-repair",
+      "Exit": null,
+      "Outcome": "Completed",
+      "Total": 93,
+      "Executed": 93,
+      "Passed": 93,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:16:52.5474494+01:00",
+      "Finish": "2026-11-05T00:17:39.2478606+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "cli-native-repair-final",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 278,
+      "Executed": 278,
+      "Passed": 278,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:29:32.8200095+01:00",
+      "Finish": "2026-11-05T00:32:14.6382231+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "verification-native-affected-repair2",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 867,
+      "Executed": 867,
+      "Passed": 867,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:31:42.4628823+01:00",
+      "Finish": "2026-11-05T00:36:39.9259401+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "lsp-native-affected",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 158,
+      "Executed": 158,
+      "Passed": 158,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:33:00.9992963+01:00",
+      "Finish": "2026-11-05T00:33:17.452674+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "help-retirement-red",
+      "Exit": 1,
+      "Outcome": "Failed",
+      "Total": 9,
+      "Executed": 9,
+      "Passed": 8,
+      "Failed": 1,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:34:24.6044929+01:00",
+      "Finish": "2026-11-05T00:34:28.3763219+01:00",
+      "Failures": [
+        "Trulic.Cli.Tests.HelpRenderingTests.HelpPages_MatchGolden"
+      ]
+    },
+    {
+      "Id": "help-retirement-green",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 9,
+      "Executed": 9,
+      "Passed": 9,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:35:17.6634227+01:00",
+      "Finish": "2026-11-05T00:35:20.2165523+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "e2e-native-affected",
+      "Exit": 1,
+      "Outcome": "Failed",
+      "Total": 9672,
+      "Executed": 9672,
+      "Passed": 9667,
+      "Failed": 5,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:33:43.4394936+01:00",
+      "Finish": "2026-11-05T00:35:45.0697602+01:00",
+      "Failures": [
+        "Trulic.Compiler.Tests.E2E.ProseSeverityClaimTests.EveryCodeMentionInTheTree_IsClassified",
+        "Trulic.Compiler.Tests.E2E.ProseSeverityClaimTests.TheHarvestedClaims_AreExactlyTheProseThisTreeCarries",
+        "Trulic.Compiler.Tests.E2E.DocsSnippetsCompilationTests.EveryExecutedSnippet_VerifyRowsHold",
+        "Trulic.Compiler.Tests.E2E.DerivedProseClaimTests.TheGovernedCorpus_EqualsTheTrackedSourceAndDocumentationPopulation",
+        "Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TransitionArrow_SameLineWith_TriggersHappyPathObligation"
+      ]
+    },
+    {
+      "Id": "e2e-staged-corpus",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 33,
+      "Executed": 33,
+      "Passed": 33,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:41:38.8372229+01:00",
+      "Finish": "2026-11-05T00:43:22.5276525+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "compiler-checkpoint-affected",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 701,
+      "Executed": 701,
+      "Passed": 701,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:42:17.3733822+01:00",
+      "Finish": "2026-11-05T00:42:32.7357255+01:00",
+      "Failures": []
+    },
+    {
+      "Id": "e2e-final-population",
+      "Exit": 0,
+      "Outcome": "Completed",
+      "Total": 4,
+      "Executed": 4,
+      "Passed": 4,
+      "Failed": 0,
+      "Skipped": 0,
+      "Start": "2026-11-05T00:45:11.4060288+01:00",
+      "Finish": "2026-11-05T00:45:37.0650011+01:00",
+      "Failures": []
+    }
+  ]
+}

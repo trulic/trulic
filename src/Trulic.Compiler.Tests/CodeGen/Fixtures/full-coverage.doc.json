@@ -1,5 +1,5 @@
 {
-  "version": "0.31",
+  "version": "0.32",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -559,7 +559,8 @@
               "arrows": [
                 {
                   "to": "Confirmed",
-                  "requiresEvidence": false
+                  "requiresEvidence": false,
+                  "references": []
                 }
               ]
             },
@@ -580,7 +581,8 @@
               "arrows": [
                 {
                   "to": "Paid",
-                  "requiresEvidence": false
+                  "requiresEvidence": false,
+                  "references": []
                 }
               ]
             },

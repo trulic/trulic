@@ -121,6 +121,10 @@ Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
 encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
+**Evidence:** 9 outcomes · 9 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 9
+
+**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Sort classification** _[verified]_
@@ -152,6 +156,10 @@ scalar table is reached only for a name nothing declares — deciding by
 name alone would let a hidden entity or a trait borrow the exact `=` of a
 same-named built-in.
 
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Declared equality by declaration kind** _[verified]_
@@ -169,6 +177,10 @@ same-named built-in.
 Equality for a name nothing in the parsed module set declares: the
 built-in opaque scalars carry their value in the sort element, everything
 else falls to its sort family.
+
+**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
+
+**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -210,6 +222,10 @@ element sort is opaque and shared, so that answer would relate two lists
 whose Trulic types differ. Refusing keeps the sort change to the claims it
 was made for (#729, ADR-0028).
 
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Primitive sorts compare by value** _[verified]_
@@ -231,6 +247,10 @@ integer slot has a width to lose, so there is no obligation for a non-Int
 slot to block. A Decimal result does carry an obligation, against the
 type's value bound rather than a width, and the encoder records that one
 from the RESULT's sort without asking here (#910).
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -261,6 +281,10 @@ unbounded domain must not promise defect-freedom the runtime does not give
 (ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.
 
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+
+**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **A missing expression case is the encoder's** _[verified]_
@@ -282,7 +306,15 @@ answer wrong rather than better.
   - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
+## Module evidence
+
+**Evidence:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 50
+
+**Mutation:** 43 variants · 43 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 50; mutation: 43 variants · 43 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

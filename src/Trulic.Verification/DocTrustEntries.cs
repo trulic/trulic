@@ -12,7 +12,7 @@ namespace Trulic.Verification;
 /// <summary>
 /// The trust entries only a build knows (#1047): the forall claims that were
 /// refused or only sampled, read from the run's results, and the mutation
-/// survivors the baseline accepts (#776). The doc emitters add the entries
+/// equivalences established by sampling. The doc emitters add the entries
 /// that follow from the source alone (<see cref="TrustReport"/>).
 /// </summary>
 public static class DocTrustEntries
@@ -69,32 +69,19 @@ public static class DocTrustEntries
         return $"{held}; Z3 refused to prove it: {refusal}";
     }
 
-    /// <summary>
-    /// One <see cref="TrustKind.AcceptedSurvivor"/> entry per acceptance in
-    /// <paramref name="accepted"/> whose declaration is in
-    /// <paramref name="modules"/>: the acceptances the build's mutation step
-    /// honoured, so the docs agree with the verdict of the same build.
-    /// </summary>
-    internal static IReadOnlyList<ModuleTrustEntry> AcceptedSurvivors(
-        IReadOnlyList<ModuleDecl> modules,
-        IEnumerable<(string Target, MutationRatchet.Acceptance Acceptance)> accepted)
+    internal static IReadOnlyList<ModuleTrustEntry> SampledEquivalences(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence)
     {
-        ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(accepted);
-        var owners = new Dictionary<string, (string Module, string Declaration)>(StringComparer.Ordinal);
-        foreach (var module in modules)
-            foreach (var name in module.Declarations.Select(DeclarationName).OfType<string>())
-                owners[module.Name + "." + name] = (module.Name, name);
-
         var entries = new List<ModuleTrustEntry>();
-        foreach (var (target, acceptance) in accepted)
+        foreach (var variant in evidence.Values.SelectMany(entry => entry.Variants ?? [])
+            .Where(variant => variant.Verdict == DocMutationVerdict.EquivalentBySampling))
         {
-            if (!owners.TryGetValue(target, out var owner)) continue;
-            entries.Add(new ModuleTrustEntry(owner.Module, new TrustEntry(
-                TrustKind.AcceptedSurvivor,
-                owner.Declaration,
-                $"{acceptance.Op} {acceptance.Edit} #{acceptance.Occurrence}",
-                acceptance.Reason)));
+            var module = modules.Where(module => variant.Subject.StartsWith(module.Name + ".", StringComparison.Ordinal))
+                .OrderByDescending(module => module.Name.Length).First();
+            entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(TrustKind.SampledEquivalence,
+                variant.Subject[(module.Name.Length + 1)..], $"{variant.Op} {variant.Edit} #{variant.Occurrence}",
+                variant.Sampling is { } sample ? $"{variant.Cause}; {sample.Summary}" : variant.Cause)
+                { Mutation = variant }));
         }
         return entries;
     }
