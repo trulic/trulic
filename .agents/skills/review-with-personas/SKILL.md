@@ -20,7 +20,16 @@ useful output.
     point (the Domain Purist and the Functional Modeler often do on model
     shape), keep one.
 3.  **Parallel persona analysis**: one subagent per selected persona, each
-    analyzing from its specific perspective.
+    analyzing from its specific perspective. By default every persona runs
+    on the session's model. When the user asks for model diversity, seat
+    the personas on different providers' flagship models, round-robin, so
+    they share fewer blind spots. In T3 Code, resolve the models with
+    `orchestrator_capabilities` and start one read-only `delegate_task` per
+    persona; elsewhere, use the harness's subagent tools on that provider.
+    Report an unreachable provider rather than substituting, and
+    name each persona's model in the synthesis. The panel still runs once,
+    and it still gives no scores. For a review loop that converges across
+    providers, use `/council`.
     *   **The Language Designer (Anders Hejlsberg style)**:
         *   Focus on: syntax and semantics of Trulic constructs, developer
             experience, type inference, pragmatic type safety, composition
@@ -66,7 +75,8 @@ useful output.
         recommendation.
     *   Highlight conflicts (e.g., the Purist wants a richer model, the
         Pragmatist wants less) — the conflict is the question to put to a
-        human.
+        human. Inside `/ship-plan`, state the conflict with a recommendation
+        and do not ask; ship-plan's review procedure triages it.
     *   Provide a final recommendation that weighs these views, with the
         specific improvements it implies.
 

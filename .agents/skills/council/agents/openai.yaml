@@ -1,0 +1,4 @@
+interface:
+  display_name: "Council"
+  short_description: "Three-provider review loop that converges with scores"
+  default_prompt: "Use $council to review this with one flagship model from each of three providers."

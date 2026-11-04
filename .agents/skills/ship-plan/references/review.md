@@ -3,7 +3,7 @@
 ## Local review rounds
 
 Use the main skill's worker brief for one independent reviewer on the main
-skill's reviewer model. Include the applicable repository rules and builder
+skill's reviewer model, unless [council](#extra-review-sources) replaces it. Include the applicable repository rules and builder
 validation links. The reviewer checks correctness, requirements, relevant
 standards, and affected Trulic guarantees in the same round. Read only their
 dependencies and changed code. Expand investigation when a concrete failure
@@ -50,14 +50,54 @@ coordinator. Link shared validation records instead of repeating their results.
 Do not launch nested review agents.
 
 The builder checks each finding and its severity against the code. Classify a
-finding by its consequence, not by the source's headline or the remaining
-budget. Rarity, an alternate path, or a small repair cost does not make a
+finding by its consequence, not by the source's headline, the round count, or
+the remaining allowance. Rarity, an alternate path, or a small repair cost does not make a
 confirmed bug a nit. A required standard can block even when it does not
 change runtime behavior.
 
 Keep the ledger in the plan's review file: ID, round, severity, outcome
 (`fixed`, `disagree`, `declined`, `open`), evidence, and reviewed SHA. Record
 reviewer usage only when the host reports it; never estimate it as reported.
+
+## Extra review sources
+
+The extra review answer in the run modes selects these. The coordinator
+launches them; reviewers still start no subagents. Register personas in
+`state.md` as a draft-phase source, and record council as the loop's reviewer.
+
+**Personas** is a design review, so it does not converge. Run
+`/review-with-personas` once per PR on the round-1 diff, alongside round 1.
+It shares that round and adds no round. The coordinator files its
+output before the builder starts. A confirmed bug linked to the diff gets the
+next ledger ID, a severity, and outcome `open`. A conflict between personas
+is not a ledger row: triage it under
+[Keep scope stable](../SKILL.md#keep-scope-stable), so a decision the plan
+needs goes to the checkpoint and otherwise the current behavior stays. A
+preference is declined in one line in the review file. Re-run the panel only
+when the PR's shape changes, such as a redo or a re-scope; a split PR gets
+its own round-1 panel. A re-run shares the restart's round 1 and adds no
+round.
+
+**Council** replaces the single independent reviewer for the local loop. The
+Codex delegate is the main skill's reviewer model; the other two are the
+latest flagship of two other providers at high effort. Record all three in
+`state.md`. Add `SCORE: n/10` after `VERDICT` in the brief. Each round sends
+the same brief, merged ledger, and delta to all three delegates. The
+coordinator merges their reports, combines duplicates, and assigns the ledger
+IDs; delegate IDs are provisional, and later rounds use only the ledger's.
+Three delegates on one revision count as one round, and the loop's round,
+early-stop, and convergence rules do not change. A delegate whose open findings
+are all nits counts as approving. The loop approves when every delegate has
+returned and no `blocker` or `should` is open. A finding one delegate raises
+and another rejects goes to the builder's triage like any other; the other
+delegate's rejection is not a reply under the stuck rule. After the loop approves, the Codex
+delegate alone verifies the correction delta, Copilot fixes, and mechanical
+follow-through; the score table does not change. Put council's score table in
+the PR body above the local-review line, and name `council (<models>)` as that
+line's model. If another provider is unreachable, report it, run the loop
+with the single reviewer, and record the fallback in `state.md`. If the
+reviewer model is unreachable, the main skill's reviewer-model blocker
+applies.
 
 ## Expected review sources
 
@@ -95,7 +135,8 @@ A completed loop satisfies the local review obligation when its rounds cover
 the required diff and findings. Do not post a PR comment per round. Put one line
 in the PR body, above the closing references:
 `Reviewed locally: <N> rounds with <model> (<effort>). Verdict: <approved | stuck: reason>.`
-Name the effort only when the host confirms it. Update the line when the
+Count every round of every attempt, and name any restart. Name the effort
+only when the host confirms it. Update the line when the
 correction batch changes the round count or verdict, in the same push as the
 fix. Keep the detailed report and ledger local, and record them in `state.md`.
 Do not wait for a GitHub review badge or request another bot round to make the
@@ -142,7 +183,7 @@ exists, batch the correction into one push. Use
 correction can start. Give the reviewer the last reviewed SHA, new head, the
 ledger, and test evidence. Recheck changed code and affected behavior, including
 dependencies needed to judge it; verify every prior blocker. Apply the main
-skill's round budget in the loop and its correction allowance after it. Use
+skill's loop rules in the loop and its correction allowance after it. Use
 [mechanical follow-through](../SKILL.md#mechanical-follow-through) to finish an
 established metadata or presentation correction without another owner checkpoint
 or review round. Verify its exact delta and affected checks as part of the current
@@ -201,5 +242,6 @@ approvals or old CI results do not certify changed code. Reapply the main skill'
 checkpoint when needed.
 
 Summarize one actionable lesson when the process exceeded its allowance or
-needed more than one CI run after publication. Keep
+needed more than one CI run after publication, or when a bot found a real bug
+that the local loop missed. Keep
 the plan history in files and return a short result to the owner.
