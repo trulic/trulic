@@ -163,11 +163,6 @@ checks whether the fixture creates distinct folders and also covers hyphen versu
 underscore collisions. `ModuleIdentityTests.Folders_SiblingsDifferingByCaseOnly_ReportTRULIC2073`
 checks the case-collision rule with explicit paths on every host.
 
-A real UNC fixture can wait in operating-system name resolution instead of
-returning a failing assertion. `SourceFileLocatorTests.A_Remote_Manifest_Path_Is_Not_Probed_And_Falls_Back_To_The_Local_FileName`
-injects the filesystem probe and rejects every remote call before it checks the
-local basename fallback.
-
 Text edits can leave a fixture unchanged when its newline convention differs
 from the edit pattern. `WorkflowYaml.Fixture` normalizes workflow fixtures before
 edits; `WorkflowCrashDumpTests.FixtureEdits_RemoveTheCreateStep_WithEitherLineEnding`
