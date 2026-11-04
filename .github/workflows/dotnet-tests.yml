@@ -266,7 +266,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests' \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Reference documentation checks
@@ -274,6 +274,13 @@ jobs:
         run: |
           dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: CLI documentation checks
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        run: |
+          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: E2E Tests

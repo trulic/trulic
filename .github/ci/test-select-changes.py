@@ -35,11 +35,14 @@ class SelectionTests(unittest.TestCase):
             "docs/spec/doc-artifact.schema.json": (True, False, False),
             "docs/language-reference.md": (False, True, False),
             "README.md": (False, True, True),
+            "THIRD-PARTY-NOTICES.md": (True, False, True),
             ".agents/skills/review/SKILL.md": (False, True, False),
             "AGENTS.md": (False, True, False),
             "skills-lock.json": (False, False, False),
             ".agents/skills/review/settings.json": (False, False, False),
-            "vscode-extension/src/extension.ts": (False, False, True),
+            "vscode-extension/src/extension.ts": (False, True, True),
+            "vscode-extension/test/markdownGrammar.test.ts": (False, True, True),
+            "vscode-extension/test/renamed.test.ts": (False, True, True),
             "vscode-extension/README.md": (False, True, True),
             "vscode-extension/schemas/trulic.schema.json": (True, False, True),
             ".github/workflows/extension.yml": (True, False, True),
@@ -110,6 +113,39 @@ class SelectionTests(unittest.TestCase):
             failed = subprocess.run([sys.executable, str(Path(selection.__file__).resolve())],
                                     cwd=root, env=env, capture_output=True)
             self.assertNotEqual(0, failed.returncode)
+
+    def test_extension_deletion_and_rename_select_audits(self):
+        for operation in ("delete", "rename"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+
+                def git(*args):
+                    return subprocess.check_output(["git", *args], cwd=root).decode().strip()
+
+                git("init", "-q")
+                git("config", "user.email", "ci-test@example.invalid")
+                git("config", "user.name", "CI test")
+                source = root / "vscode-extension/test/markdownGrammar.test.ts"
+                source.parent.mkdir(parents=True)
+                source.write_text("test source")
+                git("add", ".")
+                git("commit", "-qm", "base")
+                base = git("rev-parse", "HEAD")
+                if operation == "delete":
+                    git("rm", "vscode-extension/test/markdownGrammar.test.ts")
+                else:
+                    git("mv", "vscode-extension/test/markdownGrammar.test.ts",
+                        "vscode-extension/test/renamed.test.ts")
+                git("commit", "-qm", operation)
+                event = root / "event.json"
+                event.write_text(json.dumps({"pull_request": {
+                    "base": {"sha": base}, "head": {"sha": git("rev-parse", "HEAD")}}}))
+                output = root / "output"
+                subprocess.run([sys.executable, str(Path(selection.__file__).resolve())], cwd=root,
+                               env=dict(os.environ, GITHUB_EVENT_NAME="pull_request",
+                                        GITHUB_EVENT_PATH=str(event), GITHUB_OUTPUT=str(output), CI_LANE="net"),
+                               check=True, capture_output=True)
+                self.assertEqual("net=false\ndocs=true\nextension=true\nrun=false\n", output.read_text())
 
 
 if __name__ == "__main__":

@@ -35,8 +35,10 @@ other work or wall-clock performance.
 
 CI selection can omit readers of shared inputs while each selected test passes.
 `CiChangeSelectionTests.DocumentationSelection_CoversMarkdownAndTestingDocumentsReaders`
-checks direct Markdown readers and callers of `TestingDocuments` against the
-documentation filter. Its class summary states the limits of that reader scan.
+checks direct Markdown readers and callers of `TestingDocuments` or `TypingCorpus`
+against the documentation filter. Its class summary states the limits of that scan.
+`CiChangeSelectionTests.DocumentationSelection_CoversTheCliProofChangelogReader`
+pins the CLI check that reads the proof result changelog.
 
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`

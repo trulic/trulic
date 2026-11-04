@@ -27,7 +27,7 @@ public class CiChangeSelectionTests
                 return source.Contains("\"docs\"", StringComparison.Ordinal)
                     || source.Contains("\"docs/", StringComparison.Ordinal)
                     || source.Contains(".md\"", StringComparison.Ordinal)
-                    || TestingDocuments.ReachedTypesIn(path).Contains(nameof(TestingDocuments));
+                    || TestingDocuments.ReachedTypesIn(path).Overlaps([nameof(TestingDocuments), nameof(TypingCorpus)]);
             }).Select(Path.GetFileNameWithoutExtension).ToArray();
         Assert.NotEmpty(readers);
         foreach (var reader in readers)
@@ -36,6 +36,20 @@ public class CiChangeSelectionTests
                 || terms.Any(term => ("Trulic.Compiler.Tests.E2E." + reader).Contains(term, StringComparison.Ordinal)),
                 $"The documentation lane omits {reader}.");
         }
+    }
+
+    [Fact]
+    public void DocumentationSelection_CoversTheCliProofChangelogReader()
+    {
+        var jobs = WorkflowYaml.Child(WorkflowYaml.Root(".github/workflows/dotnet-tests.yml"), "jobs");
+        var steps = Assert.IsType<YamlSequenceNode>(WorkflowYaml.Child(WorkflowYaml.Child(jobs, "e2e"), "steps"));
+        var cli = Assert.Single(steps.Children, step =>
+            WorkflowYaml.Scalar(step, "run")?.Contains("dotnet test src/Trulic.Cli.Tests/", StringComparison.Ordinal) == true);
+        Assert.Equal("steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'",
+            WorkflowYaml.Scalar(cli, "if"));
+        var command = WorkflowYaml.Scalar(cli, "run")!;
+        Assert.Contains("--filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape'", command);
+        Assert.Contains("RunConfiguration.TreatNoTestsAsError=true", command);
     }
 
     [Theory]

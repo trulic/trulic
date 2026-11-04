@@ -18,7 +18,9 @@ def select(paths, event="pull_request"):
             net = True
         elif path.startswith("vscode-extension/"):
             extension = True
-            docs |= path.endswith(".md")
+            docs = True
+        elif path == "THIRD-PARTY-NOTICES.md":
+            net = extension = True
         elif path.endswith(".md"):
             docs = True
         elif path.startswith(("examples/", "patterns/", "samples/", "stdlib/", "docs/")):

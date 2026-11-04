@@ -147,9 +147,10 @@ Beware pipelines: `dotnet test ... | tail -5` reports `tail`'s exit code, not
 the test host's. Redirect to a file, or read `${PIPESTATUS[0]}`.
 
 Pull requests and main pushes select checks through [select-changes.py](.github/ci/select-changes.py).
-Markdown edits run documentation checks. Extension edits run extension checks.
+Markdown edits run documentation checks. Extension edits run extension and audit checks.
 The extension checks also consume all `.trulic` files, compiler tables, and the
 root README. Its configuration schema also selects the .NET checks.
+The root third-party notices file selects both build lanes; CLI tests use it to locate the repository.
 Compiler, Trulic, build, and CI inputs select the .NET gates together, including
 coverage. Markdown fixtures under `src/` and generated docs select those gates too.
 Other skill metadata skips these lanes. Unknown paths select both build lanes.
