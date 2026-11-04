@@ -1674,6 +1674,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(AddVerifyRowActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(TakeFactActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(ForallBindingActions(uri, request.Context?.Diagnostics));
         actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
         actions.AddRange(RowLabelActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(DeadOutcomeActions(uri, module, request.Context?.Diagnostics));
@@ -1843,6 +1844,50 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
     private static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(SourceLocation location) =>
         new(location.Line - 1, location.Column - 1, location.Line - 1, location.Column - 1);
 
+    private IEnumerable<CommandOrCodeAction> ForallBindingActions(
+        string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null) yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        var plans = ForallBindingRewriter.Plans(source).Plans;
+        foreach (var plan in plans)
+        {
+            var matching = diagnostics.Where(d =>
+            {
+                if (d.Code?.String != DiagnosticCodes.ForallParameterNotBound) return false;
+                var at = LspPositionConverter.ToTrulic(
+                    (int)d.Range.Start.Line, (int)d.Range.Start.Character);
+                return plan.ReadLocations.Contains(new SourceLocation(at.Line, at.Column));
+            }).ToList();
+            if (matching.Count == 0) continue;
+            var (line, character) = LspPositionConverter.ToLsp(plan.InsertAt.Line, plan.InsertAt.Column);
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = plan.Names.Count == 1
+                    ? $"Add '{plan.Names[0]}' to the forall bindings"
+                    : "Add missing parameters to the forall bindings",
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(matching),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] =
+                        [
+                            new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    line, character, line, character),
+                                NewText = plan.Text,
+                            },
+                        ],
+                    },
+                },
+            });
+        }
+    }
     /// <summary>
     /// The quick fix on TRULIC2029 (#744): a fact group that leaves a variant
     /// untaken in some state gets <c>Variant: _ =&gt; unchanged</c> as its last

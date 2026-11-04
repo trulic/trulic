@@ -184,12 +184,11 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// A claim's scope is the function's parameters, then its bindings (#922):
-    /// a parameter named <c>Integer</c> is in scope whether the quantifier
-    /// binds it or not, so <c>Integer()</c> calls it either way.
+    /// A claim's scope contains only its bindings. An omitted parameter named
+    /// <c>Integer</c> does not hide the built-in type constructor.
     /// </summary>
     [Theory]
-    [InlineData("forall (n)", 0)]
+    [InlineData("forall (n)", 1)]
     [InlineData("forall (n, Integer)", 0)]
     public void BareBuiltInCalls_ClaimsPreserveTheParameterScope(
         string bindings,
@@ -208,6 +207,91 @@ public class UndefinedReferenceAnalyzerTests
             .ToList();
 
         Assert.Equal(expectedErrors, errors.Count);
+    }
+
+    [Theory]
+    [InlineData("where omitted > 0 { (listed) == listed }")]
+    [InlineData("{ (listed) == omitted }")]
+    public void FunctionClaim_OmittedParameter_IsTRULIC2184(string claimTail)
+    {
+        var source = $$"""
+            module Test.Undef
+            pure Use(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {{claimTail}}
+            { return listed; }
+            """;
+        var errors = Analyze(source);
+
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2184");
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("omitted", error.Message, StringComparison.Ordinal);
+        var offset = source.IndexOf("omitted", source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void FunctionClaim_BareUnknownName_IsUndefinedSymbol()
+    {
+        var source = """
+            module Test.Undef
+            pure Use(listed: Integer): Integer
+              verify "scope" forall (listed) { (listed) == typo }
+            { return listed; }
+            """;
+        var errors = Analyze(source);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("typo", error.Message, StringComparison.Ordinal);
+        var offset = source.IndexOf("typo", StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void FunctionClaim_InnerBindersDoNotReadSameNamedParameter()
+    {
+        var errors = Analyze("""
+            module Test.Undef
+            union Choice { Value(Number: Integer) }
+            shape Holder { V: Integer }
+            pure Use(k: Integer, xs: List<Integer>, c: Choice): Integer
+              verify "lambda" forall (xs) { (xs.map(k => k * 0), 0) == 0 }
+              verify "match" forall (c) { (c) == match c {
+                Value(k) => k
+                _ => 0
+              } }
+            { return k; }
+            pure Keep(V: Integer, h: Holder): Holder
+              verify "field" forall (h) { (h) is { V: 0 } }
+            { return h; }
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code == "TRULIC2184");
+    }
+
+    [Theory]
+    [InlineData("forall (k)")]
+    [InlineData("forall (k: Decimal)")]
+    public void FunctionClaim_ListedParameterIsInScope(string bindings)
+    {
+        var errors = Analyze($$"""
+            module Test.Undef
+            pure Use(k: Integer): Integer
+              verify "scope" {{bindings}} { (k) == k }
+            { return k; }
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code is "TRULIC2184" or DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void ForallParameterNotBound_IsANonOverridableBand2Error()
+    {
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, DiagnosticCodes.ForallParameterNotBound));
     }
 
     [Fact]

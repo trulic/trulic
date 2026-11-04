@@ -176,9 +176,8 @@ internal static class ExpressionRootEnumerator
     /// The <c>forall</c> rows, restricted to value-reference positions like
     /// <see cref="EmittedNonExecutableValueRoots"/>, each in the claim's scope
     /// (<see cref="ClaimScope"/>). Separate from the emitted roots
-    /// because no emitter lowers a claim: a consumer whose rule replaces a host
-    /// diagnostic has nothing to replace here, so it reads only what a claim's
-    /// QUALIFIED heads still have to resolve (#636).
+    /// because no emitter lowers a claim. Consumers resolve these expressions
+    /// against the claim's binding-only scope.
     /// </summary>
     public static IEnumerable<ExpressionRoot> ClaimValueRoots(ModuleDecl module)
     {
@@ -456,17 +455,8 @@ internal static class ExpressionRootEnumerator
     /// to "what is in scope inside this claim", so a consumer that reasons over
     /// a row cannot see a different set from the one the walk itself uses.
     /// <para>
-    /// Every parameter of the enclosing function is in scope, whether or not
-    /// the <c>forall</c> list quantifies it, and a binding that names a
-    /// parameter SHADOWS it. Both tiers read the claim that way:
-    /// <c>SmtEncoder.DischargeInternal</c> introduces each binding first, then
-    /// every parameter the bindings did not claim, and
-    /// <c>ConjectureSampler</c> draws a referenced parameter the bindings did
-    /// not claim from its declared type. <c>ClaimScopeTierAgreementTests</c>
-    /// (verification tests) derives both sides;
-    /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
-    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
-    /// directions.
+    /// Only the names in the <c>forall</c> list are in scope. A binding that
+    /// names a parameter inherits its type unless it writes another one.
     /// </para>
     /// <para>
     /// An untyped binding INHERITS the same-named parameter's type — read off
@@ -485,11 +475,6 @@ internal static class ExpressionRootEnumerator
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        foreach (var param in owner.Params)
-        {
-            scope[param.Name] = param.Type.Name;
-            types[param.Name] = param.Type;
-        }
         foreach (var binding in bindings)
         {
             var declaredType = ForallBindingTypes.BeforeTyping(binding, owner);
@@ -499,6 +484,20 @@ internal static class ExpressionRootEnumerator
             else types.Remove(binding.Name);
         }
         return (scope, types);
+    }
+
+    internal static IEnumerable<ExpressionRoot> FunctionClaimValueRoots(
+        ForallBlock block, FunctionDecl owner) =>
+        QuantifiedRoots(block.Bindings, block.Where, block.Assertions, owner, RootFilter.ValueReferencesOnly);
+
+    internal static IEnumerable<ExpressionRoot> TransitionClaimValueRoots(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            if (decl is FunctionDecl) continue;
+            foreach (var root in ClaimRootsOf(decl, RootFilter.ValueReferencesOnly))
+                yield return root;
+        }
     }
 
     /// <summary>

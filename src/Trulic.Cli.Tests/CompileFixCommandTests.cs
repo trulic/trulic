@@ -412,6 +412,44 @@ public sealed class CompileFixCommandTests : IDisposable
 
         """;
 
+    private const string OmittedClaimBindings = """
+        module N
+
+        pure Same(z: Integer, b: Integer, a: Integer): Integer
+            verify "scope" fulfills("REQ-1310") forall (b) where a >= 0 {
+                (z, b, a) == b
+            }
+        {
+            return b;
+        }
+
+        """;
+
+    [Fact]
+    public void Default_AppendsMissingClaimBindingsInParameterOrder()
+    {
+        var path = Write("a.trulic", OmittedClaimBindings);
+
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Contains("forall (b, z, a) where", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
+    [Fact]
+    public void Check_ReportsMissingClaimBindingsWithoutWriting()
+    {
+        var path = Write("a.trulic", OmittedClaimBindings);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(OmittedClaimBindings, File.ReadAllText(path));
+    }
+
     [Fact]
     public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
     {

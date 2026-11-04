@@ -108,9 +108,17 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            pending.Add((filePath, fileName, original, grammar.Output,
-                namespaceStripped + result.Applied + grammar.Applied));
-            systemSources.Add(grammar.Output);
+            var forallBindings = ForallBindingRewriter.Rewrite(grammar.Output);
+            if (forallBindings.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(forallBindings.Diagnostics, grammar.Output, fileName);
+                return 1;
+            }
+
+            pending.Add((filePath, fileName, original, forallBindings.Output,
+                namespaceStripped + result.Applied + grammar.Applied + forallBindings.Applied));
+            systemSources.Add(forallBindings.Output);
             systemPaths.Add(filePath);
         }
 

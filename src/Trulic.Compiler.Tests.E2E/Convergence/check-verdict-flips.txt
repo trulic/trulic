@@ -8,6 +8,10 @@
 + probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 16:12 # the same row, its second result
 + probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 21:23 # the same row in the spelled-out control
 + probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 22:12 # the same row in the spelled-out control, its second result
+- probe:839-a-claim-references-an-unquantified-parameter	Error TRULIC2076 16:13 # the fire case now isolates the omitted-parameter error instead of a scalar narrowing (#1310)
+- probe:839-a-claim-references-an-unquantified-parameter	Error TRULIC2076 26:13 # the listed-binding control now isolates the silence case (#1310)
++ probe:839-a-claim-references-an-unquantified-parameter	Error TRULIC2184 12:6 # the claim reads `s` without listing it, so the compiler rejects the read before verification (#1310)
++ bad:forall-parameter-not-bound	Error TRULIC2184 8:17 # the bad sample pins the omitted-parameter diagnostic (#1310)
 - probe:989-bare-head-at-a-foreign-slot	Error TRULIC2133 17:27 # D3: `Flat` takes its one visible union `Code` (#1241), which is no `Integer`
 + probe:989-bare-head-at-a-foreign-slot	Error TRULIC2147 17:27 # D3: a `Code` at the `Integer` field of a rejects payload
 + probe:989-payload-at-a-generic-slot	Error TRULIC2115 12:31 # a text at the `Option<String>` field of a rejects payload is refused as in a body (#1118, #1241); the probe flips from invariant-violation

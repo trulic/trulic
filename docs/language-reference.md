@@ -6211,7 +6211,7 @@ Both fire only where the subject's union is **positively typed** — the analyze
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
-Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows (a fact's among them), a block's `init { … }` record, and also `verify … forall` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its tiers discharge it in**, and both tiers build the same one. A `forall` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope Z3 builds and the sampler draws (§6.10) — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows (a fact's among them), a block's `init { … }` record, and also `verify … forall` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its tiers discharge it in**, and both tiers build the same one. A `forall` row sees only its bindings, so a pattern there is checked like one in a body when its subject is listed. A `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
@@ -6306,7 +6306,7 @@ Of the two expression forms, the `if` expression is the one every expression pos
 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 
-The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, a block's `init { … }` record, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A `forall` claim uses the scope its bindings and the enclosing parameters give it.
+The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, a block's `init { … }` record, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A `forall` claim uses only the scope its bindings give it.
 
 ```trulic
 type Money: Decimal
@@ -7777,7 +7777,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
 - A binding that writes a type uses it, even when its name matches a parameter. A binding without a written type inherits a same-named parameter's type or, with no match, takes its type from its uses. Write a type to state it explicitly (`x: Bytes`).
-- A parameter the `forall` list omits is still universally quantified — Z3 introduces every parameter the bindings did not claim, and the sampler draws every parameter a row reads, so a row may reference it.
+- A claim reads only the names its `forall` list binds. Reading an omitted enclosing parameter in a row or `where` clause is **`TRULIC2184`**; `trulic compile fix` and the editor's quick fix append every missing name in parameter order. A listed binding may shadow or retype a parameter.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
@@ -8015,7 +8015,7 @@ pure Decode(data: Bytes): Bytes
 { ... }
 ```
 
-The sampler draws randomised samples within each binding's domain, and it draws every enclosing parameter a row reads, as Z3 quantifies it (§6.9.1). It draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the claim **Failed** with the defect named as the counter-example — a sampled claim is defect-checked exactly as a proven one is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
+The sampler draws randomised samples within each binding's domain. It draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the claim **Failed** with the defect named as the counter-example — a sampled claim is defect-checked exactly as a proven one is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
 
 **A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim: the sampler answers nothing, Z3's refusal stands, and the row is `refused` with **TRULIC3008**, a warning. Its message carries Z3's refusal, then the exception's type, its message and the drawn assignment.
 

@@ -283,46 +283,13 @@ public sealed class ConjectureSampler
     }
 
     /// <summary>
-    /// The names the sampler draws a value for: the block's own bindings, then
-    /// every parameter of the enclosing function the block reads but does not
-    /// bind. Z3 introduces such a parameter as a free constant
-    /// (<c>SmtEncoder.DischargeInternal</c>), so the claim is about every value of
-    /// it; the sampler draws it too, so both tiers answer the same claim
-    /// (<c>ClaimScopeTierAgreementTests</c>). A parameter the block never
-    /// reads is not drawn, so it cannot refuse a claim that does not mention it.
+    /// The names the sampler draws a value for: exactly the block's bindings.
     /// </summary>
-    internal static IReadOnlyList<ForallBinding> DrawnBindings(ForallBlock block, FunctionDecl enclosingFunction)
+    internal static IReadOnlyList<ForallBinding> DrawnBindings(
+        ForallBlock block, FunctionDecl enclosingFunction)
     {
-        var bound = new HashSet<string>(block.Bindings.Select(b => b.Name), StringComparer.Ordinal);
-        var read = new HashSet<string>(StringComparer.Ordinal);
-        FreeIdentifiers.CollectHeads(block.Where, read);
-        // The expression walk does not descend into a row, so its parts are
-        // walked here. A pattern predicate's bare names are subject members,
-        // and counting one is the over-approximate side: a parameter drawn
-        // and never read changes no verdict, unless no generator draws it.
-        foreach (var assertion in block.Assertions)
-        {
-            foreach (var input in assertion.Inputs)
-                FreeIdentifiers.CollectHeads(input, read);
-            var expected = assertion.Expected;
-            FreeIdentifiers.CollectHeads(expected.EqualityValue, read);
-            FreeIdentifiers.CollectHeads(expected.RejectsValue, read);
-            foreach (var emitted in expected.EmitsValues ?? [])
-                FreeIdentifiers.CollectHeads(emitted, read);
-            foreach (var item in expected.PatternItems ?? [])
-            {
-                FreeIdentifiers.CollectHeads(item.Field?.Value, read);
-                FreeIdentifiers.CollectHeads(item.Predicate, read);
-            }
-        }
-
-        var drawn = new List<ForallBinding>(block.Bindings);
-        foreach (var p in enclosingFunction.Params)
-        {
-            if (!bound.Contains(p.Name) && read.Contains(p.Name))
-                drawn.Add(new ForallBinding(p.Name, p.Type, block.Location));
-        }
-        return drawn;
+        _ = enclosingFunction;
+        return block.Bindings;
     }
 
     private static Result SampleCore(

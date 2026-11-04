@@ -1,0 +1,10 @@
+module Test.ForallScope
+
+pure Same(omitted: Integer, listed: Integer): Integer
+  verify "base" {
+    (0, 0) == 0
+  }
+  verify "scope" forall (listed) {
+    (listed) == omitted
+  }
+{ return listed; }

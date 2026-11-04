@@ -711,7 +711,7 @@
         "forallClaims": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallClaim" },
-          "description": "`verify … forall` blocks (§6.9). Universal claims: Z3 proves each one, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none."
+          "description": "`verify … forall` blocks (§6.9). The bindings are each claim's complete value scope. Z3 proves each claim, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none."
         }
       },
       "if": { "properties": { "kind": { "const": "extern" } } },
@@ -753,7 +753,7 @@
         "bindings": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallBinding" },
-          "description": "Quantified bindings declared in the `forall (...)` list. A written type wins even when the binding matches an enclosing parameter. An untyped match inherits the parameter's type and omits the `type` field; another binding can take its type from its uses."
+          "description": "The complete scope of the claim, in the order declared by `forall (...)`. A written type wins even when the binding matches an enclosing parameter. An untyped match inherits the parameter's type; another binding can take its type from its uses."
         },
         "where": {
           "type": "string",
