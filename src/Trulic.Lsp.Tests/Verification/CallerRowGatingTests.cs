@@ -27,6 +27,58 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Fact]
+    public async Task ADelegatedUnionEdit_RefreshesTheDecoratorsDeadEntryDomain()
+    {
+        const string state = """
+            module Gate.DelegatedState
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Go(n: Integer) { Open => Paid when n > 0
+                  otherwise rejects Fault.Bad }
+                verify "union" { Go(Open, 2) == Paid
+                  Go(Open, 0) rejects Fault.Bad }
+              }
+            }
+            """;
+        const string owner = """
+            module Gate.DelegatedOwner
+            import Gate.DelegatedState { Status, Fault }
+            shape Item {
+              State: Status
+              transitions on State {
+                Go check n > 0 rejects Fault.Bad
+                verify "row" { Go(Item { State: Status.Open }, 2) is { State: Status.Paid } }
+              }
+            }
+            """;
+        var stateModule = Parse(state);
+        var ownerModule = Parse(owner);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([stateModule, ownerModule]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("state.trulic", stateModule), ("owner.trulic", ownerModule)]);
+        await coordinator.OnDocumentChangedAsync("state.trulic", stateModule);
+        await coordinator.OnDocumentChangedAsync("owner.trulic", ownerModule);
+        await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile("owner.trulic").Count
+            + coordinator.ExtraDiagnosticsForFile("owner.trulic").Count > 0);
+        Assert.Equal(new[] { "TRULIC3022: Item.Go: check leaf (line 6) is never false: the condition on line 6 leaves no input that makes it false. Remove it." },
+            coordinator.DeadOutcomeDiagnosticsForFile("owner.trulic").Select(d => d.Code + ": " + d.Message));
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("owner.trulic"));
+
+        var edited = Parse(state.Replace("when n > 0", "when n >= 0", System.StringComparison.Ordinal)
+            .Replace("Go(Open, 0)", "Go(Open, -1)", System.StringComparison.Ordinal));
+        await coordinator.OnDocumentChangedAsync("state.trulic", edited);
+        await WaitUntilAsync(() => coordinator.ExtraDiagnosticsForFile("owner.trulic").Count > 0);
+        Assert.Empty(coordinator.DeadOutcomeDiagnosticsForFile("owner.trulic"));
+        Assert.Equal(new[] { "TRULIC3005: Gate.DelegatedOwner.Item.Go: Check outcome 0 is reached by no verify row. "
+            + "The verifier could not name inputs a row can write that reach it, so no row is suggested" },
+            coordinator.ExtraDiagnosticsForFile("owner.trulic").Select(d => d.Code + ": " + d.Message));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
