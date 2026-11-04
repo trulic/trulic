@@ -16,6 +16,66 @@ namespace Trulic.Verification.Tests.Smt;
 public class ForallBindingTypeTests : IDisposable
 {
     [Fact]
+    public void ConstructedRecordLanding_DoesNotAssumeItsCheckArithmeticIsInRange()
+    {
+        var run = Run("""
+            module Test.RecordLandingOverflow
+            error E { Bad }
+            shape Bag {
+              Count: Integer
+              check Count + 1 > 0 rejects E.Bad
+            }
+            pure One(b: Bag): Integer
+              verify "concrete" { (Bag { Count: 0 }) == 1 }
+              verify "all bags" forall (q: Integer) { (Bag { Count: q }) == 1 }
+            { return 1; }
+            """);
+
+        var result = Single(run, "all_bags");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(
+            "defect (arithmetic overflow) at case 3: result 9223372036854775808 exceeds the Integer range; q = 9223372036854775807",
+            result.Message);
+    }
+
+    [Fact]
+    public void NestedAliasLanding_EvaluatesChecksFromInnerToOuter()
+    {
+        var run = Run("""
+            module Test.AliasLandingOrder
+            error E { Bad }
+            type Inner: Integer check value + 1 > 0 rejects E.Bad
+            type Outer: Inner check value < 9223372036854775807 rejects E.Bad
+            pure Echo(q: Outer): Integer
+              verify "concrete" { (1) == 1 }
+              verify "all outer" forall (q: Integer) { (q) == q }
+            { return q; }
+            """);
+
+        var result = Single(run, "all_outer");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(
+            "defect (arithmetic overflow) at case 3: result 9223372036854775808 exceeds the Integer range; q = 9223372036854775807",
+            result.Message);
+    }
+
+    [Fact]
+    public void UnsupportedAliasLandingCheck_IsToleratedForDischarge()
+    {
+        var run = Run("""
+            module Test.UnsupportedAliasLanding
+            error E { Bad }
+            type Odd: Integer check [value, 0][0] >= 0 rejects E.Bad
+            pure One(q: Odd): Integer
+              verify "concrete" { (1) == 1 }
+              verify "all odd" forall (q: Integer) { (q) == 1 }
+            { return 1; }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Single(run, "all_odd").State);
+    }
+
+    [Fact]
     public void AWiderWrittenType_DoesNotKeepTheParametersAliasChecks()
     {
         var run = Run("""

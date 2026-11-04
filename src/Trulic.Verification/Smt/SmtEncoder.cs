@@ -1425,11 +1425,19 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         var aliasEnv = new Environment();
         aliasEnv.Bind("value", input);
-        foreach (var check in _analysis.AliasChecksOf(bound))
+        foreach (var check in _analysis.AliasChecksOf(bound).Reverse())
         {
             var mark = _exprEncoder.OverflowObligations.Count;
             var stated = new List<BoolExpr>();
-            AssumeChecks([check], aliasEnv, stated);
+            try
+            {
+                AssumeChecks([check], aliasEnv, stated);
+            }
+            catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+            {
+                _exprEncoder.DropObligationsSince(mark);
+                continue;
+            }
             var end = _exprEncoder.OverflowObligations.Count;
             encoded.AddRange(stated.Select(term => new RowSlotLandingCheck(
                 term,
@@ -1451,8 +1459,9 @@ internal sealed partial class SmtEncoder : IDisposable
                 callEnv,
                 recordChecks,
                 depth: 0,
-                includeNested: false,
-                tolerateUnknownChecks: tolerateUnknownChecks);
+                includeNested: true,
+                tolerateUnknownChecks: tolerateUnknownChecks,
+                preserveCheckObligations: true);
         }
         catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
         {
@@ -1467,7 +1476,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     parameter.Location.Line,
                     parameter.Location.Column),
                 recordMark,
-                recordMark));
+                _exprEncoder.OverflowObligations.Count));
         return encoded;
     }
 

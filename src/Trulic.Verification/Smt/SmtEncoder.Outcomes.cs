@@ -191,6 +191,7 @@ internal sealed partial class SmtEncoder
         var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
         for (var row = 0; row < rows.Count; row++)
         {
+            var landingChecks = new List<(BoolExpr, int)>();
             var checks = new List<(BoolExpr, int)>();
             rowChecks.Add(null);
             var calleeMark = _calleeCheckAssumptions.Count;
@@ -211,7 +212,7 @@ internal sealed partial class SmtEncoder
                         RefuseSlotMismatch(value, slot, $"row input {i + 1}");
                         BindIntoSlot(value, slot.Type, slot.Name);
                         callEnv.Bind(slot.Name, value);
-                        checks.AddRange(EncodeRowSlotLandingChecks(
+                        landingChecks.AddRange(EncodeRowSlotLandingChecks(
                                 slot,
                                 value,
                                 callEnv,
@@ -268,7 +269,7 @@ internal sealed partial class SmtEncoder
                     if (root.Node is null) throw new EncoderUnknownException("check has no code root");
                     var entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
                         !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
-                    outcomeChecks = claim is null ? entryChecks : null;
+                    outcomeChecks = claim is null ? [.. landingChecks, .. entryChecks] : null;
                     _exprEncoder.PushPathGuard(Conjoin(entryChecks.Select(c => c.Item1).ToList()), entryChecks.Select(c => c.Item2).ToArray());
                     _bodyDepth++;
                     try
@@ -279,7 +280,7 @@ internal sealed partial class SmtEncoder
                     finally { _bodyDepth--; _exprEncoder.PopPathGuard(); }
                 }
                 outcomeChecks = null;
-                rowChecks[row] = checks;
+                rowChecks[row] = [.. landingChecks, .. checks];
                 EncodeFunctionBody(Function, callEnv);
             }
             catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
@@ -328,7 +329,8 @@ internal sealed partial class SmtEncoder
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
         List<(BoolExpr, string)> aliases, int depth, bool includeNested,
-        bool tolerateUnknownChecks)
+        bool tolerateUnknownChecks,
+        bool preserveCheckObligations = false)
     {
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
@@ -381,8 +383,9 @@ internal sealed partial class SmtEncoder
                 {
                     var stated = new List<BoolExpr>();
                     AssumeChecks([check], fieldEnv, stated);
-                    for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
-                        stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+                    if (!preserveCheckObligations)
+                        for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
+                            stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
                     aliases.AddRange(stated.Select(c => (c, name)));
                 }
 
@@ -398,11 +401,13 @@ internal sealed partial class SmtEncoder
                 catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
                 {
                     // A row landing check Z3 does not read contributes no fact.
+                    _exprEncoder.DropObligationsSince(mark);
                 }
             }
             finally
             {
-                _exprEncoder.DropObligationsSince(mark);
+                if (!preserveCheckObligations)
+                    _exprEncoder.DropObligationsSince(mark);
             }
         }
     }

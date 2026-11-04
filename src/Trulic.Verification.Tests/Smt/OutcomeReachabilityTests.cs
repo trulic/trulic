@@ -17,6 +17,57 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class OutcomeReachabilityTests
 {
+    [Fact]
+    public void LandingFacts_DoNotShiftFunctionCheckGuards()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.LandingCheckIndexes
+            error E { Bad }
+            type Positive: Integer check value > 0 rejects E.Bad
+            type SmallPositive: Positive check value < 100 rejects E.Bad
+            pure Pick(q: SmallPositive): Integer
+              rejects E
+              check q < Positive(100) rejects E.Bad
+              check q != Positive(50) rejects E.Bad
+              verify "concrete" {
+                (SmallPositive(1)) == 1
+                (SmallPositive(100)) rejects E.Bad
+                (SmallPositive(50)) rejects E.Bad
+              }
+              verify "claim" forall (q: Integer) { (q) == 1 }
+            { return 1; }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(7, 9, BranchSiteKind.Check, 1),
+             new OutcomeKey(8, 9, BranchSiteKind.Check, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void ConstructedNestedRecordLanding_CreditsNoRejectedBranch()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.NestedLanding
+            error E { Bad }
+            shape Bag {
+              Count: Integer
+              check Count >= 0 rejects E.Bad
+            }
+            shape Box { Inner: Bag }
+            pure Size(q: Box): Integer
+              verify "claim" forall (n: Integer) { (Box { Inner: Bag { Count: n } }) == 1 }
+            {
+              if (q.Inner.Count < 0) { return 0; }
+              return 1;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(11, 3, BranchSiteKind.If, 0)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
     private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source)
     {
         var module = TrulicParser.Parse(source);
