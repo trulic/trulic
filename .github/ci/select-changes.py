@@ -1,0 +1,73 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+def select(paths, event="pull_request"):
+    if event not in ("pull_request", "push"):
+        return True, True, True
+    net = docs = extension = False
+    for path in paths:
+        extension |= path.startswith(("vscode-extension/", "src/Trulic.Compiler/")) or path == "README.md"
+        if path.endswith(".trulic"):
+            net = extension = True
+        elif path == "vscode-extension/schemas/trulic.schema.json":
+            net = True
+        elif path.startswith(("src/", "eng/", "docs/generated/")):
+            net = True
+        elif path.startswith("vscode-extension/"):
+            extension = True
+            docs = True
+        elif path == "THIRD-PARTY-NOTICES.md":
+            net = extension = True
+        elif path.endswith(".md"):
+            docs = True
+        elif path.startswith(("examples/", "patterns/", "samples/", "stdlib/", "docs/")):
+            net = True
+        elif path.startswith(".github/"):
+            net = True
+            extension |= path.startswith((".github/ci/", ".github/actions/")) or path == ".github/workflows/extension.yml"
+        elif path in ("global.json", "nuget.config", "trulic.json", "mutation-baseline.json",
+                      "stryker-config.json", "stryker-runtime-config.json") or path.startswith(".config/"):
+            net = True
+        elif path.startswith((".agents/", ".claude/", ".cursor/")) or path == "skills-lock.json":
+            pass
+        else:
+            net = extension = True
+    return net, docs, extension
+
+
+def decode_paths(raw):
+    return raw.decode("utf-8").rstrip("\0").split("\0") if raw else []
+
+
+def main():
+    event = os.environ["GITHUB_EVENT_NAME"]
+    paths = []
+    if event in ("pull_request", "push"):
+        payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        if event == "pull_request":
+            pr = payload["pull_request"]
+            revision = f'{pr["base"]["sha"]}...{pr["head"]["sha"]}'
+        elif payload["before"] == "0" * 40:
+            revision = None
+            event = "workflow_dispatch"
+        else:
+            revision = f'{payload["before"]}..{payload["after"]}'
+        # Disable rename detection so both the removed and added paths select lanes.
+        if revision is not None:
+            raw = subprocess.check_output([
+                "git", "diff", "--name-only", "--no-renames", "-z", revision, "--",
+            ])
+            paths = decode_paths(raw)
+    result = dict(zip(("net", "docs", "extension"), select(paths, event)))
+    result["run"] = result[os.environ["CI_LANE"]]
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        for lane, enabled in result.items():
+            output.write(f"{lane}={str(enabled).lower()}\n")
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

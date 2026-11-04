@@ -14,10 +14,9 @@ on:
     # with no CI at all.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
-# One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish.
+# PR runs share a group; push and manual runs keep separate groups because their diffs are independent.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -31,13 +30,24 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: extension
+        run: python .github/ci/select-changes.py
 
       - name: Setup Node.js
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
         # `ci` installs the committed lockfile exactly. `install` re-resolved
         # transitive dependencies against the registry on every run, so a green
         # run was no evidence the same commit would be green tomorrow, and a
@@ -45,10 +55,13 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Type-check
+        if: steps.changes.outputs.run == 'true'
         run: npm run lint
 
       - name: Unit tests
+        if: steps.changes.outputs.run == 'true'
         run: npm test
 
       - name: Bundle (smoke)
+        if: steps.changes.outputs.run == 'true'
         run: npm run compile

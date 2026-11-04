@@ -18,10 +18,9 @@ on:
   # without pushing a content-identical amended head to retrigger.
   workflow_dispatch:
 
-# One run per workflow per ref: a new head cancels the run it superseded rather
-# than letting both finish.
+# PR runs share a group; push and manual runs keep separate groups because their diffs are independent.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -72,18 +71,29 @@ jobs:
           # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Install dotnet-coverage
+        if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
 
       - name: Add .NET tools to PATH
+        if: steps.changes.outputs.run == 'true'
         run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Create coverage directory
+        if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
 
       - name: Create crash-dump directory
@@ -92,38 +102,45 @@ jobs:
         run: mkdir -p dumps
 
       - name: Build Trulic.Compiler.Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet build src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
 
       - name: Build Trulic.Lsp.Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet build src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
 
       - name: Build Trulic.Cli.Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet build src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
 
       - name: Build Trulic.Testing.Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet build src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj -c Release $CI_PERF_BUILD_ARGS
 
       - name: Unit Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet-coverage collect -f cobertura -o coverage/unit.xml \
             "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: LSP Tests
+        if: steps.changes.outputs.run == 'true'
         run: |
           source .github/ci/measure.sh
           dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
             "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: CLI Tests
+        if: steps.changes.outputs.run == 'true'
         # Not coverage-collected: instrumenting the CLI would pull every
         # command body (most untested) into the merged denominator and sink
         # the line/branch thresholds. This gate exists so the CLI's own
@@ -133,6 +150,7 @@ jobs:
           dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
 
       - name: Testing framework Tests (dogfood gate)
+        if: steps.changes.outputs.run == 'true'
         # The Microsoft.Testing.Platform test framework (ADR-0025) and the
         # dogfood gate inside it: the framework runs over `examples/` and over a
         # corpus holding one deliberately false row, and every row it reports is
@@ -152,7 +170,7 @@ jobs:
           dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
 
       - name: Upload temporary performance evidence
-        if: always()
+        if: always() && steps.changes.outputs.run == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -175,6 +193,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage
+        if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-suites
@@ -199,18 +218,29 @@ jobs:
           # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Install dotnet-coverage
+        if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
 
       - name: Add .NET tools to PATH
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Create coverage directory
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: mkdir -p coverage
 
       - name: Create crash-dump directory
@@ -220,16 +250,40 @@ jobs:
 
       # DocCommentOwnershipTests reads documentation from every solution project.
       - name: Restore dependencies
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: |
           source .github/ci/measure.sh
           dotnet restore src/Trulic.sln
 
       - name: Build
+        if: (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         run: |
           source .github/ci/measure.sh
           dotnet build src/Trulic.sln --no-restore -c Release $CI_PERF_BUILD_ARGS
 
+      - name: Documentation checks
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        run: |
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Reference documentation checks
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        run: |
+          dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~ParseCodeVocabularyTests|FullyQualifiedName~IntrinsicReferenceTableTests|FullyQualifiedName~GrammarKeywordCoverageTests' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: CLI documentation checks
+        if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
+        run: |
+          dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
+            --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
+            -- RunConfiguration.TreatNoTestsAsError=true
+
       - name: E2E Tests
+        if: steps.changes.outputs.run == 'true'
         # The UTC control of the `timezone` matrix below, pinned rather than
         # inherited from the runner image. This run also carries the
         # docs-snippets gate (ADR-0017): DocSnippetGateTests and
@@ -243,7 +297,7 @@ jobs:
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: Upload temporary performance evidence
-        if: always()
+        if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -266,6 +320,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage
+        if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-e2e
@@ -313,23 +368,35 @@ jobs:
           # them and produces a warning + a default 0.0.0 version.
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Create crash-dump and coverage directories
+        if: steps.changes.outputs.run == 'true'
         # The build loads Z3 in process; createdump (enabled via
         # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
         run: mkdir -p dumps coverage
 
       - name: Build the CLI
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
 
       - name: Fix and formatting gate
+        if: steps.changes.outputs.run == 'true'
         run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
 
       - name: Cold build
+        if: steps.changes.outputs.run == 'true'
         # .trulic/ is gitignored, so a fresh checkout has no proof cache; the
         # removal states that this build trusts no earlier one.
         run: |
@@ -337,6 +404,7 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline --report cobertura=coverage/trulic.xml
 
       - name: Docs and baseline drift
+        if: steps.changes.outputs.run == 'true'
         # Intent-to-add makes a page the build wrote for the first time show in
         # the diff, as well as a changed one.
         run: |
@@ -358,6 +426,7 @@ jobs:
           retention-days: 7
 
       - name: Upload the source-level coverage report
+        if: steps.changes.outputs.run == 'true'
         # Named outside the `coverage-*` pattern the `test` job merges: the
         # Trulic report is read by people and tools, and TRULIC3005 gates
         # it in the build above (#1275).
@@ -368,6 +437,7 @@ jobs:
           retention-days: 1
 
       - name: Upload the docs page
+        if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: trulic-docs
@@ -384,7 +454,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -393,21 +471,27 @@ jobs:
         run: mkdir -p dumps
 
       - name: Windows host ICU loader tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
 
       - name: Windows CLI tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release
 
       - name: Windows diagram output tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter "FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests|FullyQualifiedName~EmitIndex_SplitsWhereASegmentHasTwoChildren_AndCollapsesOneChildChains"
 
       - name: Windows lifecycle acceptance tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
 
       - name: Windows hover tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
 
       - name: Counterexample culture tests
+        if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
 
       - name: Upload crash dumps
@@ -458,7 +542,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -469,12 +561,15 @@ jobs:
         run: mkdir -p dumps
 
       - name: Restore dependencies
+        if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
 
       - name: Build
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
 
       - name: E2E Tests (TZ=${{ matrix.tz }})
+        if: steps.changes.outputs.run == 'true'
         env:
           TZ: ${{ matrix.tz }}
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
@@ -522,30 +617,44 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Install dotnet-coverage
+        if: steps.changes.outputs.run == 'true'
         run: dotnet tool install --global dotnet-coverage
 
       - name: Add .NET tools to PATH
+        if: steps.changes.outputs.run == 'true'
         run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Create coverage directory
+        if: steps.changes.outputs.run == 'true'
         run: mkdir -p coverage
 
       - name: Create crash-dump directory
         run: mkdir -p dumps
 
       - name: Restore dependencies
+        if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 
       - name: Build
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-restore -c Release
 
       - name: Verification Tests (${{ matrix.name }})
+        if: steps.changes.outputs.run == 'true'
         # The cap turns a wedge into a step that fails at a known point with the
         # log intact, instead of one that runs until the runner is reclaimed —
         # which reports no test results at all and is indistinguishable at a
@@ -573,6 +682,7 @@ jobs:
           retention-days: 7
 
       - name: Upload coverage
+        if: steps.changes.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-verification-${{ matrix.name }}
@@ -607,12 +717,25 @@ jobs:
           printf '%s\n' "$NEEDS"
           exit 1
 
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Install ReportGenerator
+        if: steps.changes.outputs.run == 'true'
         # ReportGenerator merges, because `dotnet-coverage merge` returns a
         # different branch total for the same reports and cannot decide a gate
         # (#925; docs/coverage.md carries the upstream issue). The version is
@@ -622,9 +745,11 @@ jobs:
         run: dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11
 
       - name: Add .NET tools to PATH
+        if: steps.changes.outputs.run == 'true'
         run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: Download coverage reports
+        if: steps.changes.outputs.run == 'true'
         uses: actions/download-artifact@v4
         with:
           pattern: coverage-*
@@ -632,6 +757,7 @@ jobs:
           merge-multiple: true
 
       - name: Require complete coverage inputs
+        if: steps.changes.outputs.run == 'true'
         env:
           EXPECTED: coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/verification-smt.xml coverage/verification-rest.xml
         run: |
@@ -649,6 +775,7 @@ jobs:
           done
 
       - name: Merge coverage reports twice
+        if: steps.changes.outputs.run == 'true'
         # The second merge is the measurement, not a spare. A gate that takes
         # one merge cannot report that the tool answered differently, which is
         # exactly the failure #925 records.
@@ -657,6 +784,7 @@ jobs:
           reportgenerator -reports:"coverage/*.xml" -targetdir:coverage-remerged -reporttypes:Cobertura
 
       - name: The merge must give the same answer twice
+        if: steps.changes.outputs.run == 'true'
         env:
           # The totals the threshold step reads, named once so the count below
           # cannot disagree with the list beside it. It lives here rather than in
@@ -696,6 +824,7 @@ jobs:
           cat first-answer.txt
 
       - name: Check coverage thresholds
+        if: steps.changes.outputs.run == 'true'
         run: |
           REPORT=coverage-merged/Cobertura.xml
 
@@ -753,7 +882,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -764,12 +901,15 @@ jobs:
         run: mkdir -p dumps
 
       - name: Restore dependencies
+        if: steps.changes.outputs.run == 'true'
         run: dotnet restore src/Trulic.Benchmarks/Trulic.Benchmarks.csproj
 
       - name: Build benchmarks
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-restore -c Release
 
       - name: Benchmark smoke (all benchmark classes)
+        if: steps.changes.outputs.run == 'true'
         # Discovers every [Benchmark] class and runs its setup + each method
         # once, failing on any throw. Benchmarks aren't otherwise run in CI, so
         # a broken one (e.g. setup reading a path never written) would be
@@ -812,17 +952,27 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
       - name: Setup .NET 10
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - name: Build the framework
+        if: steps.changes.outputs.run == 'true'
         # This builds the whole packable closure: the execution core, the
         # runtime, and the compiler + generator that run as analyzers.
         run: dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release
 
       - name: Pack the framework into a local feed
+        if: steps.changes.outputs.run == 'true'
         # The probe restores through NuGet, so the packages carry the same
         # dependency edges an adopter downloads. Trulic.Testing pulls
         # Trulic.Verification.Execution, which pulls Trulic.Runtime; the
@@ -833,9 +983,11 @@ jobs:
           done
 
       - name: Build the probe
+        if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release
 
       - name: No solver, no Roslyn, and a stated size budget
+        if: steps.changes.outputs.run == 'true'
         env:
           # Measured 2,494,014 bytes (2.38 MiB) on 2026-09-01, and the same
           # figure under both Microsoft.Z3 4.11.2 and 5.1.0 — this probe carries
@@ -932,6 +1084,7 @@ jobs:
 
       - name: Telemetry helper contracts
         run: |
+          python .github/ci/test-select-changes.py
           bash .github/ci/test-measure.sh
           bash .github/ci/test-compare.sh
           bash .github/ci/test-resources.sh

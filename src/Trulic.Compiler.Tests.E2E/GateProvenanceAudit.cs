@@ -598,6 +598,11 @@ internal static class GateProvenanceAudit
                 + "The host by claimed-name cross beside it is separate facts and claims "
                 + "nothing",
                 Owner.Resolving("Trulic.Compiler.Analysis.SymbolTable", "Register")),
+            ["CiChangeSelectionTests"] = new(
+                StatedUnowned, "EveryWorkStep_UsesSelection",
+                "the class states that its workflow list and reader spellings are hand-kept; "
+                + "a new workflow or a reader through another helper needs a case, so it does "
+                + "not claim the full dependency graph"),
             ["CitationIntegrityTests"] = new(
                 Derived, "EveryCitedTestTypeExists",
                 "the claim reads TWO populations and git decides membership in both. "

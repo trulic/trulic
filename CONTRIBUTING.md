@@ -146,7 +146,23 @@ failed.
 Beware pipelines: `dotnet test ... | tail -5` reports `tail`'s exit code, not
 the test host's. Redirect to a file, or read `${PIPESTATUS[0]}`.
 
-CI enforces **97% line coverage** and **90.5% branch coverage**. The `test`
+Pull requests and main pushes select checks through [select-changes.py](.github/ci/select-changes.py).
+Markdown edits run documentation checks. Extension edits run extension and audit checks.
+The extension checks also consume all `.trulic` files, compiler tables, and the
+root README. Its configuration schema also selects the .NET checks.
+The root third-party notices file selects both build lanes; CLI tests use it to locate the repository.
+Compiler, Trulic, build, and CI inputs select the .NET gates together, including
+coverage. Markdown fixtures under `src/` and generated docs select those gates too.
+Other skill metadata skips these lanes. Unknown paths select both build lanes.
+Manual runs select every lane. Jobs still report a result when
+their work is unnecessary; the `test` job checks dependency results on every run.
+`CiChangeSelectionTests.PushRuns_KeepTheirOwnConcurrencyGroup` pins the groups
+that keep a later main push from cancelling earlier validation.
+The workflow safety gate always runs, including on draft pull requests.
+`CiChangeSelectionTests` checks workflow wiring; the workflow safety gate runs
+the selector's Python tests.
+
+CI enforces **97% line coverage** and **90.5% branch coverage** on the .NET lane. The `test`
 job merges every suite's Cobertura report with a pinned ReportGenerator, takes
 the merge twice, and fails when the two answers differ. Both thresholds are
 derived from that merge, and the workflow records the measurement and the

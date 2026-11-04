@@ -62,7 +62,9 @@ public class WorkflowCoverageMergeTests
             Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_TEST_ARGS"));
             Assert.Contains(WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"), new[] { "0", "1" });
             var upload = Assert.Single(Steps(lane), step => WorkflowYaml.Scalar(step, "name") == "Upload temporary performance evidence");
-            Assert.Equal("always()", WorkflowYaml.Scalar(upload, "if"));
+            Assert.Equal(lane == e2e
+                ? "always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')"
+                : "always() && steps.changes.outputs.run == 'true'", WorkflowYaml.Scalar(upload, "if"));
             Assert.Equal("true", WorkflowYaml.Scalar(upload, "continue-on-error"));
             Assert.Equal("3", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
         }
@@ -74,7 +76,7 @@ public class WorkflowCoverageMergeTests
             step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
         Assert.Null(WorkflowYaml.Child(helperStep, "if"));
         Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
-        Assert.Equal("bash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
+        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
             WorkflowYaml.Scalar(helperStep, "run")!.Trim());
 
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
@@ -128,7 +130,7 @@ public class WorkflowCoverageMergeTests
         var gate = WorkflowYaml.Child(jobs, "test")!;
         var steps = Steps(gate).ToList();
         var check = Assert.Single(steps, step => WorkflowYaml.Scalar(step, "name") == "Require complete coverage inputs");
-        Assert.Null(WorkflowYaml.Child(check, "if"));
+        Assert.Equal("steps.changes.outputs.run == 'true'", WorkflowYaml.Scalar(check, "if"));
         Assert.True(steps.IndexOf(check) > steps.FindIndex(step => WorkflowYaml.Scalar(step, "uses") == "actions/download-artifact@v4"));
         Assert.True(steps.IndexOf(check) < steps.FindIndex(step => WorkflowYaml.Scalar(step, "name") == "Merge coverage reports twice"));
         Assert.Equal(0, RunComparison(Gate(), check, expected, _ => "report").Exit);
