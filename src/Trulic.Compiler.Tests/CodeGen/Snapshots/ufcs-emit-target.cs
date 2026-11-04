@@ -15,6 +15,16 @@ namespace Test.UfcsEmitTarget;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>
 {
+    private static bool __Check0(Point value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.PositivePoint", 0) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 93, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, UfcsEmitTargetFunctions.Validate(value)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 93, __thrown))
+        { throw; }
+    }
     private readonly Point __value;
 
     public PositivePoint(Point Value)
@@ -32,14 +42,14 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     /// <summary>The value as a PositivePoint, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value)))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("not in the positive quadrant"));
         return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
     }
 
     private static PositivePoint Checked(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value)))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
@@ -50,7 +60,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     public static bool Validate(Point value)
     {
-        if (!(UfcsEmitTargetFunctions.Validate(value))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -81,7 +91,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
         global::Trulic.Runtime.ParseResult<global::Test.UfcsEmitTarget.Point> __bv = global::Test.UfcsEmitTarget.Point.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (global::Trulic.Runtime.ParseError __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
         global::Test.UfcsEmitTarget.Point value = __bv.Value;
-        if (!(UfcsEmitTargetFunctions.Validate(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<PositivePoint>(new PositivePoint(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors);
     }
 }
@@ -528,6 +538,16 @@ public sealed record Amount(
         return 0;
     }
 
+    private static bool __Check0(long V)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.UfcsEmitTarget.Amount", 0) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 99, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, UfcsEmitTargetFunctions.Positive(V)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 99, __thrown))
+        { throw; }
+    }
 
     // The validating constructor (§3.6): the first check the arguments fail throws.
     private readonly bool __guarded = __Guard(V);
@@ -537,7 +557,7 @@ public sealed record Amount(
     private static bool __Guard(long V)
     {
         if (__unguarded > 0) return true;
-        if (!(UfcsEmitTargetFunctions.Positive(V)))
+        if (!(__Check0(V)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Amount", "Custom:Invalid", "must be positive"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, null,
@@ -549,7 +569,7 @@ public sealed record Amount(
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Amount, global::Test.UfcsEmitTarget.CrateError> Create(long V)
     {
-        if (!(UfcsEmitTargetFunctions.Positive(V)))
+        if (!(__Check0(V)))
             return global::Trulic.Runtime.Result.Error<Amount, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("must be positive"));
         __unguarded++;
         try { return global::Trulic.Runtime.Result.Ok<Amount, global::Test.UfcsEmitTarget.CrateError>(new Amount(V)); }
@@ -630,7 +650,7 @@ public sealed record Amount(
             if (__TrulicParseSupport.TryLong(__raw_V, out long __v_0)) { V = __v_0; __ok_V = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_V)));
         }
-        if (__ok_V && !(UfcsEmitTargetFunctions.Positive(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
+        if (__ok_V && !(__Check0(V))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "V"), "Custom:Invalid", "must be positive"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Amount>((draft ? __Unguarded(() => new Amount(V)) : new Amount(V))) : global::Trulic.Runtime.ParseResult.Failure<Amount>(errors);
     }
 }

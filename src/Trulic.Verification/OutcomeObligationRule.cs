@@ -70,14 +70,14 @@ public static class OutcomeObligationRule
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
-            var functions = module.Declarations.OfType<FunctionDecl>()
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
+            var functions = CheckOwners.Functions(module)
+                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single())
                 .Where(f => f.Body is not null);
             foreach (var fn in functions)
             {
-                var target = $"{module.Name}.{fn.Name}";
+                var target = CheckOwners.Target(module, fn);
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
                 if (rejections.TryGetValue(target, out var rejectionObligations))
                     foreach (var missing in rejectionObligations.Missing)
@@ -126,7 +126,7 @@ public static class OutcomeObligationRule
                 Diagnostic = f.Diagnostic with
                 {
                     Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}",
-                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(f.Target[(f.Target.LastIndexOf('.') + 1)..], row.Row),
+                    SuggestedRow = row is null ? null : new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), row.Row),
                 },
             };
         })];
@@ -146,7 +146,7 @@ public static class OutcomeObligationRule
         foreach (var module in modules)
         {
             var functions = module.Declarations.OfType<FunctionDecl>()
-                .GroupBy(f => f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
+                .GroupBy(f => CheckOwners.Target(module, f), StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
                 .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects is not null
                     && byTarget.ContainsKey($"{module.Name}.{f.Name}")).ToList();
             if (functions.Count == 0) continue;
@@ -217,6 +217,11 @@ public static class OutcomeObligationRule
         public static Decisions Of(FunctionDecl fn)
         {
             var decisions = new Decisions();
+            foreach (var check in fn.Checks)
+            {
+                decisions._at.TryAdd((check.Condition.Location, BranchSiteKind.Check), check.Condition);
+                decisions.Visit(check.Condition);
+            }
             if (fn.Body is not null) decisions.Visit(fn.Body);
             return decisions;
         }
@@ -227,6 +232,9 @@ public static class OutcomeObligationRule
             {
                 case IfStatement or IfExpr:
                     _at.TryAdd((node.Location, BranchSiteKind.If), node);
+                    var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
+                    if (condition is BinaryExpr { Operator: "&&" or "||" })
+                        _at.TryAdd((condition.Location, BranchSiteKind.Condition), condition);
                     break;
                 case MatchExpr match:
                     _at.TryAdd((match.Location, BranchSiteKind.Match), match);
@@ -248,7 +256,7 @@ public static class OutcomeObligationRule
                 return null;
             switch (node)
             {
-                case IfStatement s:
+                case IfStatement s when key.Kind == BranchSiteKind.If:
                     var condition = Condition(s.Condition);
                     return key.OutcomeId switch
                     {
@@ -256,23 +264,23 @@ public static class OutcomeObligationRule
                         _ when s.ElseBlock is { } e => ($"else branch of {condition}", e.Location),
                         _ => ($"the false side of {condition}", s.Location),
                     };
-                case IfExpr e:
+                case IfExpr e when key.Kind == BranchSiteKind.If:
                     var expression = Condition(e.Condition);
                     return key.OutcomeId == 1
                         ? ($"then branch of {expression}", e.ThenBranch.Location)
                         : ($"else branch of {expression}", e.ElseBranch.Location);
-                case MatchExpr match when key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
+                case MatchExpr match when key.Kind == BranchSiteKind.Match && key.OutcomeId >= 0 && key.OutcomeId < match.Arms.Count:
                     var arm = match.Arms[key.OutcomeId];
                     return ($"arm `{Formatter.FormatMatchArm(arm)}`", arm.Location);
-                case TableExpr table when key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
+                case TableExpr table when key.Kind == BranchSiteKind.Table && key.OutcomeId >= 0 && key.OutcomeId < table.Rows.Count:
                     var row = table.Rows[key.OutcomeId];
                     return ($"table row `{Formatter.FormatTableRow(row)}`", row.Location);
-                case AstNode guard when key.Kind == BranchSiteKind.Guard:
+                case AstNode guard when key.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check:
                     var leaves = ExpressionEmitter.GuardLeaves(guard);
                     if (key.OutcomeId / 2 >= leaves.Count) return null;
                     var leaf = leaves[key.OutcomeId / 2];
                     var side = key.OutcomeId % 2 == 0 ? "false" : "true";
-                    return ($"the {side} side of guard `{Formatter.FormatExpression(leaf)}`", leaf.Location);
+                    return ($"the {side} side of {(key.Kind == BranchSiteKind.Guard ? "guard" : key.Kind == BranchSiteKind.Check ? "check" : "condition")} `{Formatter.FormatExpression(leaf)}`", leaf.Location);
                 default:
                     return null;
             }

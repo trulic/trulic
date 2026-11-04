@@ -35,6 +35,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
+    private readonly HashSet<(string Target, MutationSubjectKind Kind)> _failedOwners = new();
     private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
     private readonly Dictionary<string, List<ControlPrerequisites.Prerequisite>> _prerequisites;
 
@@ -53,6 +54,12 @@ internal sealed class MutationOracleIndex
             _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
 
         var assertions = IndexAssertions(baseline.Modules);
+        foreach (var row in baseline.SkippedRows)
+        {
+            var key = new RowKey(row.TargetFunction, row.Line, row.Column);
+            var kind = assertions.TryGetValue(key, out var indexed) ? indexed.SubjectKind : MutationSubjectKind.Unknown;
+            _failedOwners.Add((CheckOwners.DeclarationTarget(row.TargetFunction), kind));
+        }
         foreach (var row in baseline.OracleRows)
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
@@ -67,6 +74,11 @@ internal sealed class MutationOracleIndex
         }
     }
 
+    /// <summary>Whether the variant belongs to an owner whose rows failed.</summary>
+    public bool RowsFailed(MutationVariant variant) =>
+        _failedOwners.Contains((variant.TargetFqn, variant.SubjectKind))
+        || _failedOwners.Contains((variant.TargetFqn, MutationSubjectKind.Unknown));
+
     /// <summary>
     /// Whether executing the subject of <paramref name="row"/> can reach
     /// <paramref name="variant"/> — the subject has the same declaration
@@ -75,16 +87,16 @@ internal sealed class MutationOracleIndex
     /// </summary>
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
-        if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal))
+        if (string.Equals(CheckOwners.DeclarationTarget(row.TargetFunction), variant.TargetFqn, StringComparison.Ordinal))
         {
             if (!_rowKinds.TryGetValue(
                     new RowKey(row.TargetFunction, row.Line, row.Column), out var kind))
                 return false;
             if (kind == variant.SubjectKind) return true;
-            return _subjectClosure.TryGetValue(row.TargetFunction, out var exactClosure)
+            return _subjectClosure.TryGetValue(CheckOwners.DeclarationTarget(row.TargetFunction), out var exactClosure)
                 && exactClosure.Contains(variant.TargetFqn);
         }
-        return _subjectClosure.TryGetValue(row.TargetFunction, out var closure)
+        return _subjectClosure.TryGetValue(CheckOwners.DeclarationTarget(row.TargetFunction), out var closure)
             && closure.Contains(variant.TargetFqn);
     }
 
@@ -98,7 +110,7 @@ internal sealed class MutationOracleIndex
     public bool RowEntangled(VerificationResult row, MutationVariant variant)
     {
         var key = new RowKey(row.TargetFunction, row.Line, row.Column);
-        if (string.Equals(row.TargetFunction, variant.TargetFqn, StringComparison.Ordinal)
+        if (string.Equals(CheckOwners.DeclarationTarget(row.TargetFunction), variant.TargetFqn, StringComparison.Ordinal)
             && _rowKinds.TryGetValue(key, out var kind)
             && kind == variant.SubjectKind)
             return false;
@@ -107,6 +119,10 @@ internal sealed class MutationOracleIndex
             : null;
         return closure is null || closure.Contains(variant.TargetFqn);
     }
+
+    internal static string OutcomeTarget(MutationVariant variant) => variant.SubjectKind is
+        MutationSubjectKind.TypeAlias or MutationSubjectKind.Shape or MutationSubjectKind.Entity
+        ? "check:" + variant.TargetFqn : variant.TargetFqn;
 
     /// <summary>
     /// The (branchId, outcomeId) steps every execution reaching the
@@ -119,8 +135,7 @@ internal sealed class MutationOracleIndex
     /// span (straight-line positions, check clauses, spans the parser left
     /// open) contribute nothing — the documented over-approximation: such a
     /// site is treated as reached by every row that reaches the declaration,
-    /// same direction as the short-circuit blind spot inside if-conditions
-    /// (docs/coverage.md), which records only the enclosing decision. Code
+    /// so it can select extra execution but cannot skip a judge. Code
     /// that no span holds but that runs only after an outcome (the statements
     /// after an <c>if</c> whose then block leaves the function, a guard leaf
     /// after the operand that lets evaluation go on) needs that outcome too
@@ -128,15 +143,18 @@ internal sealed class MutationOracleIndex
     /// </summary>
     public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
     {
-        if (variant.SubjectKind != MutationSubjectKind.Function)
-            return Array.Empty<(int, int)>();
-        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites))
+        if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias
+                or MutationSubjectKind.Shape or MutationSubjectKind.Entity)
+            || !variant.Module.Declarations.Any(declaration =>
+                MutationVariantGenerator.SubjectKindOf(declaration) == variant.SubjectKind
+                && $"{variant.Module.Name}.{LogicHasher.DeclName(declaration)}" == variant.TargetFqn)
+            || !_branchTables.TryGetValue(OutcomeTarget(variant), out var sites))
             return Array.Empty<(int, int)>();
 
         var required = new List<(int, int)>();
         foreach (var site in sites)
         {
-            if (site.Kind == BranchSiteKind.Guard) continue;
+            if (site.Kind is BranchSiteKind.Guard or BranchSiteKind.Condition or BranchSiteKind.Check) continue;
             foreach (var outcome in site.Outcomes)
             {
                 if (outcome.End is not { } end) continue;
@@ -147,7 +165,7 @@ internal sealed class MutationOracleIndex
                 }
             }
         }
-        foreach (var prerequisite in _prerequisites.GetValueOrDefault(variant.TargetFqn) ?? [])
+        foreach (var prerequisite in _prerequisites.GetValueOrDefault(OutcomeTarget(variant)) ?? [])
         {
             if (Compare(prerequisite.From, variant.Location) > 0 || Compare(variant.Location, prerequisite.To) >= 0)
                 continue;
@@ -165,7 +183,7 @@ internal sealed class MutationOracleIndex
     /// coverage names them by.</summary>
     public IReadOnlyList<OutcomeKey> RequiredOutcomes(MutationVariant variant)
     {
-        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites)) return [];
+        if (!_branchTables.TryGetValue(OutcomeTarget(variant), out var sites)) return [];
         var byId = sites.ToDictionary(site => site.BranchId);
         return [.. RequiredSteps(variant)
             .Where(step => byId.ContainsKey(step.BranchId))
@@ -298,7 +316,7 @@ internal sealed class MutationOracleIndex
                         Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks, MutationSubjectKind.Function);
                         break;
                     case TypeAliasDecl alias:
-                        Add(index, $"{module.Name}.{alias.Name}", alias.VerifyBlocks, MutationSubjectKind.TypeAlias);
+                        Add(index, CheckOwners.CheckTarget(module.Name, alias.Name), alias.VerifyBlocks, MutationSubjectKind.TypeAlias);
                         break;
                     case ShapeDecl shape when shape.Transitions is not null:
                         Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks, MutationSubjectKind.Shape);

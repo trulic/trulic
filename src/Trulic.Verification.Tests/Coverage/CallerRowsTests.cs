@@ -38,9 +38,9 @@ public sealed class CallerRowsTests : IDisposable
         var quoted = 0;
         foreach (var own in new[] { false, true })
         {
-            var source = "module Probe.Boundaries\nerror Fault { Bad }\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n  check n > 0 rejects Fault.Bad\n"
+            var source = "module Probe.Boundaries\nerror Fault { Bad }\nprivate pure Leaf(n: Integer): Integer rejects Fault\n check n > 0 rejects Fault.Bad\n{ return n + 1; }\nprivate pure Helper(n: Integer): Integer\n  rejects Fault\n"
                 + (own ? "  verify \"own\" { (1) == 2\n    (0) rejects Fault.Bad }\n" : "")
-                + "{ return n + 1; }\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" { (1) == 2\n    (0) rejects Fault.Bad }\n{ return Helper(n); }\n";
+                + "{ return Leaf(n); }\npure Caller(n: Integer): Integer\n  rejects Fault\n  verify \"caller\" { (1) == 2\n    (0) rejects Fault.Bad }\n{ return Helper(n); }\n";
             var run = Run(source);
             Assert.Empty(Errors(run));
             var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Boundaries.Helper");
@@ -117,10 +117,18 @@ public sealed class CallerRowsTests : IDisposable
             + "\nprivate pure Helper(n: Integer): Integer rejects " + channel + "\n  check n > 0 rejects Fault.Bad\n{ return n; }\n"
             + "pure Caller(n: Integer): Integer rejects " + channel
             + "\n  verify \"caller\" {\n    (1) == 1\n    (0) rejects Fault.Bad\n  }\n{ return Helper(n); }\n";
+        if (kind != "error")
+        {
+            var construction = kind == "alias" ? "Fault(n)" : "Fault { "
+                + (kind == "entity" ? "Id: \"00000000-0000-0000-0000-000000000001\", " : "") + "N: n }";
+            source += "\npure ConstructFault(n: Integer): Integer rejects Fault.Bad\n"
+                + "verify \"fault boundary\" {\n (0) rejects Fault.Bad\n (1) == 1\n}\n"
+                + "{ let value = " + construction + "; return n; }\n";
+        }
         var run = Run(source, Trulic.Compiler.Config.TrulicProjectConfig.Empty with { NamespacePrefix = prefix });
         Assert.Empty(Errors(run));
         var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Qualified.Helper");
-        Assert.Empty(helper.Outcomes);
+        Assert.Equal(Enumerable.Repeat("Check", 2), helper.Outcomes.Select(o => o.Key.Kind.ToString()));
         var expected = new[]
         {
             "Helper(1) → 1 (via Caller \"caller\": (1) == 1)",
@@ -155,7 +163,7 @@ public sealed class CallerRowsTests : IDisposable
             """, Trulic.Compiler.Config.TrulicProjectConfig.Empty with { NamespacePrefix = prefix });
         Assert.Empty(Errors(run));
         var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Colliding.Helper");
-        Assert.Empty(helper.Outcomes);
+        Assert.Equal(Enumerable.Repeat("Check", 4), helper.Outcomes.Select(o => o.Key.Kind.ToString()));
         var expected = new[]
         {
             "Helper(2) → 2 (via Caller \"caller\": (2) == 2)",
@@ -186,7 +194,7 @@ public sealed class CallerRowsTests : IDisposable
             """);
         Assert.Empty(Errors(run));
         var helper = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Payload.Helper");
-        Assert.Empty(helper.Outcomes);
+        Assert.Equal(Enumerable.Repeat("Check", 2), helper.Outcomes.Select(o => o.Key.Kind.ToString()));
         Assert.Equal(new[]
         {
             "Helper(3) → 3 (via Caller \"caller\": (3) == 3)",
@@ -268,6 +276,8 @@ public sealed class CallerRowsTests : IDisposable
         var clamp = TrulicCoverage.Compute(run).Single(f => f.Target == "Test.Through.Clamp");
         Assert.Equal(
             [
+                "9:Check#0 ByExample",
+                "9:Check#1 ByExample",
                 "15:If#0 ByExample via Price_Price_Case1",
                 "15:If#1 ByExample",
             ],
@@ -284,7 +294,7 @@ public sealed class CallerRowsTests : IDisposable
         var coverage = TrulicCoverage.Compute(run);
 
         Assert.Equal(
-            "2 outcomes · 2 by example (1 through callers: Price \"Price\")",
+            "4 outcomes · 4 by example (1 through callers: Price \"Price\")",
             CallerRows.Summary(coverage.Single(f => f.Target == "Test.Through.Clamp"), run.Modules));
         Assert.Equal(
             "0 outcomes",

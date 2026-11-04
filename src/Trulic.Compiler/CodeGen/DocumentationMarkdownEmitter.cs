@@ -522,7 +522,7 @@ public static class DocumentationMarkdownEmitter
                     if (v.Doc is not null)
                         sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(
-                        sb, verificationStatus, TargetOf(moduleName, t.Name),
+                        sb, verificationStatus, CheckOwners.CheckTarget(moduleName, t.Name),
                         DocVerificationStatus.Verify, v.Location);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)

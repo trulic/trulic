@@ -24,6 +24,10 @@ rationale {
 type Email: String
   check value.contains("@")
   rejects InvalidEmail
+  verify "valid and invalid addresses" {
+    ("test@example.com") == "test@example.com"
+    ("invalid") rejects InvalidEmail
+  }
 
 union OrderStatus {
   Draft

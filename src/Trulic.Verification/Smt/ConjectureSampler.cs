@@ -1742,6 +1742,22 @@ public sealed class ConjectureSampler
                 && accepted.Any(k => k.SameAs(kind));
         }
 
+        private object EvalCondition(AstNode condition, Dictionary<string, object> env, BranchSiteKind kind = BranchSiteKind.Condition)
+        {
+            if (kind != BranchSiteKind.Check && condition is not BinaryExpr { Operator: "&&" or "||" }) return Eval(condition, env);
+            var leaves = ExpressionEmitter.GuardLeaves(condition);
+            try
+            {
+                for (var i = 0; i < leaves.Count; i++)
+                    _guardLeaves[leaves[i]] = Coverage.OutcomeKey.At(condition.Location, kind, 2 * i);
+                return Eval(condition, env);
+            }
+            finally
+            {
+                foreach (var leaf in leaves) _guardLeaves.Remove(leaf);
+            }
+        }
+
         private object EvalNode(AstNode node, Dictionary<string, object> env)
         {
             switch (node)
@@ -1771,7 +1787,7 @@ public sealed class ConjectureSampler
                 case UnaryExpr u:
                     return EvalUnary(u, env);
                 case IfExpr ife:
-                    var c = Eval(ife.Condition, env);
+                    var c = EvalCondition(ife.Condition, env);
                     if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
                     Took(ife.Location, BranchSiteKind.If, cb ? 1 : 0);
                     return Eval(cb ? ife.ThenBranch : ife.ElseBranch, env);
@@ -1924,7 +1940,7 @@ public sealed class ConjectureSampler
                     case ReturnStatement ret:
                         return Eval(ret.Value, local);
                     case IfStatement ifs:
-                        var c = Eval(ifs.Condition, local);
+                        var c = EvalCondition(ifs.Condition, local);
                         if (c is not bool cb) throw new InterpreterUnknownException("if condition not bool");
                         Took(ifs.Location, BranchSiteKind.If, cb ? 1 : 0);
                         if (cb)
@@ -2336,7 +2352,7 @@ public sealed class ConjectureSampler
         {
             foreach (var check in fn.Checks)
             {
-                var v = interp.Eval(check.Condition, callEnv);
+                var v = interp.EvalCondition(check.Condition, callEnv, BranchSiteKind.Check);
                 if (v is not bool vb)
                 {
                     throw new InterpreterUnknownException(

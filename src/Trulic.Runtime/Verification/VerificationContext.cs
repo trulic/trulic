@@ -170,6 +170,12 @@ public static class VerificationContext
     public static long EnterCall(string function, int checks, object?[] arguments) =>
         Active?.EnterCall(function, checks, arguments, NoCapabilityNames, NoCapabilities) ?? -1;
 
+    /// <summary>Records one independent check without implying that earlier clauses ran.</summary>
+    public static long EnterCheckCall(string owner, int clause) => Active is { } context
+        ? context is IVerificationCheckRecorder checks ? checks.EnterCheckCall(owner, clause)
+            : context.EnterCall(owner, 0, Array.Empty<object?>(), NoCapabilityNames, NoCapabilities)
+        : -1;
+
     /// <summary>
     /// Records that a call of a contextual function began (#1281), with the
     /// capabilities it runs with: <paramref name="capabilityNames"/>[i]

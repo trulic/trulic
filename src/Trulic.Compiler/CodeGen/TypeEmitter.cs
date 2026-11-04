@@ -63,6 +63,7 @@ public static class TypeEmitter
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
             + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : ""));
         sb.AppendLine("{");
+        CheckOwnerEmitter.Emit(sb, name, [("value", baseType)], decl.Checks);
         EmitValueMember(sb, decl, name, baseType, boxValue);
         if (rechecked)
             ExpressionEmitter.EmitAliasRecheck(sb, decl);
@@ -331,9 +332,10 @@ public static class TypeEmitter
         sb.AppendLine($"    public static {result} Create({baseType} value)");
         sb.AppendLine("    {");
         sb.Append(normalization);
-        foreach (var check in decl.Checks)
+        for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
-            sb.AppendLine($"        if (!({ExpressionEmitter.Emit(check.Condition)}))");
+            var check = decl.Checks[clause];
+            sb.AppendLine($"        if (!({CheckOwnerEmitter.Condition(check, clause, [("value", baseType)])}))");
             sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {createError}>({AsCreateError(createError, RejectionValueOf(check, name))});");
         }
         sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {createError}>(new {name}(value, __checked: true));");
@@ -360,9 +362,10 @@ public static class TypeEmitter
         sb.AppendLine("    {");
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(
             [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
-        foreach (var check in decl.Checks)
+        for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var check = decl.Checks[clause];
+            var condition = CheckOwnerEmitter.Condition(check, clause, [("value", baseType)]);
             var failure = CheckFailureDescriptor.Of(
                 check, name, decl.BaseType, allowInference: true, rejectionIdentity);
             var message = failure.Message is null
@@ -447,9 +450,10 @@ public static class TypeEmitter
         sb.AppendLine("    {");
         sb.Append(CommonEmitter.EmitInstantParameterNormalization(
             [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        "));
-        foreach (var check in decl.Checks)
+        for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var check = decl.Checks[clause];
+            var condition = CheckOwnerEmitter.Condition(check, clause, [("value", baseType)]);
             sb.AppendLine($"        if (!({condition})) return false;");
         }
         sb.AppendLine("        return true;");

@@ -183,7 +183,7 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
     }
 }
 
-/// <summary>Coverage of one function body, attributed to its source file.</summary>
+/// <summary>Coverage of one outcome owner, attributed to its source file.</summary>
 public sealed record FunctionCoverage(
     string Target, string ModuleName, string SourceFile, IReadOnlyList<LineCoverage> Lines)
 {
@@ -327,10 +327,8 @@ public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<str
 /// path to which holds one. A match guard is its own decision
 /// (#403): each leaf of its short-circuit spine reports a false/true outcome,
 /// and because a guard runs while its arm is probed, its outcomes are gated by
-/// the chain enclosing the match rather than by the arm. Documented blind spot:
-/// <c>&amp;&amp;</c>/<c>||</c> short-circuits inside an <c>if</c> condition are
-/// not branch-instrumented — only the enclosing decision's outcome is
-/// recorded.</para>
+/// the chain enclosing the match rather than by the arm. If conditions and
+/// checks record the same short-circuit leaf pairs.</para>
 /// </summary>
 public static class TrulicCoverage
 {
@@ -444,13 +442,13 @@ public static class TrulicCoverage
         {
             var module = modules[i];
             var path = modulePaths[i];
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            foreach (var fn in CheckOwners.Functions(module))
             {
                 if (fn.Body is null) continue; // extern: no Trulic body to cover
-                var target = $"{module.Name}.{fn.Name}";
+                var target = CheckOwners.Target(module, fn);
                 var ends = StatementEnds(fn.Body);
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
-                    .Select(r => RowRun.Of(r.Row, r.Credited, target, ends))
+                    .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))
                     .OrderBy(r => r.Own ? 0 : 1)
                     .ToList();
 
@@ -465,7 +463,7 @@ public static class TrulicCoverage
                     target, module.Name, path,
                     CollectLines(fn, decisions, runs, evidence))
                 {
-                    RowsThatRanBody = runs.Count(r => r.RanThrough > 0),
+                    RowsThatRanBody = runs.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
                 });
@@ -475,29 +473,32 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// What one call of the target ran, read from its body-entry record: the
-    /// last line of the statement it left the body from
+    /// What one call of the target ran, read from its function progress or
+    /// independent clause: the last line of the statement or clause it left
     /// (<see cref="RanThrough"/>), the line that statement begins on
     /// (<see cref="LeftAt"/>), and the target's outcomes the call took, read
     /// from its own span of the row's path (<see cref="RowOutcomes.CallTaken"/>).
     /// </summary>
     /// <param name="RanThrough">A body line on the call's path ran when it is
     /// at or before this line: statements on one path run in source order,
-    /// and the call left from inside the statement that ends here. It is 0
-    /// when the call did not begin the body, so it ran no body line.</param>
+    /// and the call left from inside the statement that ends here. Independent
+    /// clauses use their own source span; this value does not imply body entry.</param>
     /// <param name="LeftAt">The line the statement the call left from begins
     /// on. A decision after it and up to <see cref="RanThrough"/> lies inside
     /// that statement, where the call may have left before reaching it: the
     /// call ran such a decision only when it recorded one of its
     /// outcomes.</param>
-    private sealed record CallRun(int RanThrough, int LeftAt, IReadOnlySet<OutcomeKey> Outcomes)
+    private sealed record CallRun(int RanThrough, int LeftAt, IReadOnlySet<OutcomeKey> Outcomes, int? Clause, int From, int To)
     {
         /// <summary>The call ran <paramref name="line"/> and took every
         /// outcome on <paramref name="chain"/>; when <paramref name="site"/>
         /// names the decision on that line, the call also reached it.</summary>
         public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
         {
-            if (line > RanThrough) return false;
+            if (Clause is not null && (line < From || line > To)) return false;
+            if (line > RanThrough && !(site is { } recorded && Outcomes.Any(k => k.Line == recorded.Line && k.Column == recorded.Column && k.Kind == recorded.Kind))
+                && !chain.Any(s => s.Key.Kind == BranchSiteKind.Check)
+                && !(RanThrough == 0 && Outcomes.Any(k => k.Kind == BranchSiteKind.Check) && chain.Any(s => Outcomes.Contains(s.Key)))) return false;
             foreach (var step in chain)
             {
                 if (!Outcomes.Contains(step.Key)) return false;
@@ -527,10 +528,8 @@ public static class TrulicCoverage
     }
 
     /// <summary>
-    /// What one verify row ran of its target, read from its body-entry
-    /// records: how many of the target's <c>check</c> clauses it reached (the
-    /// most any call of the target reached), and what each call of the target
-    /// ran (<see cref="CallRuns"/>). A row runs a line when one call ran it on
+    /// What one verify row ran of its target, read from each call
+    /// and its independent clause identity (<see cref="CallRuns"/>). A row runs a line when one call ran it on
     /// that call's own outcomes: a row that calls the target twice, on two
     /// paths, runs no line neither call ran. A row whose run made no call of
     /// the target, as when its input fails an alias first, reached nothing.
@@ -539,20 +538,15 @@ public static class TrulicCoverage
     /// rather than a row of a function that calls it.</param>
     /// <param name="Calls">The row's calls of the target its subject made, as recorded.</param>
     private sealed record RowRun(
-        int ChecksReached, bool Unverified, bool Failed,
+        bool Unverified, bool Failed,
         VerificationResult Row, bool Own, IReadOnlyList<CallRecord> Calls, IReadOnlyList<CallRun> CallRuns)
     {
         private static readonly IReadOnlySet<OutcomeKey> NoOutcomes = new HashSet<OutcomeKey>();
 
-        /// <summary>The last body line any call ran through: 0 when no call
-        /// began the body.</summary>
-        public int RanThrough => CallRuns.Count == 0 ? 0 : CallRuns.Max(c => c.RanThrough);
-
         public static RowRun Of(
-            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds)
+            RowOutcomes outcomes, bool[] credited, string target, IReadOnlyDictionary<int, int> statementEnds, IReadOnlyList<CheckClause> clauses)
         {
             var row = outcomes.Row;
-            var checks = 0;
             var calls = new List<CallRecord>();
             var runs = new List<CallRun>();
             var recorded = row.Calls ?? [];
@@ -561,15 +555,19 @@ public static class TrulicCoverage
                 var call = recorded[i];
                 if (!credited[i] || !string.Equals(call.Function, target, StringComparison.Ordinal)) continue;
                 calls.Add(call);
-                checks = Math.Max(checks, call.ChecksReached);
+                var clause = call.CheckClause is { } index && index >= 0 && index < clauses.Count ? clauses[index] : null;
+                var from = clause?.Condition.Location.Line ?? -1;
+                var to = clause?.Condition.End?.Line ?? from;
                 // A call that did not begin the body records LastLine 0.
                 runs.Add(new CallRun(
-                    statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
-                    call.LastLine,
-                    i < outcomes.CallTaken.Count ? outcomes.CallTaken[i] : NoOutcomes));
+                    call.CheckClause is not null ? call.Exit == Runtime.Verification.CallExit.Returned ? to : call.Exit is null ? 0 : from
+                        : statementEnds.GetValueOrDefault(call.LastLine, call.LastLine),
+                    call.CheckClause is not null ? from : call.LastLine,
+                    i < outcomes.CallTaken.Count ? outcomes.CallTaken[i] : NoOutcomes,
+                    call.CheckClause, from, to));
             }
             return new RowRun(
-                checks, row.State == VerificationState.Unverified, row.State == VerificationState.Failed,
+                row.State == VerificationState.Unverified, row.State == VerificationState.Failed,
                 row, string.Equals(row.TargetFunction, target, StringComparison.Ordinal), calls, runs);
         }
 
@@ -583,6 +581,9 @@ public static class TrulicCoverage
             }
             return false;
         }
+
+        public bool ReachedCheck(int clause) => Calls.Any(call => call.CheckClause is { } own
+            ? own == clause && call.Exit is not null : call.ChecksReached > clause);
     }
 
     /// <summary>
@@ -743,7 +744,9 @@ public static class TrulicCoverage
         var entry = ReachOf(state, chain, 0);
         for (var clause = 0; clause < fn.Checks.Count; clause++)
         {
-            var reached = rows.Where(r => r.ChecksReached > clause).ToList();
+            var reached = rows.Where(r => r.ReachedCheck(clause)).ToList();
+            WalkDecision(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, state, chain,
+                walkOutcomes: (_, ch) => Walk(fn.Checks[clause].Condition, state, ch));
             state.Lines.AddLine(fn.Checks[clause].Condition.Location.Line, entry with
             {
                 Rows = reached.Count(r => !r.Unverified),
@@ -861,7 +864,7 @@ public static class TrulicCoverage
                 WalkDecision(ifs.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
-                        Walk(ifs.Condition, state, ch);
+                        WalkCondition(ifs.Condition, state, ch);
                         WalkOutcome(ifs.ThenBlock, site, 1, state, ch);
                         if (ifs.ElseBlock is not null)
                             WalkOutcome(ifs.ElseBlock, site, 0, state, ch);
@@ -880,7 +883,7 @@ public static class TrulicCoverage
                 WalkDecision(ife.Location, BranchSiteKind.If, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
-                        Walk(ife.Condition, state, ch);
+                        WalkCondition(ife.Condition, state, ch);
                         var thenChain = Extend(ch, site, 1);
                         AddLine(state, ife.ThenBranch.Location.Line, thenChain);
                         Walk(ife.ThenBranch, state, thenChain);
@@ -928,13 +931,20 @@ public static class TrulicCoverage
             default:
                 // Everything else (let/return/reject/emit bodies, call args,
                 // lambdas, ...) may still contain a nested decision — recurse
-                // through the shared child surface. Boolean operators are not
-                // branch-instrumented (documented blind spot), so their
-                // children inherit the current chain.
+                // through the shared child surface. The condition walker
+                // records short-circuit sites before visiting their children.
                 foreach (var child in AstWalk.Children(node))
                     Walk(child, state, chain);
                 break;
         }
+    }
+
+    private static void WalkCondition(AstNode condition, WalkState state, List<Step> chain)
+    {
+        if (condition is BinaryExpr { Operator: "&&" or "||" })
+            WalkDecision(condition.Location, BranchSiteKind.Condition, state, chain,
+                walkOutcomes: (_, ch) => Walk(condition, state, ch));
+        else Walk(condition, state, chain);
     }
 
     /// <summary>
@@ -960,8 +970,7 @@ public static class TrulicCoverage
     /// instrumented this construct) and delegates to the per-outcome walk.
     /// <paramref name="kind"/> is part of the lookup key so two sites sharing
     /// a position resolve to the right one.
-    /// A construct absent from the branch table — a function without verify
-    /// blocks is emitted without instrumentation — degrades to plain line
+    /// A construct absent from the branch table degrades to plain line
     /// coverage with an unextended chain.
     /// </summary>
     private static void WalkDecision(

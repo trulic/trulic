@@ -122,7 +122,7 @@ public sealed class DocsCallerCreditTests : IDisposable
               - `-5` == 0
               - `500` rejects GateError.TooBig
 
-            **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Price "Price")
+            **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
             - `Clamp(3) → 3 (via Price "Price": (3) == 30)`
             """.ReplaceLineEndings("\n"),

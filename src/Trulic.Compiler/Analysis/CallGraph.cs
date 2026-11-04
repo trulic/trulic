@@ -371,7 +371,7 @@ public sealed class CallGraph
     }
 
     /// <summary>The synthetic graph-node key for a constrained type's checks.</summary>
-    private static string CheckNodeKey(string module, string typeName) =>
+    internal static string CheckNodeKey(string module, string typeName) =>
         "check:" + module + "." + typeName;
 
     private static string? TypeDeclName(AstNode decl) => decl switch

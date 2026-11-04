@@ -49,9 +49,11 @@ internal sealed class MutationBaseline
         IReadOnlyList<VerificationResult> oracleRows,
         int refusedVerifyRowCount,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
-        IReadOnlySet<string> skippedTargets)
+        IReadOnlyList<VerificationResult> skippedRows)
     {
-        SkippedTargets = skippedTargets;
+        SkippedRows = skippedRows;
+        SkippedTargets = skippedRows.Select(row => row.TargetFunction).ToHashSet(StringComparer.Ordinal);
+        SkippedDeclarations = SkippedTargets.Select(CheckOwners.DeclarationTarget).ToHashSet(StringComparer.Ordinal);
         Modules = modules;
         ModulePaths = modulePaths;
         AbsolutePaths = absolutePaths;
@@ -71,6 +73,12 @@ internal sealed class MutationBaseline
     /// asked to skip them rather than refuse.
     /// </summary>
     public IReadOnlySet<string> SkippedTargets { get; }
+
+    /// <summary>The failed rows, classified by declaration kind in <see cref="MutationOracleIndex"/>.</summary>
+    public IReadOnlyList<VerificationResult> SkippedRows { get; }
+
+    /// <summary>Coarse declaration hash keys that contain an owner whose rows failed.</summary>
+    public IReadOnlySet<string> SkippedDeclarations { get; }
 
     /// <summary>
     /// The outcomes TRULIC3005 names in the baseline run, by target (#302):
@@ -188,9 +196,9 @@ internal sealed class MutationBaseline
 
         var verifyRows = VerifyRows(run);
         var notGreen = NotGreen(verifyRows).Select(r => $"{r.EntryName} [{r.State}]").ToList();
-        var skippedTargets = skipFailedDeclarations
-            ? SkippedTargetsOf(run)
-            : new HashSet<string>(StringComparer.Ordinal);
+        var skippedRows = skipFailedDeclarations
+            ? NotGreen(verifyRows).ToList()
+            : new List<VerificationResult>();
         if (!skipFailedDeclarations && notGreen.Count > 0)
         {
             return Result.Error<MutationBaseline, MutationBaselineRejection>(
@@ -209,7 +217,7 @@ internal sealed class MutationBaseline
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
-            run.Results, oracle, refused, run.BranchTables, skippedTargets)
+            run.Results, oracle, refused, run.BranchTables, skippedRows)
         {
             UntakenOutcomes = NamesUntakenOutcomes(config) ? run.UntakenOutcomes : NoOutcomes,
         });

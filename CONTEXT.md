@@ -145,7 +145,7 @@ The per-function counts of the verification obligation (#204), judged by the obl
 _Avoid_: coverage report, coverage percentage.
 
 **Outcome obligation**:
-The rule that every outcome of every decision in a function body (an `if`'s sides, a `match` arm, a `when` guard leaf, a `table` row) is taken by a `Verified` verify row, reached by a proven `forall` claim, or run by a sampled one (#302). A row counts in every function its path runs, so a caller's row takes a callee's outcomes. An outcome with none is `TRULIC3005`, which names the row `trulic compile fix` adds; an outcome Z3 proves no input reaches is dead (`TRULIC3022`) and owes nothing. See [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
+Every live outcome of a reported owner owes a verified row, a proven claim or a sampled run (`TRULIC3005`). The [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains) defines the population and reachability. A row credits the outcomes its subject runs, including calls to helpers. Dead outcomes (`TRULIC3022`) owe no row.
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):
@@ -163,11 +163,11 @@ The badge of a forall claim Z3 discharged over the whole domain, defect-freedom 
 The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
 **Evidence** (of a decision outcome):
-What establishes that a decision outcome of a body is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
+What establishes that a decision outcome of a reported owner is exercised, strongest first (#1276): **by example** (an executed verify row took it), **by proof only** (a proven forall claim's domain reaches it), **sampled only** (a sampled claim's run took it), **unverified only** (an `Unverified` row, one whose run threw, took it: the report counts it, and it meets no obligation, #1281) and **dead** (Z3 proves no legal input reaches it). Source coverage credits each outcome with the strongest kind and reports the **mix**, the count per kind, never a bare percentage. See [docs/coverage.md](docs/coverage.md#what-a-proof-covers).
 _Avoid_: coverage percentage, proof coverage.
 
 **Dead outcome**:
-A decision outcome Z3 proves no legal input reaches, given the function's `check`s, its parameters' alias checks, the `check`s of a shape or entity parameter's type (or of the record its alias names), the conditions on the path, the `check`s of the functions it calls before the outcome and the earlier rejections that did not fire: dead code, reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide is not dead; it stays an outcome a row owes.
+A decision outcome Z3 proves no legal input reaches under the [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains). It is reported as `TRULIC3022` and removed by `trulic compile fix` where the result still analyzes. An outcome the solver cannot decide stays owed.
 _Avoid_: unreachable branch (unqualified), unused arm.
 
 **Domain pattern** (also **template**):

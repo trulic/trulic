@@ -283,6 +283,8 @@ public record FunctionDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    internal bool IsCheckOwnerProjection { get; init; }
+
     /// <summary>The <c>verify … forall</c> blocks, which <see cref="VerifyBlocks"/> does not hold.</summary>
     public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = Array.Empty<ForallBlock>();
 

@@ -7362,12 +7362,16 @@ Adding `(20.00, 0) rejects SplitError.DivideByZero` to that block is the whole
 fix, and §4.8.3 shows the rule with the row in place.
 
 **The outcome obligation.** Beside the contract obligations above, every
-outcome of every decision in a function's body must be taken by evidence
+outcome of every reported owner must be taken by evidence
 that meets it: a `Verified` verify row whose path takes it, a proven
 `verify … forall` claim whose domain reaches it, or a sampled claim that ran
 it (§6.6.3, `TRULIC3005`). The decisions are the sides of an `if` (statement
-or expression), the arms of a `match`, the leaves of a `when` guard and the
-rows of a `table`. One verify row can take many outcomes, so the number of
+or expression), each evaluated leaf of its `&&`/`||` condition, the arms of a
+`match`, the leaves of a `when` guard and the rows of a `table`.
+Function, alias, shape and entity checks use the same leaf rule
+(`TrulicCoverageTests.CheckOwners_RecordEveryLeaf_ThroughSubjectRows`).
+A short-circuited leaf records no outcome on that run
+(`TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf`). One verify row can take many outcomes, so the number of
 rows a function needs follows from its paths, not from a count: eight `if`s
 whose sides two rows take between them meet it
 (`OutcomeObligationTests.EightIfsAndTwoRowsTakingEverySide_MeetTheObligation`),
@@ -7391,10 +7395,45 @@ and one row of a twelve-arm match leaves eleven arms owed
   outcome, while the caller's outcomes after the call are still taken
   (`CallerRowsTests.AnExternCall_EndsThePath_AndTheCallersOutcomesAreStillTaken`).
 
+#### Outcome owners and entry domains
+
+The report covers function bodies and function, alias, shape and entity checks.
+Outcome owner keys preserve the language's two declaration namespaces:
+`Module.Function` names a function and `check:Module.Type` names a checked alias,
+shape or entity. A checked type and a function may share a source name without
+sharing evidence, branch tables or cached outcome reports. The checked-type key
+is also the call graph's check-node key. Independent helper call records name
+one zero-based `CheckClause`; they enter no function body and imply no progress
+through earlier clauses. Display names and source locations stay as written.
+Transitions and fact groups remain outside this report (#1277).
+A body's outcomes assume its parameter types' checks, the function's checks,
+and the conditions, callee checks and earlier rejections on the path.
+A check's own condition is never an entry assumption for its outcomes.
+The compiler's code-root enumerator supplies the guards of each evaluation route:
+function checks and alias conversion, `Create` and `Validate` checks sequence;
+alias boundary parsers accumulate checks independently. Record parsers also
+accumulate checks independently, subject to field availability; draft parsing
+skips cross-field checks. Short-circuit leaves still require the operands that
+let evaluation reach them.
+
+An outcome is dead only when no legal input of any emitted evaluation route
+reaches it. A later alias check can therefore remain live even when conversion
+cannot reach that side: its parser can evaluate it after an earlier failure
+(`RowSuggestionTests.AliasParserDomain_DoesNotSuggestAnInputOnlyTheParserCanReach`).
+`BoundaryParserCoercionTests.AliasParser_RecordsEveryIndependentCheck` and
+`BoundaryParserCoercionTests.RecordParser_ChecksKeepAvailabilityAccumulationAndDraft`
+pin the parser's owner identities, paths, accumulation and availability gates.
+
+A suggested row must reach its outcome through the row's own entry route:
+a function call or an alias conversion. Parser-only inputs are not suggested
+as conversion rows. Alias suggestions use the existing alias verify syntax
+and leave the expected side blank; shapes and entities gain no verify syntax
+(`RowSuggestionTests.AliasCheck_SuggestsItsMissingSide_WithABlankExpectedValue`).
+
 **Total required verifications.** A public function owes at least one happy
 path of its own (`TRULIC3001`), one row per declared rejection kind
-(`TRULIC3002`), and a taken outcome for every outcome of its body
-(`TRULIC3005`).
+(`TRULIC3002`), and evidence for each of its reported outcomes
+(`TRULIC3005`, [owner and entry-domain rule](#outcome-owners-and-entry-domains)).
 
 ### 6.6.2 Cyclomatic Complexity (CC)
 

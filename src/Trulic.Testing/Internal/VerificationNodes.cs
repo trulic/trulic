@@ -146,6 +146,7 @@ internal static class VerificationNodes
     private static TestMethodIdentifierProperty MethodIdentifier(
         string targetFunction, string name)
     {
+        if (targetFunction.StartsWith("check:", StringComparison.Ordinal)) targetFunction = targetFunction[6..];
         var dot = targetFunction.LastIndexOf('.');
         var module = dot > 0 ? targetFunction[..dot] : string.Empty;
         var declaration = dot >= 0 ? targetFunction[(dot + 1)..] : targetFunction;

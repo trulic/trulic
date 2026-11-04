@@ -24,6 +24,7 @@ type Money: Decimal
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects OrderError.InvalidRate
   verify "a rate is a share of the whole" {
+    (-0.01) rejects OrderError.InvalidRate
     (1.01) rejects OrderError.InvalidRate
     (1.00) == 1.00
   }

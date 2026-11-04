@@ -98,7 +98,25 @@ public class IncrementalDriverTests : IDisposable
         Assert.Equal(2, entries.Count);
         Assert.Equal(["Pick_boundary", "type_Pick_boundary"],
             entries.Select(e => e.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        Assert.All(entries, e => Assert.Equal("Test.SharedOwner.Pick", e.TargetFunction));
+        Assert.Equal(new[] { "Test.SharedOwner.Pick", "check:Test.SharedOwner.Pick" },
+            entries.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => e.TargetFunction));
+        var targets = new[] { "Test.SharedOwner.Pick", "check:Test.SharedOwner.Pick" };
+        Assert.Equal(targets, driver.ListEntries().Where(e => e.Kind == EntryKind.DeadOutcomes)
+            .Select(e => e.TargetFunction).OrderBy(target => target, StringComparer.Ordinal));
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var run = driver.ExecuteEntries(driver.ListEntries());
+            Assert.Empty(run.Diagnostics);
+            Assert.Equal(targets, run.Results.Where(Trulic.Verification.Coverage.RowOutcomes.Ran)
+                .Select(row => row.TargetFunction).OrderBy(target => target, StringComparer.Ordinal));
+            Assert.Equal(targets, run.DeadOutcomes.Select(report => report.TargetFunction).OrderBy(target => target, StringComparer.Ordinal));
+            Assert.All(run.DeadOutcomes, report => {
+                var row = Assert.Single(report.Rows);
+                Assert.Equal(report.TargetFunction, row.Row.TargetFunction);
+                Assert.Equal(VerificationState.Verified, row.Row.State);
+                Assert.Equal(new[] { report.TargetFunction }, row.Row.Calls!.Select(call => call.Function).Distinct());
+            });
+        }
     }
 
     [Fact]

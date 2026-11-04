@@ -19,7 +19,7 @@ namespace Trulic.Verification;
 /// the outcome, over the path conditions the dead-outcome rule asks
 /// (<see cref="OutcomeReachability"/>), and <c>trulic compile fix</c> adds a
 /// verify row with those inputs and <see cref="TrulicIdentifier.RowBlank"/>
-/// as its expected value, on the function that owns the outcome. The
+/// as its expected value, on the function or alias that owns the outcome. The
 /// expected value is never read from the code: a row that states what the
 /// code does is a snapshot of it, not a claim about what it should do, and
 /// mutation could not tell the two apart. The blank keeps the build red
@@ -31,8 +31,8 @@ namespace Trulic.Verification;
 /// <c>String</c> the question reads only by equality with other String
 /// inputs, or not at all, as letters that keep the model's equalities
 /// (<see cref="OutcomeReachability.ModelInput"/>). When no such input is
-/// found, no row is suggested and TRULIC3005 says so. Over the root system
-/// the main cause is a body the encoder stops in before the outcome: a
+/// found, no row is suggested and TRULIC3005 says so. Unsupported expressions
+/// can prevent an outcome from encoding: a
 /// <c>String</c> literal, which it refuses (ADR-0028), or a
 /// <c>table</c>.</para>
 /// <para><see cref="Plan"/> is the one insertion both surfaces apply:
@@ -42,11 +42,11 @@ namespace Trulic.Verification;
 public static class RowSuggestion
 {
     /// <summary>The row Z3's inputs make for one untaken outcome.</summary>
-    /// <param name="Target"><c>Module.Function</c>.</param>
+    /// <param name="Target"><c>Module.Owner</c>.</param>
     /// <param name="Key">The untaken outcome.</param>
     /// <param name="Inputs">The inputs as the message names them: <c>n = -1</c>.</param>
     /// <param name="Row">The row: <c>(-1) == ___</c>.</param>
-    /// <param name="ModuleIndex">Index of the function's module in the list
+    /// <param name="ModuleIndex">Index of the owner's module in the list
     /// <see cref="Rows"/> was given.</param>
     public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex);
 
@@ -70,21 +70,21 @@ public static class RowSuggestion
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
-            var asked = modules[i].Declarations.OfType<FunctionDecl>()
-                .Where(f => f.Body is not null && untaken.ContainsKey($"{name}.{f.Name}"))
-                .Select(f => f.Name)
+            var asked = RowOwners(modules[i])
+                .Where(f => f.Body is not null && untaken.ContainsKey(CheckOwners.Target(modules[i], f)))
+                .Select(f => CheckOwners.Target(modules[i], f))
                 .ToHashSet(StringComparer.Ordinal);
             if (asked.Count == 0) continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var analysis = ModuleAnalysis.Build(normalized, modules);
-            var functions = normalized.Declarations.OfType<FunctionDecl>()
-                .Where(f => f.Body is not null && asked.Contains(f.Name))
-                .GroupBy(f => f.Name, StringComparer.Ordinal)
+            var functions = RowOwners(normalized)
+                .Where(f => f.Body is not null && asked.Contains(CheckOwners.Target(normalized, f)))
+                .GroupBy(f => CheckOwners.Target(normalized, f), StringComparer.Ordinal)
                 .Where(g => g.Count() == 1)
                 .Select(g => g.Single());
             foreach (var fn in functions)
             {
-                var target = $"{name}.{fn.Name}";
+                var target = CheckOwners.Target(normalized, fn);
                 if (fn.Capabilities.Count > 0) continue;
                 var keys = untaken[target];
                 var found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys);
@@ -154,15 +154,15 @@ public static class RowSuggestion
     /// <summary>
     /// The insertion of <paramref name="rows"/> into <paramref name="function"/>,
     /// as parsed from <paramref name="source"/>: after the last row of its
-    /// first verify block, or, for a function with none, in a new block
-    /// named for the function, before its body. Null when there is no row,
+    /// first verify block, or, for an owner with none, in a new block
+    /// named for the owner, before a function body or after an alias. Null when there is no row,
     /// or the block's closing brace (the body's opening brace) does not
     /// start its own line. A new block, or a row of an empty one, steps in by
     /// <paramref name="options"/>' indent (trulic.json <c>formatting</c>,
     /// review N10), as the formatter writes it.
     /// </summary>
     public static Insertion? Plan(
-        string source, FunctionDecl function, IReadOnlyList<string> rows,
+        string source, AstNode function, IReadOnlyList<string> rows,
         Compiler.Formatting.FormattingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -171,7 +171,7 @@ public static class RowSuggestion
         if (rows.Count == 0) return null;
         var unit = (options ?? Compiler.Formatting.FormattingOptions.Default).IndentUnit;
         var lines = source.Split('\n');
-        if (function.VerifyBlocks.Count > 0 && function.VerifyBlocks[0] is var block)
+        if (BlocksOf(function) is { Count: > 0 } blocks && blocks[0] is var block)
         {
             if (block.End is not { } end || !StartsItsLine(lines, end.Line, end.Column - 1)) return null;
             var indent = block.Assertions.Count > 0
@@ -179,11 +179,24 @@ public static class RowSuggestion
                 : LeadingWhitespace(lines, block.Location.Line) + unit;
             return new Insertion(new SourceLocation(end.Line, 1), string.Concat(rows.Select(r => $"{indent}{r}\n")));
         }
-        if (function.Body is not { } body || !StartsItsLine(lines, body.Location.Line, body.Location.Column)) return null;
+        if (function is TypeAliasDecl alias)
+        {
+            if (alias.Checks.Count == 0 || alias.Checks[^1].End is not { } aliasEnd || aliasEnd.Line > lines.Length) return null;
+            var line = lines[aliasEnd.Line - 1].TrimEnd('\r');
+            var remainder = line[(aliasEnd.Column - 1)..].TrimStart();
+            if (remainder.Length > 0 && !remainder.StartsWith("//", StringComparison.Ordinal)) return null;
+            var indent = LeadingWhitespace(lines, alias.Location.Line);
+            return new Insertion(new SourceLocation(aliasEnd.Line, line.Length + 1),
+                $"\n{indent}{unit}verify \"{alias.Name}\" {{\n"
+                    + string.Concat(rows.Select(row => $"{indent}{unit}{unit}{row}\n"))
+                    + $"{indent}{unit}}}");
+        }
+        if (function is not FunctionDecl { Body: { } body } fn
+            || !StartsItsLine(lines, body.Location.Line, body.Location.Column)) return null;
         var outer = LeadingWhitespace(lines, function.Location.Line);
         return new Insertion(
             new SourceLocation(body.Location.Line, 1),
-            $"{outer}{unit}verify \"{function.Name}\" {{\n"
+            $"{outer}{unit}verify \"{fn.Name}\" {{\n"
                 + string.Concat(rows.Select(r => $"{outer}{unit}{unit}{r}\n"))
                 + $"{outer}{unit}}}\n");
     }
@@ -194,7 +207,7 @@ public static class RowSuggestion
     /// Null when neither plans or the function name is ambiguous.
     /// <c>Formatted</c> means the insertion applies to the returned planning
     /// document. The caller replaces only the original verify span, or inserts
-    /// the new block before the original body when no block exists.
+    /// the new block at its declaration when no block exists.
     /// </summary>
     public static (string Source, Insertion Insertion, bool Formatted)? PlanOne(
         string source, ModuleDecl module, string function, IReadOnlyList<string> rows,
@@ -202,21 +215,13 @@ public static class RowSuggestion
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(module);
-        static FunctionDecl? Only(ModuleDecl m, string name)
-        {
-            var named = m.Declarations.OfType<FunctionDecl>()
-                .Where(f => string.Equals(f.Name, name, StringComparison.Ordinal))
-                .Take(2)
-                .ToList();
-            return named.Count == 1 ? named[0] : null;
-        }
         if (Only(module, function) is not { } fn) return null;
         if (Plan(source, fn, rows, options) is { } insertion) return (source, insertion, false);
         var lex = Lexer.Tokenize(source);
         var (parsedModule, diagnostics) = Compiler.Syntax.Parsing.Parser.ParseModule(lex.Tokens);
         if (parsedModule is null || lex.Diagnostics.Count > 0 || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)) return null;
         // A local block replacement must not import trivia from outside its source span.
-        var block = fn.VerifyBlocks.Count > 0 ? fn.VerifyBlocks[0] : null;
+        var block = BlocksOf(fn) is { Count: > 0 } blocks ? blocks[0] : null;
         lex = lex with { Trivia = block?.End is { } end
             ? lex.Trivia.Where(t => (t.Line > block.Location.Line || t.Line == block.Location.Line && t.Column >= block.Location.Column)
                 && (t.Line < end.Line || t.Line == end.Line && t.Column < end.Column)).ToArray()
@@ -228,6 +233,26 @@ public static class RowSuggestion
             return (formatted, planned, true);
         return null;
     }
+
+    private static IEnumerable<FunctionDecl> RowOwners(ModuleDecl module) =>
+        CheckOwners.Functions(module).Where(function => module.Declarations.Any(declaration =>
+            declaration.Location == function.Location && declaration is FunctionDecl or TypeAliasDecl));
+
+    private static AstNode? Only(ModuleDecl module, string name)
+    {
+        var named = module.Declarations.Where(declaration => declaration switch {
+            FunctionDecl function => function.Name == name,
+            TypeAliasDecl alias => "check:" + alias.Name == name,
+            _ => false,
+        }).Take(2).ToList();
+        return named.Count == 1 ? named[0] : null;
+    }
+
+    private static IReadOnlyList<VerifyBlock> BlocksOf(AstNode owner) => owner switch {
+        FunctionDecl function => function.VerifyBlocks,
+        TypeAliasDecl alias => alias.VerifyBlocks,
+        _ => [],
+    };
 
     private static bool StartsItsLine(string[] lines, int line, int column) =>
         line >= 1 && line <= lines.Length && column >= 1
@@ -263,7 +288,7 @@ public static class RowSuggestion
     /// <summary>
     /// The <c>compile fix</c> rewrite over a whole system: the rows run, and
     /// each TRULIC3005 with a suggested row gets it, one row per outcome on
-    /// the function that owns it. A system with an error other than
+    /// the owner. A system with an error other than
     /// TRULIC3005, or a row that failed or did not run, is left as written:
     /// its untaken outcomes are not yet the ones a passing set of rows
     /// leaves, so a row for them could be one the author never needs.
@@ -309,7 +334,7 @@ public static class RowSuggestion
             // written once.
             var byFunction = run.SuggestedRows
                 .Where(s => s.ModuleIndex == i)
-                .GroupBy(s => s.Target[(s.Target.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
+                .GroupBy(s => CheckOwners.LocalTarget(s.Target), StringComparer.Ordinal)
                 .Select(g => (Function: g.Key, Rows: (IReadOnlyList<string>)[.. g
                     .OrderBy(s => s.Key.Line).ThenBy(s => s.Key.Column).ThenBy(s => s.Key.OutcomeId)
                     .Select(s => s.Row)
@@ -339,7 +364,7 @@ public static class RowSuggestion
         return results;
     }
 
-    /// <summary>The insertion for each function of <paramref name="module"/>
+    /// <summary>The insertion for each row owner of <paramref name="module"/>
     /// the plan can insert into.</summary>
     private static List<Insertion> Plans(
         string source, ModuleDecl module,
@@ -349,10 +374,7 @@ public static class RowSuggestion
         var insertions = new List<Insertion>();
         foreach (var (function, rows) in byFunction)
         {
-            var named = module.Declarations.OfType<FunctionDecl>()
-                .Where(f => string.Equals(f.Name, function, StringComparison.Ordinal))
-                .ToList();
-            if (named.Count == 1 && Plan(source, named[0], rows, options) is { } insertion)
+            if (Only(module, function) is { } owner && Plan(source, owner, rows, options) is { } insertion)
                 insertions.Add(insertion);
         }
         return insertions;

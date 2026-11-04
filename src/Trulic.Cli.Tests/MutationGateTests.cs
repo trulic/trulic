@@ -702,6 +702,43 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void SameNamedOwners_CountBothDeclarationsWithVariants()
+    {
+        const string source = "module Examples.OwnerCount\nerror Fault { Bad }\n"
+            + "type Item: Integer check value > 0 rejects Fault.Bad verify \"alias\" { (1) == 1\n (0) rejects Fault.Bad }\n"
+            + "pure Item(n: Integer): Integer verify \"function\" { (1) == 2 } { return n + 1; }\n";
+        Write("Count.trulic", Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output));
+        Write("mutation-baseline.json", EmptyBaseline);
+        var (exit, output) = Compile("--update-baseline");
+        Assert.Equal(0, exit);
+        Assert.Equal(Flat($"Mutation baseline written to {BaselinePath}.\n"
+            + "Mutation: 2 variant(s) from 2 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\nBuild passed.\n"), Flat(AfterSummary(output)));
+    }
+
+    [Theory]
+    [InlineData("alias", false)]
+    [InlineData("alias", true)]
+    [InlineData("shape", false)]
+    [InlineData("entity", false)]
+    public void SameNamedOwner_FailedRowsSkipOnlyTheirDeclaration(string kind, bool failedAlias)
+    {
+        var type = kind == "alias"
+            ? "type Item: Integer check value > 0 rejects Fault.Bad\n verify \"alias\" { (1) == " + (failedAlias ? "2" : "1") + "\n (0) rejects Fault.Bad }\n"
+            : kind + " Item { Id: Integer\n check Id > 0 rejects Fault.Bad }\n"
+                + "pure Build(n: Integer): Integer rejects Fault verify \"record\" { (1) == 1\n (0) rejects Fault.Bad } { let item = Item { Id: n }; return n; }\n";
+        var source = "module Examples.SkipOwner\nerror Fault { Bad }\n" + type
+            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == " + (failedAlias ? "0" : "1") + " } { return 0; }\n";
+        Write("Skip.trulic", Assert.IsType<string>(Trulic.Compiler.Formatting.Formatter.Format(source).Output));
+        Write("mutation-baseline.json", EmptyBaseline);
+        var (exit, output) = Compile();
+        Assert.Equal(1, exit);
+        var count = failedAlias ? 0 : 1;
+        Assert.Equal(Flat($"Mutation: {count} variant(s) from {count} changed declaration(s) with variants (against mutation-baseline.json), "
+            + "0 survivor(s), 0 accepted; 1 declaration(s) skipped because their rows failed.\nBuild failed.\n"), Flat(AfterSummary(output)));
+        Assert.Equal(EmptyBaseline, File.ReadAllText(BaselinePath));
+    }
+
+    [Fact]
     public void ADeclarationWhoseRowsFailed_HasNoAcceptanceInTheTrustReport()
     {
         // An extern's host code can change under an unchanged declaration:

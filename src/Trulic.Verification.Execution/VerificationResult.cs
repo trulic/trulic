@@ -78,7 +78,7 @@ public sealed record ProofEvidenceReport(
 /// Part of the result's identity; source coverage and the outcome
 /// obligation read <paramref name="BranchPath"/> instead.
 /// </param>
-/// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
+/// <param name="TargetFunction">Outcome owner key; see Outcome owners and entry domains in the language reference.</param>
 /// <param name="Claim">
 /// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
 /// for verify and forall rows.
@@ -145,7 +145,8 @@ public sealed record ProofEvidenceReport(
 /// Which of <paramref name="Calls"/> the row's subject made, as its run
 /// marked them (review B6): the function row's call of its function and the
 /// calls inside it, or the calls a transition row's guards and updates made.
-/// Null when the run marked no subject: an alias row, a row whose input
+/// Alias rows mark the conversion after their input evaluates.
+/// Null when the run marked no subject: a row whose input
 /// threw before its subject began, or a run that never executed. Coverage
 /// credits a function only with the calls inside it. Excluded from equality
 /// with <paramref name="Calls"/>.

@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.10; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.10",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.12; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.12",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -47,7 +47,7 @@
     },
     "TargetFunction": {
       "type": "string",
-      "description": "Module-qualified name of the function under verification. Empty string on rows with no distinct target."
+      "description": "Outcome owner under verification: Module.Function for a function, check:Module.Type for alias conversion rows, and Module.Decl for a transitions host. Empty string on rows with no distinct target. See Outcome owners and entry domains in the language reference."
     },
     "Claim": {
       "$ref": "#/$defs/moduleVcClaim",
@@ -111,14 +111,14 @@
     "Calls": {
       "type": ["array", "null"],
       "items": { "$ref": "#/$defs/callRecord" },
-      "description": "The body-entry record (#1281): one entry per call of an instrumented function (one that declares verify blocks) the entry's run made, in call order. Null when the run called none (a row whose input fails its alias before the call) or never executed. Source coverage reads it: a check line is credited by the rows whose calls reached it, and a body line by the rows whose calls ran through it. Diagnostic-only: excluded from record equality, like `Trace`."
+      "description": "The body-entry record (#1281): one entry per call of an instrumented function or independent checked-type clause the entry's run made, in call order. Null when the run called none (a row whose input fails its alias before the call) or never executed. Source coverage reads it: a check line is credited by the rows whose calls reached it, and a body line by the rows whose calls ran through it. Diagnostic-only: excluded from record equality, like `Trace`."
     },
     "Subject": {
       "oneOf": [
         { "type": "null" },
         { "$ref": "#/$defs/callSpan" }
       ],
-      "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Null when the run marked no subject: an alias row, a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
+      "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Alias rows mark the conversion after their input evaluates. Null when the run marked no subject: a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
     }
   },
   "$defs": {
@@ -328,26 +328,31 @@
       "properties": {
         "Function": {
           "type": "string",
-          "description": "The function called, `Module.Function`."
+          "description": "The outcome owner: Module.Function for a function call or check:Module.Type for an independently invoked checked-type clause."
         },
         "Arguments": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Each argument, rendered, in parameter order."
+          "description": "Each function argument, rendered, in parameter order; empty for an independent checked-type clause."
         },
         "Capabilities": {
           "type": "array",
           "items": { "$ref": "#/$defs/callCapability" },
           "description": "A contextual function's capabilities, in declaration order, each with the value the call ran with; empty for any other function."
         },
+        "CheckClause": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Zero-based index of an independently invoked checked-type clause; null for a sequential function call. Its identity does not imply that earlier clauses ran."
+        },
         "ChecksReached": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many of the function's `check` clauses the call evaluated: all of them once the body began; the clause that rejected or threw, and those before it, otherwise; 0 for a call with no exit."
+          "description": "For a sequential function call, the number of checks reached before its body or exit. For an independent checked-type call, one on exit and zero while open; CheckClause identifies the clause and implies no earlier check ran."
         },
         "BodyEntered": {
           "type": "boolean",
-          "description": "True when every `check` clause held and the body began; false for a call with no exit."
+          "description": "True when every function check held and its body began; false for independent checked-type clauses and calls with no exit."
         },
         "LastLine": {
           "type": "integer",

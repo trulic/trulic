@@ -19,6 +19,105 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public sealed class RowSuggestionTests : IDisposable
 {
+    [Fact]
+    public void AliasCheck_SuggestsItsMissingSide_WithABlankExpectedValue()
+    {
+        const string source = """
+            module Probe.AliasSuggestion
+            type Item: Integer
+              check value > 0 rejects Bad("positive")
+              verify "positive" {
+                (1) == 1
+              }
+            """;
+        var run = Run(source);
+        Assert.Equal(new[] {
+            "TRULIC3005 3:9 Item: the false side of check `value > 0` (line 3) is reached by no verify row. The inputs (value = -992) reach it: `trulic compile fix` adds the row `(-992) == ___`, and the expected value is yours to state",
+        }, Errors(run));
+        var row = Assert.Single(run.SuggestedRows);
+        Assert.Equal(("check:Probe.AliasSuggestion.Item", Compiler.CodeGen.BranchSiteKind.Check, 0, "value = -992", "(-992) == ___"),
+            (row.Target, row.Key.Kind, row.Key.OutcomeId, row.Inputs, row.Row));
+        var rewritten = Assert.Single(RowSuggestion.Rewrite([source.ReplaceLineEndings("\n")]));
+        Assert.Equal(1, rewritten.Applied);
+        Assert.Equal(source.Replace("    (1) == 1", "    (1) == 1\n    (-992) == ___", StringComparison.Ordinal).ReplaceLineEndings("\n"), rewritten.Output);
+        var completed = Run(rewritten.Output.Replace("== ___", "rejects Bad", StringComparison.Ordinal));
+        Assert.Empty(Errors(completed));
+        var executed = completed.Results.Where(Trulic.Verification.Coverage.RowOutcomes.Ran).ToArray();
+        Assert.Equal(2, executed.Length);
+        Assert.All(executed, result => Assert.Equal(VerificationState.Verified, result.State));
+        Assert.Equal(new[] { 1, 0 }, executed.Select(result => Assert.Single(result.BranchPath!).OutcomeId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AliasCheck_PlanOne_CreatesOrFormatsOnlyItsVerifyBlock(bool existing)
+    {
+        var source = "module M\ntype Item: Integer check value > 0 rejects Bad(\"positive\")"
+            + (existing ? " verify \"positive\" { (1) == 1 }" : "") + "\n";
+        var module = TrulicParser.Parse(source);
+        var plan = RowSuggestion.PlanOne(source, module, "check:Item", ["(-992) == ___"]);
+        Assert.NotNull(plan);
+        var output = RowSuggestion.Apply(plan.Value.Source, plan.Value.Insertion);
+        var expected = existing ? """
+            module M
+
+            type Item: Integer
+                check value > 0 rejects Bad("positive")
+                verify "positive" {
+                    (1) == 1
+                    (-992) == ___
+                }
+
+            """ : """
+            module M
+            type Item: Integer check value > 0 rejects Bad("positive")
+                verify "Item" {
+                    (-992) == ___
+                }
+
+            """;
+        Assert.Equal(expected.ReplaceLineEndings("\n"), output);
+    }
+
+    [Fact]
+    public void AliasParserDomain_DoesNotSuggestAnInputOnlyTheParserCanReach()
+    {
+        var run = Run("""
+            module M
+            type Item: Integer
+              check value > 0 rejects First("positive")
+              check value >= 0 rejects Second("non-negative")
+              verify "conversion" {
+                (0) rejects First
+                (1) == 1
+              }
+            """);
+        Assert.Equal(new[] {
+            "TRULIC3005 4:9 Item: the false side of check `value >= 0` (line 4) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
+        }, Errors(run));
+        Assert.Empty(run.SuggestedRows);
+        Assert.Empty(DeadOutcomeRule.Run(run.Modules).Findings);
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void RecordCheckOwners_DoNotInventVerifySyntax(string kind)
+    {
+        var source = $$"""
+            module M
+            {{kind}} Item {
+              Id: Integer
+              check Id > 0 rejects Bad because "positive"
+            }
+            """;
+        var run = Run(source);
+        Assert.Equal(new[] { "TRULIC3005", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Empty(run.SuggestedRows);
+        Assert.Null(RowSuggestion.PlanOne(source, run.Modules[0], "Item", ["(0) == ___"]));
+    }
+
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-row-suggestion-").FullName;
 
     public void Dispose()
@@ -103,9 +202,15 @@ public sealed class RowSuggestionTests : IDisposable
             [
                 "TRULIC3005 8:27 Pick: then branch of `if (flag && s == \"x\")` (line 8) is reached by no verify row. "
                 + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 8:9 Pick: the true side of condition `flag` (line 8) is reached by no verify row. "
+                + "The inputs (s = \"A\", flag = true) reach it: `trulic compile fix` adds the row `(\"A\", true) == ___`, and the expected value is yours to state",
+                "TRULIC3005 8:17 Pick: the false side of condition `s == \"x\"` (line 8) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
+                "TRULIC3005 8:17 Pick: the true side of condition `s == \"x\"` (line 8) is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested",
             ],
             Errors(run));
-        Assert.Empty(run.SuggestedRows);
+        Assert.Single(run.SuggestedRows);
     }
 
     /// <summary>

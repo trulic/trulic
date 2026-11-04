@@ -59,8 +59,47 @@ public class AliasVerificationE2ETests
         Assert.Equal(2, entries.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(["Pick_boundary", "type_Pick_boundary"],
             entries.Select(e => e.Name).OrderBy(x => x, StringComparer.Ordinal).ToArray());
-        Assert.All(entries, e => Assert.Equal("Test.SharedOwner.Pick", e.TargetFunction));
+        Assert.Equal(new[] { "Test.SharedOwner.Pick", "check:Test.SharedOwner.Pick" },
+            entries.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => e.TargetFunction));
         Assert.All(entries, e => Assert.Equal(VerifyOutcome.Pass, Run(e)));
+    }
+
+    public static IEnumerable<object[]> ConstructionNamespaceCases =>
+        from kind in new[] { "shape", "entity" }
+        from route in new[] { "local", "import", "alias" }
+        from landing in new[] { false, true }
+        select new object[] { kind, route, landing };
+
+    [Theory]
+    [MemberData(nameof(ConstructionNamespaceCases))]
+    public void SameNamedRecordAndFunction_ConstructThroughBoundNamespace(string kind, string route, bool landing)
+    {
+        var record = kind + " Item { Id: Integer\n"
+            + (landing ? "check Id > 0 rejects Fault.Bad\n" : "") + "}\n";
+        const string function = "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0 } { return 0; }\n";
+        var library = "module Test.Construction\nerror Fault { Bad }\n" + record + function;
+        var use = route == "alias" ? "Lib.Item" : "Item";
+        var build = "pure Build(n: Integer): Integer " + (landing ? "rejects Fault " : "")
+            + "verify \"record\" { (1) == 1\n" + (landing ? "(0) rejects Fault.Bad\n" : "(0) == 0\n")
+            + "} { let item = " + use + " { Id: n }; return item.Id; }\n";
+        var sources = route == "local" ? new[] { library + build } : new[] {
+            library, "module Test.ConstructionClient\nimport Test.Construction"
+                + (route == "alias" ? " as Lib" : "") + " { Item, Fault }\n" + function + build,
+        };
+        var entries = CompileManifest(sources);
+        Assert.Equal(3, entries.Count);
+        Assert.Equal(Enumerable.Repeat(VerifyOutcome.Pass, entries.Count), entries.Select(Run));
+        if (landing)
+        {
+            var emitted = CodeGenPipeline.EmitProject(sources.Select(TrulicParser.Parse).ToArray(),
+                sources.Select((_, i) => i + ".trulic").ToArray(), null);
+            var heads = emitted.SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+                .DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>())
+                .Select(call => call.Expression).OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax>()
+                .Where(member => member.Name.Identifier.ValueText == "__Land")
+                .Select(member => member.Expression.ToString()).ToArray();
+            Assert.Equal(new[] { "global::Test.Construction.Item" }, heads);
+        }
     }
 
     [Fact]

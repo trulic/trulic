@@ -4818,6 +4818,19 @@
               "assertions": [
                 {
                   "inputs": [
+                    "-0.01"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "OrderError.InvalidRate",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
                     "1.01"
                   ],
                   "inputTypes": [
@@ -5833,7 +5846,40 @@
               "message": "Money cannot be negative"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "money admits zero and refuses debt",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "-0.01"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidMoney",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0.0"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.0",
+                    "valueType": "Decimal"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Quantity",
@@ -5944,7 +5990,40 @@
               "message": "Invalid email format"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "an address needs its separator",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"local\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidEmail",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"a@b\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"a@b\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "ZipCode",
@@ -5959,7 +6038,40 @@
               "message": "ZipCode must be 5 characters"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "a zip code has five characters",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"1234\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidZipCode",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"12345\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"12345\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Rate",
@@ -25304,7 +25416,40 @@
               "message": "A SHA-256 digest is 32 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidSha256Digest",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Sha512Digest",
@@ -25320,7 +25465,40 @@
               "message": "A SHA-512 digest is 64 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidSha512Digest",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "HmacSha256Tag",
@@ -25336,7 +25514,40 @@
               "message": "An HMAC-SHA256 tag is 32 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidHmacSha256Tag",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "HmacSha512Tag",
@@ -25352,7 +25563,40 @@
               "message": "An HMAC-SHA512 tag is 64 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidHmacSha512Tag",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Md5Digest",
@@ -25368,7 +25612,40 @@
               "message": "An MD5 digest is 16 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidMd5Digest",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"00000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"00000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Sha1Digest",
@@ -25384,7 +25661,40 @@
               "message": "A SHA-1 digest is 20 bytes"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "the digest has its declared length",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Bytes.Empty"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidSha1Digest",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Bytes.FromHex(\"0000000000000000000000000000000000000000\")"
+                  ],
+                  "inputTypes": [
+                    "Bytes"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"0000000000000000000000000000000000000000\")",
+                    "valueType": "Bytes"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],

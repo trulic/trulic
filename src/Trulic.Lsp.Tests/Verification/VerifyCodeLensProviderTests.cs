@@ -9,6 +9,30 @@ namespace Trulic.Lsp.Tests.Verification;
 public class VerifyCodeLensProviderTests
 {
     [Fact]
+    public async Task SameNamedAliasAndFunction_PublishDistinctDetailsTargets()
+    {
+        const string uri = "file:///lenses.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, "module M\ntype Item: Integer check value > 0 rejects Bad\n verify \"alias\" { (1) == 1 }\n"
+            + "pure Item(flag: Boolean): Integer verify \"function\" { (false) == 0 } { return 0; }\n");
+        using var coordinator = new LiveVerificationCoordinator(new NullPublisher(), configuredSeverities: null);
+        var handler = new TrulicCodeLensHandler(workspace, () => coordinator);
+        var lenses = await handler.Handle(new OmniSharp.Extensions.LanguageServer.Protocol.Models.CodeLensParams {
+            TextDocument = new OmniSharp.Extensions.LanguageServer.Protocol.Models.TextDocumentIdentifier {
+                Uri = OmniSharp.Extensions.LanguageServer.Protocol.DocumentUri.From(uri),
+            },
+        }, System.Threading.CancellationToken.None);
+        var live = lenses!.Where(lens => lens.Command?.Name == "trulic.showObligationDetails").ToArray();
+        Assert.Equal(new[] { ("running…", "check:M.Item"), ("running…", "M.Item") }, live.Select(lens =>
+            (lens.Command!.Title, Assert.Single(lens.Command.Arguments!).ToString())));
+    }
+
+    private sealed class NullPublisher : ILiveDecorationPublisher
+    {
+        public void Publish(LiveDecorationsParams payload) { }
+    }
+
+    [Fact]
     public void GetCodeLenses_OnModuleWithOnlyShapes_ProducesNoLens()
     {
         // CodeLens only appears above functions carrying verify / proof

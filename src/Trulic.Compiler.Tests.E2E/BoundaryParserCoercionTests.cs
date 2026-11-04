@@ -21,6 +21,188 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class BoundaryParserCoercionTests
 {
+    [Theory]
+    [InlineData(0L, "0:0,1:1", "OutOfRange")]
+    [InlineData(1L, "0:1,0:3,1:1", "")]
+    [InlineData(5L, "0:1,0:3,1:0", "Custom:Second")]
+    [InlineData(10L, "0:1,0:2,1:1", "OutOfRange")]
+    public void AliasParser_RecordsEveryIndependentCheck(long input, string expectedPath, string expectedCodes)
+    {
+        var (assembly, tables, _) = CompileCheckParsers();
+        var owner = "check:Review.Parser.Alias";
+        var sites = tables[owner];
+        Assert.Equal(new[] { 4, 2 }, sites.Select(site => site.Outcomes.Count));
+        Assert.All(sites, site => Assert.Equal(BranchSiteKind.Check, site.Kind));
+        Assert.Equal(new[] { (3, 9), (4, 9) }, sites.Select(site => (site.Location.Line, site.Location.Column)));
+        var context = new CheckContext();
+        Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+        object result;
+        try { result = assembly.GetType(owner[6..])!.GetMethod("Parse")!.Invoke(null, [input])!; }
+        finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+        Assert.Equal(expectedCodes.Length == 0 ? Array.Empty<ParseError>() : [new ParseError("", expectedCodes, input == 5 ? "five" : "range")],
+            ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>());
+        if (expectedCodes.Length == 0)
+        {
+            var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
+            Assert.Equal(input, value.GetType().GetProperty("Value")!.GetValue(value));
+        }
+        Assert.Equal(expectedCodes.Length == 0, result.GetType().GetProperty("IsSuccess")!.GetValue(result));
+        Assert.Equal(expectedPath.Split(',').Select(step => owner + "/" + step), context.Path.Select(step => step.Owner + "/" + Array.FindIndex(sites.ToArray(), site => site.BranchId == step.Branch) + ":" + step.Outcome));
+        Assert.Equal(new[] { owner, owner }, context.Entered);
+        Assert.Equal(2, context.Exited);
+        Assert.Empty(context.Stack);
+    }
+
+    public static IEnumerable<object[]> RecordParserCheckCases =>
+        from kind in new[] { "Shape", "Entity" }
+        from scenario in new[] { "failed", "missing-later", "missing-earlier", "draft-failed", "success", "draft-success", "draft-missing" }
+        from independent in new[] { false, true }
+        select new object[] { kind, scenario, independent };
+
+    [Theory]
+    [MemberData(nameof(RecordParserCheckCases))]
+    public void RecordParser_ChecksKeepAvailabilityAccumulationAndDraft(string kind, string scenario, bool independent)
+    {
+        var (assembly, tables, module) = CompileCheckParsers(independent);
+        var owner = "check:Review.Parser." + kind;
+        var sites = tables[owner];
+        Assert.Equal(new[] { 2, 2, 2 }, sites.Select(site => site.Outcomes.Count));
+        Assert.All(sites, site => Assert.Equal(BranchSiteKind.Check, site.Kind));
+        Assert.Equal((kind == "Shape" ? new[] { 8, 9, 10 } : new[] { 16, 17, 18 }).Select(line => (line, 9)),
+            sites.Select(site => (site.Location.Line, site.Location.Column)));
+        var allIds = tables.SelectMany(pair => pair.Value).Select(site => site.BranchId).ToArray();
+        Assert.Equal(8, allIds.Length);
+        Assert.Equal(8, allIds.Distinct().Count());
+        Assert.Equal(Enumerable.Range(0, 8), allIds.Order());
+        var input = new Dictionary<string, object?> { ["Id"] = 1L, ["N"] = scenario.Contains("success", StringComparison.Ordinal) || scenario == "draft-missing" ? 1L : 0L, ["Z"] = 2L };
+        if (scenario is "failed" or "draft-failed") input["Z"] = 0L;
+        if (scenario is "missing-later" or "draft-missing") input.Remove("Z");
+        if (scenario == "missing-earlier") input.Remove("N");
+        var draft = scenario.StartsWith("draft", StringComparison.Ordinal);
+        var context = new CheckContext();
+        Trulic.Runtime.Verification.VerificationContext.SetCurrent(context);
+        object result;
+        try { result = assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input])!; }
+        finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+        var errors = ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>();
+        var expectedErrors = scenario switch {
+            "failed" => new[] { new ParseError("N", "OutOfRange", "positive"), new ParseError("", "Custom:Cross", "ordered") },
+            "missing-later" => new[] { new ParseError("N", "OutOfRange", "positive"), new ParseError("Z", "MissingRequired") },
+            "missing-earlier" => new[] { new ParseError("N", "MissingRequired") },
+            "draft-failed" => new[] { new ParseError("N", "OutOfRange", "positive") },
+            _ => Array.Empty<ParseError>(),
+        };
+        Assert.Equal(expectedErrors, errors);
+        Assert.Equal(expectedErrors.Length == 0, result.GetType().GetProperty("IsSuccess")!.GetValue(result));
+        if (expectedErrors.Length == 0)
+        {
+            var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
+            Assert.Equal(input["N"], value.GetType().GetProperty("N")!.GetValue(value));
+            Assert.Equal(input.TryGetValue("Z", out var z) ? z : 0L, value.GetType().GetProperty("Z")!.GetValue(value));
+            if (kind == "Entity") Assert.Equal(1L, value.GetType().GetProperty("Id")!.GetValue(value));
+        }
+        var expected = scenario switch {
+            "failed" => "0:0,1:1,2:0",
+            "missing-later" => independent ? "0:0" : "0:0,1:1",
+            "draft-failed" => "0:0,1:1",
+            "missing-earlier" => independent ? "1:1" : "",
+            "success" => "0:1,1:1,2:1,0:1,1:1,2:1",
+            "draft-missing" when independent => "0:1",
+            _ => "0:1,1:1",
+        };
+        Assert.Equal(expected.Length == 0 ? Array.Empty<string>() : expected.Split(',').Select(step => owner + "/" + step),
+            context.Path.Select(step => step.Owner + "/" + Array.FindIndex(sites.ToArray(), site => site.BranchId == step.Branch) + ":" + step.Outcome));
+        Assert.Equal(Enumerable.Repeat(owner, expected.Length == 0 ? 0 : expected.Split(',').Length), context.Entered);
+        Assert.Equal(context.Entered.Count, context.Exited);
+        Assert.Empty(context.Stack);
+        var row = Trulic.Verification.VerificationExecutor.RunSingle(new Trulic.Runtime.Verification.VerifyEntry(
+            "parser", "Parser.trulic", 1, 1, "parser", 0, ctx => {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try { assembly.GetType(owner[6..])!.GetMethod(draft ? "ParseDraft" : "Parse")!.Invoke(null, [input]); ctx.Pass(); }
+                finally { Trulic.Runtime.Verification.VerificationContext.SetCurrent(null); }
+            }, owner));
+        Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State);
+        var clauses = expected.Length == 0 ? [] : expected.Split(',').Select(step => int.Parse(step.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal(clauses.Select((clause, index) => (owner, Clause: (int?)clause, Checks: 1, Body: false, Line: 0,
+                Exit: (Trulic.Runtime.Verification.CallExit?)Trulic.Runtime.Verification.CallExit.Returned, Parent: -1, From: index, To: index + 1)),
+            (row.Calls ?? []).Select(call => (call.Function, call.CheckClause, call.ChecksReached, call.BodyEntered, call.LastLine, call.Exit, call.Parent, call.PathFrom, call.PathTo)));
+        Assert.All(row.Calls ?? [], call => { Assert.Empty(call.Arguments); Assert.Empty(call.Capabilities); });
+        var executed = expected.Length == 0 ? [] : expected.Split(',').Select(step => int.Parse(step.Split(':')[0], System.Globalization.CultureInfo.InvariantCulture)).Distinct().ToArray();
+        var mapped = 0;
+        foreach (var state in Enum.GetValues<Trulic.Verification.VerificationState>())
+        {
+            var recorded = row with { State = state, Subject = new Trulic.Verification.CallSpan(0, row.Calls?.Count ?? 0) };
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute([module], ["Parser.trulic"], [recorded], tables).Single(f => f.Target == owner);
+            Assert.Equal(0, coverage.RowsThatRanBody);
+            var examples = state is Trulic.Verification.VerificationState.Verified or Trulic.Verification.VerificationState.Failed;
+            Assert.Equal(sites.Select((site, index) => (site.Location.Line, Hits: examples && executed.Contains(index) ? 1 : 0,
+                Unverified: state == Trulic.Verification.VerificationState.Unverified && executed.Contains(index) ? 1 : 0, Outcomes: examples && executed.Contains(index) ? 1 : 0, Total: 2)),
+                sites.Select(site => coverage.Lines.Single(line => line.Line == site.Location.Line)).Select(line => (line.Line, line.Hits, line.UnverifiedHits, line.ExampleOutcomes, line.TotalOutcomes)));
+            mapped++;
+        }
+        Assert.Equal(4, mapped);
+    }
+
+    private static (Assembly Assembly, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Tables, Trulic.Compiler.Ast.ModuleDecl Module) CompileCheckParsers(bool independent = false)
+    {
+        var source = """
+            module Review.Parser
+            type Alias: Integer
+              check value > 0 && value < 10 rejects First("range")
+              check value != 5 rejects Second("five")
+            shape Shape {
+              N: Integer
+              Z: Integer
+              check N > 0 rejects First because "positive"
+              check N >= 0 rejects Second because "non-negative"
+              check Z > N rejects Cross because "ordered"
+            }
+            entity Entity {
+              Id: Integer
+              N: Integer
+              Z: Integer
+              check N > 0 rejects First because "positive"
+              check N >= 0 rejects Second because "non-negative"
+              check Z > N rejects Cross because "ordered"
+            }
+            """;
+        var module = TrulicParser.Parse(independent ? source.Replace("check N >= 0", "check Z >= 0", StringComparison.Ordinal) : source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var emitted = CodeGenPipeline.EmitProject([module], ["Parser.trulic"], null, out var tables);
+        var compilation = CSharpCompilation.Create("ParserChecks_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)), RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return (Assembly.Load(pe.ToArray()), tables, module);
+    }
+
+    private sealed class CheckContext : Trulic.Runtime.Verification.IVerificationRunContext
+    {
+        public List<string> Entered { get; } = [];
+        public List<string> Stack { get; } = [];
+        public List<(string Owner, int Branch, int Outcome)> Path { get; } = [];
+        public int Exited { get; private set; }
+        public DateTimeOffset Now => DateTimeOffset.UnixEpoch;
+        public Guid CauseId => Guid.Empty;
+        public Collation Collation => Collation.Ordinal;
+        public ulong Seed => 0;
+        public CancellationToken CancellationToken => default;
+        public bool CapturesBindings => false;
+        public void Pass() { }
+        public void Fail(string actual, string expected, string? message = null) => Assert.Fail("parser reported a verification verdict");
+        public void Unverified(string reason) => Assert.Fail(reason);
+        public void Refused(string reason) => Assert.Fail(reason);
+        public void RecordBranch(int branchId, int outcomeId) => Path.Add((Stack[^1], branchId, outcomeId));
+        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
+        { Entered.Add(function); Stack.Add(function); return Entered.Count - 1; }
+        public void ExitCall(int call, int stage, int line, Trulic.Runtime.Verification.CallExit exit, object? value)
+        { Assert.Equal(Trulic.Runtime.Verification.CallExit.Returned, exit); Assert.IsType<bool>(value); Exited++; Stack.RemoveAt(Stack.Count - 1); }
+    }
+
     private const string Fixture = """
         module Test.Coercion
 

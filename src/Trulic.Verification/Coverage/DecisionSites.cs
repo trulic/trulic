@@ -17,6 +17,8 @@ namespace Trulic.Verification.Coverage;
 internal sealed class DecisionSites
 {
     public List<(SourceLocation Location, BranchSiteKind Kind)> Ordered { get; } = new();
+    public Dictionary<SourceLocation, AstNode> Checks { get; } = new();
+    public Dictionary<SourceLocation, AstNode> Conditions { get; } = new();
     public Dictionary<SourceLocation, AstNode> Ifs { get; } = new();
     public Dictionary<SourceLocation, MatchExpr> Matches { get; } = new();
     public Dictionary<SourceLocation, (MatchExpr Match, int Arm)> Guards { get; } = new();
@@ -28,6 +30,12 @@ internal sealed class DecisionSites
     public static DecisionSites Of(FunctionDecl fn)
     {
         var sites = new DecisionSites();
+        foreach (var check in fn.Checks)
+        {
+            sites.Checks.TryAdd(check.Condition.Location, check.Condition);
+            sites.Ordered.Add((check.Condition.Location, BranchSiteKind.Check));
+            sites.Visit(check.Condition);
+        }
         if (fn.Body is not null) sites.Visit(fn.Body);
         return sites;
     }
@@ -60,6 +68,9 @@ internal sealed class DecisionSites
                 break;
             case IfStatement or IfExpr:
                 if (Ifs.TryAdd(node.Location, node)) Ordered.Add((node.Location, BranchSiteKind.If));
+                var condition = node is IfStatement s ? s.Condition : ((IfExpr)node).Condition;
+                if (condition is BinaryExpr { Operator: "&&" or "||" } && Conditions.TryAdd(condition.Location, condition))
+                    Ordered.Add((condition.Location, BranchSiteKind.Condition));
                 break;
             case MatchExpr match:
                 if (Matches.TryAdd(match.Location, match)) Ordered.Add((match.Location, BranchSiteKind.Match));

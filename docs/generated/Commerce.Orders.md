@@ -27,6 +27,7 @@
 **Verified construction:**
 
 - **a rate is a share of the whole** _[verified]_
+  - `-0.01` rejects OrderError.InvalidRate
   - `1.01` rejects OrderError.InvalidRate
   - `1.00` == 1.00
 

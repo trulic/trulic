@@ -11,6 +11,16 @@ namespace Snapshot.Parsers;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Code : global::System.IComparable<Code>
 {
+    private static bool __Check0(string value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Code", 0) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 12, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 12, __thrown))
+        { throw; }
+    }
     private readonly string __value;
 
     public Code(string Value)
@@ -58,14 +68,14 @@ public readonly record struct Code : global::System.IComparable<Code>
     /// <summary>The value as a Code, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Code, Rejection> Create(string value)
     {
-        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Code, Rejection>(Code.InvalidCode);
         return global::Trulic.Runtime.Result.Ok<Code, Rejection>(new Code(value, __checked: true));
     }
 
     private static Code Checked(string value)
     {
-        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
                 "Snapshot.Parsers.Code.InvalidCode", null, nameof(value),
@@ -76,7 +86,7 @@ public readonly record struct Code : global::System.IComparable<Code>
 
     public static bool Validate(string value)
     {
-        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3)))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -105,7 +115,7 @@ public readonly record struct Code : global::System.IComparable<Code>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Code>(errors); }
         if (!__TrulicParseSupport.TryString(input, out string value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Code>(errors); }
-        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3)))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidCode", "Code must be 3 characters"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidCode", "Code must be 3 characters"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Code>(new Code(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Code>(errors);
     }
 }
@@ -442,6 +452,26 @@ public sealed record Basket(
     public static readonly Rejection NegativeCount = new Variants.NegativeCount();
     public static readonly Rejection OverCapacity = new Variants.OverCapacity();
 
+    private static bool __Check0(long Count)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Basket", 0) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 34, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(5, 0, 1, (Count >= 0)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 34, __thrown))
+        { throw; }
+    }
+    private static bool __Check1(long Count, long Capacity)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Parsers.Basket", 1) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 35, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(6, 0, 1, (Count <= Capacity)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 35, __thrown))
+        { throw; }
+    }
 
     // The validating constructor (§3.6): the first check the arguments fail throws.
     private readonly bool __guarded = __Guard(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity);
@@ -451,13 +481,13 @@ public sealed record Basket(
     private static bool __Guard(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
     {
         if (__unguarded > 0) return true;
-        if (!((Count >= 0)))
+        if (!(__Check0(Count)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Basket", "OutOfRange", "Count cannot be negative"),
                 "Snapshot.Parsers.Basket.NegativeCount", null, null,
                 "Not a valid Basket: Count cannot be negative",
                 rejection: Basket.NegativeCount);
-        if (!((Count <= Capacity)))
+        if (!(__Check1(Count, Capacity)))
             throw new global::Trulic.Runtime.RecordValidationException(
                 new global::Trulic.Runtime.ValidationError("Basket", "OutOfRange", "Count cannot exceed capacity"),
                 "Snapshot.Parsers.Basket.OverCapacity", null, null,
@@ -469,9 +499,9 @@ public sealed record Basket(
     /// <summary>The record, or the rejection of the first check its fields fail.</summary>
     public static global::Trulic.Runtime.Result<Basket, Rejection> Create(string Owner, global::Trulic.Runtime.TrulicList<Line> Lines, global::Trulic.Runtime.TrulicMap<string, string> Labels, global::Trulic.Runtime.Option<string> Note, Method Pay, global::System.DateTimeOffset PlacedAt, long Count, long Capacity)
     {
-        if (!((Count >= 0)))
+        if (!(__Check0(Count)))
             return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.NegativeCount);
-        if (!((Count <= Capacity)))
+        if (!(__Check1(Count, Capacity)))
             return global::Trulic.Runtime.Result.Error<Basket, Rejection>(Basket.OverCapacity);
         __unguarded++;
         try { return global::Trulic.Runtime.Result.Ok<Basket, Rejection>(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)); }
@@ -649,7 +679,7 @@ public sealed record Basket(
             if (__TrulicParseSupport.TryLong(__raw_Count, out long __v_0)) { Count = __v_0; __ok_Count = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Count)));
         }
-        if (__ok_Count && !((Count >= 0))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "OutOfRange", "Count cannot be negative"));
+        if (__ok_Count && !(__Check0(Count))) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Count"), "OutOfRange", "Count cannot be negative"));
         // Capacity
         long Capacity = default!;
         bool __ok_Capacity = false;
@@ -661,7 +691,7 @@ public sealed record Basket(
             if (__TrulicParseSupport.TryLong(__raw_Capacity, out long __v_0)) { Capacity = __v_0; __ok_Capacity = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Capacity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Capacity)));
         }
-        if (!draft && __ok_Capacity && __ok_Count && !((Count <= Capacity))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
+        if (!draft && __ok_Capacity && __ok_Count && !(__Check1(Count, Capacity))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Basket>((draft ? __Unguarded(() => new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity))) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
     }
 }

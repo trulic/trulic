@@ -39,9 +39,9 @@ public static class ScalarArithmeticPolicyFunctions
             #line 40 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<NumericWidth>(__call, __stage, __line, name switch
         {
-            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 0) ? NumericWidth.Whole : default!),
-            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 1) ? NumericWidth.Real : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(29, 2) ? NumericWidth.NotNumeric : default!),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? NumericWidth.Whole : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? NumericWidth.Real : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 2) ? NumericWidth.NotNumeric : default!),
         });
             #line default
         }
@@ -70,8 +70,8 @@ public static class ScalarArithmeticPolicyFunctions
             #line 55 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, WidthOf(name) switch
         {
-            NumericWidth.Variants.NotNumeric => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(30, 0) ? false : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(30, 1) ? true : default!),
+            NumericWidth.Variants.NotNumeric => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? false : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? true : default!),
         });
             #line default
         }
@@ -101,11 +101,11 @@ public static class ScalarArithmeticPolicyFunctions
             #line 73 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, op switch
         {
-            "<" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? true : default!),
-            "<=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? true : default!),
-            ">" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 2) ? true : default!),
-            ">=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 3) ? true : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 4) ? false : default!),
+            "<" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 0) ? true : default!),
+            "<=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 1) ? true : default!),
+            ">" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 2) ? true : default!),
+            ">=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 3) ? true : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 4) ? false : default!),
         });
             #line default
         }
@@ -142,11 +142,11 @@ public static class ScalarArithmeticPolicyFunctions
             #line 101 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, op switch
         {
-            "/" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? ArithmeticResult.Denotes("Decimal") : default!),
-            "+" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? SumResult(left, right) : default!),
-            "-" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 2) ? SumResult(left, right) : default!),
-            "*" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 3) ? SumResult(left, right) : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 4) ? OrderingResult(op) : default!),
+            "/" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 0) ? ArithmeticResult.Denotes("Decimal") : default!),
+            "+" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 1) ? SumResult(left, right) : default!),
+            "-" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 2) ? SumResult(left, right) : default!),
+            "*" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 3) ? SumResult(left, right) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 4) ? OrderingResult(op) : default!),
         });
             #line default
         }
@@ -175,10 +175,10 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 118;
             #line 118 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            if (((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, "Decimal")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(right, "Decimal"))))
+            if ((global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(36, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, "Decimal"))) || global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(36, 2, 3, (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(right, "Decimal")))))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(35, 1);
                 #line default
                 __line = 119;
                 #line 119 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -187,7 +187,7 @@ public static class ScalarArithmeticPolicyFunctions
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(33, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(35, 0);
             }
             #line default
             __line = 121;
@@ -221,7 +221,7 @@ public static class ScalarArithmeticPolicyFunctions
             if (IsOrderingOperator(op))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(34, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(37, 1);
                 #line default
                 __line = 132;
                 #line 132 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -230,7 +230,7 @@ public static class ScalarArithmeticPolicyFunctions
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(34, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(37, 0);
             }
             #line default
             __line = 134;
@@ -265,7 +265,7 @@ public static class ScalarArithmeticPolicyFunctions
             if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(op, "+")))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(35, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(38, 1);
                 #line default
                 __line = 149;
                 #line 149 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -274,7 +274,7 @@ public static class ScalarArithmeticPolicyFunctions
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(35, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(38, 0);
             }
             #line default
             __line = 151;
@@ -310,12 +310,12 @@ public static class ScalarArithmeticPolicyFunctions
             #line 169 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, name switch
         {
-            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 0) ? true : default!),
-            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 1) ? true : default!),
-            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 2) ? true : default!),
-            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 3) ? true : default!),
-            "LocalDateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 4) ? true : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(36, 5) ? false : default!),
+            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 0) ? true : default!),
+            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 1) ? true : default!),
+            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 2) ? true : default!),
+            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 3) ? true : default!),
+            "LocalDateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 4) ? true : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 5) ? false : default!),
         });
             #line default
         }
@@ -353,14 +353,14 @@ public static class ScalarArithmeticPolicyFunctions
             #line 208 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (op, left, right) switch
         {
-            ("+", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 0) ? ArithmeticResult.Denotes("Instant") : default!),
-            ("-", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 1) ? ArithmeticResult.Denotes("Instant") : default!),
-            ("+", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 2) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("-", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 3) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("-", "Instant", "Instant") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 4) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("*", "Duration", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 5) ? ScaledDuration(right) : default!),
-            ("*", _, "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 6) ? ScaledDuration(left) : default!),
-            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(37, 7) ? TimelineOrderResult(op, left, right) : default!),
+            ("+", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 0) ? ArithmeticResult.Denotes("Instant") : default!),
+            ("-", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 1) ? ArithmeticResult.Denotes("Instant") : default!),
+            ("+", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 2) ? ArithmeticResult.Denotes("Duration") : default!),
+            ("-", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 3) ? ArithmeticResult.Denotes("Duration") : default!),
+            ("-", "Instant", "Instant") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 4) ? ArithmeticResult.Denotes("Duration") : default!),
+            ("*", "Duration", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 5) ? ScaledDuration(right) : default!),
+            ("*", _, "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 6) ? ScaledDuration(left) : default!),
+            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(40, 7) ? TimelineOrderResult(op, left, right) : default!),
         });
             #line default
         }
@@ -398,21 +398,21 @@ public static class ScalarArithmeticPolicyFunctions
             if (IsOrderingOperator(op))
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(38, 1);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(41, 1);
                 #line default
                 __line = 234;
                 #line 234 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
                 if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
                 {
                     #line default
-                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(39, 1);
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(42, 1);
                     #line default
                     __line = 235;
                     #line 235 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
                     if (OrdersOnTimeline(left))
                     {
                         #line default
-                        global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(40, 1);
+                        global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(43, 1);
                         #line default
                         __line = 236;
                         #line 236 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
@@ -421,19 +421,19 @@ public static class ScalarArithmeticPolicyFunctions
                     else
                     {
                         #line default
-                        global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(40, 0);
+                        global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(43, 0);
                     }
                 }
                 else
                 {
                     #line default
-                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(39, 0);
+                    global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(42, 0);
                 }
             }
             else
             {
                 #line default
-                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(38, 0);
+                global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(41, 0);
             }
             #line default
             __line = 240;
@@ -467,8 +467,8 @@ public static class ScalarArithmeticPolicyFunctions
             #line 252 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, WidthOf(factor) switch
         {
-            NumericWidth.Variants.Whole => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 0) ? ArithmeticResult.Denotes("Duration") : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 1) ? ArithmeticResult.Refused : default!),
+            NumericWidth.Variants.Whole => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 0) ? ArithmeticResult.Denotes("Duration") : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 1) ? ArithmeticResult.Refused : default!),
         });
             #line default
         }

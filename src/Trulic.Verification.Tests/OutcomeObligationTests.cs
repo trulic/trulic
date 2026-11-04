@@ -18,6 +18,39 @@ namespace Trulic.Verification.Tests;
 /// </summary>
 public sealed class OutcomeObligationTests : IDisposable
 {
+    public static System.Collections.Generic.IEnumerable<object[]> StructuralRoleCases =>
+        from condition in new[] { "if (value) { true } else { false }", "match value { true => true\n false => false }", "table (value) { (true) => true\n (false) => false }" }
+        from role in new[] { "Check", "Guard", "Condition" }
+        from taken in new[] { false, true }
+        select new object[] { condition, role, taken };
+
+    [Theory]
+    [MemberData(nameof(StructuralRoleCases))]
+    public void StructuralExpressionOutcome_UsesSemanticKindMessage(string condition, string role, bool taken)
+    {
+        var value = taken.ToString().ToLowerInvariant();
+        var source = role == "Check"
+            ? "private type Gate: Boolean\n check " + condition + " rejects Fault.Bad\n verify \"one side\" { (" + value + ") " + (taken ? "== true" : "rejects Fault.Bad") + " }\n"
+            : "private pure Gate(value: Boolean" + (role == "Condition" ? ", other: Boolean" : "") + "): Integer\n"
+                + " verify \"one side\" { (" + value + (role == "Condition" ? ", true" : "") + ") == " + (taken ? "1" : "0") + " }\n"
+                + (role == "Guard" ? "{ return match value { _ when " + condition + " => 1\n _ => 0 }; }\n"
+                    : "{ if ((" + condition + ") && other) { return 1; } return 0; }\n");
+        var run = Run("module Test.CheckDescription\nerror Fault { Bad }\n" + source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var kind = Enum.Parse<Compiler.CodeGen.BranchSiteKind>(role);
+        var coverage = TrulicCoverage.Compute(run);
+        var findings = OutcomeObligationRule.Check(run.Modules, coverage);
+        var outcome = Assert.Single(findings, f => f.Key!.Value.Kind == kind && f.Key.Value.OutcomeId == (taken ? 0 : 1));
+        Compiler.Ast.AstNode expression = role switch {
+            "Check" => run.Modules.Single().Declarations.OfType<Compiler.Ast.TypeAliasDecl>().Single().Checks.Single().Condition,
+            "Guard" => ((Compiler.Ast.MatchExpr)run.Modules.Single().Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!.Statements.OfType<Compiler.Ast.ReturnStatement>().Single().Value!).Arms[0].Guard!,
+            _ => ((Compiler.Ast.BinaryExpr)run.Modules.Single().Declarations.OfType<Compiler.Ast.FunctionDecl>().Single().Body!.Statements.OfType<Compiler.Ast.IfStatement>().Single().Condition).Left,
+        };
+        Assert.Equal(expression.Location, outcome.Diagnostic.Location);
+        Assert.Equal($"Gate: the {(taken ? "false" : "true")} side of {role.ToLowerInvariant()} `{Compiler.Formatting.Formatter.FormatExpression(expression)}` (line {expression.Location.Line}) is reached by no verify row", outcome.Diagnostic.Message);
+        Assert.Equal(coverage.SelectMany(owner => owner.Outcomes).Count(o => !o.MeetsObligation && o.Evidence != CoverageEvidence.Dead), findings.Count);
+    }
+
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-outcomes-").FullName;
 
     public void Dispose()
@@ -101,7 +134,11 @@ public sealed class OutcomeObligationTests : IDisposable
               verify "success only" { (1) == 1 }
             { return Helper(n); }
             """);
-        Assert.Equal(new[] { "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification" }, Errors(run));
+        Assert.Equal(new[] { "TRULIC3002", "TRULIC3005" }, run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal(new[] {
+            "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification",
+            "TRULIC3005 4:9 Helper: the false side of check `n > 0` (line 4) is reached by no verify row",
+        }, OutcomeObligationRule.Check(run.Modules, TrulicCoverage.Compute(run)).Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
     }
 
     [Theory]
@@ -157,8 +194,9 @@ public sealed class OutcomeObligationTests : IDisposable
             """);
         Assert.Equal(rejectionRow ? [] : new[] {
             "TRULIC3002 3:1 Rejection 'Fault.Bad' is used in function 'Leaf' but has no verification",
+            "TRULIC3005 4:9 Leaf: the false side of check `n > 0` (line 4) is reached by no verify row",
             "TRULIC3002 6:1 Rejection 'Fault.Bad' is used in function 'Helper' but has no verification",
-        }, Errors(run));
+        }, OutcomeObligationRule.Check(run.Modules, TrulicCoverage.Compute(run)).Select(f => $"{f.Diagnostic.Code} {f.Diagnostic.Location.Line}:{f.Diagnostic.Location.Column} {f.Diagnostic.Message}"));
     }
 
     [Theory]

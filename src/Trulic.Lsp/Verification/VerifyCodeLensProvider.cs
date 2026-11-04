@@ -15,11 +15,13 @@ namespace Trulic.Lsp.Verification;
 /// <param name="Line">1-based line of the function declaration.</param>
 /// <param name="Column">1-based column of the function declaration.</param>
 /// <param name="Title">Short state-word summary rendered to the user.</param>
+/// <param name="TargetFunction">The exact outcome owner passed to the details command.</param>
 public sealed record VerifyCodeLens(
     string FunctionName,
     int Line,
     int Column,
-    string Title);
+    string Title,
+    string TargetFunction);
 
 /// <summary>
 /// Produces verification CodeLens entries per ADR-0004 §CodeLens text.
@@ -58,12 +60,12 @@ public static class VerifyCodeLensProvider
                     || fn.ForallBlocks.Count > 0:
                     lenses.Add(new VerifyCodeLens(
                         fn.Name, fn.Location.Line, fn.Location.Column,
-                        BuildTitle(fn, sourceFile, store)));
+                        BuildTitle(fn, sourceFile, store), module.Name + "." + fn.Name));
                     break;
                 case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
                     lenses.Add(new VerifyCodeLens(
                         alias.Name, alias.Location.Line, alias.Location.Column,
-                        BuildTitle(alias, sourceFile, store)));
+                        BuildTitle(alias, sourceFile, store), Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, alias.Name)));
                     break;
             }
         }
@@ -76,7 +78,7 @@ public static class VerifyCodeLensProvider
                 lenses.Add(new VerifyCodeLens(
                     host, block.Location.Line, block.Location.Column,
                     BuildTitle([store.TryGet(
-                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, host, block.Name))])));
+                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, host, block.Name))]), module.Name + "." + host));
         }
         return lenses;
     }

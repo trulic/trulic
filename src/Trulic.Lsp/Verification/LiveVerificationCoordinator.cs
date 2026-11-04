@@ -465,7 +465,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
         var positions = currentEntries
             .Where(e => string.Equals(e.SourceFile, filePath, StringComparison.Ordinal))
-            .ToDictionary(e => e.Name, e => (e.Line, e.Column), StringComparer.Ordinal);
+            .GroupBy(e => e.Name, StringComparer.Ordinal).Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => (group.Single().Line, group.Single().Column), StringComparer.Ordinal);
 
         var changed = false;
         foreach (var name in map.Keys.ToList())
@@ -579,9 +580,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ModuleDecl> closure)
     {
         var bodied = closure
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>()
+            .SelectMany(m => CheckOwners.Functions(m)
                 .Where(f => f.Body is not null)
-                .Select(f => $"{m.Name}.{f.Name}"))
+                .Select(f => CheckOwners.Target(m, f)))
             .ToHashSet(StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
         // A transitions block's rows run the functions its guards and
@@ -618,8 +619,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
             while (pending.Count > 0)
                 foreach (var callee in edges.GetValueOrDefault(pending.Pop()) ?? [])
                     if (reached.Add(callee)) pending.Push(callee);
-            foreach (var callee in reached)
+            foreach (var reachedNode in reached)
             {
+                var callee = reachedNode;
                 if (callee == caller) continue;
                 if (!callers.TryGetValue(callee, out var of))
                     callers[callee] = of = new HashSet<string>(StringComparer.Ordinal);
@@ -674,9 +676,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var module = closure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
-        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        foreach (var fn in CheckOwners.Functions(module))
         {
-            var target = $"{module.Name}.{fn.Name}";
+            var target = CheckOwners.Target(module, fn);
             if (fn.Body is null || !current.TryGetValue(target, out var own)
                 || own.FunctionFingerprint != DeadOutcomeRule.Fingerprint(fn))
                 continue;
@@ -782,8 +784,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
             var paths = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var report in stale)
             {
-                var dot = report.TargetFunction.LastIndexOf('.');
-                if (dot > 0) paths.TryAdd(report.TargetFunction[..dot], report.SourceFile);
+                var sourceTarget = CheckOwners.DeclarationTarget(report.TargetFunction);
+                var dot = sourceTarget.LastIndexOf('.');
+                if (dot > 0) paths.TryAdd(sourceTarget[..dot], report.SourceFile);
             }
             foreach (var (file, module) in _modules) paths[module.Name] = file;
             var modules = closure.Select((m, i) => (paths.GetValueOrDefault(m.Name) ?? $"closure-{i}.trulic", m)).ToList();
@@ -947,7 +950,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (open) files.Add(report.SourceFile);
             }
             foreach (var (file, module) in _modules)
-                if (module.Declarations.OfType<FunctionDecl>().Any(f => credited.Contains($"{module.Name}.{f.Name}")))
+                if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
                     files.Add(file);
         }
         foreach (var file in files)

@@ -35,10 +35,8 @@ namespace Trulic.Runtime.Verification;
 /// <see cref="IVerificationRunContext"/>.
 /// </param>
 /// <param name="TargetFunction">
-/// Fully-qualified name of the function (or transitions host)
-/// the verify exercises: source coverage and the outcome obligation
-/// (#302) read a row's own function from it. Empty when not applicable
-/// (host-injected entries).
+/// The outcome owner the verify exercises; see Outcome owners and entry domains
+/// in the language reference. Empty for host-injected entries with no target.
 /// </param>
 public sealed record VerifyEntry(
     string Name,

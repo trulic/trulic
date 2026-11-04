@@ -189,8 +189,9 @@ public static class DocClaimStatusMap
                         break;
 
                     case TypeAliasDecl alias:
-                        foreach (var claim in VerifyClaims(
-                            module, byTarget, alias.Name, alias.VerifyBlocks))
+                        var aliasTarget = Trulic.Compiler.Analysis.CheckOwners.CheckTarget(module.Name, alias.Name);
+                        foreach (var claim in VerifyClaimsFrom(
+                            module, byTarget[aliasTarget].ToList(), aliasTarget, alias.VerifyBlocks))
                             yield return claim;
                         break;
 

@@ -842,7 +842,7 @@ public class MatchEncodingTests
             File.WriteAllText(file, source.ReplaceLineEndings("\n"));
 
             var run = VerifyRunner.RunFiles([file]);
-            var errors = run.Diagnostics
+            var errors = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(run.Modules).Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
                 .Select(d => d.Code + " " + d.Message)
                 .ToList();

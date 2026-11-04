@@ -19,14 +19,14 @@ public enum BranchKind
 
     /// <summary>
     /// An <c>&amp;&amp;</c> short-circuit operator in a condition. Counted by
-    /// CC but NOT separately recorded at runtime: only the enclosing
-    /// <see cref="If"/>'s two sides are outcomes (its leaves join with #1279).
+    /// CC; the emitter records a false/true pair per leaf through
+    /// <see cref="CodeGen.EmittedBranchSite"/>.
     /// </summary>
     AndOperator,
 
     /// <summary>
     /// An <c>||</c> short-circuit operator in a condition. Counted by
-    /// CC but NOT separately recorded at runtime; see
+    /// CC; see
     /// <see cref="AndOperator"/>.
     /// </summary>
     OrOperator,

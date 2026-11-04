@@ -299,7 +299,7 @@ public static class FunctionEmitter
             // Only the Result<T, E> form can carry checks (TRULIC2064).
             foreach (var check in decl.Checks)
             {
-                var condition = ExpressionEmitter.Emit(check.Condition);
+                var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
                 var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, successType, resolvedErrorType);
                 sb.AppendLine($"{indent}if (!({condition}))");
                 sb.AppendLine($"{indent}{{");
@@ -600,21 +600,16 @@ public static class FunctionEmitter
         var guardReturnType = resultReturnType is not null && emitsType is not null
             ? $"{EmittedTypeNames.DomainOutcome}<{resultReturnType}>"
             : resultReturnType;
-        // Check guards are preconditions, not body decisions: CC does not
-        // count them and the coverage walker does not gate on them, so a
-        // decision expression inside a check is not branch-instrumented. The
-        // clause a call reached is the body-entry record's `__stage`.
-        var bodyTracking = ExpressionEmitter.BranchTrackingEnabled;
-        ExpressionEmitter.SetBranchTrackingEnabled(false);
         // A landing in a check's condition rejects on the clause as one in
         // the body does (#751), so the guards get the body's catch too.
+        ExpressionEmitter.SetStatementLineRecording(false);
         var guards = new StringBuilder();
         for (var clause = 0; clause < decl.Checks.Count; clause++)
         {
             var check = decl.Checks[clause];
             if (recordsCall && clause > 0)
                 guards.AppendLine($"{indent}__stage = {clause};");
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var condition = ExpressionEmitter.EmitCheckCondition(check.Condition);
             var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
             guards.AppendLine($"{indent}if (!({condition}))");
             guards.AppendLine($"{indent}{{");
@@ -632,7 +627,7 @@ public static class FunctionEmitter
         if (recordsCall && decl.Checks.Count > 0)
             guards.AppendLine($"{indent}__stage = {decl.Checks.Count};");
         sb.Append(LandingCatch(guards.ToString(), indent, guardReturnType, leaves: true));
-        ExpressionEmitter.SetBranchTrackingEnabled(bodyTracking);
+        ExpressionEmitter.SetStatementLineRecording(recordsCall);
 
         if (emitsType is not null)
         {

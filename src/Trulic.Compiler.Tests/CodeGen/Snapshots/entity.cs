@@ -11,6 +11,16 @@ namespace Test.EntitySnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money : global::System.IComparable<Money>
 {
+    private static bool __Check0(decimal value)
+    {
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.EntitySnapshot.Money", 0) : -1;
+        try
+        {
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 8, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(3, 0, 1, (value >= 0.0m)));
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 8, __thrown))
+        { throw; }
+    }
     private readonly decimal __value;
 
     public Money(decimal Value)
@@ -58,14 +68,14 @@ public readonly record struct Money : global::System.IComparable<Money>
     /// <summary>The value as a Money, or the rejection of the first check it fails.</summary>
     public static global::Trulic.Runtime.Result<Money, Rejection> Create(decimal value)
     {
-        if (!((value >= 0.0m)))
+        if (!(__Check0(value)))
             return global::Trulic.Runtime.Result.Error<Money, Rejection>(Money.InvalidMoney);
         return global::Trulic.Runtime.Result.Ok<Money, Rejection>(new Money(value, __checked: true));
     }
 
     private static Money Checked(decimal value)
     {
-        if (!((value >= 0.0m)))
+        if (!(__Check0(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
                 "Test.EntitySnapshot.Money.InvalidMoney", null, nameof(value),
@@ -76,7 +86,7 @@ public readonly record struct Money : global::System.IComparable<Money>
 
     public static bool Validate(decimal value)
     {
-        if (!((value >= 0.0m))) return false;
+        if (!(__Check0(value))) return false;
         return true;
     }
 
@@ -105,7 +115,7 @@ public readonly record struct Money : global::System.IComparable<Money>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
         if (!__TrulicParseSupport.TryDecimal(input, out decimal value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
-        if (!((value >= 0.0m))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
+        if (!(__Check0(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Money>(new Money(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Money>(errors);
     }
 }

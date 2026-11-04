@@ -81,9 +81,11 @@ internal static class OutcomeReachability
         if (fn.Body is null) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return [];
         using var encoder = new SmtEncoder(fn, module, analysis);
-        if (encoder.EncodeOutcomes(null) is not { } encoding) return [];
+        if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];
         var candidates = Keys(encoding).Where(k => !reachable.Contains(k)).ToList();
-        if (candidates.Count == 0 || !BodyReached(encoder, encoding)) return [];
+        if (!BodyReached(encoder, encoding))
+            candidates = candidates.Where(key => encoding.Outcomes.Any(outcome => outcome.Key == key && outcome.Checks is not null)).ToList();
+        if (candidates.Count == 0) return [];
         var (_, unreached, decided) = Enumerate(encoder, encoding, candidates);
         if (!decided) return [];
 
@@ -270,7 +272,7 @@ internal static class OutcomeReachability
     private static BoolExpr Reach(Context ctx, SmtEncoder.OutcomeEncoding encoding, OutcomeKey key, bool inRange = false) =>
         Or(ctx, encoding.Outcomes
             .Where(o => o.Key == key && encoding.RowChecks[o.Row] is not null)
-            .Select(o => And(ctx, encoding.RowChecks[o.Row]!.Select(c => c.Term)
+            .Select(o => And(ctx, (o.Checks ?? encoding.RowChecks[o.Row]!).Select(c => c.Term)
                 .Concat(o.Path.Select(p => p.Term))
                 .Concat(o.Facts.Select(f => f.Term))
                 .Concat(inRange ? o.InRange : []))));
@@ -389,7 +391,7 @@ internal static class OutcomeReachability
         var outcome = observed[0];
         var tracked = new List<(BoolExpr, (IReadOnlyList<int> Lines, int? Check, string? Alias, SmtEncoder.OutcomeFact? Fact))>();
         foreach (var (term, lines) in outcome.Path) tracked.Add((term, (lines, null, null, null)));
-        foreach (var (term, line) in encoding.RowChecks[outcome.Row]!) tracked.Add((term, ([], line, null, null)));
+        foreach (var (term, line) in outcome.Checks ?? encoding.RowChecks[outcome.Row]!) tracked.Add((term, ([], line, null, null)));
         foreach (var (term, type) in encoding.Aliases) tracked.Add((term, ([], null, type, null)));
         foreach (var fact in outcome.Facts) tracked.Add((fact.Term, ([], null, null, fact)));
         if (UnsatCoreAnalyzer.Core(ctx, encoding.Domain, tracked) is not { } used) return null;

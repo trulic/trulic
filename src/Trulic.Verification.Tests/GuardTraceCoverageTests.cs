@@ -168,12 +168,8 @@ public class GuardTraceCoverageTests : IDisposable
     }
 
     [Fact]
-    public void AndOperatorsInAnIfCondition_OweOnlyTheIfsTwoSides()
+    public void AndOperatorsInAnIfCondition_OweEveryLeafSide()
     {
-        // `&&` inside an `if` condition is not recorded (#1279 joins its
-        // leaves later), so the `if`'s then and else sides are its outcomes:
-        // two rows that take them meet the obligation, however many operands
-        // the condition has.
         var run = RunSource("IfCondition.trulic", """
             module Test.IfCondition
 
@@ -190,8 +186,11 @@ public class GuardTraceCoverageTests : IDisposable
             }
             """);
 
-        var errors = Errors(run);
-        Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
+        Assert.Equal(
+            new[] { "b", "c", "d", "e", "f", "g", "h", "i" }
+                .Select(name => $"TRULIC3005: Gate: the false side of condition `{name}` (line 9) is reached by no verify row"),
+            OutcomeObligationRule.Check(run.Modules, Trulic.Verification.Coverage.TrulicCoverage.Compute(run))
+                .Select(f => $"{f.Diagnostic.Code}: {f.Diagnostic.Message}"));
     }
 
     [Fact]
@@ -199,8 +198,8 @@ public class GuardTraceCoverageTests : IDisposable
     {
         // A guarded arm with a non-total pattern can be left by a pattern miss
         // that records nothing from the guard. The miss takes the next arm,
-        // which is an outcome; it is not an outcome of the guard. Four rows
-        // take every arm, every guard side and both sides of the `if`.
+        // which is an outcome; it is not an outcome of the guard. Five rows
+        // take every arm, every guard side and each condition leaf side.
         var run = RunSource("PatternMiss.trulic", """
             module Test.PatternMiss
 
@@ -210,6 +209,7 @@ public class GuardTraceCoverageTests : IDisposable
                 (0, false, true, true) == 2
                 (5, true, true, true) == 2
                 (5, true, false, true) == 3
+                (5, true, true, false) == 3
               }
             {
               if (a && b) {

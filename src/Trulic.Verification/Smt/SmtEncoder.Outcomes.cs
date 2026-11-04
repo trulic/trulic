@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Coverage;
@@ -35,6 +36,7 @@ internal sealed partial class SmtEncoder
         /// proof does, which proves overflow apart.
         /// </summary>
         public IReadOnlyList<BoolExpr> InRange { get; init; } = [];
+        public IReadOnlyList<(BoolExpr Term, int Line)>? Checks { get; init; }
     }
 
     /// <summary>
@@ -77,7 +79,7 @@ internal sealed partial class SmtEncoder
     /// domain); without, there is one call over every legal value of the
     /// parameters. Returns null when the domain itself does not encode.
     /// </summary>
-    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim)
+    internal OutcomeEncoding? EncodeOutcomes(ForallBlock? claim, bool boundaryParser = false)
     {
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
@@ -187,6 +189,7 @@ internal sealed partial class SmtEncoder
             var calleeMark = _calleeCheckAssumptions.Count;
             var open = new List<(OutcomeKey Key, int Depth)>();
             var rowIndex = row;
+            IReadOnlyList<(BoolExpr, int)>? outcomeChecks = null;
             try
             {
                 var callEnv = new Environment();
@@ -208,14 +211,6 @@ internal sealed partial class SmtEncoder
                     foreach (var param in Function.Params)
                         if (env.TryGet(param.Name, out var bound)) callEnv.Bind(param.Name, bound);
                 }
-                foreach (var check in Function.Checks)
-                {
-                    checks.Add((Encode(check.Condition, callEnv) as BoolExpr
-                        ?? throw new EncoderUnknownException("`check` precondition did not encode as Boolean"),
-                        check.Location.Line));
-                }
-                rowChecks[row] = checks;
-
                 _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
                 _rejectionArmLines = rejecting ? new List<(string?, int)>() : null;
                 _modelledLandings.Clear();
@@ -247,9 +242,31 @@ internal sealed partial class SmtEncoder
                     outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null)
                     {
                         InRange = inRange,
+                        Checks = outcomeChecks,
                     });
                     open.Add((key, depth));
                 };
+                foreach (var check in Function.Checks)
+                {
+                    var root = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser)
+                        .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
+                            && root.TargetFqn == CheckOwners.DeclarationTarget(CheckOwners.Target(_analysis.Module, Function))
+                            && root.Node.Location == check.Condition.Location);
+                    if (root.Node is null) throw new EncoderUnknownException("check has no code root");
+                    var entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
+                        !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
+                    outcomeChecks = claim is null ? entryChecks : null;
+                    _exprEncoder.PushPathGuard(Conjoin(entryChecks.Select(c => c.Item1).ToList()), entryChecks.Select(c => c.Item2).ToArray());
+                    _bodyDepth++;
+                    try
+                    {
+                        checks.Add((_exprEncoder.EncodeCondition(check.Condition, callEnv.Table, BranchSiteKind.Check) as BoolExpr
+                            ?? throw new EncoderUnknownException("`check` precondition did not encode as Boolean"), check.Location.Line));
+                    }
+                    finally { _bodyDepth--; _exprEncoder.PopPathGuard(); }
+                }
+                outcomeChecks = null;
+                rowChecks[row] = checks;
                 EncodeFunctionBody(Function, callEnv);
             }
             catch (Exception e) when (e is EncoderUnknownException or Z3Exception)

@@ -260,6 +260,13 @@ public sealed class ExampleSeedJudgementTests
               }
             }
 
+            pure Construct(n: Integer): Integer rejects Account.Negative
+              verify "account boundary" {
+                (-1) rejects Account.Negative
+                (0) == 0
+              }
+            { let value = Account { Balance: n }; return n; }
+
             pure Read(a: Account): Integer
               verify "reads" {
                 (Account.Doubled) == 6
@@ -305,6 +312,13 @@ public sealed class ExampleSeedJudgementTests
             }
           }
         }
+
+        pure Construct(n: Integer): Integer rejects Tally.Negative
+          verify "tally boundary" {
+            (-1) rejects Tally.Negative
+            (0) == 0
+          }
+        { let value = Tally<Integer> { Total: n }; return n; }
         """;
 
     [Fact]
@@ -381,6 +395,13 @@ public sealed class ExampleSeedJudgementTests
             Weight: Neg(0 - 3)
           }
         }
+
+        pure Construct(n: Integer): Integer rejects Box.Light
+          verify "box boundary" {
+            (-1) rejects Box.Light
+            (0) == 0
+          }
+        { let value = Box<Integer> { Items: [], Weight: n }; return n; }
         """;
 
     [Fact]

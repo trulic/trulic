@@ -1307,7 +1307,7 @@ internal static class MutationVariantGenerator
             ctx.SubjectKind));
     }
 
-    private static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
+    internal static MutationSubjectKind SubjectKindOf(AstNode declaration) => declaration switch
     {
         FunctionDecl => MutationSubjectKind.Function,
         TypeAliasDecl => MutationSubjectKind.TypeAlias,

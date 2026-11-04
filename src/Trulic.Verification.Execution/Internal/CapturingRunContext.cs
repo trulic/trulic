@@ -13,7 +13,7 @@ namespace Trulic.Verification.Internal;
 /// outcome as a <see cref="VerificationResult"/>. Single-use; the
 /// executor creates one per entry.
 /// </summary>
-internal sealed class CapturingRunContext : IVerificationRunContext, IVerificationSubjectRecorder
+internal sealed class CapturingRunContext : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder
 {
     /// <summary>
     /// Message stamped on an Unverified result whose Run delegate neither
@@ -145,6 +145,13 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
         return call;
     }
 
+    public int EnterCheckCall(string owner, int clause)
+    {
+        var call = EnterCall(owner, 0, [], [], []);
+        if (call >= 0) _calls[call].CheckClause = clause;
+        return call;
+    }
+
     public void ExitCall(int call, int stage, int line, CallExit exit, object? value)
     {
         if (call < 0 || call >= _calls.Count || _calls[call].Exit is not null) return;
@@ -209,6 +216,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
         int parent)
     {
         public string Function { get; } = function;
+        public int? CheckClause { get; set; }
         public int Checks { get; } = checks;
         public object?[] Arguments { get; } = arguments;
         public string[] CapabilityNames { get; } = capabilityNames;
@@ -243,12 +251,12 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
                     Function, arguments, capabilities,
                     ChecksReached: 0, BodyEntered: false, LastLine: 0,
                     Exit: null, Result: null,
-                    PathFrom: PathFrom, PathTo: pathEnd, Parent: Parent);
+                    PathFrom: PathFrom, PathTo: pathEnd, Parent: Parent) { CheckClause = CheckClause };
             }
-            var bodyEntered = Stage >= Checks;
+            var bodyEntered = CheckClause is null && Stage >= Checks;
             return new CallRecord(
                 Function, arguments, capabilities,
-                ChecksReached: bodyEntered ? Checks : Stage + 1,
+                ChecksReached: CheckClause is not null ? 1 : bodyEntered ? Checks : Stage + 1,
                 BodyEntered: bodyEntered,
                 LastLine: bodyEntered ? Line : 0,
                 Exit: exit,
@@ -257,6 +265,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
                 PathTo: PathTo ?? pathEnd,
                 Parent: Parent)
             {
+                CheckClause = CheckClause,
                 RejectionType = exit == CallExit.Rejected ? RejectedType(Result) : null,
             };
         }
