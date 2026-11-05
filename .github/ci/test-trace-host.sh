@@ -23,6 +23,19 @@ grep -qx 'collector_exit=42' "$tmp/probe.trace-status"
 [[ -d $tmp/root/trace-claimed ]]
 echo 'PASS: own-host start identity, stale/reused/disappeared PID refusal, exact profile bounds and failed collector status'
 
+rmdir "$tmp/root/trace-claimed"
+cat > "$tmp/fake/dotnet-trace" <<'EOF'
+#!/bin/bash
+if [[ $1 == --version ]]; then exec sleep 30; fi
+echo 'unexpected collection' > "$TRACE_ARGS"
+EOF
+rm "$tmp/args"
+timeout -k 1s 6s bash "$helper" "$tmp/root" "$tmp/version-probe" "$tmp/proc"
+grep -qx 'version_exit=124' "$tmp/version-probe.trace-status"
+grep -qx 'trace=unknown (version probe failed)' "$tmp/version-probe.trace-status"
+[[ ! -e $tmp/args ]]
+echo 'PASS: stalled version probe expires without collecting'
+
 if [[ $(uname -s) == Linux ]]; then
     rmdir "$tmp/root/trace-claimed"
     export TRACE_FILE="$tmp/capped.nettrace"
@@ -57,6 +70,33 @@ EOF
     state=$(ps -o stat= -p "$(cat "$TRACE_PID")" || true)
     [[ -z $state || $state == Z* ]]
     echo 'PASS: Linux hard file cap and cancellation drains the collector'
+
+    rmdir "$tmp/root/trace-claimed"
+    rm "$TRACE_PID"
+    cat > "$tmp/fake/dotnet-trace" <<'EOF'
+#!/bin/bash
+if [[ $1 == --version ]]; then
+    echo $$ > "$TRACE_PID"
+    read -r value < "$TRACE_FIFO"
+    exit 0
+fi
+echo 'unexpected collection' > "$TRACE_ARGS"
+EOF
+    bash "$helper" "$tmp/root" "$tmp/version-cancel-probe" "$tmp/proc" &
+    watcher=$!
+    for ((attempt=0; attempt<100; attempt++)); do
+        [[ ! -s $TRACE_PID ]] || break
+        sleep 0.01
+    done
+    [[ -s $TRACE_PID ]]
+    kill -TERM "$watcher"
+    status=0
+    wait "$watcher" || status=$?
+    [[ $status == 143 ]]
+    state=$(ps -o stat= -p "$(cat "$TRACE_PID")" || true)
+    [[ -z $state || $state == Z* ]]
+    [[ ! -e $tmp/args ]]
+    echo 'PASS: cancellation drains the version probe'
 else
     echo 'CI-only: Linux rlimit and collector cancellation'
 fi

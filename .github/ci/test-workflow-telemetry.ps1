@@ -5,6 +5,11 @@ $lanes = [regex]::Matches($text, '(?ms)^  (suites|e2e):.*?(?=^  [a-z][\w-]*:|\z)
 if ($lanes.Count -ne 2) { throw 'Expected exactly suites and e2e' }
 foreach ($lane in $lanes) {
     $body = $lane.Value
+    $expectedGuard = if ($lane.Groups[1].Value -eq 'e2e') { "always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')" } else { "always() && steps.changes.outputs.run == 'true'" }
+    foreach ($step in @('Summarize performance evidence', 'Upload temporary performance evidence')) {
+        $guard = [regex]::Match($body, "name: $step\r?\n\s+if: ([^\r\n]+)").Groups[1].Value
+        if ($guard -ne $expectedGuard) { throw "$($lane.Groups[1].Value) $step guard must cover every telemetry producer" }
+    }
     if ([regex]::Matches($body, 'run: bash .github/ci/summarize.sh').Count -ne 1) { throw 'Lane summary missing/duplicated' }
     if ($body.IndexOf('Summarize performance evidence') -ge $body.IndexOf('Upload temporary performance evidence')) { throw 'Summary must precede upload' }
     if ($body -notmatch 'CI_PERF_PR_HEAD:' -or $body -notmatch 'vars.CI_PERF_DISABLED') { throw 'Revision/emergency control absent' }

@@ -23,8 +23,17 @@ for ((attempt=0; attempt<360; attempt++)); do
         current=$(awk '{print $22}' "$proc/$pid/stat" 2>/dev/null)
         [[ $current == "$start" ]] || continue
         mkdir "$root/trace-claimed" 2>/dev/null || exit 0
+        timeout -k 1s 2s dotnet-trace --version >> "$probe.trace-status" 2>&1 &
+        trace=$!
+        wait "$trace"
+        version_status=$?
+        trace=''
+        echo "version_exit=$version_status" >> "$probe.trace-status"
+        if [[ $version_status != 0 ]]; then
+            echo 'trace=unknown (version probe failed)' >> "$probe.trace-status"
+            exit 0
+        fi
         {
-            dotnet-trace --version
             echo "pid=$pid start_ticks=$start phase=first-instrumented-compilation-helper"
             echo 'profiles=gc-verbose,dotnet-sampled-thread-time; startup/discovery and later phases unobserved'
             date -u +%FT%TZ

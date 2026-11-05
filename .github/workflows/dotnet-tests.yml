@@ -317,7 +317,7 @@ jobs:
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
       - name: Summarize performance evidence
-        if: always() && steps.changes.outputs.run == 'true'
+        if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         continue-on-error: true
         run: bash .github/ci/summarize.sh
 
