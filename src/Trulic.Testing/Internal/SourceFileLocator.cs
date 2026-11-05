@@ -68,9 +68,10 @@ internal static class SourceFileLocator
     /// <summary>
     /// A UNC path names another machine, and <c>File.Exists</c> on it waits on
     /// the network. A device path is local only when it names a drive or a
-    /// volume. The rule reads the text alone on every platform, because the
-    /// manifest comes from another machine. <c>SourceFileLocatorTests</c>
-    /// records the probes for each spelling.
+    /// volume and has no <c>.</c> or <c>..</c> segment: Windows normalizes
+    /// <c>\\.\C:\..\UNC\</c> into a share. The rule reads the text alone on
+    /// every platform, because the manifest comes from another machine.
+    /// <c>SourceFileLocatorTests</c> records the probes for each spelling.
     /// </summary>
     private static bool IsRemote(string path)
     {
@@ -81,6 +82,10 @@ internal static class SourceFileLocator
             return path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
 
         var volume = path.AsSpan(4);
+        foreach (var segment in volume.SplitAny(Separators))
+        {
+            if (volume[segment] is "." or "..") return true;
+        }
         var drive = volume.Length >= 2 && char.IsAsciiLetter(volume[0]) && volume[1] == ':';
         return !drive && !volume.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase);
     }

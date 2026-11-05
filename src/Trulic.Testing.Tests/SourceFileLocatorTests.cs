@@ -116,6 +116,10 @@ public class SourceFileLocatorTests
         "//./unc/server/share/",
         @"\??\UNC\server\share\",
         @"\\?\GLOBALROOT\Device\Mup\server\share\",
+        @"\\.\C:\..\UNC\server\share\",
+        "//?/C:/../UNC/server/share/",
+        @"\\.\Volume{0b5c1d2e-0000-0000-0000-100000000000}\..\UNC\server\share\",
+        @"\\.\.\UNC\server\share\",
     };
 
     [Theory]
@@ -155,6 +159,7 @@ public class SourceFileLocatorTests
         { "//?/C:/src/Rule.trulic", new[] { "//?/C:/src/Rule.trulic", Path.Combine(LocalBase, "Rule.trulic") } },
         { @"\??\C:\src\Rule.trulic", new[] { @"\??\C:\src\Rule.trulic", Path.Combine(LocalBase, "Rule.trulic") } },
         { @"\\?\Volume{0b5c1d2e-0000-0000-0000-100000000000}\src\Rule.trulic", new[] { @"\\?\Volume{0b5c1d2e-0000-0000-0000-100000000000}\src\Rule.trulic", Path.Combine(LocalBase, "Rule.trulic") } },
+        { "src/../Rule.trulic", new[] { "src/../Rule.trulic", Path.Combine(LocalBase, "src", "..", "Rule.trulic"), Path.Combine(LocalBase, "Rule.trulic") } },
     };
 
     [Theory]
@@ -165,6 +170,21 @@ public class SourceFileLocatorTests
 
         Assert.Equal(expected, probes);
         Assert.Equal(recorded, resolved);
+    }
+
+    /// <summary>
+    /// Windows normalizes a parent segment in a <c>\\.\</c> path, so a local
+    /// device base can climb into the UNC device. Only the recorded relative
+    /// path and the file name beside the base are probed.
+    /// </summary>
+    [Fact]
+    public void A_Parent_Segment_Under_A_Device_Base_Is_Not_Probed()
+    {
+        var root = @"\\.\C:\work";
+
+        var (probes, _) = Record("../../UNC/server/share/Rule.trulic", root);
+
+        Assert.Equal(new[] { "../../UNC/server/share/Rule.trulic", Path.Combine(root, "Rule.trulic") }, probes);
     }
 
     /// <summary>
