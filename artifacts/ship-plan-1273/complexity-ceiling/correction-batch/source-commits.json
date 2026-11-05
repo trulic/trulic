@@ -20,6 +20,8 @@
   "LowerTarget": "010bc6a40c0a57b8c1a14fb48e19a265ce3a5b29",
   "LowerApplyCheck": "PASS in an isolated temporary index seeded from immutable 010; --check only, no source checkout, patch application or branch merge",
   "CCDependencyInF3": false,
-  "Review": "both source deltas pending fresh independent review; parent cherry-picks only reviewed F3 commit",
-  "CorrectionAllowance": "single batch CONSUMED; not one allowance per commit"
+  "Review": "APPROVE at clean da87d289cd21c6e24911cac4af7fcdc3fc3dff41, no findings; F1 and F3 separately approved for reuse",
+  "CorrectionAllowance": "single batch CONSUMED; not one allowance per commit",
+  "ReviewRecord": "review.md",
+  "NextDependency": "Parent forwards immutable 010 plus exact reviewed F3 and fresh numeric-owned contracts; do not merge pre-F3 010 or mutable branch"
 }

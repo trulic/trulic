@@ -32,7 +32,7 @@ Local CC review approves two reviewed rounds. Independent review approves the in
 
 The native gate remains incomplete. The authorized correction adds configured pass-through controls and keeps build diagnostics outside machine JSON. Audit warnings remain visible.
 
-The correction uses separate F3 and F1 source commits. Fresh independent review remains pending.
+The correction uses separate F3 and F1 source commits. Fresh independent review approves both source changes without findings.
 
 The original immutable dependency is approved. The numeric builder combines the benchmark correction and new main in approved immutable 010bc6a4.
 

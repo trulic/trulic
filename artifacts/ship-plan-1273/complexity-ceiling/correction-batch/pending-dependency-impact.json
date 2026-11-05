@@ -124,5 +124,14 @@
   "reviewReportSha256": "a71f3878bccc2f7a299a9dd689f01d4698a7fb4057194becd393f039e16367d5",
   "reviewReadFull": true,
   "approvalEventRecordedUtc": "2026-11-05T03:33:53.016056+00:00",
-  "sequence": "Finish independent F1/F3 batch and fresh delta review first; parent cherry-picks reviewed F3-only commit into dependency; no upper dependency merge yet."
+  "sequence": "Correction approved; numeric builder cherry-picks exact reviewed F3 onto 010 and runs fresh native contracts. Await parent-forwarded immutable result before any upper merge.",
+  "correctionReviewEvent": {
+    "recordedUtc": "2026-11-05T03:58:04.011965+00:00",
+    "head": "da87d289cd21c6e24911cac4af7fcdc3fc3dff41",
+    "verdict": "APPROVE",
+    "findings": 0,
+    "F1andF3SeparatelyReusable": true,
+    "allowance": "CONSUMED unchanged",
+    "record": "review.md"
+  }
 }
