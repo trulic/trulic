@@ -16,7 +16,7 @@ Execution source: `9472cd0748ce18586f7623f7aec85e08a053bbf6`; prepared39a checko
 | N10 native contracts | native-final/receipt.json; mergedmain-ec102/native-current/receipt.json; runtime-retention.json |2fresh metadata/shipping controls;12unchanged native controls retainCEE;whole4reports/proof/counters |
 | N11 root | root-commands.jsonl; root-before.json; root-result.json; cold/warm whole outputs |43raw/42pages/295objects/611variants unchanged;191owners/CC642;12migrations;actual report-first routes |
 | N12 dependency warning | dependency-graph-audit.json; test-compare.log; primary advisory URL |20normal graphs exclude obsolete Git/original CLI/ILCompiler;unchanged main helper NU1903 disclosed |
-| N13 committed corpus | final-corpus-status.json and final native TRX/log |69 independently expected reader cases;run after evidence commit |
+| N13 committed corpus | final-corpus-status.json/final-corpus-receipt.json and native TRX/log |69 /69 pass on committed b672572b;runtime9472;no source change |
 
 The evidence archive manifest pins raw commands,exits,logs,TRX,coverage,whole root/native outputs,source/reader maps and diagnostic scripts. Publish/package binaries remain local ignored outputs,with full file/entry hashes. Negative fixtures stay outside the checkout. Historical archives remain unchanged.
 

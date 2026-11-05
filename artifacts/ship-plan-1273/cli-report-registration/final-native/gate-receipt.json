@@ -207,7 +207,6 @@
   "sourceInputScope": "All3575 reviewed non-artifact build/test/runtime/doc inputs. New diagnostic fixtures remain ignored or outside the checkout; no product/test/project/golden/configuration/policy edit.",
   "warning": "Unchanged main file-based comparator on local SDK10.0.400 reports NU1903 for implicit ILCompiler10.0.11. Its tests pass. Primary advisory and complete20 normal graphs distinguish this from the clean CLI/vendor graph and resolved obsolete Git dependency. No SDK/policy change or suppression.",
   "remaining": [
-    "Final committed authored-corpus reader pass",
     "Parent standalone DRAFT/publication",
     "Mandatory Copilot review on validated published head",
     "Full current required CI including other OS/Linux native paths"
@@ -218,5 +217,13 @@
     "Retained old passes keep actual original execution attribution",
     "Supplemental telemetry reader assumptions and failed prebuild are preserved separately"
   ],
-  "usage": "unavailable"
+  "usage": "unavailable",
+  "committedCorpus": {
+    "head": "b672572b3f274a1a7c028187d8509865e58d8ba1",
+    "passed": 69,
+    "failed": 0,
+    "skipped": 0,
+    "receipt": "final-corpus-receipt.json",
+    "archiveSHA256": "7d1b0818dc798d37d40579b3ef2dbb45c4dcb0680836cb91a07258eb09c89518"
+  }
 }

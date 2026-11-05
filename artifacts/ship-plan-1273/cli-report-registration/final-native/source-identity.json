@@ -1,0 +1,46 @@
+{
+  "reviewedSourceHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "runtimeExecutionHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "corpusEvidenceHead": "b672572b3f274a1a7c028187d8509865e58d8ba1",
+  "currentEvidenceParent": "b672572b3f274a1a7c028187d8509865e58d8ba1",
+  "sourceInputCount": 3575,
+  "sourcePopulationDigest": "6e7b365f57c7956f339c2fb1557863e1a91c098cb0908dc6a45dbc808592a70b",
+  "allSourceBytesEqual": true,
+  "sourceAndProjectChanges": [],
+  "canonicalMainAuthoritiesEqual": 687,
+  "evidenceOnlyPaths": [
+    "artifacts/ship-plan-1273/cli-report-registration/build-report.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/build-report.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/coverage-result.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/evidence-manifest.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/gate-receipt.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/handoff.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/platform-workflow-counts.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/reader-corrections.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/rebuild-hashes.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/requirements.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/review-round1.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/runtime-retention.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/shipping-test-bindings.json",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/state.md",
+    "artifacts/ship-plan-1273/cli-report-registration/final-native/validation.md",
+    "artifacts/ship-plan-1273/cli-report-registration/pr-draft.md",
+    "artifacts/ship-plan-1273/cli-report-registration/state.md",
+    "artifacts/ship-plan-1273/cli-report-registration/validation.md"
+  ],
+  "sourceLinkAndInformationalRevision": "9472cd0748ce18586f7623f7aec85e08a053bbf6; no artifact commit is relabeled as its binary build",
+  "fullGateSource": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "committedCorpus": {
+    "passed": 69,
+    "failed": 0,
+    "skipped": 0,
+    "head": "b672572b3f274a1a7c028187d8509865e58d8ba1",
+    "archiveSHA256": "7d1b0818dc798d37d40579b3ef2dbb45c4dcb0680836cb91a07258eb09c89518"
+  },
+  "review": {
+    "rounds": 1,
+    "verdict": "APPROVE",
+    "correction": "UNUSED"
+  },
+  "usage": "unavailable"
+}

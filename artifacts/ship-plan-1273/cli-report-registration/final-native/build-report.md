@@ -17,7 +17,7 @@ All 3575 reviewed source inputs and 687 canonical main mode/blob authorities rem
 | Seven complete C# projects | 67520 / 67520 | zero failed/skipped; partitions disjoint |
 | Extension | 463 / 463 | Node22/npm10;17 independently bounded source files; lint/install/bundle pass |
 | Benchmark smoke | 182 methods /39 classes | complete independent BDN map agrees |
-| Final committed corpus readers | 69 expected | actual command/status recorded separately before handoff |
+| Final committed corpus readers |69 /69 |pass on b672572b;runtime9472;receipt-only finalization retains source identity |
 
 The full CLI includes 690 help cells,64 real valid-report cells,16 invalid-report cells,32 branch cells plus their population control, and3 missing-value controls. Whole outputs and actual proof/report counters remain asserted. Full E2E includes all current workflow, telemetry, ownership, citation, inventory and harness populations. Fresh telemetry contains9592 records from5 independently derived owners and642 uniquely bound actual test callers.
 

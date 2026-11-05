@@ -11,3 +11,5 @@ The final corpus gate has69 independently expected cases. Its native TRX/status 
 One disclosed nonfatal warning remains: unchanged main comparator/localSDK10.0.400 selects implicitILCompiler10.0.11 and emitsNU1903. The normal CLI/vendor graph excludes it and the obsolete Git build package. Primary advisory and exact logs are recorded;no SDK upgrade,suppression,policy edit or exploitability claim occurs.
 
 Parent next: consume committed-corpus result and source identity,open the standalone DRAFT on main,obtain mandatory Copilot review on the validated published head,then run full current required CI. OtherOS and real Linux/proc/cgroup/signal/ABBA paths remainCI-only. No external publication/review/comment/watch/merge action occurred here. No merge authority is inferred. Usage unavailable.
+
+Committed-corpus checkpoint:69 /69 pass on b672572b;source-identity.json pins all3575 unchanged source bytes and687 canonical authorities. The final receipt-only commit does not rebuild or restamp9472 binaries.
