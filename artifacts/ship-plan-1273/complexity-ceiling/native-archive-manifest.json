@@ -1,0 +1,187 @@
+{
+  "bootstrap.trx": {
+    "archive": "bootstrap.trx.gz",
+    "sha256": "beae08ebc4f45093f8164321065f1af68b023593dc816ef3bbaf77f66017d18a",
+    "bytes": 3041
+  },
+  "final-bootstrap.trx": {
+    "archive": "final-bootstrap.trx.gz",
+    "sha256": "38ec52ca30aa3cb6bc89221e33f13d330c73c1498d79603bb859005c1cc52c88",
+    "bytes": 3041
+  },
+  "final-compiler.trx": {
+    "archive": "final-compiler.trx.gz",
+    "sha256": "979e18de3b704c1b8eee4045474366b624b9f4611c7511a0a6119056f458e32c",
+    "bytes": 182298
+  },
+  "green-cli.trx": {
+    "archive": "green-cli.trx.gz",
+    "sha256": "1f5426468949619a7c26fa99c7f664b9ab8f38b03ff462d1277bf01a32ec42ee",
+    "bytes": 12914
+  },
+  "green-compiler-2.trx": {
+    "archive": "green-compiler-2.trx.gz",
+    "sha256": "18affce4ebd4b08253b2fa00cc325024572d1d0cbfebcd9f9fdc7202bb469b19",
+    "bytes": 109579
+  },
+  "green-compiler-4.trx": {
+    "archive": "green-compiler-4.trx.gz",
+    "sha256": "5ff4b12a30df2e6ecaacdabe11cdd6e9e15e8cfcc73b3fbc90375a947e63d11e",
+    "bytes": 179378
+  },
+  "green-compiler.trx": {
+    "archive": "green-compiler.trx.gz",
+    "sha256": "c3ae0ab9d2c85e9d88f4788c69f6c3d007ba98de772e56cbf80a113c0a4e8891",
+    "bytes": 212856
+  },
+  "green-generator.trx": {
+    "archive": "green-generator.trx.gz",
+    "sha256": "3d2a0ba0efa997ae264925d451d208b0020b2ea6490519eeb3a673e1726ad027",
+    "bytes": 9370
+  },
+  "green-lsp.trx": {
+    "archive": "green-lsp.trx.gz",
+    "sha256": "f892a4cfe96e0871e8daf2047ecbf084b70eb99aea7c09d5c590671bb33d7919",
+    "bytes": 11811
+  },
+  "green-verification-2.trx": {
+    "archive": "green-verification-2.trx.gz",
+    "sha256": "97c7cc47bca7b5c52f2463883f18fea91959d3ef523ba7e8545215010b366ca1",
+    "bytes": 357997
+  },
+  "inventories.trx": {
+    "archive": "inventories.trx.gz",
+    "sha256": "d2a368cc01b06868ad048a790f0227cbbb30cfc756c8c7584629c988ff0571c3",
+    "bytes": 12960
+  },
+  "r1-c1-final-green.trx": {
+    "archive": "r1-c1-final-green.trx.gz",
+    "sha256": "37de910ad296ee3928c6e6820a70f0d5e543a2499e4a21232ac912e9d8206bfe",
+    "bytes": 14038
+  },
+  "r1-c1-red.trx": {
+    "archive": "r1-c1-red.trx.gz",
+    "sha256": "d7d745bd00c57ebd00e6336e41bbf177bc74d5570204513014df2c2aa68bb008",
+    "bytes": 14994
+  },
+  "r1-c1-red2.trx": {
+    "archive": "r1-c1-red2.trx.gz",
+    "sha256": "576cc0615e6110335aa5e1faef8259b0db85ebfeeb8ba2e414a68298525602c6",
+    "bytes": 12579
+  },
+  "r1-c1-unfixed-binary-red.trx": {
+    "archive": "r1-c1-unfixed-binary-red.trx.gz",
+    "sha256": "b3573ecbb483f7e92fa09741453f9cb5906d8135ee1e4b51ce6cbee69d06c736",
+    "bytes": 25708
+  },
+  "r1-c1-whole-output-final.trx": {
+    "archive": "r1-c1-whole-output-final.trx.gz",
+    "sha256": "e592774f648be94b2bf2e9053dec7e66e89c76e694b06acb23d925028eb58344",
+    "bytes": 14038
+  },
+  "r1-c1-whole-output-green.trx": {
+    "archive": "r1-c1-whole-output-green.trx.gz",
+    "sha256": "e1085a2797b19d0f1d051be9d397c6ef94d7acd4fdb655c97ea47b3830c7c86e",
+    "bytes": 33708
+  },
+  "r1-c2-red.trx": {
+    "archive": "r1-c2-red.trx.gz",
+    "sha256": "a55797e0e2f123363934153ca8353eddd6516d4d408fca5c8fb558351c9ef580",
+    "bytes": 23910
+  },
+  "r1-c3-grid-red.trx": {
+    "archive": "r1-c3-grid-red.trx.gz",
+    "sha256": "98766f91ad03443757f08a332259e59feb2b6f5f3ffe5bd320f6994dac627a4f",
+    "bytes": 863709
+  },
+  "r1-cli-green.trx": {
+    "archive": "r1-cli-green.trx.gz",
+    "sha256": "a062429d0d4adc24c829bf81d1779e4c8c49236ea53429c2b69a3299b9ef66d7",
+    "bytes": 12914
+  },
+  "r1-compiler-green.trx": {
+    "archive": "r1-compiler-green.trx.gz",
+    "sha256": "3eade16edc81eb11e4b529dce24aa224de3c624fe4e03122f494e871e1ce641e",
+    "bytes": 959811
+  },
+  "r1-doc-gates.trx": {
+    "archive": "r1-doc-gates.trx.gz",
+    "sha256": "c763958a8c3203c93173a36f57cacdab1ceded275f19fba711ec69779d0b18da",
+    "bytes": 26358
+  },
+  "r1-final-grid-green2.trx": {
+    "archive": "r1-final-grid-green2.trx.gz",
+    "sha256": "098b7070fa097d931dd04415f30ea6b46989d3e144b16f85548217a179399d54",
+    "bytes": 9287
+  },
+  "r1-generator-green.trx": {
+    "archive": "r1-generator-green.trx.gz",
+    "sha256": "670477b6a7eea614ee774c80d05b553b4a17509bb06ab48cf211692ba42e7ac6",
+    "bytes": 9370
+  },
+  "r1-grid-config-2.trx": {
+    "archive": "r1-grid-config-2.trx.gz",
+    "sha256": "f58e8eb9e5b846721785c4a500a3672641a259bda4f7b2ce79a98ba5cb168e92",
+    "bytes": 718258
+  },
+  "r1-grid-final-counts.trx": {
+    "archive": "r1-grid-final-counts.trx.gz",
+    "sha256": "b035c98650bef973f6239926727062acc4ff9bb84d329b3252636387bc1b6967",
+    "bytes": 10773
+  },
+  "r1-grid-population-final2.trx": {
+    "archive": "r1-grid-population-final2.trx.gz",
+    "sha256": "d3caa36b9d98b753e30cc9df63778e75a75e243ae0e55ce0c94280f1fa8411b2",
+    "bytes": 616421
+  },
+  "r1-lsp-green.trx": {
+    "archive": "r1-lsp-green.trx.gz",
+    "sha256": "bbf9b56cc7dae2321fc2b8260c84986162c25fca311c56e0443b3e53caf3048f",
+    "bytes": 11811
+  },
+  "r1-sensitivity-green.trx": {
+    "archive": "r1-sensitivity-green.trx.gz",
+    "sha256": "cef9463910615d427221f45addd71f9e1aa6878caccd9d13e3e9c8720b665f0f",
+    "bytes": 3047
+  },
+  "r1-verification-green.trx": {
+    "archive": "r1-verification-green.trx.gz",
+    "sha256": "8b658998b125e5fa56d9a28bbc29b91c7ef53224d6ac7f82f07b41672eb5f51c",
+    "bytes": 366499
+  },
+  "red-cobertura.trx": {
+    "archive": "red-cobertura.trx.gz",
+    "sha256": "84973182232793709b4382deff364953e8c6b80878b7c3c7060e6148c2c432e1",
+    "bytes": 5212
+  },
+  "red-numeric-notation.trx": {
+    "archive": "red-numeric-notation.trx.gz",
+    "sha256": "84bca4be536a3b869ec834ba1ac281c4a36b2ae0a776f94655b5055080562f28",
+    "bytes": 26977
+  },
+  "red-transition.trx": {
+    "archive": "red-transition.trx.gz",
+    "sha256": "390dbfc25d7eb80aa6050aa66b18af50f5599b712460c14a43b8eb4a18c8194f",
+    "bytes": 4726
+  },
+  "red.trx": {
+    "archive": "red.trx.gz",
+    "sha256": "4f3737d5cb01c504f2a41706ca27717aeebf312d6fcd95cbc7036ef048a8e2d0",
+    "bytes": 83519
+  },
+  "r1-doc-gates-final.trx": {
+    "archive": "r1-doc-gates-final.trx.gz",
+    "sha256": "2a05cd5ae0d85270fea2f06fd85061adef12a981f8757e5fd061299a482f08a4",
+    "bytes": 7267
+  },
+  "r1-grid-boundary-final.trx": {
+    "archive": "r1-grid-boundary-final.trx.gz",
+    "sha256": "535c25660d45f47410e78805199fb9e171ef21b6123ef6e77b4c96b0d4eec90f",
+    "bytes": 616421
+  },
+  "r1-doc-gates-staged.trx": {
+    "archive": "r1-doc-gates-staged.trx.gz",
+    "sha256": "8255b8fca2af0130954056a5ddfe4174182acf61d446ffd0fae494e9e2ecc654",
+    "bytes": 7267
+  }
+}

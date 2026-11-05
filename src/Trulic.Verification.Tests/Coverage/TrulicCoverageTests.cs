@@ -17,6 +17,94 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public class TrulicCoverageTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool facts, bool nested, bool secondArrow)
+    {
+        var value = nested ? "if (other) { 1 } else { 0 }" : "0";
+        var header = facts ? "Event { Set e {" : "Go(flag: Boolean, other: Boolean) {";
+        var guard = facts ? "e.Flag" : "flag";
+        value = facts ? value.Replace("other", "true", StringComparison.Ordinal) : value;
+        var source = $$"""
+            module Test.FallbackMetrics
+            error E { Bad(Amount: Integer) }
+            union Event { Set(Flag: Boolean, Other: Boolean) }
+            union State {
+              Idle
+              Ready
+              transitions {
+                init Idle
+                {{header}}
+                  {{(facts ? "_" : "Idle")}} => Ready when {{guard}}
+                  {{(secondArrow ? (facts ? "_ => Ready when e.Other" : "Idle => Ready when other") : "")}}
+                  {{(facts ? "_ => Idle" : "otherwise rejects E.Bad(" + value + ")")}}
+                {{(facts ? "} }" : "}")}}
+              }
+            }
+            """;
+        var (config, errors) = Compiler.Config.TrulicProjectConfigLoader.Parse("{\"complexity\":{\"max\":2}}", "trulic.json");
+        Assert.Empty(errors);
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        if (facts)
+        {
+            // Fact fallback syntax is refused; exercise the shared AST field without inventing language syntax.
+            var state = module.Declarations.OfType<Compiler.Ast.UnionDecl>().Single(u => u.Name == "State");
+            var block = state.Transitions!;
+            var group = block.Handles.Single();
+            var fact = group.Facts.Single() with { OtherwiseRejects = Compiler.Syntax.TrulicParser.ParseExpression("E.Bad(" + value + ")") };
+            module = module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, state)
+                ? state with { Transitions = block with { Handles = [group with { Facts = [fact] }] } } : d).ToArray() };
+        }
+        var baseline = facts ? secondArrow ? 5 : 3 : secondArrow ? 4 : 2;
+        config = config with { Complexity = new Compiler.Config.ComplexityConfig(baseline) };
+        var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module], config);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var expected = baseline + (nested ? 1 : 0);
+        var target = "Test.FallbackMetrics.State." + (facts ? "handles:Event" : "Go");
+        Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(Compiler.Analysis.DocOutcomeOwners.Of).Select(o => (o.Target, o.Cc)));
+        var findings = analysis.Diagnostics.Where(d => d.Code == "TRULIC3023").ToArray();
+        Assert.Equal(nested ? 1 : 0, findings.Length);
+        if (nested)
+            Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
+        var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
+            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>());
+        Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
+        var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
+        var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
+        var expectedXml = $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="0" branch-rate="1" lines-covered="0" lines-valid="{{expectedLines.Length}}" branches-covered="0" branches-valid="0" complexity="{{expected}}" version="trulic" timestamp="0">
+              <sources>
+                <source>{{new System.Xml.Linq.XText(_dir)}}</source>
+              </sources>
+              <packages>
+                <package name="Test.FallbackMetrics" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                  <classes>
+                    <class name="{{target}}" filename="Fallback.trulic" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                      <methods />
+                      <lines>
+            {{string.Join("\n", expectedLines.Select(line => $"            <line number=\"{line}\" hits=\"0\" branch=\"false\" />"))}}
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """;
+        Assert.Equal(expectedXml.ReplaceLineEndings("\n"), rendered.ReplaceLineEndings("\n"));
+        var xml = System.Xml.Linq.XDocument.Parse(rendered);
+        Assert.Equal(new[] { expected, expected, expected }, xml.Root!.DescendantsAndSelf().Where(e => e.Attribute("complexity") is not null).Select(e => (int)e.Attribute("complexity")!));
+        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        Assert.Equal(new[] { expected }, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
+    }
+
     [Fact]
     public void CoberturaDeclinesUnavailableSourceComplexity()
     {

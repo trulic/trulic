@@ -7399,7 +7399,7 @@ and one row of a twelve-arm match leaves eleven arms owed
 
 Each command is an outcome owner. Each fact group is one owner shared by its `Apply` and `Replay` routes. Every selected arrow and `otherwise` is an outcome; guards and checks retain a false/true pair for each short-circuit leaf. An outcome with logic needs evidence under TRULIC3005, even when another arrow enters the same state. Plain arrows count in the report but owe no evidence: they have no guard, update, payload or check. Missing evidence remains visible. A proven claim credits only outcomes satisfiable under its `where` domain. Dead-outcome analysis ranges over executable entry routes, including rejected calls, rather than a successful claim's restricted domain (`TransitionOutcomeReachabilityTests.Checks_AskTheirExecutionDomain_WithoutAssumingTheirCondition`).
 
-A check owner counts its check conditions and rejection expressions under §6.6.2. A command or fact group counts arrow alternatives, guards, checks and evaluated target/update expressions. Inherited arrows contribute only the decorating owner's clauses. The `outcomeOwners` array in `docs.json` records each executable owner's target, kind and CC.
+A check owner counts its check conditions and rejection expressions under §6.6.2. A command or fact group counts arrow alternatives, guards, checks, evaluated target/update expressions and local fallback rejection payloads. Inherited arrows contribute only the decorating owner's clauses. The `outcomeOwners` array in `docs.json` records each executable owner's target, kind and CC.
 
 The report covers function bodies, function, alias, shape and entity checks, commands and fact groups.
 Outcome owner keys preserve the language's two declaration namespaces:

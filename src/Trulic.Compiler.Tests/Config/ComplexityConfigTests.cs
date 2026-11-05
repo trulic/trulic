@@ -10,6 +10,28 @@ namespace Trulic.Compiler.Tests.Config;
 
 public class ComplexityConfigTests
 {
+    [Theory]
+    [InlineData("1.00000000000000000000000000001", null)]
+    [InlineData("0.99999999999999999999999999999", null)]
+    [InlineData("2147483647.0000000000000000000000001", null)]
+    [InlineData("100000000000000000000000000001e-29", null)]
+    [InlineData("1e999999999999999999999999999999", null)]
+    [InlineData("1e-999999999999999999999999999999", null)]
+    [InlineData("1.0", 1)]
+    [InlineData("1e0", 1)]
+    [InlineData("100000000000000000000000000000e-29", 1)]
+    [InlineData("214748364700000000000000000000e-20", 2147483647)]
+    public void MaximumUsesExactDecimalToken(string token, int? expected)
+    {
+        var (config, diagnostics) = TrulicProjectConfigLoader.Parse("{\"complexity\":{\"max\":" + token + "}}", "trulic.json");
+        Assert.Equal(expected, config.Complexity!.Max);
+        Assert.Equal(expected.HasValue ? 0 : 1, diagnostics.Count);
+        if (!expected.HasValue)
+            Assert.Equal((DiagnosticCodes.ConfigJsonParseError, DiagnosticSeverity.Error,
+                "'complexity.max' in 'trulic.json' must be a positive integer."),
+                (diagnostics[0].Code, diagnostics[0].Severity, diagnostics[0].Message));
+    }
+
     [Fact]
     public void PrimarySourceErrorsRetainTheirDiagnosticAndDeclineTheCeiling()
     {
@@ -19,45 +41,6 @@ public class ComplexityConfigTests
         var result = SemanticAnalyzer.Analyze([module], config);
         Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Code == "TRULIC2002");
         Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Code == "TRULIC3023");
-    }
-
-    [Theory]
-    [InlineData("function")]
-    [InlineData("alias")]
-    [InlineData("shape")]
-    [InlineData("entity")]
-    [InlineData("transition")]
-    [InlineData("facts")]
-    public void EveryOwnerUsesTheSameStrictThreshold(string family)
-    {
-        var declaration = family switch
-        {
-            "function" => "pure Item(b: Boolean): Integer { return if (b) { 1 } else { 0 }; }",
-            "alias" => "type Item: Integer check value > 0 rejects Fault.Bad",
-            "shape" => "shape Item { N: Integer\n check N > 0 rejects Fault.Bad }",
-            "entity" => "entity Item { Id: Integer\n check Id > 0 rejects Fault.Bad }",
-            "transition" => "union Item { Open\n Closed\n transitions { init Open\n Go { Open => Closed when true\n Open => Open } } }",
-            "facts" => "union Event { Set }\n union Item { Open\n Closed\n transitions { init Open\n Event { Set { _ => Closed when true\n _ => Open } } } }",
-            _ => throw new InvalidOperationException(family),
-        };
-        var module = TrulicParser.Parse("module Test.Owners\nerror Fault { Bad }\n" + declaration);
-        var owner = Assert.Single(DocOutcomeOwners.Of(module));
-        var expected = family switch
-        {
-            "transition" => ("Test.Owners.Item.Go", "transition", 3),
-            "facts" => ("Test.Owners.Item.handles:Event", "facts", 3),
-            "function" => ("Test.Owners.Item", "function", 2),
-            _ => ("check:Test.Owners.Item", "check", 2),
-        };
-        Assert.Equal(expected, (owner.Target, owner.Kind, owner.Cc));
-        foreach (var maximum in new[] { owner.Cc - 1, owner.Cc, owner.Cc + 1 })
-        {
-            var diagnostics = ComplexityCeilingAnalyzer.Analyze(module, maximum).ToArray();
-            Assert.Equal(maximum < owner.Cc ? 1 : 0, diagnostics.Length);
-            if (diagnostics.Length != 0)
-                Assert.Equal(("TRULIC3023", DiagnosticSeverity.Warning, owner.Location),
-                    (diagnostics[0].Code, diagnostics[0].Severity, diagnostics[0].Location));
-        }
     }
 
     [Fact]

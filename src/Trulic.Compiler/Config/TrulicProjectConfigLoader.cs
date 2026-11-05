@@ -615,16 +615,59 @@ public static class TrulicProjectConfigLoader
                     DiagnosticSeverity.Warning, FileLocation));
                 continue;
             }
-            if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetDecimal(out var value)
-                || value < 1 || value > int.MaxValue || decimal.Truncate(value) != value)
+            if (!TryComplexityMaximum(property.Value, out var value))
             {
                 diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigJsonParseError,
                     $"'complexity.max' in '{configPath}' must be a positive integer.", DiagnosticSeverity.Error, FileLocation));
                 continue;
             }
-            maximum = (int)value;
+            maximum = value;
         }
         return new ComplexityConfig(maximum);
+    }
+
+    private static bool TryComplexityMaximum(JsonElement element, out int maximum)
+    {
+        maximum = 0;
+        if (element.ValueKind != JsonValueKind.Number) return false;
+        var token = element.GetRawText();
+        if (token[0] == '-') return false;
+        var exponentAt = token.IndexOf('e');
+        if (exponentAt < 0) exponentAt = token.IndexOf('E');
+        var mantissa = exponentAt < 0 ? token : token.Substring(0, exponentAt);
+        long exponent = 0;
+        if (exponentAt >= 0)
+        {
+            var at = exponentAt + 1;
+            var negative = token[at] == '-';
+            if (token[at] is '+' or '-') at++;
+            for (; at < token.Length; at++)
+            {
+                // A nonzero coefficient cannot fit Int32 after an exponent larger than its entire token.
+                if (exponent > token.Length + 10L) return false;
+                exponent = exponent * 10 + token[at] - '0';
+            }
+            if (negative) exponent = -exponent;
+        }
+        var dot = mantissa.IndexOf('.');
+        var fractionDigits = dot < 0 ? 0 : mantissa.Length - dot - 1;
+        var digits = mantissa.Replace(".", "").TrimStart('0');
+        if (digits.Length == 0) return false;
+        var scale = exponent - fractionDigits;
+        var significant = digits.Length;
+        while (scale < 0 && significant > 0 && digits[significant - 1] == '0')
+        {
+            significant--;
+            scale++;
+        }
+        if (scale < 0 || significant + scale > 10) return false;
+        for (var at = 0; at < significant + scale; at++)
+        {
+            var digit = at < significant ? digits[at] - '0' : 0;
+            if (maximum > (int.MaxValue - digit) / 10) return false;
+            maximum = maximum * 10 + digit;
+        }
+        return maximum > 0;
     }
 
     private static VerifyConfig? ParseVerify(
