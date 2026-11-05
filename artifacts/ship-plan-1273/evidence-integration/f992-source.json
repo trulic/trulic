@@ -1,0 +1,902 @@
+{
+  "OwnParent": "3fdb943de149f40d085c659f85aa4a0c8a3c2ea9",
+  "Dependency": "f99216ba7ff6ed60c5f8953e53713adf4fafe26d",
+  "CommonAncestor": "013ceae5171cb6b94436da628ec575e9da634c0d",
+  "Branch": "t3/narrow-numeric-kind-domain",
+  "SourceIndexScope": "all staged tracked files excluding artifacts/; canonical git ls-files --stage lines, LF joined and terminated",
+  "SourceIndexSHA256": "2fe845017a88ef3d313bb9bfcf88b6b25609325fecf6569db4c98e816bf9f342",
+  "SourceIndexFiles": 3415,
+  "ChangedNonArtifactFiles": [
+    {
+      "Path": ".agents/skills/ship-plan/SKILL.md",
+      "SHA256": "f0cf1691dc1cd95cc8d294a9cb120aa79a7bfb15bb485719fc062347d3db8668"
+    },
+    {
+      "Path": ".agents/skills/ship-plan/references/validation.md",
+      "SHA256": "311948b9bf5d93bd147219c6aa2ec9d6149c29eaea4b48e5e34cdf19970f402c"
+    },
+    {
+      "Path": ".github/ci/select-changes.py",
+      "SHA256": "f8802cce868c2fecb465ede8254e9d10adba3f192c376f73ecfe27ca0f166616"
+    },
+    {
+      "Path": ".github/ci/test-select-changes.py",
+      "SHA256": "931588ec5eb52a3bc52ffbff7c145f036febbfbbebfdfd8e4f07f45b1a6179ed"
+    },
+    {
+      "Path": ".github/workflows/analyzer.yml",
+      "SHA256": "90a91de38eb2e8d9c87fa5b98fb84a98a38c3db61d32ea8cf8bb4e7e460b3507"
+    },
+    {
+      "Path": ".github/workflows/dotnet-tests.yml",
+      "SHA256": "c96fa6e98ec1ff361fd67c78ae8adf9f1ff502a3c0ef5b77f5305189e402d78b"
+    },
+    {
+      "Path": ".github/workflows/extension.yml",
+      "SHA256": "200652269c22bebd5fccc033a309d21a22fe922491d9830f98a3cee4b1cece41"
+    },
+    {
+      "Path": "CHANGELOG.md",
+      "SHA256": "d72d7839c96249da8f93fadb2e20158b49980634396999b3eff0823503adccc2"
+    },
+    {
+      "Path": "CONTRIBUTING.md",
+      "SHA256": "8de81aca84f051f21f94e34d992c7f2aa76653e7d36a283238e37320e4229777"
+    },
+    {
+      "Path": "README.md",
+      "SHA256": "4208e2862f21208d467bffb00756c3ead94e6e5c44293e25ba1f49cdf7d1df9a"
+    },
+    {
+      "Path": "docs/adr/0013-arity-based-variant-construction.md",
+      "SHA256": "c9651e07c47bc13c82b2eadde7792785f78e6df3ee9c0efc9d442450fa639d19"
+    },
+    {
+      "Path": "docs/diagnostic-codes.md",
+      "SHA256": "2ae4fde23edc404c6e1a8840c6fb2231a74fc1944738c18e73c04d2cb457128e"
+    },
+    {
+      "Path": "docs/generated/Commerce.Orders.md",
+      "SHA256": "a657ad795319cb9d3c0bb6f5211caddadbd60cfdefa31cb5a855238a19cc369b"
+    },
+    {
+      "Path": "docs/generated/Examples.AdvancedPatterns.md",
+      "SHA256": "e420c3c6944c211b20d6479cbf8a4b4fbbf6bd2b525df2dca1958d6fbfd09208"
+    },
+    {
+      "Path": "docs/generated/Examples.EventsAndProjections.md",
+      "SHA256": "68a2d5faace2a7031dd92be5f504574aa3a3c0824b07e4a039bd0d8dec34b654"
+    },
+    {
+      "Path": "docs/generated/Examples.FunctionImports.md",
+      "SHA256": "7b99d67a3edef59ae948c98ed4b8911e1c1b6f18c3ee4fc37af71f884aa22183"
+    },
+    {
+      "Path": "docs/generated/Examples.PropertyVerification.md",
+      "SHA256": "257f0e354230ade4c93c2354c172d6b9f27ca09b253741256f351a5ff9092c40"
+    },
+    {
+      "Path": "docs/generated/Examples.Shared.md",
+      "SHA256": "0936b0e0ec3c90fe4dc93b15526d74e927c8792597b9a0286c33c3346441af56"
+    },
+    {
+      "Path": "docs/generated/Examples.TrustEntries.md",
+      "SHA256": "9a97eb8d80ee69b9eecf995c2cdc780733a09aa211ead198dbbf3ab403ca3c8b"
+    },
+    {
+      "Path": "docs/generated/Patterns.Money.md",
+      "SHA256": "b5a82c9d3cd9e7275689c72664dd716deff94714aad77f3a0ec6506341c13945"
+    },
+    {
+      "Path": "docs/generated/README.md",
+      "SHA256": "2083331ed25ff85707e6d164ab29e38d3b74cffdffe61a8720a11318ce1192dc"
+    },
+    {
+      "Path": "docs/generated/Standard.Security.md",
+      "SHA256": "44b32a105b5b1cc3db67af60ad3c6fe7794981da818b533592704b97cefa4b14"
+    },
+    {
+      "Path": "docs/generated/Trulic.BuildTools.MutationReportPolicy.md",
+      "SHA256": "89d32ba28fe64ef35eb001d280412bd24720e20450feded2eb7e653211d7157b"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.CapabilityPolicy.md",
+      "SHA256": "55b779e4767dd9477933495bc426769f65fe5c37d575ba867b4ea98b5e324ccb"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
+      "SHA256": "68eae341f28de3b4ebfa115c441e987a0bbfa34626745fb413f0a4203889773b"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.IntegerRangePolicy.md",
+      "SHA256": "43955485dbaf876fc5480a874b4f98625fff3d361d50bca36e331dd5dcac77c7"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
+      "SHA256": "7a08542f7c2627c6b4332fef103fbd10603e84a49280a0a3b3038c7b31f91fe3"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.MatchPatternPolicy.md",
+      "SHA256": "e6f51f9dd07c0d5e4380e537260de4a7191e02055bc96c29d8ee0991a7471599"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
+      "SHA256": "516b3ab6fe516f195be8b6f165b835432fe8951a858fcf4f42c25f6da85e9e4d"
+    },
+    {
+      "Path": "docs/generated/Trulic.Compiler.Config.ConfigSeverityPolicy.md",
+      "SHA256": "3d3334992aec8f27a64dd2af2627403f4e4fec7f5dfcac1e414ab6ebc010d818"
+    },
+    {
+      "Path": "docs/generated/Trulic.Verification.CoveragePolicy.md",
+      "SHA256": "003d874442095488b0f652c0c7f01f74ebf21f3c20e592c63488bd4438390bda"
+    },
+    {
+      "Path": "docs/generated/Trulic.Verification.MutationPolicy.md",
+      "SHA256": "b07c33d8975b0320f480ba69938ff05ea440bd003abc94302a6479ab64a8e070"
+    },
+    {
+      "Path": "docs/generated/Trulic.Verification.SmtEncodingPolicy.md",
+      "SHA256": "23a83f103ec7e5764702222099101b1f4c23f96d2ac5e3b73478bed546bcf212"
+    },
+    {
+      "Path": "docs/generated/Trulic.Verification.VerificationPolicy.md",
+      "SHA256": "aa60dfbb12b7164715e3aa73c8decda9888d68b194d03ec8415a9d936f7e5441"
+    },
+    {
+      "Path": "docs/generated/docs.json",
+      "SHA256": "f71181e14ba8351b911021b8ee8349855a3b37becc2224bd05fd74be58972d06"
+    },
+    {
+      "Path": "docs/generated/index.html",
+      "SHA256": "35a4e65ef1c624bad542f195d6dccf1e20227768baf23062e175cb96fd38e22b"
+    },
+    {
+      "Path": "docs/language-reference.md",
+      "SHA256": "6b3c488500ea16ed0422a46e02d8ed21bf3fe65ac5f81f5d5b779df9e94cd372"
+    },
+    {
+      "Path": "docs/spec/doc-artifact.schema.json",
+      "SHA256": "b55040f4ffac37ff38613eca0e19402b3f404b78be43ed3c089d99cf9b77ff0c"
+    },
+    {
+      "Path": "docs/testing/harness-altitude-audit.md",
+      "SHA256": "da9d7a585a695d7667f89f2d70675ebfd2b2d6327b675d3653ea4e4e51d2d518"
+    },
+    {
+      "Path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+      "SHA256": "9798bd7f612ed03d6b7d2ba7aa53a550859f24edab24ac1ea75a8c32ec7daf9d"
+    },
+    {
+      "Path": "docs/usage-guide.md",
+      "SHA256": "34ee714df74161e2229059a5175f4445006a4aeef23e6acdde6526a52f973b3a"
+    },
+    {
+      "Path": "examples/AdvancedPatterns.trulic",
+      "SHA256": "7373e7e9f749de055f7998b867001aef1430a05b711a8b53e5d045e6cbf52f6d"
+    },
+    {
+      "Path": "examples/EventsAndProjections.trulic",
+      "SHA256": "61aa0a4d253974ead8865a16e76da835c1371adf9707b54c276e8e8e05483e72"
+    },
+    {
+      "Path": "examples/FunctionImports.trulic",
+      "SHA256": "244b581c5af4917cbe25f04d5e0e330de45b705b049249c06bb5df523d76e42a"
+    },
+    {
+      "Path": "examples/Orders.trulic",
+      "SHA256": "bf0aceea8748ca7fdede49a4ccf8ba099cb9b18211545d9f129f8e275c060bd9"
+    },
+    {
+      "Path": "examples/PropertyVerification.trulic",
+      "SHA256": "7fb28167c3fcd2003b4ae97371bc1a6c0d2288df2d4ad5df9577cb41e1c99bbe"
+    },
+    {
+      "Path": "examples/Shared.trulic",
+      "SHA256": "0e5e994520714de83f9003361c380f4bcd39626a89e9892da696a58b8b915581"
+    },
+    {
+      "Path": "examples/TrustEntries.trulic",
+      "SHA256": "a0cf89bfdfb894937e7c4fe99ed563d4fdae796f604094676359b8a7accf1472"
+    },
+    {
+      "Path": "mutation-baseline.json",
+      "SHA256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021"
+    },
+    {
+      "Path": "patterns/money.trulic",
+      "SHA256": "8e0d770707521ee4c582ace49fedcda1082741030979e5e3b613f171ea5f4aa5"
+    },
+    {
+      "Path": "src/Trulic.Analyzers.Tests/HostCompilation.cs",
+      "SHA256": "a78f0bba7c0dd22f99e077d54de27bcdcbeb84845195bd2163de81644c08e93c"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/BenchmarkHelpers.cs",
+      "SHA256": "18d27a178c38824783aaf3dcc9dfceeb5722338903381a2982ed64d1594ea5bf"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/NativePolicyMutationFixture.cs",
+      "SHA256": "a0deff32691e48afff504d3221f5d868e578a48062339bfda1b6ce00cb1e965e"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/SemanticScalingBenchmarks.cs",
+      "SHA256": "72bc5fc3063cf392fa60d7a82122226193d41a9130d507398af68619a309e77f"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/native-policy-expectations/worstof.json",
+      "SHA256": "4446040fade3193039250702a441df8cc0f5e33a804f8a6c245469760791cfd3"
+    },
+    {
+      "Path": "src/Trulic.BuildTools/MutationReportPolicy.trulic",
+      "SHA256": "dbe0485da689741c298b8738a781558c2dcbe00761137ce8a95a137d162ee747"
+    },
+    {
+      "Path": "src/Trulic.Cli.Tests/CompileCommandTests.cs",
+      "SHA256": "3d6969b560d85b64d188983b4336fa493e7c328d39c78ab8fc43f9992c34fd38"
+    },
+    {
+      "Path": "src/Trulic.Cli.Tests/CompileFixCommandTests.cs",
+      "SHA256": "12c5c41faf70d51a590d0ba0bb010b81385ee5aecc19fe70a294a8013901dc25"
+    },
+    {
+      "Path": "src/Trulic.Cli/Commands/CompileFixCommand.cs",
+      "SHA256": "898a3bb8f733dd67e0aef048f08917b5281931812c1b60d975e46c4cff8e129f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/BareIdentifierPatternHeadE2ETests.cs",
+      "SHA256": "a68ad95ced277e4c9d8ee987ae877d248463233575f2ddf01014e3ac91520469"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/CiChangeSelectionTests.cs",
+      "SHA256": "46ea07f140841612d4cf49c51d643c68b44b02454155faedf9ecde88850a3a42"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/CodeGenCompilationTests.cs",
+      "SHA256": "406f9246457e9ba3363babd488f73f9cc8b4f2720ac9bdcc0ac961266c6e3f8b"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/CodegenPathParityTests.cs",
+      "SHA256": "a3c5c5e65241875c6e61ec5acee78da15f9372082c80c89f8e98d21969856669"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ConstructMatrix/MatrixCells.cs",
+      "SHA256": "5e7c0f81bd59dac75101ec17e9d03ee1390cde513498bf27aa8ee9aff720d20a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ContextualCapabilityThreadingTests.cs",
+      "SHA256": "724c9d5b43013533a603d3c014d2b1f047e649f876d76f860bc85b6a840f76fc"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/Convergence/check-verdict-flips.txt",
+      "SHA256": "39f4a876f2d212a3ee72cc9657eb7f1567c20490b3751533428912f18d2ebcc3"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/DocsSnippetsCompilationTests.cs",
+      "SHA256": "7234b0ad1170a10c7aa492d7f77ad5b666ee09fc945639a64677ed1fe39d0d5b"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/DraftProofJob.cs",
+      "SHA256": "a6b0aa5318cf72561b2475f5fba1152d62a34054dca6c4b2594076515e6200f5"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ExternCallerPipelineTests.cs",
+      "SHA256": "0764a9b48715efb018602fccf1ca933c0917f02c91367d3f99f0d3bf7aca0de2"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs",
+      "SHA256": "496ebfeb8ff2c1f1d30cb9de033f4124851fcc7e015bff158108b821f8af3240"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs",
+      "SHA256": "b4dfafa518b33737775c98643720060a75230f56b2481c0a91adc4b7b64f1223"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/GeneratedIngressNormalizationTests.cs",
+      "SHA256": "2947e4e0ee69f1ede011afc9a1ed9da0723494aa1dbcd8989db17f82a9d69f05"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/IfRejectPreconditionE2ETests.cs",
+      "SHA256": "48fff5607a1042a87f23b9631c204922a0221018025cc52e21b990235a3044a1"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/LifecycleGoldens/Probe.Lifecycle.md.golden",
+      "SHA256": "5ca2c895947326ef54060945eb5fed4a9f21d4a66d08adb459938e238c693d4b"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/LoweredRootReferenceSilenceTests.cs",
+      "SHA256": "765bb0a88c97e46bf1d3ce65cbd6dc54dc54e685958cb693ec93de730b483478"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/MutationCatalogReachTests.cs",
+      "SHA256": "e835549d6cb185fe154fa363d813fc3fa3be8fed97a45d2150c05c465050b46a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/PathSegmentLoweringTests.cs",
+      "SHA256": "b08e7b01616e1e5b1e5cba8a48ee35082147b42fb16714255e01c73be1618dad"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ProjectionHandlerPatternE2ETests.cs",
+      "SHA256": "cdb686fd842c527bc5110dcc3b59832f90c107c81df9fc6a730455246bfe7241"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/RecordEntryCheckE2ETests.cs",
+      "SHA256": "6841d49f59b4c7994f74dc54aa62d7db217761c2e697712e8a24e80615938898"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/TaintWithUpdateE2ETests.cs",
+      "SHA256": "c8f14315963051732b79730af55430ac29472b8992363f3588fd71e2ba2bc7f0"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/TraitArgumentConformanceE2ETests.cs",
+      "SHA256": "6464bf9c798e0e31ba371f757a4860df9ecc0f5f9cb3ce5c25179fd25c551407"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/TransitionCapabilityThreadingTests.cs",
+      "SHA256": "6abc4522a0f1e2c7d0685afd49db4334542382f407577a70663414a669e50828"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ValueSlotTypingE2ETests.Positions.cs",
+      "SHA256": "5a8c2ff7c45b51f273331b8ca18fbb08dda51f775f4be5f535f742caf6379313"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/ValueSlotTypingE2ETests.cs",
+      "SHA256": "2edf65db8a29c14e6249aa4c8b9dfb14c1120259c95aa1a7ca92213391427f81"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs",
+      "SHA256": "e3f1bc79994332d689a2c1da4f97b084b9ab6194b5d46061aa6b0b0ed1bf586c"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/602-contextual-capability-threading/App.trulic",
+      "SHA256": "d17d37ff653d266a096e42d945640482ef78e515cb93353eee69ddbc1a73cf0f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/655-capability-qualified-variant-silence/App.trulic",
+      "SHA256": "b74add77fd003b5495e7b51419f6e64a1f3892e6634f95db32e3218124aed6e0"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/655-capability-variant-name-collision/App.trulic",
+      "SHA256": "d0bfdd3a00266b930901517197ac70f77a0f6db623372e78353a90eb2fce8117"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/658-trait-shadows-scalar/App.trulic",
+      "SHA256": "7bde0df7601dba87f8e5f1e5a7cb22a8fc4d3f8fcab956f2b8ef39f3620e823d"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/658-trait-shadows-scalar/Lib.trulic",
+      "SHA256": "350cacc7e5342b8e587f65ea9bfdec025bb39fa2a178982aba5a41f9fe47b8ff"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-bare-variant-label-help/Probe.trulic",
+      "SHA256": "c3f6d3068df2ec833dff64a636459befe74f21531b706b5738e6d3e0449c1948"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-bare-variant-label-help/expected.txt",
+      "SHA256": "bc269554845def4583954c9001e213991866b282193c283259c11b21ab89451d"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-capability-input-overflow-not-silently-proved/Probe.trulic",
+      "SHA256": "e2c427de52e37feaf8324f84c39162691c006d6339a926fa810e32b3737ab83c"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-capability-input-overflow-not-silently-proved/expected.txt",
+      "SHA256": "bc269554845def4583954c9001e213991866b282193c283259c11b21ab89451d"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-extra-row-input-capability-tail/Probe.trulic",
+      "SHA256": "dea388930d13d0bc4e2f24e16b0e41921dc5d44877bac6d5150c80e7f5cd08b5"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-extra-row-input-capability-tail/expected.txt",
+      "SHA256": "63697e5e79dfc1146296cddbca434b7caa3ed15aa35bdc0e1ed95abf2981788f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-extra-row-input-empty-signature/Probe.trulic",
+      "SHA256": "f387ae2af59ecb132f2bb406027094a9828e2c340578b9712d4f0ae53e5ddd70"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-extra-row-input-empty-signature/expected.txt",
+      "SHA256": "63697e5e79dfc1146296cddbca434b7caa3ed15aa35bdc0e1ed95abf2981788f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-grouped-ufcs-label-fix/Probe.trulic",
+      "SHA256": "484683f84d7ad6dec5bd64684d3eea5ea78c33f105a77d289940afb8e6b3976e"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-grouped-ufcs-label-fix/expected.txt",
+      "SHA256": "5e3005007ef204366668b636f18bb71374954bbb8371aa41a29a9c59a2965843"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-grouped-variant-label-fix/Probe.trulic",
+      "SHA256": "19c441344ff8356e946b1c2e25b705cb6ee6d792dc9aa54d212bc3d366743744"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/748-grouped-variant-label-fix/expected.txt",
+      "SHA256": "bc269554845def4583954c9001e213991866b282193c283259c11b21ab89451d"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/839-a-capability-label-in-any-casing/C.trulic",
+      "SHA256": "001f107a4ac769e9deba1b62aeb4de6ae21841e56a48f42876bc99557ccbeba6"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/839-a-capability-label-in-any-casing/expected.txt",
+      "SHA256": "f219b10acf24803d28fc7bad8b7b29622a1991a9d6f118e6f4e282697151d17c"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/839-a-positional-capability-is-a-typed-slot/Probe.trulic",
+      "SHA256": "b550404755d32e6e4f564e0b8fa0cdf50394d138eebefb6a922381e0d86540b6"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-capitalised-receiver-parses-as-a-qualified-name/Probe.trulic",
+      "SHA256": "7669cc53aa8562a02e756c7dff94cf1bc0967636d8aba556303c071e82323249"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-a-read-model-fact/Probe.trulic",
+      "SHA256": "ee06a517af25baa2d751adaf1982fdaef6084d18b34003220974c75c6c21ef1a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-a-shape-check/Probe.trulic",
+      "SHA256": "e556a3179305203891967cbebc0708bed27727a5fb116fcf289b4e3422cf9403"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-a-transition-arrow-with-a-clause/Probe.trulic",
+      "SHA256": "4552bae60fbb4096296f542beae055b15385d28386b1041bdf31cd76b93cf55a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-a-transition-arrow/Probe.trulic",
+      "SHA256": "acf6c74a275be67c38516109a1815b8779f3d2119a90097920ffffa0b698fe28"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-a-verify-row/Probe.trulic",
+      "SHA256": "455cd57f5c7341990b38d04cf4a77f09aa0480f2541e70e6155f8ccedf8d346a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-an-alias-check/Probe.trulic",
+      "SHA256": "84e740d9a14d42668d65cb8f4ea5f568a129657bd2f4022ce262e014deb37d8d"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-contextual-call-in-an-example-value/Probe.trulic",
+      "SHA256": "54b565fca5d39bfa67b714bfa54ca8c1db526ae7a89c0667bff37f1381c6d702"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-holder-over-a-receiver-the-callee-cannot-take/Probe.trulic",
+      "SHA256": "850ccf025040715f5a2b9f865847f44b1d6b933eba19bd55e79d3e6cd3409457"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-member-call-a-receiver-a-rule-cannot-type/Probe.trulic",
+      "SHA256": "fca6728b12e0558d177b509dc227380d2b1f20536dd87f0beff045a06cb62945"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-member-call-a-transition-entry-owns/Probe.trulic",
+      "SHA256": "93e8ccd9a5d5694b48c19b5e9aa79a6e8b6e674d48701a1e28b9fb8a0c61ca49"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-member-call-an-unrelated-entry-shadows/Probe.trulic",
+      "SHA256": "1892f9012130246c7191452d3537e571aac5cc4d68b6a0ff473a792923814bca"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-a-pattern-head-spelled-like-a-contextual-function/Probe.trulic",
+      "SHA256": "b6d107a965a74efad85eeda29608d3c6b54a9bf59807728c7659a5f425cdabfb"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/979-pure-calls-contextual/Probe.trulic",
+      "SHA256": "9c6ce5e6949b5d4d3d32b0f00cde6092e972b525b75399590c709cd95694e284"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/probes-index.txt",
+      "SHA256": "bc2960b69283a82b5461e68a0aa0cc8a816d3fe0b35584a33504200221c2986c"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/CapabilityVocabularyAgreementTests.cs",
+      "SHA256": "3af8e0a78a3f90b4c360b181328675701d1b6c237659549ca6f4f2af36b6643a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs",
+      "SHA256": "efb354e869d50b22d3b904a25287b4aa672e4114039079782f4864a6b37a93b9"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/derived-classes.txt",
+      "SHA256": "c3dff76440059269074745bf6442f69818d46517ace9e786612df409edca5d81"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt",
+      "SHA256": "6916ba286a2827f2a312879d3fe3ec7786ed864e93790e63cb65a0fdeea1272a"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/ForeignVariantValueTests.cs",
+      "SHA256": "57ae11e4e91105f0f0483b7fa624a520fb6f5e75eee8ed6cd61384dd9e8efee7"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/HashBindingIdentityTests.cs",
+      "SHA256": "3d698dcf4acadbf365fb9c3852a332f915e42dbfef8751b676706c98b660d6d8"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Analysis/VerifyRowParameterLabelTests.cs",
+      "SHA256": "d9b14360fc62ccfdddbdc2eaa4a42805d2c59c87464bb0e428ca6678c1446fa2"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/DocSurfacingAndRedactionTests.cs",
+      "SHA256": "ee10d7d339015f2aafee844af93cabf0b813a2157ce38ffd87add44c400c7425"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/ManifestEmitterGoldenTests.cs",
+      "SHA256": "526fdb693797a901b806000d2d183ae9d07904035c9f2108205946fcaa23accc"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/ManifestEmitterTests.cs",
+      "SHA256": "7a3197e7b0f9d05c6400652381b201f4861707c6e593baa9ce54d7764aeb61a6"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/Snapshots/capabilities.trulic",
+      "SHA256": "e1c6a8b66d69ece72a7d2f4e588f1ab38cce2bb0bae6a4b0379c52f432d83cf2"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/Snapshots/extension-receiver.trulic",
+      "SHA256": "c3ed7f72a7c3af9716a269a2b0d09beacf6618387ce0ddf4121bf6b0c2e34568"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/Snapshots/manifest-capabilities.txt",
+      "SHA256": "d848ea69d53ff342403a202d885407e9400164edfc1840ca2d0bc54e4731403f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-arm-shadow.trulic",
+      "SHA256": "f4fa1bb1605b6086eda828d3e7a5e44afcbfb246b99acea186b28aad194a174f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/CodeGen/TrustReportTests.cs",
+      "SHA256": "559b531fb9f938c2b56ac18a811f8772637dedefb4c5044950bd07f109c2b49f"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Diagnostics/DiagnosticCodes.Snapshot.txt",
+      "SHA256": "7a58e48e02510d4220b327c13bc2a67ecc09ad4984d8a4ce753fee64d61c0198"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshotTests.cs",
+      "SHA256": "58af7313e901822f3623f9fd3d6b7b8a33441ed2d84f40b410cca307a7340768"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/semantic-capability-label-case.snap",
+      "SHA256": "f4d11733609e146cf2a29a877edad59956ae7cfbff664111beaf6c34391d9117"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Diagnostics/MessageSnapshots/semantic-row-label-advisory.snap",
+      "SHA256": "61232e6acf3170a0b5b6985b0ff8bda24fcf5b9d337aa1f7b0a83218a2e08216"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Formatting/FormatterLayoutInvariantsTests.cs",
+      "SHA256": "08fbf83a68ba33d665c9c284bec65fa506d5a78be1f45ab303884887d5a345e4"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Formatting/FormatterTests.cs",
+      "SHA256": "41d8512a0967f8e08e95383e8f84221bc2a89a5ebf4ffab248860b8b1d10fe5e"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Formatting/Snapshots/function-kinds/all-kinds.expected.trulic",
+      "SHA256": "377e7c85c21c0a8b822f74f14da3609a663d185554ff8bce245c32753b075b24"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Formatting/Snapshots/function-kinds/all-kinds.input.trulic",
+      "SHA256": "b76acd3b4ba773e6d90a0414679b1def37b600c03645b443d0e93d4c6afcfe56"
+    },
+    {
+      "Path": "src/Trulic.Compiler.Tests/Syntax/ParseDiagTests.cs",
+      "SHA256": "35b59cff3507140170f3b3173bfe3678502aef3e547061a3722ce8c7cd54f0ab"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/Binding/InferredTypes.cs",
+      "SHA256": "20509c00518b460e375445146353d5fecb41a0d54a2b572bd318d3c9b12c4558"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/Binding/TypedModule.cs",
+      "SHA256": "e8cea5da90816b111e98a6595601eff7b952fdafae58989bca773a0694bffedc"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/Binding/Typer.Rows.cs",
+      "SHA256": "72843b42cec0f3e130f2611a91aaef780b27624bd145127ff3affc67371c1b80"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic",
+      "SHA256": "e451c5464a36a31f4a5f6aa418457ba748c1bde8a316609dc1206ff3b48a156b"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+      "SHA256": "0c99252253d483d40169d5a51d858f72cf5625bb1d2d47467e460ab96d489b53"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
+      "SHA256": "8a3e39a714716a4b13bbc1a3919f6d87680a23894ba7e833666bc4611aa8509c"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+      "SHA256": "88bbfb2089e39131dc53184f45aac1d3aa9c0799d5b0d55f873e495e070f6e99"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/LogicHasher.Dependencies.cs",
+      "SHA256": "81b81525a90367eb66dfc3be8bc526541ba0322c7fd8c03a9a2f241682ac3056"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/LogicHasher.cs",
+      "SHA256": "6f322ae44a93adad693fdaa90fb181f4f4929f2848f96da9ab0d70f34365be76"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+      "SHA256": "b32d0090dd9033a414de5973e70fd1e3ee790302896f3f41bde25c5d28f3a1af"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
+      "SHA256": "b4d34e9328b6e05178c9f90f20a67a248b92fd338edfdba9abf8eea14fd62893"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/SemanticAnalyzer.cs",
+      "SHA256": "88197539ac3d066efe171e82f28fb856287ec6d3d9cd6b375b05caff72d6d5ab"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/UfcsRewriter.cs",
+      "SHA256": "0d866488c35cc70cf03e3fb234e06bd4a8f032706f713ab489fa6474667271ed"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/VerifyRowLabelAnalyzer.cs",
+      "SHA256": "dcb0779cac0494e6cebed617fe628f0510a0d98ed55db273d6979000d7b2eaba"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/VerifyRowLabelFixPlan.cs",
+      "SHA256": "5f9bc4d84fea86cb9a7c8dcaf1a60cb279575960da5c02e9f5873067a781189c"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Analysis/VerifyRowLabelRewriter.cs",
+      "SHA256": "4762faf31e61d2ecb06cd27c5971195b6fbc89de36c4d45f94182bb225b5b79f"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Ast/AstNode.cs",
+      "SHA256": "818c91bcff88490ab571de5b0d0262ea9b87bfc2e3299eac40aacc3c30c0a630"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/DocInferredTypes.cs",
+      "SHA256": "dca7a87793a7a4c305c3f4655bfe5674ae5f1d51029c81310950d0047ecc3a8c"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/DocumentationHtmlEmitter.cs",
+      "SHA256": "b68c2c8ab596c10224e057c77c60a304382ba9fbc42a82835bcbca9517489f06"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs",
+      "SHA256": "8d7515cc816f0d8b3aa3d0d6b296d18957b028ad5f01e184f48c2fb2118b4014"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs",
+      "SHA256": "00fb38336eb2cf323b36b53e27b2f6dc4aabfa8ebda6ccf23e720043a94d5c4c"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/ManifestEmitter.cs",
+      "SHA256": "b7112c7e9738622ec06dafcbf6cae34039abd3e153a694951c39b2e0742d3247"
+    },
+    {
+      "Path": "src/Trulic.Compiler/CodeGen/TrustReport.cs",
+      "SHA256": "7df9c9f1dceef1daae0b8c07653fb65cf3fba7369ca276a57b7c0f4722993047"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
+      "SHA256": "58592df63692427bffd063e47d741349ab16659fbce9eecbd1e4c62bc3ece260"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs",
+      "SHA256": "4965071132290c6758cd13546058f8865e0831998a85b423d3f94023274ebd98"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Generated/CapabilityPolicyFunctions.g.cs",
+      "SHA256": "9cf373e5b617fefc6d33627753f82d2b8b0f2d7a3f738bb6dce20ef38252413d"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Generated/ConfigSeverityPolicyFunctions.g.cs",
+      "SHA256": "51dccdebf4edac4d17df318710e91e49bbf7450effa59d0d7f2e4f4773f3318e"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.CapabilityPolicy.__TrulicVerificationManifest.g.cs",
+      "SHA256": "72ba10ef18df19304a2f6d846745b4b048def9833cb06536495f4f26b4c4694b"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Generated/Trulic.Compiler.Config.ConfigSeverityPolicy.__TrulicVerificationManifest.g.cs",
+      "SHA256": "61e15d5c35ff5fa097ba8ce19ca40d8f69a4658b6e51a7d8c5d2578d3cd96065"
+    },
+    {
+      "Path": "src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs",
+      "SHA256": "c31b552e23e27ea25ed96e475bad3a6e5e04bbb9e0cf9966c2b1c232dd94ecd1"
+    },
+    {
+      "Path": "src/Trulic.Lsp.Tests/ConfigSeverityOverrideWireTests.cs",
+      "SHA256": "f54bbeb448b9d5f9a7ff0a19e4c5dd8f76de4db2f266991f6f56e2ea62c0235d"
+    },
+    {
+      "Path": "src/Trulic.Lsp.Tests/Refactoring/RowLabelQuickFixTests.cs",
+      "SHA256": "650f81a08cbc167d438a1dac4adc10d1d22f306042696442e12bbc9fc892697f"
+    },
+    {
+      "Path": "src/Trulic.Lsp/TrulicLanguageServer.cs",
+      "SHA256": "caa5ebb6cf8123f28ec4a750b1799122625f7343242d069811473ffe1bfb99ef"
+    },
+    {
+      "Path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+      "SHA256": "ad1345d414001d34cad94391b2131b0f37e0f5de3c3f51bad4c6bbdd9acc03bb"
+    },
+    {
+      "Path": "src/Trulic.Testing.Tests/SourceFileLocatorTests.cs",
+      "SHA256": "c420c9e6f9d19bfa156995d24a135f465b39f1c6921517e67a4d5944b2494c48"
+    },
+    {
+      "Path": "src/Trulic.Testing/Internal/SourceFileLocator.cs",
+      "SHA256": "075e1d4f88eea57e74ed3e01f289f65d3545aa630e3fe9fa564be24b6b876c6f"
+    },
+    {
+      "Path": "src/Trulic.Verification.Execution/VerificationPolicy.trulic",
+      "SHA256": "520ad973c5923b7bf09d5129ad0fa385439f8b3a5c55329dc55654986dffc341"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Coverage/CallerRowsTests.cs",
+      "SHA256": "70c3da207e6e790735f34f0913d28f2331eadc3f4034367f8eaee85c013b5457"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Coverage/TrulicCoverageTests.cs",
+      "SHA256": "6382bc762f6ba8ebd52dfd815f265bdfbe2e73a43ac0c530194b44a799c7178b"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/DeadOutcomeRuleTests.cs",
+      "SHA256": "2ddf68add23dab4e52cd8df4944e7a9c68d8eb36f5efc22c4db758f74f2039f9"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/ExamplesCorpusTests.cs",
+      "SHA256": "24ef0eb7532e8945f73123c7bd962af15f9e59a53adef2f6c7acbc1d1d9eab04"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Mutation/ArrowMutationRunnerTests.cs",
+      "SHA256": "94a727d159730e68828788d8953072c592e78cebc6813026ae3811fa89dd7964"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Mutation/MutationRunnerTests.cs",
+      "SHA256": "19e57d9fc19ebb490069973f13667d825cedbdfef6213e43467fe4461b43d2aa"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/RefusalCensusTests.cs",
+      "SHA256": "e26622a838b7a9c5e6d397440ae0f30bd98deac3448cad440ed73f7430b65ab0"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/RefusalReasonTests.cs",
+      "SHA256": "63cbb28f3f6d57c2de2e3f56cb0bd9f14d28ad5f94ff34d3b8391224b7c9dc02"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Smt/ConjectureSamplerTests.cs",
+      "SHA256": "692ea8c98101e16833cd96ec38d3eea30a74f376b856d9b745c0a3d6f5022068"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/Smt/SolverBoundsTests.cs",
+      "SHA256": "db3e00548a0a286c5fcb2fbc3355bc4e7f332bed2f5a572c00dfda6ece5f21a8"
+    },
+    {
+      "Path": "src/Trulic.Verification.Tests/VerifyRowLabelTierParityTests.cs",
+      "SHA256": "20d16716224ef59e4a13a74fbc8073f937ea983be1e3ead5fa553db26f8922e3"
+    },
+    {
+      "Path": "src/Trulic.Verification/Coverage/CallSiteSecrets.cs",
+      "SHA256": "9444d3e657623e2b090a4a9658f2701a72f1972bc845e89698fd77a36328098e"
+    },
+    {
+      "Path": "src/Trulic.Verification/Coverage/CallerRows.cs",
+      "SHA256": "3cb3bc30ffbadc20a1c4e8ca5e477afd16e8f06d0a649fcce0e00e38f574f5ad"
+    },
+    {
+      "Path": "src/Trulic.Verification/CoveragePolicy.trulic",
+      "SHA256": "7243cc7d57f926fc2fdb32cd6df8edf64c979d320342332fdaeb86a1adfb7692"
+    },
+    {
+      "Path": "src/Trulic.Verification/DocTrustEntries.cs",
+      "SHA256": "637935805a12291988317c1cfab99799caa7c5cf2d607b6cd7402585896405e6"
+    },
+    {
+      "Path": "src/Trulic.Verification/Mutation/MutationOracleIndex.cs",
+      "SHA256": "797e32b7f40c263d42867af79762688946124e4efa4c35c878d648e8c7597e0b"
+    },
+    {
+      "Path": "src/Trulic.Verification/MutationPolicy.trulic",
+      "SHA256": "9578ce1b36b84d0aa42c5329579930ba67075d08fb079c3b9e385d08a649fc8e"
+    },
+    {
+      "Path": "src/Trulic.Verification/Smt/SmtEncoder.cs",
+      "SHA256": "9e0981abb6ad7bd5fea9b30bd3a55710ec68777f882df0c2cfde71c4d1a33c52"
+    },
+    {
+      "Path": "src/Trulic.Verification/SmtEncodingPolicy.trulic",
+      "SHA256": "448367d251f711c7bba879659c2489f1a94b2b78381aa5d4e79cf93d025ca50f"
+    },
+    {
+      "Path": "src/Trulic.Verification/VerifyRunner.cs",
+      "SHA256": "a41b8a1cf2b03e0b6de264dab360fa6edd537b85de5669bdb853e8e61b9ecd91"
+    },
+    {
+      "Path": "stdlib/Security.trulic",
+      "SHA256": "151870352560d334b2a7c24483875946a7c7a409d3247f0b2da40ffdbcde4791"
+    },
+    {
+      "Path": "vscode-extension/syntaxes/trulic.tmLanguage.json",
+      "SHA256": "d287bc33fba4bd3f1ac4cbc695a4a648796251f1d7271aab03078fa2b20a4afb"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/AdvancedPatterns.trulic.txt",
+      "SHA256": "f28c2d31133e4bf57e4f6f85d3fc7b38495c9e886c7bb57af4e406609bdf4d4c"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/Collation.trulic.txt",
+      "SHA256": "eb01f5fc203b081e0802a7bcee66a78c0e9cce4e7a22535557cad73db722fa36"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/EventsAndProjections.trulic.txt",
+      "SHA256": "b68bbedcd02b57e0c302f1337c1efb3953f2eeb3f3dff11b5624d9acff8a3a8a"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/FunctionImports.trulic.txt",
+      "SHA256": "c79e5450be8f36579ea4d1d08e4046640362219601b5b06f7431b842ae898dc5"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/Orders.trulic.txt",
+      "SHA256": "34e865a6dd02dbf0ecb9c8d078a5f172ec4ae100fbdecdfa9f960dd878614f6a"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/PropertyVerification.trulic.txt",
+      "SHA256": "b31211b0ae5b3fe8f92ce2db46f72b603edf52e86ae703107282dd123d3a69f5"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/Shared.trulic.txt",
+      "SHA256": "f95382022ffd4721e0efd22c212706d91b372bcda0eee630c4ef6899b4c407cc"
+    },
+    {
+      "Path": "vscode-extension/test/__snapshots__/corpus/TrustEntries.trulic.txt",
+      "SHA256": "621a72f68b36e8d7531956c7a0d731e4cec5dd0957b63a57c145bea08fb1c6af"
+    },
+    {
+      "Path": "vscode-extension/test/grammarInvariants.test.ts",
+      "SHA256": "c510859d188267413a085f6aaafdedc606cfe0996faf46ca5c52351b56962620"
+    },
+    {
+      "Path": "vscode-extension/test/grammarInvariants.ts",
+      "SHA256": "7364c566f95cdeeb76159a5203733b5bd5724464b3aefc22667f52651369bcdf"
+    },
+    {
+      "Path": "vscode-extension/test/grammarScopes.test.ts",
+      "SHA256": "1ee99024bb6e8c6a9b50434601b0f9d4c559c709f7bb390c66be4987efe535c0"
+    }
+  ],
+  "Archives": [
+    {
+      "Path": "before-f992-baseline.json",
+      "Bytes": 585322,
+      "SHA256": "2f18b636bbb83e63532aa0d8a55cab764cb32a908a6e9c89befddee3322ec9de",
+      "Storage": "local premeasurement archive; original source recoverable from immutable parents"
+    },
+    {
+      "Path": "before-f992-dependency-baseline.json",
+      "Bytes": 42792,
+      "SHA256": "c6aaba49afc0dd3c2aa1fa6eee3fc701b6bcb8841aca447d7425ea349165e472",
+      "Storage": "local premeasurement archive; original source recoverable from immutable parents"
+    },
+    {
+      "Path": "before-f992-docs.json",
+      "Bytes": 3998757,
+      "SHA256": "dc485a67e12d75acf7f68a96b10f7e6482908ef055fd8b81b19d88fdc528ba1d",
+      "Storage": "local premeasurement archive; original source recoverable from immutable parents"
+    },
+    {
+      "Path": "f992-before-full-baseline.json",
+      "Bytes": 586082,
+      "SHA256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021",
+      "Storage": "local premeasurement archive; original source recoverable from immutable parents"
+    }
+  ],
+  "Runtime": {
+    "OS": "Microsoft Windows 10.0.26300",
+    "SDK": "10.0.400",
+    "Configuration": "Release",
+    "Analyzers": "normal",
+    "Grids": "sampled"
+  },
+  "Usage": "unavailable",
+  "Exclusions": "no subagents, second checkout, external action, reset, force, #1282 implementation or skipped dependency tests"
+}

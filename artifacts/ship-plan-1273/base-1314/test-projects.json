@@ -1,0 +1,9 @@
+[
+  "Trulic.Analyzers.Tests",
+  "Trulic.Cli.Tests",
+  "Trulic.Compiler.Tests",
+  "Trulic.Compiler.Tests.E2E",
+  "Trulic.Lsp.Tests",
+  "Trulic.Testing.Tests",
+  "Trulic.Verification.Tests"
+]

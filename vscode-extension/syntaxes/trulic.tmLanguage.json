@@ -1501,7 +1501,7 @@
           "match": "^\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?:\\(|//|$))",
           "captures": {
             "1": {
-              "name": "variable.other.variant.trulic"
+              "name": "meta.declaration.variant.trulic variable.other.variant.trulic"
             }
           }
         },
@@ -1560,7 +1560,7 @@
           "match": "^\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?:=|as\\b|//|$))",
           "captures": {
             "1": {
-              "name": "variable.other.variant.trulic"
+              "name": "meta.declaration.variant.trulic variable.other.variant.trulic"
             }
           }
         },
@@ -1626,7 +1626,7 @@
           "match": "^\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?:\\(|//|$))",
           "captures": {
             "1": {
-              "name": "variable.other.variant.trulic"
+              "name": "meta.declaration.variant.trulic variable.other.variant.trulic"
             }
           }
         },
