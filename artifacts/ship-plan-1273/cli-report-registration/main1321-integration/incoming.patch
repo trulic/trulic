@@ -1,0 +1,1788 @@
+diff --git a/.github/ci/coverage-pair.sh b/.github/ci/coverage-pair.sh
+new file mode 100644
+index 00000000..a0f87b4a
+--- /dev/null
++++ b/.github/ci/coverage-pair.sh
+@@ -0,0 +1,32 @@
++#!/usr/bin/env bash
++# A diagnostic pair never replaces the required covered suite.
++set -u
++bash "$(dirname "$0")/deep-active.sh" || exit 0
++root=artifacts/ci-performance-telemetry/pair
++mkdir -p "$root" || exit 0
++filter='FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles|FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles'
++declare -A statuses=()
++order=(off on)
++[[ ${GITHUB_RUN_ID:-0} =~ ^[0-9]+$ ]] && (( ${GITHUB_RUN_ID:-0} % 2 == 0 )) && order=(on off)
++unset CI_PERF_HELPER_ROOT
++for mode in "${order[@]}"; do
++    # The filter is one argument, including its | separator.
++    args=(dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter "$filter" --logger trx --results-directory "$root/$mode")
++    if [[ $mode == on ]]; then
++        args=(dotnet-coverage collect -f cobertura -o "$root/diagnostic.xml" "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --filter \"$filter\" --logger trx --results-directory $root/$mode")
++    fi
++    env time -o "$root/$mode.time" -f 'wall=%e user=%U system=%S' timeout -k 5s 90s "${args[@]}"
++    statuses[$mode]=$?
++    echo "exit=${statuses[$mode]} order=${order[*]} scope=two-compilation-tests" >> "$root/$mode.time"
++done
++mapfile -t off < <(find "$root/off" -name '*.trx')
++mapfile -t on < <(find "$root/on" -name '*.trx')
++if [[ ${#off[@]} == 1 && ${#on[@]} == 1 ]]; then
++    dotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --compare "${off[0]}" "${on[0]}" "${statuses[off]}" "${statuses[on]}" > "$root/validation.txt" 2>&1
++    comparison=$?
++    echo "comparison_exit=$comparison" >> "$root/validation.txt"
++    [[ $comparison == 0 ]] || echo 'comparison=invalid (command status, population or report)' >> "$root/validation.txt"
++else
++    echo 'comparison=invalid (missing or multiple TRX)' > "$root/validation.txt"
++fi
++exit 0
+diff --git a/.github/ci/deep-active.sh b/.github/ci/deep-active.sh
+new file mode 100644
+index 00000000..0c94139e
+--- /dev/null
++++ b/.github/ci/deep-active.sh
+@@ -0,0 +1,3 @@
++#!/usr/bin/env bash
++now=$(date +%s 2>/dev/null)
++[[ ${CI_PERF_DISABLED:-0} != 1 && $now =~ ^[0-9]+$ && $now -ge 1793836800 && $now -lt 1794211200 ]]
+diff --git a/.github/ci/fixtures/diagnostic-failed-pair.xml b/.github/ci/fixtures/diagnostic-failed-pair.xml
+new file mode 100644
+index 00000000..90351a67
+--- /dev/null
++++ b/.github/ci/fixtures/diagnostic-failed-pair.xml
+@@ -0,0 +1,17 @@
++<TestRun>
++  <TestDefinitions>
++    <UnitTest id="a">
++      <TestMethod className="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests" name="TypeAlias_Simple_Compiles" />
++    </UnitTest>
++    <UnitTest id="b">
++      <TestMethod className="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests" name="ShapeFieldNamedCompareTo_Compiles" />
++    </UnitTest>
++  </TestDefinitions>
++  <Results>
++    <UnitTestResult testId="a" testName="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles" outcome="Passed" startTime="2026-01-01T00:00:00Z" endTime="2026-01-01T00:00:01Z" />
++    <UnitTestResult testId="b" testName="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles" outcome="Failed" startTime="2026-01-01T00:00:00Z" endTime="2026-01-01T00:00:01Z" />
++  </Results>
++  <ResultSummary outcome="Failed">
++    <Counters total="2" executed="2" passed="1" failed="1" />
++  </ResultSummary>
++</TestRun>
+\ No newline at end of file
+diff --git a/.github/ci/fixtures/diagnostic-pair.xml b/.github/ci/fixtures/diagnostic-pair.xml
+new file mode 100644
+index 00000000..ab9f701b
+--- /dev/null
++++ b/.github/ci/fixtures/diagnostic-pair.xml
+@@ -0,0 +1 @@
++<TestRun><TestDefinitions><UnitTest id='a'><TestMethod className='Trulic.Compiler.Tests.E2E.CodeGenCompilationTests' name='TypeAlias_Simple_Compiles'/></UnitTest><UnitTest id='b'><TestMethod className='Trulic.Compiler.Tests.E2E.CodeGenCompilationTests' name='ShapeFieldNamedCompareTo_Compiles'/></UnitTest></TestDefinitions><Results><UnitTestResult testId='a' testName='Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/><UnitTestResult testId='b' testName='Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/></Results><ResultSummary outcome='Completed'><Counters total='2' executed='2' passed='2' failed='0'/></ResultSummary></TestRun>
+diff --git a/.github/ci/fixtures/diagnostic-wrong-pair.xml b/.github/ci/fixtures/diagnostic-wrong-pair.xml
+new file mode 100644
+index 00000000..6727109d
+--- /dev/null
++++ b/.github/ci/fixtures/diagnostic-wrong-pair.xml
+@@ -0,0 +1 @@
++<TestRun><TestDefinitions><UnitTest id='a'><TestMethod className='Unrelated' name='A'/></UnitTest><UnitTest id='b'><TestMethod className='Unrelated' name='B'/></UnitTest></TestDefinitions><Results><UnitTestResult testId='a' testName='A' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/><UnitTestResult testId='b' testName='B' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/></Results><ResultSummary outcome='Completed'><Counters total='2' executed='2' passed='2' failed='0'/></ResultSummary></TestRun>
+\ No newline at end of file
+diff --git a/.github/ci/fixtures/telemetry-summary.resources b/.github/ci/fixtures/telemetry-summary.resources
+new file mode 100644
+index 00000000..fc5df9a3
+--- /dev/null
++++ b/.github/ci/fixtures/telemetry-summary.resources
+@@ -0,0 +1,72 @@
++sample=0
++uptime=0 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 100
++nr_throttled 0
++[cgroup/memory.current]
++1048576
++[cgroup/io.stat]
++8:0 rbytes=0 wbytes=0
++[cgroup/cpu.pressure]
++some avg10=0 total=10
++[cgroup/memory.pressure]
++some avg10=0 total=5
++[cgroup/io.pressure]
++some avg10=0 total=2
++[vm/meminfo]
++MemAvailable: 9000 kB
++[vm/pressure/cpu]
++some avg10=0 total=1
++[vm/pressure/memory]
++some avg10=0 total=3
++[vm/pressure/io]
++some avg10=0 total=6
++sample=1
++uptime=5 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 200
++nr_throttled 1
++[cgroup/memory.current]
++2097152
++[cgroup/io.stat]
++8:0 rbytes=1000 wbytes=2000
++[cgroup/cpu.pressure]
++some avg10=0 total=30
++[cgroup/memory.pressure]
++some avg10=0 total=10
++[cgroup/io.pressure]
++some avg10=0 total=4
++[vm/meminfo]
++MemAvailable: 8000 kB
++[vm/pressure/cpu]
++some avg10=0 total=2
++[vm/pressure/memory]
++some avg10=0 total=6
++[vm/pressure/io]
++some avg10=0 total=8
++sample=2
++uptime=10 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 300
++nr_throttled 2
++[cgroup/memory.current]
++3145728
++[cgroup/io.stat]
++8:0 rbytes=2000 wbytes=4000
++[cgroup/cpu.pressure]
++some avg10=0 total=70
++[cgroup/memory.pressure]
++some avg10=0 total=20
++[cgroup/io.pressure]
++some avg10=0 total=12
++[vm/meminfo]
++MemAvailable: 7000 kB
++[vm/pressure/cpu]
++some avg10=0 total=5
++[vm/pressure/memory]
++some avg10=0 total=9
++[vm/pressure/io]
++some avg10=0 total=10
+diff --git a/.github/ci/fixtures/telemetry.resources b/.github/ci/fixtures/telemetry.resources
+new file mode 100644
+index 00000000..02f3eb44
+--- /dev/null
++++ b/.github/ci/fixtures/telemetry.resources
+@@ -0,0 +1,30 @@
++sample=0
++uptime=0 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 100
++nr_throttled 0
++[cgroup/memory.current]
++1048576
++[cgroup/io.stat]
++8:0 rbytes=0 wbytes=0
++sample=1
++uptime=5 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 50
++nr_throttled 1
++[cgroup/memory.current]
++2097152
++[cgroup/io.stat]
++8:0 rbytes=1000 wbytes=2000
++sample=2
++uptime=10 0
++cgroup_v2_path=/lane
++[cgroup/cpu.stat]
++usage_usec 300
++nr_throttled 2
++[cgroup/memory.current]
++3145728
++[cgroup/io.stat]
++8:0 rbytes=2000 wbytes=4000
+\ No newline at end of file
+diff --git a/.github/ci/measure.sh b/.github/ci/measure.sh
+index 959cfe17..14de5b72 100644
+--- a/.github/ci/measure.sh
++++ b/.github/ci/measure.sh
+@@ -10,21 +10,26 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+ fi
+ set +e
+ set -u
+-export CI_PERF_TEST_ARGS='' CI_PERF_BUILD_ARGS=''
+-start=1793692800 # 2026-11-03T08:00:00Z
+-end=1793865600   # 2026-11-05T08:00:00Z
++export CI_PERF_TEST_ARGS='' CI_PERF_BUILD_ARGS='' CI_PERF_HELPER_ROOT=''
++start=1793692800 # Initial collection start; cheap telemetry has no expiry.
++end=4102444800   # Cheap collection continues; deep-active.sh owns the short window.
+ now=$(date +%s 2>/dev/null)
+ if [[ ! $now =~ ^[0-9]+$ ]] || [[ ${CI_PERF_DISABLED:-0} == 1 || $now -lt $start || $now -ge $end ]]; then
+     exec bash -e "$@"
+ fi
+ root=${CI_PERF_ROOT:-artifacts/ci-performance-telemetry}
+-if [[ ! -x /usr/bin/time ]] || ! mkdir -p "$root" || ! probe=$(mktemp "$root/step.XXXXXXXX"); then
++if [[ ! -x /usr/bin/time || -z $(command -v setsid) ]] || ! mkdir -p "$root" || ! probe=$(mktemp "$root/step.XXXXXXXX"); then
+     echo 'CI performance telemetry unavailable; metrics are unknown.' >&2
+     exec bash -e "$@"
+ fi
+ export CI_PERF_TEST_ARGS="--logger trx --results-directory $root/trx/$(basename "$probe")"
+ export CI_PERF_BUILD_ARGS="-bl:$root/$(basename "$probe").binlog;ProjectImports=None -p:ReportAnalyzer=true"
+ export MSBUILDLOGALLENVIRONMENTVARIABLES=0
++export CI_PERF_HELPER_ROOT=''
++if bash "$(dirname "${BASH_SOURCE[0]}")/deep-active.sh"; then
++    export CI_PERF_HELPER_ROOT="$root/helpers"
++    mkdir -p "$CI_PERF_HELPER_ROOT" || export CI_PERF_HELPER_ROOT=''
++fi
+ if [[ ! -f $root/environment.txt ]]; then
+     {
+         printf 'collector=GNU time\nmode=%s\nrevision=%s\nrun=%s\nattempt=%s\njob=%s\nrunner_os=%s\nimage=%s\nimage_version=%s\n' \
+@@ -32,6 +37,7 @@ if [[ ! -f $root/environment.txt ]]; then
+             "${GITHUB_RUN_ATTEMPT:-local}" "${GITHUB_JOB:-local}" "${RUNNER_OS:-unknown}" \
+             "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+         printf 'event=%s\nconfiguration=Release\n' "${GITHUB_EVENT_NAME:-local}"
++        printf 'pr_head=%s\n' "${CI_PERF_PR_HEAD:-unknown}"
+         uname -a
+         /usr/bin/time --version | head -1
+         dpkg-query -W time
+@@ -61,7 +67,27 @@ if [[ ! -f $root/environment.txt ]]; then
+     } > "$root/environment.txt" 2>&1
+ fi
+ printf 'started_utc=%s\naction=%s\nscript_sha256=%s\n' "$(date -u +%FT%TZ)" "${GITHUB_ACTION:-local}" "$(sha256sum "$1" | cut -d' ' -f1)" > "$probe"
+-/usr/bin/time -a -o "$probe" -f 'wall_seconds=%e\nuser_seconds=%U\nsystem_seconds=%S\nmax_process_rss_kib=%M\nmajor_faults=%F\nminor_faults=%R\nfilesystem_inputs=%I\nfilesystem_outputs=%O' bash -e "$@"
++workload=''
++collector=''
++trace_watcher=''
++cleanup() {
++    [[ -z $collector ]] || { kill "$collector" 2>/dev/null; wait "$collector" 2>/dev/null; }
++    [[ -z $trace_watcher ]] || { kill -TERM "$trace_watcher" 2>/dev/null; wait "$trace_watcher" 2>/dev/null; }
++    return 0
++}
++trap cleanup EXIT
++trap '[[ -z $workload ]] || { kill -INT -- -"$workload" 2>/dev/null; sleep 0.2; kill -KILL -- -"$workload" 2>/dev/null; }; exit 130' INT
++trap '[[ -z $workload ]] || { kill -TERM -- -"$workload" 2>/dev/null; sleep 0.2; kill -KILL -- -"$workload" 2>/dev/null; }; exit 143' TERM
++bash "$(dirname "${BASH_SOURCE[0]}")/sample-resources.sh" "$probe.resources" >/dev/null 2>&1 &
++collector=$!
++if [[ -n $CI_PERF_HELPER_ROOT ]]; then
++    bash "$(dirname "${BASH_SOURCE[0]}")/trace-host.sh" "$CI_PERF_HELPER_ROOT" "$probe" >/dev/null 2>&1 &
++    trace_watcher=$!
++fi
++printf '%s\n' "$collector" "$trace_watcher" > "$probe.collectors"
++setsid /usr/bin/time -a -o "$probe" -f 'wall_seconds=%e\nuser_seconds=%U\nsystem_seconds=%S\nmax_process_rss_kib=%M\nmajor_faults=%F\nminor_faults=%R\nfilesystem_inputs=%I\nfilesystem_outputs=%O' bash -e "$@" &
++workload=$!
++wait "$workload"
+ command_status=$?
+ printf 'exit=%s\n' "$command_status" >> "$probe"
+ exit "$command_status"
+diff --git a/.github/ci/sample-resources.sh b/.github/ci/sample-resources.sh
+new file mode 100644
+index 00000000..97086ced
+--- /dev/null
++++ b/.github/ci/sample-resources.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# Raw cumulative counters retain their kernel scope; absent files stay unknown.
++set -u
++sleeper=''
++trap '[[ -z "$sleeper" ]] || kill "$sleeper" 2>/dev/null; exit 0' TERM INT
++out=$1
++proc=${2:-/proc}
++cgroup=${3:-/sys/fs/cgroup}
++read_counter() {
++    printf '[%s]\n' "$1"
++    if [[ -r $2 ]]; then head -c 32768 "$2" 2>/dev/null || echo unknown; else echo unknown; fi
++}
++: >> "$out"
++for ((sample=0; sample<720; sample++)); do
++    [[ $(wc -c < "$out" 2>/dev/null || echo 0) -lt 8388608 ]] || break
++    {
++        printf 'sample=%s\nuptime=' "$sample"
++        cat "$proc/uptime" 2>/dev/null || echo unknown
++        for name in stat meminfo diskstats pressure/cpu pressure/memory pressure/io; do
++            read_counter "vm/$name" "$proc/$name"
++        done
++        path=$(awk -F: '$1 == "0" {print $3}' "$proc/self/cgroup" 2>/dev/null)
++        if [[ $path == /* && $path != *..* ]]; then
++            printf 'cgroup_v2_path=%s (shared membership; not exclusive job)\n' "$path"
++            for name in cpu.stat cpu.pressure memory.current memory.events memory.pressure io.stat io.pressure; do
++                read_counter "cgroup/$name" "$cgroup$path/$name"
++            done
++        else
++            echo 'cgroup_v2_path=unknown'
++        fi
++        # Include detached compiler servers; no command lines or environments.
++        for dir in "$proc"/[0-9]*; do
++            read -r comm < "$dir/comm" 2>/dev/null || continue
++            case $comm in dotnet|testhost|VBCSCompiler|Trulic*) ;; *) continue;; esac
++            printf 'process=%s name=%s\n' "${dir##*/}" "$comm"
++            for name in stat status io; do read_counter "process/$name" "$dir/$name"; done
++        done
++    } 2>/dev/null | head -c "$((8388608 - $(wc -c < "$out")))" >> "$out"
++    [[ ${CI_PERF_SAMPLE_ONCE:-0} != 1 ]] || break
++    sleep 5 &
++    sleeper=$!
++    wait "$sleeper"
++done
+diff --git a/.github/ci/summarize.sh b/.github/ci/summarize.sh
+new file mode 100644
+index 00000000..5d28e23f
+--- /dev/null
++++ b/.github/ci/summarize.sh
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bash
++[[ ${CI_PERF_DISABLED:-0} != 1 ]] || exit 0
++root=artifacts/ci-performance-telemetry
++[[ -d $root ]] || exit 0
++repo=$(cd "$(dirname "$0")/../.." && pwd)
++GITHUB_STEP_SUMMARY='' dotnet run --project "$repo/eng/ci-telemetry/Summary.csproj" -c Release -- "$root" || echo 'Telemetry summary unavailable; raw evidence retained'
++# Preserve summaries and small records first. Record every omitted large file.
++total=0
++while IFS= read -r -d '' file; do
++    bytes=$(stat -c %s "$file")
++    if (( total + bytes > 133169152 )); then
++        if rm -f -- "$file"; then
++            printf '%s\t%s\n' "$bytes" "${file#"$root/"}" >> "$root/omitted.tsv"
++        fi
++    else
++        total=$((total + bytes))
++    fi
++done < <(find "$root" -type f ! -path "$root/omitted.tsv" ! -path "$root/summary.md" ! -path "$root/summary.json" -printf '%s %p\0' | sort -zn | cut -z -d' ' -f2-)
++dotnet run --project "$repo/eng/ci-telemetry/Summary.csproj" -c Release -- --finalize "$root" || echo 'Telemetry retention summary unavailable'
++exit 0
+diff --git a/.github/ci/test-coverage-pair.sh b/.github/ci/test-coverage-pair.sh
+new file mode 100644
+index 00000000..cdffde77
+--- /dev/null
++++ b/.github/ci/test-coverage-pair.sh
+@@ -0,0 +1,86 @@
++#!/usr/bin/env bash
++set -euo pipefail
++repo=$(cd "$(dirname "$0")/../.." && pwd)
++helper="$repo/.github/ci/coverage-pair.sh"
++export SUMMARY_DLL=${1:-$repo/eng/ci-telemetry/bin/Release/net10.0/Summary.dll}
++export REAL_DOTNET=$(command -v dotnet)
++fixture="$repo/.github/ci/fixtures/diagnostic-pair.xml"
++wrong="$repo/.github/ci/fixtures/diagnostic-wrong-pair.xml"
++# These independent failures also reproduce the original comparator defect.
++if "$REAL_DOTNET" "$SUMMARY_DLL" --compare "$wrong" "$wrong" 0 0 >/dev/null 2>&1; then echo 'Accepted unrelated identities'; exit 1; fi
++if "$REAL_DOTNET" "$SUMMARY_DLL" --compare "$fixture" "$fixture" 124 0 >/dev/null 2>&1; then echo 'Accepted failed command'; exit 1; fi
++temporary=$(realpath "${TMPDIR:-/tmp}")
++tmp=$(mktemp -d "$temporary/ci-telemetry.XXXXXXXX")
++[[ $(realpath "$tmp") == "$temporary"/ci-telemetry.* ]] || exit 1
++trap 'rm -rf "$tmp"' EXIT
++export PAIR_OFF_FIXTURE="$fixture" PAIR_ON_FIXTURE="$fixture" PAIR_OFF_EXIT=0 PAIR_ON_EXIT=0
++mkdir -p "$tmp/fake"
++cat > "$tmp/fake/date" <<'EOF'
++#!/bin/bash
++echo 1794000000
++EOF
++cat > "$tmp/fake/time" <<'EOF'
++#!/bin/bash
++[[ $1 == -o && $3 == -f && $4 == 'wall=%e user=%U system=%S' ]] || exit 88
++printf 'fixture timing\n' > "$2"
++shift 4
++exec "$@"
++EOF
++cat > "$tmp/fake/timeout" <<'EOF'
++#!/bin/bash
++[[ $1 == -k && $2 == 5s && $3 == 90s ]] || exit 89
++shift 3
++exec "$@"
++EOF
++cat > "$tmp/fake/dotnet" <<'EOF'
++#!/bin/bash
++if [[ $1 == run ]]; then
++    while [[ $1 != -- ]]; do shift; done
++    shift
++    exec "$REAL_DOTNET" "$SUMMARY_DLL" "$@"
++fi
++[[ $1 == test ]] || exit 90
++while [[ $1 != --filter ]]; do shift; done
++[[ $2 == 'FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles|FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles' ]] || exit 91
++mkdir -p artifacts/ci-performance-telemetry/pair/off
++[[ $PAIR_OFF_FIXTURE == missing ]] || cp "$PAIR_OFF_FIXTURE" artifacts/ci-performance-telemetry/pair/off/report.trx
++exit "$PAIR_OFF_EXIT"
++EOF
++cat > "$tmp/fake/dotnet-coverage" <<'EOF'
++#!/bin/bash
++[[ $1 == collect && $6 == *'--filter "FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles|FullyQualifiedName=Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles"'* ]] || exit 92
++mkdir -p artifacts/ci-performance-telemetry/pair/on
++[[ $PAIR_ON_FIXTURE == missing ]] || cp "$PAIR_ON_FIXTURE" artifacts/ci-performance-telemetry/pair/on/report.trx
++exit "$PAIR_ON_EXIT"
++EOF
++chmod +x "$tmp/fake/"*
++export PATH="$tmp/fake:$PATH" CI_PERF_DISABLED=0 GITHUB_RUN_ID=1
++sed 's/ShapeFieldNamedCompareTo_Compiles/TypeAlias_Simple_Compiles/g' "$fixture" > "$tmp/duplicate.trx"
++sed "s/passed='2'/passed='3'/" "$fixture" > "$tmp/drift.trx"
++for scenario in valid wrong duplicate off-failure on-timeout missing drift failed-report; do
++    mkdir "$tmp/$scenario"
++    cd "$tmp/$scenario"
++    export PAIR_OFF_FIXTURE="$fixture" PAIR_ON_FIXTURE="$fixture" PAIR_OFF_EXIT=0 PAIR_ON_EXIT=0
++    case $scenario in
++        wrong) export PAIR_OFF_FIXTURE="$wrong" PAIR_ON_FIXTURE="$wrong";;
++        duplicate) export PAIR_OFF_FIXTURE="$tmp/duplicate.trx" PAIR_ON_FIXTURE="$tmp/duplicate.trx";;
++        off-failure) export PAIR_OFF_EXIT=1;;
++        on-timeout) export PAIR_ON_EXIT=124;;
++        missing) export PAIR_ON_FIXTURE=missing;;
++        drift) export PAIR_ON_FIXTURE="$tmp/drift.trx";;
++        failed-report) export PAIR_ON_FIXTURE="$repo/.github/ci/fixtures/diagnostic-failed-pair.xml";;
++    esac
++    bash "$helper"
++    result=artifacts/ci-performance-telemetry/pair/validation.txt
++    if [[ $scenario == valid ]]; then
++        printf 'Validated diagnostic pair: 2 identical identities/outcomes; no full-suite inference\ncomparison_exit=0\n' > expected
++        tr -d '\r' < "$result" > normalized
++        cmp expected normalized
++    else
++        grep -q '^comparison=invalid ' "$result"
++        ! grep -q '^Validated diagnostic pair:' "$result"
++    fi
++    grep -q "^exit=$PAIR_OFF_EXIT " artifacts/ci-performance-telemetry/pair/off.time
++    grep -q "^exit=$PAIR_ON_EXIT " artifacts/ci-performance-telemetry/pair/on.time
++done
++echo 'PASS: actual pair shell, exact identities/multiplicity, immediate exits, missing reports and counter drift; all experiments remain non-gating'
+diff --git a/.github/ci/test-deep-active.sh b/.github/ci/test-deep-active.sh
+new file mode 100644
+index 00000000..9044ff35
+--- /dev/null
++++ b/.github/ci/test-deep-active.sh
+@@ -0,0 +1,18 @@
++#!/usr/bin/env bash
++set -euo pipefail
++helper=$(realpath "$(dirname "$0")/deep-active.sh")
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++printf '#!/bin/bash\necho "$TEST_NOW"\n' > "$tmp/date"
++chmod +x "$tmp/date"
++export PATH="$tmp:$PATH"
++for row in '1793836799 1' '1793836800 0' '1794211199 0' '1794211200 1' 'bad 1'; do
++    read -r TEST_NOW expected <<< "$row"
++    export TEST_NOW
++    actual=0
++    bash "$helper" || actual=$?
++    [[ $actual == "$expected" ]]
++done
++export TEST_NOW=1793836800 CI_PERF_DISABLED=1
++if bash "$helper"; then exit 1; fi
++echo 'PASS: activation boundaries, invalid clock and emergency off'
+diff --git a/.github/ci/test-measure.sh b/.github/ci/test-measure.sh
+index 20901987..78e4cc41 100644
+--- a/.github/ci/test-measure.sh
++++ b/.github/ci/test-measure.sh
+@@ -32,7 +32,7 @@ printf 'printf "%%s\\n" "$CI_PERF_TEST_ARGS" "$CI_PERF_BUILD_ARGS"\n' > flags.sh
+ for invocation in 1 2; do
+     export CI_PERF_ROOT="$tmp/flags-$invocation"
+     bash "$helper" flags.sh > actual.flags
+-    mapfile -t probes < <(find "$CI_PERF_ROOT" -maxdepth 1 -type f -name 'step.*')
++    mapfile -t probes < <(find "$CI_PERF_ROOT" -maxdepth 1 -type f -name 'step.????????')
+     [[ ${#probes[@]} == 1 ]]
+     probe=$(basename "${probes[0]}")
+     [[ $probe != "${previous_probe:-}" ]]
+@@ -53,18 +53,18 @@ set -e
+ [[ $actual == 37 ]]
+ cmp expected.out actual.out
+ cmp expected.err actual.err
+-[[ $(find results -name 'step.*' | wc -l) == 1 ]]
+-grep -qx 'exit=37' results/step.*
+-grep -Eq '^wall_seconds=[0-9]+\.[0-9]+$' results/step.*
++[[ $(find results -name 'step.????????' | wc -l) == 1 ]]
++grep -qx 'exit=37' results/step.????????
++grep -Eq '^wall_seconds=[0-9]+\.[0-9]+$' results/step.????????
+ printf '%s\n' action exit filesystem_inputs filesystem_outputs major_faults max_process_rss_kib minor_faults script_sha256 started_utc system_seconds user_seconds wall_seconds > expected.keys
+-grep '=' results/step.* | cut -d= -f1 | LC_ALL=C sort > actual.keys
++grep '=' results/step.???????? | cut -d= -f1 | LC_ALL=C sort > actual.keys
+ cmp expected.keys actual.keys
+ for mode in disabled before expired after clock; do
+     rm -rf results
+     printf '[[ -z $CI_PERF_TEST_ARGS && -z $CI_PERF_BUILD_ARGS ]]\nprintf "stdout\\n"\nprintf "stderr\\n" >&2\nexit 37\n' > command.sh
+     export CI_PERF_TEST_ARGS=stale CI_PERF_BUILD_ARGS=stale
+     export TEST_NOW=1793700000 CI_PERF_DISABLED=0
+-    case $mode in disabled) export CI_PERF_DISABLED=1;; before) export TEST_NOW=1793692799;; expired) export TEST_NOW=1793865600;; after) export TEST_NOW=1793865601;; clock) export TEST_NOW=unknown;; esac
++    case $mode in disabled) export CI_PERF_DISABLED=1;; before) export TEST_NOW=1793692799;; expired) export TEST_NOW=4102444800;; after) export TEST_NOW=4102444801;; clock) export TEST_NOW=unknown;; esac
+     check 37
+     [[ ! -e results ]]
+ done
+@@ -84,7 +84,7 @@ bash "$helper" command.sh > actual.out 2> actual.err
+ actual=$?
+ set -e
+ [[ $actual == 143 && ! -s actual.out && ! -s actual.err ]]
+-grep -qx 'exit=143' "$CI_PERF_ROOT"/step.*
++grep -qx 'exit=143' "$CI_PERF_ROOT"/step.????????
+ export CI_PERF_ROOT="$tmp/cancel-results"
+ mkfifo cancel-gate
+ printf 'printf "%%s %%s\\n" "$$" "$(ps -o pgid= -p $$)" > ready\nread -r value < cancel-gate\nprintf "unreachable\\n"\n' > cancel.sh
+@@ -105,6 +105,14 @@ set -e
+ [[ $actual == 143 && ! -s actual.out && ! -s actual.err ]]
+ state=$(ps -o stat= -p "$cancel_child" || true)
+ [[ -z $state || $state == Z* ]]
+-! grep -q '^exit=0$' "$CI_PERF_ROOT"/step.*
++! grep -q '^exit=0$' "$CI_PERF_ROOT"/step.????????
+ cancel_group=''
++for manifest in "$tmp"/*/step.????????.collectors; do
++    [[ -f $manifest ]] || continue
++    while read -r pid; do
++        [[ -n $pid ]] || continue
++        state=$(ps -o stat= -p "$pid" || true)
++        [[ -z $state || $state == Z* ]]
++    done < "$manifest"
++done
+ echo 'PASS: exact stdout/stderr, exits 0/1/37/143, errexit, start/inside/disabled/before/end/after'
+diff --git a/.github/ci/test-recorder-budget.ps1 b/.github/ci/test-recorder-budget.ps1
+new file mode 100644
+index 00000000..b84736d1
+--- /dev/null
++++ b/.github/ci/test-recorder-budget.ps1
+@@ -0,0 +1,19 @@
++$ErrorActionPreference='Stop'
++$bin=[IO.Path]::GetFullPath("$PSScriptRoot/../../src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0")
++Get-ChildItem $bin -Filter 'xunit*.dll' | ForEach-Object {[Reflection.Assembly]::LoadFrom($_.FullName) | Out-Null}
++$assembly=[Reflection.Assembly]::LoadFrom((Join-Path $bin 'Trulic.Compiler.Tests.E2E.dll'))
++$telemetry=$assembly.GetType('Trulic.Compiler.Tests.E2E.CompilationTelemetry',$true)
++$field=$telemetry.GetField('records',[Reflection.BindingFlags]'NonPublic,Static')
++$test=$assembly.GetType('Trulic.Compiler.Tests.E2E.CompilationTelemetryTests',$true)
++$completed=0
++foreach($budget in @(0,32768)) {
++    $field.SetValue($null,$budget)
++    foreach($name in @('Enabled_RecordsOneAttributedInclusiveOperation','ExhaustedRecorder_FailsOpen')) {
++        $test.GetMethod($name).Invoke([Activator]::CreateInstance($test),@())
++        if($field.GetValue($null) -ne $budget){throw 'Contract changed its parent budget'}
++        "records=$budget $name PASS; parent unchanged"
++        $completed++
++    }
++}
++if($completed -ne 4){throw 'Incomplete recorder boundary population'}
++'PASS: four isolated parent/child boundary contracts'
+diff --git a/.github/ci/test-resource-summary.ps1 b/.github/ci/test-resource-summary.ps1
+new file mode 100644
+index 00000000..c604b4c6
+--- /dev/null
++++ b/.github/ci/test-resource-summary.ps1
+@@ -0,0 +1,46 @@
++param([string]$SummaryDll="$PSScriptRoot/../../eng/ci-telemetry/bin/Release/net10.0/Summary.dll")
++$ErrorActionPreference='Stop'
++$root=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
++[IO.Directory]::CreateDirectory($root) | Out-Null
++try {
++    $fixture=(Get-Content "$PSScriptRoot/fixtures/telemetry.resources" -Raw).ReplaceLineEndings("`n")
++    $cases=@(
++        @{name='reset/recovery'; text=$fixture; cpu='unknown'; throttle='2'},
++        @{name='monotonic'; text=$fixture.Replace('usage_usec 50','usage_usec 200'); cpu='200'; throttle='2'},
++        @{name='intermediate gap'; text=$fixture.Replace('usage_usec 50', 'unknown'); cpu='unknown'; throttle='2'},
++        @{name='scope return'; text=$fixture.Replace("sample=1`nuptime=5 0`ncgroup_v2_path=/lane", "sample=1`nuptime=5 0`ncgroup_v2_path=/other"); cpu='unknown'; throttle='unknown'; scopeChanged=$true}
++    )
++    foreach($case in $cases){
++        [IO.File]::WriteAllText((Join-Path $root 'step.abcdefgh.resources'),$case.text)
++        dotnet $SummaryDll $root
++        if($LASTEXITCODE -ne 0){throw "Summary failed: $($case.name)"}
++        $line=Get-Content (Join-Path $root summary.md) | Where-Object { $_.StartsWith('Resource ') }
++        $memory=if($case.scopeChanged){'unknown (unknown snapshots=3)'}else{'3145728 (unknown snapshots=0)'}
++        $io=if($case.scopeChanged){'unknown/unknown'}else{'2000/4000'}
++        $expected='Resource `step.abcdefgh.resources`: 3 snapshots; shared-cgroup CPU delta='+$case.cpu+' us; throttle-event delta='+$case.throttle+'. Shared-cgroup memory peak observed bytes='+$memory+'; I/O read/write byte deltas='+$io+'; PSI some total deltas cpu/memory/io us=unknown/unknown/unknown. VM MemAvailable minimum observed KiB=unknown (unknown snapshots=3); VM PSI some total deltas cpu/memory/io us=unknown/unknown/unknown. Gauges are sampled; shared scopes are not exclusive job totals; gaps/resets/scope changes make interval deltas unknown.'
++        if($line -cne $expected){throw "$($case.name): $line"}
++    }
++    $rich=(Get-Content "$PSScriptRoot/fixtures/telemetry-summary.resources" -Raw).ReplaceLineEndings("`n")
++    $normal='Resource `step.abcdefgh.resources`: 3 snapshots; shared-cgroup CPU delta=200 us; throttle-event delta=2. Shared-cgroup memory peak observed bytes=3145728 (unknown snapshots=0); I/O read/write byte deltas=2000/4000; PSI some total deltas cpu/memory/io us=60/15/10. VM MemAvailable minimum observed KiB=7000 (unknown snapshots=0); VM PSI some total deltas cpu/memory/io us=4/6/4. Gauges are sampled; shared scopes are not exclusive job totals; gaps/resets/scope changes make interval deltas unknown.'
++    $extra=@(
++        @{name='IO reset/recovery';text=$rich.Replace('rbytes=0','rbytes=100').Replace('rbytes=1000','rbytes=50').Replace('rbytes=2000','rbytes=300');expected=$normal.Replace('=2000/4000','=unknown/4000')},
++        @{name='IO device gap';text=$rich.Replace('8:0 rbytes=1000 wbytes=2000','unknown');expected=$normal.Replace('=2000/4000','=unknown/unknown')},
++        @{name='PSI reset/recovery';text=$rich.Replace('total=30','total=5');expected=$normal.Replace('=60/15/10','=unknown/15/10')},
++        @{name='PSI intermediate gap';text=$rich.Replace("[cgroup/memory.pressure]`nsome avg10=0 total=10", "[cgroup/memory.pressure]`nunknown");expected=$normal.Replace('=60/15/10','=60/unknown/10')},
++        @{name='memory intermediate gap';text=$rich.Replace('2097152','unknown');expected=$normal.Replace('3145728 (unknown snapshots=0)','3145728 (unknown snapshots=1)')},
++        @{name='VM clock reset';text=$rich.Replace('uptime=0 0','uptime=6 0');expected=$normal.Replace('us=4/6/4','us=unknown/unknown/unknown')}
++    )
++    foreach($case in $extra){
++        [IO.File]::WriteAllText((Join-Path $root 'step.abcdefgh.resources'),$case.text)
++        dotnet $SummaryDll $root
++        if($LASTEXITCODE -ne 0){throw "Summary failed: $($case.name)"}
++        $line=Get-Content (Join-Path $root summary.md) | Where-Object {$_.StartsWith('Resource ')}
++        if($line -cne $case.expected){throw "$($case.name): $line"}
++    }
++    'PASS: independent three-sample reset/recovery, gap, scope return and monotonic resource fixtures'
++}
++finally {
++    $resolved=[IO.Path]::GetFullPath($root)
++    if(-not $resolved.StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()),[StringComparison]::OrdinalIgnoreCase)){throw 'Unexpected cleanup path'}
++    Remove-Item -LiteralPath $resolved -Recurse -Force
++}
+diff --git a/.github/ci/test-sample-resources.sh b/.github/ci/test-sample-resources.sh
+new file mode 100644
+index 00000000..420d074a
+--- /dev/null
++++ b/.github/ci/test-sample-resources.sh
+@@ -0,0 +1,18 @@
++#!/usr/bin/env bash
++set -euo pipefail
++helper=$(realpath "$(dirname "$0")/sample-resources.sh")
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++mkdir -p "$tmp/proc/self" "$tmp/cgroup/lane"
++printf '0::/lane\n' > "$tmp/proc/self/cgroup"
++printf '12 34\n' > "$tmp/proc/uptime"
++printf 'usage_usec 123\nnr_throttled 4\n' > "$tmp/cgroup/lane/cpu.stat"
++CI_PERF_SAMPLE_ONCE=1 bash "$helper" "$tmp/out" "$tmp/proc" "$tmp/cgroup"
++grep -qx 'usage_usec 123' "$tmp/out"
++grep -qx 'nr_throttled 4' "$tmp/out"
++[[ $(grep -cx unknown "$tmp/out") == 12 ]]
++[[ $(grep -c '^sample=' "$tmp/out") == 1 ]]
++truncate -s 8388608 "$tmp/capped"
++CI_PERF_SAMPLE_ONCE=1 bash "$helper" "$tmp/capped" "$tmp/proc" "$tmp/cgroup"
++[[ $(wc -c < "$tmp/capped") == 8388608 ]]
++echo 'PASS: scope, missing counters, one snapshot and cap'
+diff --git a/.github/ci/test-summary-cap.sh b/.github/ci/test-summary-cap.sh
+new file mode 100644
+index 00000000..02afd678
+--- /dev/null
++++ b/.github/ci/test-summary-cap.sh
+@@ -0,0 +1,15 @@
++#!/usr/bin/env bash
++set -euo pipefail
++helper=$(realpath "$(dirname "$0")/summarize.sh")
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++cd "$tmp"
++mkdir -p artifacts/ci-performance-telemetry
++printf 'retained\n' > artifacts/ci-performance-telemetry/summary.md
++truncate -s 134217729 artifacts/ci-performance-telemetry/huge.payload
++bash "$helper" >/dev/null 2>&1
++[[ -s artifacts/ci-performance-telemetry/summary.md ]]
++[[ ! -e artifacts/ci-performance-telemetry/huge.payload ]]
++printf '134217729\thuge.payload\n' > expected
++cmp expected artifacts/ci-performance-telemetry/omitted.tsv
++echo 'PASS: oversized input omitted, summary preserved, exact omission ledger'
+diff --git a/.github/ci/test-summary.ps1 b/.github/ci/test-summary.ps1
+new file mode 100644
+index 00000000..2b4d0351
+--- /dev/null
++++ b/.github/ci/test-summary.ps1
+@@ -0,0 +1,79 @@
++param([string]$SummaryDll='')
++$ErrorActionPreference='Stop'
++$repo=[IO.Path]::GetFullPath("$PSScriptRoot/../..")
++$sandbox=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
++$root=Join-Path $sandbox 'artifacts/ci-performance-telemetry'
++[IO.Directory]::CreateDirectory($root) | Out-Null
++try {
++    $phase="action=fixture`nwall_seconds=2`nuser_seconds=1`nsystem_seconds=0.5`nexit=37`n"
++    $resource=(Get-Content "$PSScriptRoot/fixtures/telemetry-summary.resources" -Raw).ReplaceLineEndings("`n")
++    $trx=(Get-Content "$PSScriptRoot/fixtures/diagnostic-wrong-pair.xml" -Raw).ReplaceLineEndings("`n")
++    $helper="owner`tcase`t1`t2`t100`t1.25`t100`nowner`tcase`t1`t2`t200`t2.75`t50`nowner`tcase`t1`t2`t300`t4.0`t-1`n"
++    $inputs=@{'step.abcdefgh'=$phase; 'step.abcdefgh.resources'=$resource; 'observed.trx'=$trx; 'operations.fixture.tsv'=$helper}
++    foreach($file in $inputs.Keys){[IO.File]::WriteAllText((Join-Path $root $file),$inputs[$file])}
++    $huge=Join-Path $root 'zz-huge.payload'
++    $stream=[IO.File]::Create($huge)
++    $stream.SetLength(134217729)
++    $stream.Dispose()
++    $job=Join-Path $sandbox 'job-summary.md'
++    $previous=$env:GITHUB_STEP_SUMMARY
++    $disabled=$env:CI_PERF_DISABLED
++    $env:CI_PERF_DISABLED='0'
++    $env:GITHUB_STEP_SUMMARY=$job
++    try {
++        if($SummaryDll){
++            dotnet $SummaryDll $root
++            if($LASTEXITCODE -ne 0){throw 'Original Summary failed'}
++        } else {
++            $shell=if($IsWindows){Join-Path $env:ProgramFiles 'Git/bin/bash.exe'}else{'bash'}
++            Push-Location $sandbox
++            try { & $shell "$($PSScriptRoot.Replace('\','/'))/summarize.sh"; $status=$LASTEXITCODE }
++            finally { Pop-Location }
++            if($status -ne 0){throw 'Actual summarize shell failed'}
++        }
++    } finally {$env:GITHUB_STEP_SUMMARY=$previous; $env:CI_PERF_DISABLED=$disabled}
++    function Hash([string]$text){[Convert]::ToHexStringLower([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text)))}
++    $population="Unrelated|A|A`nUnrelated|B|B"
++    $outcomes="Unrelated|A|A|Passed`nUnrelated|B|B|Passed"
++    $retained=@([ordered]@{file='analyzers.txt';bytes=0})
++    foreach($file in @('observed.trx','operations.fixture.tsv','step.abcdefgh','step.abcdefgh.resources')){
++        $retained += [ordered]@{file=$file;bytes=[Text.Encoding]::UTF8.GetByteCount($inputs[$file])}
++    }
++    $bytes=($retained | ForEach-Object {$_.bytes} | Measure-Object -Sum).Sum
++    $omitted=@([ordered]@{file='zz-huge.payload';bytes=134217729})
++    $inventory=@($retained)+@($omitted)
++    $expected=[ordered]@{
++        phases=@([ordered]@{file='step.abcdefgh';values=[ordered]@{action='fixture';wall_seconds='2';user_seconds='1';system_seconds='0.5';exit='37'}})
++        reports=@([ordered]@{File=[IO.Path]::GetFullPath((Join-Path $root 'observed.trx'));Count=2;Valid=$true;Population=(Hash $population);Outcomes=(Hash $outcomes);PeakConcurrency=2;LastClass='Unrelated';AllPassed=$true;LastClassSpanSeconds=1})
++        inventory=$inventory
++        retention=[ordered]@{retained=$retained;omitted=$omitted}
++    }
++    $expectedLines=@(
++        '### CI telemetry',
++        "Times overlap across tests, helpers, analyzers and parallel jobs. CPU below is GNU time's reaped-command scope; detached servers are visible only in resource snapshots.",
++        '| Phase | wall s | user s | system s | exit |',
++        '|---|---:|---:|---:|---:|',
++        '| fixture (step.abcdefgh) | 2 | 1 | 0.5 | 37 |',
++        ('TRX `observed.trx`: 2 rows; counters valid=True; peak active rows=2; last class=Unrelated (span 1.00s); identity SHA256='+ (Hash $population)+'.'),
++        'Helper owner/case: 3 observed invocations (32,768-record host cap), 8.0 inclusive ms; known current-thread allocated bytes sum=150; unknown allocation rows=1. Nested/parallel scopes overlap; sums are not exclusive totals.',
++        'Resource `step.abcdefgh.resources`: 3 snapshots; shared-cgroup CPU delta=200 us; throttle-event delta=2. Shared-cgroup memory peak observed bytes=3145728 (unknown snapshots=0); I/O read/write byte deltas=2000/4000; PSI some total deltas cpu/memory/io us=60/15/10. VM MemAvailable minimum observed KiB=7000 (unknown snapshots=0); VM PSI some total deltas cpu/memory/io us=4/6/4. Gauges are sampled; shared scopes are not exclusive job totals; gaps/resets/scope changes make interval deltas unknown.',
++        "Artifact inputs: 6 files, $($bytes+134217729) bytes before pruning/upload. Upload/download action durations: unknown in this step; obtain completed job step timestamps from GitHub Jobs API.",
++        'Environment: see environment.txt for actual revision, PR head, main/full versus PR/sampled, SDK/image/model/affinity. Raw .resources counters retain VM/shared-cgroup/process scopes; unknown is not zero. See trace-status for observed phase and profiler version.',
++        "Retained evidence: 5 files, $bytes bytes; omitted: 1 files, 134217729 bytes. Generated summaries and omission ledger excluded."
++    )
++    $actual=[IO.File]::ReadAllText((Join-Path $root summary.md)).ReplaceLineEndings("`n")
++    $wanted=($expectedLines -join "`n")+"`n"
++    if($actual -cne $wanted){throw "Whole Markdown differs. Actual:`n$actual`nExpected:`n$wanted"}
++    $data=Get-Content (Join-Path $root summary.json) -Raw | ConvertFrom-Json
++    if(($data | ConvertTo-Json -Depth 20 -Compress) -cne ($expected | ConvertTo-Json -Depth 20 -Compress)){throw 'Whole JSON differs'}
++    if([IO.File]::ReadAllText($job).ReplaceLineEndings("`n") -cne $wanted){throw 'Job summary differs from retained summary'}
++    if(Test-Path $huge){throw 'Oversized input survived pruning'}
++    if([IO.File]::ReadAllText((Join-Path $root omitted.tsv)).ReplaceLineEndings("`n") -cne "134217729`tzz-huge.payload`n"){throw 'Omission population differs'}
++    'PASS: actual summary/pruning shell; whole Markdown/JSON/job output, resource scopes, allocations, retained/omitted populations and bytes'
++}
++finally {
++    $resolved=[IO.Path]::GetFullPath($sandbox)
++    $temporary=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
++    if(-not $resolved.StartsWith($temporary,[StringComparison]::OrdinalIgnoreCase)){throw 'Unexpected cleanup path'}
++    Remove-Item -LiteralPath $resolved -Recurse -Force
++}
+diff --git a/.github/ci/test-trace-host.sh b/.github/ci/test-trace-host.sh
+new file mode 100644
+index 00000000..faf0f524
+--- /dev/null
++++ b/.github/ci/test-trace-host.sh
+@@ -0,0 +1,102 @@
++#!/usr/bin/env bash
++set -euo pipefail
++helper=$(realpath "$(dirname "$0")/trace-host.sh")
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++mkdir -p "$tmp/root" "$tmp/proc/123" "$tmp/fake"
++printf '123 (testhost) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 456\n' > "$tmp/proc/123/stat"
++printf '122 456\n' > "$tmp/root/host.122"
++printf '123 999\n' > "$tmp/root/host.1"
++printf '123 456\n' > "$tmp/root/host.123"
++cat > "$tmp/fake/dotnet-trace" <<'EOF'
++#!/bin/bash
++if [[ $1 == --version ]]; then echo 'fixture-version'; exit 0; fi
++printf '%s\n' "$*" > "$TRACE_ARGS"
++exit 42
++EOF
++chmod +x "$tmp/fake/dotnet-trace"
++export PATH="$tmp/fake:$PATH" TRACE_ARGS="$tmp/args"
++bash "$helper" "$tmp/root" "$tmp/probe" "$tmp/proc"
++printf 'collect --process-id 123 --profile gc-verbose,dotnet-sampled-thread-time --buffersize 8 --duration 00:00:00:05 --output %s.nettrace\n' "$tmp/probe" > "$tmp/expected"
++cmp "$tmp/expected" "$tmp/args"
++grep -qx 'collector_exit=42' "$tmp/probe.trace-status"
++[[ -d $tmp/root/trace-claimed ]]
++echo 'PASS: own-host start identity, stale/reused/disappeared PID refusal, exact profile bounds and failed collector status'
++
++rmdir "$tmp/root/trace-claimed"
++cat > "$tmp/fake/dotnet-trace" <<'EOF'
++#!/bin/bash
++if [[ $1 == --version ]]; then exec sleep 30; fi
++echo 'unexpected collection' > "$TRACE_ARGS"
++EOF
++rm "$tmp/args"
++timeout -k 1s 6s bash "$helper" "$tmp/root" "$tmp/version-probe" "$tmp/proc"
++grep -qx 'version_exit=124' "$tmp/version-probe.trace-status"
++grep -qx 'trace=unknown (version probe failed)' "$tmp/version-probe.trace-status"
++[[ ! -e $tmp/args ]]
++echo 'PASS: stalled version probe expires without collecting'
++
++if [[ $(uname -s) == Linux ]]; then
++    rmdir "$tmp/root/trace-claimed"
++    export TRACE_FILE="$tmp/capped.nettrace"
++    cat > "$tmp/fake/dotnet-trace" <<'EOF'
++#!/bin/bash
++if [[ $1 == --version ]]; then echo fixture-version; exit 0; fi
++dd if=/dev/zero of="$TRACE_FILE" bs=1048576 count=50 2>/dev/null
++EOF
++    bash "$helper" "$tmp/root" "$tmp/cap-probe" "$tmp/proc"
++    [[ $(stat -c %s "$TRACE_FILE") -le 50331648 ]]
++    ! grep -qx 'collector_exit=0' "$tmp/cap-probe.trace-status"
++    rmdir "$tmp/root/trace-claimed"
++    export TRACE_PID="$tmp/trace-pid" TRACE_FIFO="$tmp/trace-fifo"
++    mkfifo "$TRACE_FIFO"
++    cat > "$tmp/fake/dotnet-trace" <<'EOF'
++#!/bin/bash
++if [[ $1 == --version ]]; then echo fixture-version; exit 0; fi
++echo $$ > "$TRACE_PID"
++read -r value < "$TRACE_FIFO"
++EOF
++    bash "$helper" "$tmp/root" "$tmp/cancel-probe" "$tmp/proc" &
++    watcher=$!
++    for ((attempt=0; attempt<100; attempt++)); do
++        [[ ! -s $TRACE_PID ]] || break
++        sleep 0.05
++    done
++    [[ -s $TRACE_PID ]]
++    kill -TERM "$watcher"
++    status=0
++    wait "$watcher" || status=$?
++    [[ $status == 143 ]]
++    state=$(ps -o stat= -p "$(cat "$TRACE_PID")" || true)
++    [[ -z $state || $state == Z* ]]
++    echo 'PASS: Linux hard file cap and cancellation drains the collector'
++
++    rmdir "$tmp/root/trace-claimed"
++    rm "$TRACE_PID"
++    cat > "$tmp/fake/dotnet-trace" <<'EOF'
++#!/bin/bash
++if [[ $1 == --version ]]; then
++    echo $$ > "$TRACE_PID"
++    read -r value < "$TRACE_FIFO"
++    exit 0
++fi
++echo 'unexpected collection' > "$TRACE_ARGS"
++EOF
++    bash "$helper" "$tmp/root" "$tmp/version-cancel-probe" "$tmp/proc" &
++    watcher=$!
++    for ((attempt=0; attempt<100; attempt++)); do
++        [[ ! -s $TRACE_PID ]] || break
++        sleep 0.01
++    done
++    [[ -s $TRACE_PID ]]
++    kill -TERM "$watcher"
++    status=0
++    wait "$watcher" || status=$?
++    [[ $status == 143 ]]
++    state=$(ps -o stat= -p "$(cat "$TRACE_PID")" || true)
++    [[ -z $state || $state == Z* ]]
++    [[ ! -e $tmp/args ]]
++    echo 'PASS: cancellation drains the version probe'
++else
++    echo 'CI-only: Linux rlimit and collector cancellation'
++fi
+diff --git a/.github/ci/test-workflow-telemetry.ps1 b/.github/ci/test-workflow-telemetry.ps1
+new file mode 100644
+index 00000000..8ec1016e
+--- /dev/null
++++ b/.github/ci/test-workflow-telemetry.ps1
+@@ -0,0 +1,24 @@
++param([string]$Workflow = "$PSScriptRoot/../workflows/dotnet-tests.yml")
++$ErrorActionPreference = 'Stop'
++$text = Get-Content $Workflow -Raw
++$lanes = [regex]::Matches($text, '(?ms)^  (suites|e2e):.*?(?=^  [a-z][\w-]*:|\z)')
++if ($lanes.Count -ne 2) { throw 'Expected exactly suites and e2e' }
++foreach ($lane in $lanes) {
++    $body = $lane.Value
++    $expectedGuard = if ($lane.Groups[1].Value -eq 'e2e') { "always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')" } else { "always() && steps.changes.outputs.run == 'true'" }
++    foreach ($step in @('Summarize performance evidence', 'Upload temporary performance evidence')) {
++        $guard = [regex]::Match($body, "name: $step\r?\n\s+if: ([^\r\n]+)").Groups[1].Value
++        if ($guard -ne $expectedGuard) { throw "$($lane.Groups[1].Value) $step guard must cover every telemetry producer" }
++    }
++    if ([regex]::Matches($body, 'run: bash .github/ci/summarize.sh').Count -ne 1) { throw 'Lane summary missing/duplicated' }
++    if ($body.IndexOf('Summarize performance evidence') -ge $body.IndexOf('Upload temporary performance evidence')) { throw 'Summary must precede upload' }
++    if ($body -notmatch 'CI_PERF_PR_HEAD:' -or $body -notmatch 'vars.CI_PERF_DISABLED') { throw 'Revision/emergency control absent' }
++}
++$e2e = ($lanes | Where-Object { $_.Groups[1].Value -eq 'e2e' }).Value
++foreach ($required in @('run: bash .github/ci/coverage-pair.sh', '--version 10.0.750501', 'dotnet-coverage collect -f cobertura -o coverage/e2e.xml')) {
++    if (-not $e2e.Contains($required)) { throw "Missing $required" }
++}
++foreach ($required in @('bash .github/ci/test-sample-resources.sh', 'bash .github/ci/test-deep-active.sh', 'Summary.csproj -c Release -- --self-test', 'test-workflow-telemetry.ps1', 'test-resource-summary.ps1', 'test-coverage-pair.sh', 'test-recorder-budget.ps1')) {
++    if (-not $text.Contains($required)) { throw "Contract not connected: $required" }
++}
++'PASS: both lane integrations, original covered gate, expiry tool and connected contracts'
+diff --git a/.github/ci/trace-host.sh b/.github/ci/trace-host.sh
+new file mode 100644
+index 00000000..382ef3d8
+--- /dev/null
++++ b/.github/ci/trace-host.sh
+@@ -0,0 +1,55 @@
++#!/usr/bin/env bash
++set -u
++root=$1
++probe=$2
++proc=${3:-/proc}
++trace=''
++sleeper=''
++cleanup() {
++    [[ -z $sleeper ]] || { kill "$sleeper" 2>/dev/null; wait "$sleeper" 2>/dev/null; }
++    [[ -z $trace ]] || { kill -TERM "$trace" 2>/dev/null; wait "$trace" 2>/dev/null; }
++    return 0
++}
++trap cleanup EXIT
++trap 'exit 143' TERM
++trap 'exit 130' INT
++printf 'cpu_attribution=unknown (portable EventPipe; no privileged perf collection)\n' > "$probe.trace-status"
++command -v dotnet-trace >/dev/null || { echo 'trace=unknown (tool unavailable)' >> "$probe.trace-status"; exit 0; }
++for ((attempt=0; attempt<360; attempt++)); do
++    for host in "$root"/host.*; do
++        [[ -f $host ]] || continue
++        read -r pid start < "$host"
++        [[ $pid =~ ^[0-9]+$ && $start =~ ^[0-9]+$ ]] || continue
++        current=$(awk '{print $22}' "$proc/$pid/stat" 2>/dev/null)
++        [[ $current == "$start" ]] || continue
++        mkdir "$root/trace-claimed" 2>/dev/null || exit 0
++        timeout -k 1s 2s dotnet-trace --version >> "$probe.trace-status" 2>&1 &
++        trace=$!
++        wait "$trace"
++        version_status=$?
++        trace=''
++        echo "version_exit=$version_status" >> "$probe.trace-status"
++        if [[ $version_status != 0 ]]; then
++            echo 'trace=unknown (version probe failed)' >> "$probe.trace-status"
++            exit 0
++        fi
++        {
++            echo "pid=$pid start_ticks=$start phase=first-instrumented-compilation-helper"
++            echo 'profiles=gc-verbose,dotnet-sampled-thread-time; startup/discovery and later phases unobserved'
++            date -u +%FT%TZ
++        } >> "$probe.trace-status" 2>&1
++        (ulimit -f 49152; exec timeout -k 5s 10s dotnet-trace collect --process-id "$pid" \
++            --profile gc-verbose,dotnet-sampled-thread-time --buffersize 8 \
++            --duration 00:00:00:05 --output "$probe.nettrace") > "$probe.trace-log" 2>&1 &
++        trace=$!
++        wait "$trace"
++        echo "collector_exit=$?" >> "$probe.trace-status"
++        trace=''
++        exit 0
++    done
++    sleep 1 &
++    sleeper=$!
++    wait "$sleeper"
++    sleeper=''
++done
++echo 'trace=unknown (no eligible live helper host)' >> "$probe.trace-status"
+diff --git a/.github/workflows/dotnet-tests.yml b/.github/workflows/dotnet-tests.yml
+index c542211e..3af6240a 100644
+--- a/.github/workflows/dotnet-tests.yml
++++ b/.github/workflows/dotnet-tests.yml
+@@ -60,7 +60,8 @@ jobs:
+     if: github.event.pull_request.draft == false
+     runs-on: ubuntu-latest
+     env:
+-      CI_PERF_DISABLED: '0'
++      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
++      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+       CI_PERF_BUILD_ARGS: ''
+       CI_PERF_TEST_ARGS: ''
+ 
+@@ -169,6 +170,11 @@ jobs:
+           source .github/ci/measure.sh
+           dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
+ 
++      - name: Summarize performance evidence
++        if: always() && steps.changes.outputs.run == 'true'
++        continue-on-error: true
++        run: bash .github/ci/summarize.sh
++
+       - name: Upload temporary performance evidence
+         if: always() && steps.changes.outputs.run == 'true'
+         continue-on-error: true
+@@ -177,7 +183,7 @@ jobs:
+           name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+           path: artifacts/ci-performance-telemetry/
+           if-no-files-found: ignore
+-          retention-days: 3
++          retention-days: 7
+       - name: Upload crash dumps
+         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
+         # yields a stack instead of a bare non-zero exit. Runs on failure
+@@ -207,7 +213,8 @@ jobs:
+     if: github.event.pull_request.draft == false
+     runs-on: ubuntu-latest
+     env:
+-      CI_PERF_DISABLED: '0'
++      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
++      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+       CI_PERF_BUILD_ARGS: ''
+       CI_PERF_TEST_ARGS: ''
+ 
+@@ -282,6 +289,19 @@ jobs:
+             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
+             -- RunConfiguration.TreatNoTestsAsError=true
+ 
++      - name: Install temporary trace tool
++        if: steps.changes.outputs.run == 'true'
++        continue-on-error: true
++        run: |
++          if bash .github/ci/deep-active.sh; then
++            timeout -k 5s 45s dotnet tool install --global dotnet-trace --version 10.0.750501
++          fi
++
++      - name: Coverage diagnostic pair
++        if: steps.changes.outputs.run == 'true'
++        continue-on-error: true
++        run: bash .github/ci/coverage-pair.sh
++
+       - name: E2E Tests
+         if: steps.changes.outputs.run == 'true'
+         # The UTC control of the `timezone` matrix below, pinned rather than
+@@ -296,6 +316,11 @@ jobs:
+           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
+             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
+ 
++      - name: Summarize performance evidence
++        if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
++        continue-on-error: true
++        run: bash .github/ci/summarize.sh
++
+       - name: Upload temporary performance evidence
+         if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
+         continue-on-error: true
+@@ -304,7 +329,7 @@ jobs:
+           name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+           path: artifacts/ci-performance-telemetry/
+           if-no-files-found: ignore
+-          retention-days: 3
++          retention-days: 7
+       - name: Upload crash dumps
+         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
+         # yields a stack instead of a bare non-zero exit. Runs on failure
+@@ -1093,6 +1118,15 @@ jobs:
+         run: |
+           python .github/ci/test-select-changes.py
+           bash .github/ci/test-measure.sh
++          bash .github/ci/test-sample-resources.sh
++          bash .github/ci/test-summary-cap.sh
++          bash .github/ci/test-trace-host.sh
++          bash .github/ci/test-deep-active.sh
++          pwsh -File .github/ci/test-workflow-telemetry.ps1
++          dotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test
++          pwsh -File .github/ci/test-summary.ps1
++          pwsh -File .github/ci/test-resource-summary.ps1
++          bash .github/ci/test-coverage-pair.sh
+           bash .github/ci/test-compare.sh
+           bash .github/ci/test-resources.sh
+           bash .github/ci/test-abba.sh
+@@ -1127,6 +1161,9 @@ jobs:
+         # non-zero when the file is not there.
+         run: test -f gate-results/gates.trx
+ 
++      - name: Recorder budget contracts
++        run: pwsh -File .github/ci/test-recorder-budget.ps1
++
+       - name: Upload crash dumps
+         if: failure()
+         uses: actions/upload-artifact@v4
+diff --git a/docs/research/ci-performance-telemetry-round2.md b/docs/research/ci-performance-telemetry-round2.md
+new file mode 100644
+index 00000000..99c1136e
+--- /dev/null
++++ b/docs/research/ci-performance-telemetry-round2.md
+@@ -0,0 +1,19 @@
++# CI telemetry, round 2
++
++Ordinary suites and E2E runs retain phase records, resource snapshots, TRX and binlogs. `summary.md` and the job summary provide navigation. `summary.json` preserves row identity hashes, outcomes and concurrency/tail observations. `analyzers.txt` holds compiler-reported analyzer timings; concurrent analyzer totals are not exclusive CPU or elapsed time.
++
++`CI_PERF_DISABLED=1` (repository variable) disables collection and experiments. The fixed window in `.github/ci/deep-active.sh` ends **2026-11-09 08:00 UTC**. Refresh that boundary before publication if needed. No dispatch or schedule is needed. The required covered suites and coverage merge remain the gates. Caches remain off.
++
++Resource series use kernel cumulative counters, every five seconds, at most 720 samples and 8 MiB per phase. `/proc/stat`, memory, diskstats and PSI describe the VM, including unrelated activity. Cgroup v2 records describe the named shared cgroup, not an exclusive job. Missing v1/v2 counters remain unknown. Interval deltas require every adjacent sample to retain the same scope and present, monotonic counters. Summaries expose sampled memory, I/O bytes and PSI totals; gaps, resets and scope changes produce unknown deltas. Disk sectors, busy time and GNU time block counts do not measure physical disk latency.
++
++Managed process snapshots include detached compiler servers. Match a process by PID **and stat starttime**, never PID alone. A vanished process or a process born and exited between samples leaves unknown CPU/I/O; do not sum observed processes as complete job usage. RSS includes shared pages, so summing it is not physical memory consumption. GNU time CPU includes only its reaped workload; its maximum RSS is a process maximum.
++
++During the window, a helper reports its own testhost PID/starttime. One host receives a five-second EventPipe trace, with a ten-second external deadline, five-second kill grace, 8 MiB buffer and 48 MiB file limit. File-limit termination may leave an incomplete trace. Tool version is pinned to 10.0.750501 and recorded. `gc-verbose` provides GC and sampled allocations; `dotnet-sampled-thread-time` samples wall-clock stacks, including waits. CPU attribution is unknown. Privileged `collect-linux` requires root/perf support and is deliberately not provisioned. Startup/discovery before the first compilation helper, other hosts and later phases remain unobserved. See [official profile and privilege documentation](https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-trace).
++
++Helper TSV records contain owner, test method/class when present on the synchronous stack, PID, managed thread, monotonic start, inclusive milliseconds and current-thread allocated bytes. Theory-row arguments are not recorded; join by method and time, not by invented unique case identities. A thread change records `-1` for unknown allocation bytes. Nested scopes and parallel tests overlap. Each host caps records at 32,768. Summaries show known current-thread allocation sums and unknown row counts. Recorder contracts run in isolated child processes; they do not reset the production host budget. Counts identify invocations, not equivalent work; there is no equivalence fingerprint or retained compilation graph. Disabled collection creates no scope or graph retention.
++
++The temporary diagnostic pair runs only `CodeGenCompilationTests.TypeAlias_Simple_Compiles` and `ShapeFieldNamedCompareTo_Compiles`, once covered and once uncovered. Run-id parity alternates order; each command has a 90-second deadline plus five-second kill grace. Validation requires both immediate command exits to equal zero, exactly these two full identities once each, passed outcomes and consistent TRX counters. Failed experiments remain invalid even if they produce completed TRX. This tiny compilation diagnostic cannot establish full-suite coverage overhead or a speedup. Failed/incomplete pairs remain unknown experiments and never replace a gate.
++
++Before upload, summaries retain an input byte inventory. After pruning, the job summary reports retained and omitted evidence counts and bytes; it excludes the generated summaries and omission ledger. The cap reserves 1 MiB for these control files. Artifacts have a 128 MiB lane cap (small files first; omissions recorded) and seven-day retention. Upload/download action durations are unknown from inside that upload's preceding step; use completed job-step timestamps from GitHub's Jobs API. No arbitrary environment or process-command dump is collected. Binlogs suppress project imports and MSBuild's all-environment logging.
++
++Historical evidence: [first collection](ci-performance-telemetry-2026-11-03.md). The read-only observation remains at `C:/Dev/trulic/artifacts/ci-observation-2026-11-05/`. No causal performance, coverage or cache conclusion follows from this instrumentation.
+diff --git a/docs/testing/output-validation-inventory.md b/docs/testing/output-validation-inventory.md
+index b50d5712..9273480b 100644
+--- a/docs/testing/output-validation-inventory.md
++++ b/docs/testing/output-validation-inventory.md
+@@ -209,3 +209,8 @@ the first is the largest.
+   added under one of those names fails rather than disappearing. Two suffixes
+   and no such requirement is what let `WitnessPrettyPrinter` and
+   `ExecutionTraceRenderer` ship with no row at all.
++
++CI telemetry output uses `.github/ci/test-summary.ps1` to check complete JSON,
++Markdown and job summaries through the actual pruning script. Independent
++resource and pair fixtures run under `test-resource-summary.ps1` and
++`test-coverage-pair.sh`; both form part of `workflow-gates`.
+diff --git a/docs/testing/unfalsifiable-surface-taxonomy.md b/docs/testing/unfalsifiable-surface-taxonomy.md
+index f94dfd5c..aa22ab67 100644
+--- a/docs/testing/unfalsifiable-surface-taxonomy.md
++++ b/docs/testing/unfalsifiable-surface-taxonomy.md
+@@ -105,6 +105,12 @@ sample, or show that reordered labels still bind the intended inputs.
+ refusal reasons. Its sampler grid includes a wrong positional twin that must
+ fail, so the fixture can expose a binding swap.
+ 
++A counter test with only two snapshots cannot expose a reset that recovers before
++the final sample. CI telemetry uses three-sample reset/recovery, gap and scope-return
++fixtures in `.github/ci/test-resource-summary.ps1`. The whole output contract in
++`test-summary.ps1` checks resource, allocation and post-pruning results; nonempty
++summaries alone do not establish those properties.
++
+ ### Wrong altitude
+ 
+ Single-command CLI harnesses bypass the shipped registration and its default
+diff --git a/eng/ci-telemetry/Program.cs b/eng/ci-telemetry/Program.cs
+new file mode 100644
+index 00000000..f6c2547b
+--- /dev/null
++++ b/eng/ci-telemetry/Program.cs
+@@ -0,0 +1,189 @@
++using System.Globalization;
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using System.Xml.Linq;
++using Microsoft.Build.Logging;
++
++CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
++
++if (args[0] == "--self-test") { Contracts.Run(); return; }
++if (args[0] == "--compare")
++{
++    try
++    {
++        if (args.Length != 5 || args[3] != "0" || args[4] != "0")
++            throw new InvalidDataException("Pair requires two successful command exits");
++        var left = Trx.Read(args[1]);
++        var right = Trx.Read(args[2]);
++        const string cls = "Trulic.Compiler.Tests.E2E.CodeGenCompilationTests";
++        var intended = new[] { "ShapeFieldNamedCompareTo_Compiles", "TypeAlias_Simple_Compiles" }
++            .Select(method => $"{cls}|{method}|{cls}.{method}").ToArray();
++        if (!left.Valid || !right.Valid || !left.AllPassed || !right.AllPassed || !left.Identities.SequenceEqual(intended) || !right.Identities.SequenceEqual(intended) || left.Outcomes != right.Outcomes)
++            throw new InvalidDataException("Pair has inconsistent counters, identities or outcomes");
++        Console.WriteLine($"Validated diagnostic pair: {left.Count} identical identities/outcomes; no full-suite inference");
++        return;
++    }
++    catch (Exception error)
++    {
++        Console.Error.WriteLine($"Invalid diagnostic pair: {error.Message}");
++        Environment.ExitCode = 1;
++    }
++    return;
++}
++if (args[0] == "--finalize") { Retention.Write(args[1]); return; }
++var root = args[0];
++Directory.CreateDirectory(root);
++var lines = new List<string> { "### CI telemetry", "Times overlap across tests, helpers, analyzers and parallel jobs. CPU below is GNU time's reaped-command scope; detached servers are visible only in resource snapshots.", "| Phase | wall s | user s | system s | exit |", "|---|---:|---:|---:|---:|" };
++var phases = new List<object>();
++foreach (var file in Directory.GetFiles(root, "step.*").Where(f => Path.GetFileName(f).Length == 13).Order(StringComparer.Ordinal))
++{
++    var values = File.ReadLines(file).Where(l => l.Contains('=')).Select(l => l.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);
++    string Get(string key) => values.GetValueOrDefault(key, "unknown");
++    lines.Add($"| {Get("action")} ({Path.GetFileName(file)}) | {Get("wall_seconds")} | {Get("user_seconds")} | {Get("system_seconds")} | {Get("exit")} |");
++    phases.Add(new { file = Path.GetFileName(file), values });
++}
++var reports = new List<Trx>();
++foreach (var file in Directory.GetFiles(root, "*.trx", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
++{
++    try
++    {
++        var report = Trx.Read(file);
++        reports.Add(report);
++        lines.Add($"TRX `{Path.GetRelativePath(root, file)}`: {report.Count} rows; counters valid={report.Valid}; peak active rows={report.PeakConcurrency}; last class={report.LastClass} (span {report.LastClassSpanSeconds:F2}s); identity SHA256={report.Population}.");
++    }
++    catch (Exception error) { lines.Add($"TRX `{Path.GetFileName(file)}`: unknown ({error.GetType().Name})."); }
++}
++var analyzers = new List<string>();
++foreach (var file in Directory.GetFiles(root, "*.binlog"))
++{
++    try
++    {
++        var source = new BinaryLogReplayEventSource();
++        var messages = new List<string>();
++        var projects = new Dictionary<int, string>();
++        source.ProjectStarted += (_, e) => { if (e.BuildEventContext is not null) projects[e.BuildEventContext.ProjectContextId] = Path.GetFileName(e.ProjectFile) ?? "unknown"; };
++        source.MessageRaised += (_, e) =>
++        {
++            var text = e.Message ?? "";
++            if (text.Contains("Analyzer execution time", StringComparison.OrdinalIgnoreCase)
++                || text.Contains("Generator execution time", StringComparison.OrdinalIgnoreCase)
++                || AnalyzerTiming.Seconds(text) >= 0)
++                messages.Add($"{Path.GetFileName(file)} project={projects.GetValueOrDefault(e.BuildEventContext?.ProjectContextId ?? -1, "unknown")}: {text.Trim()}");
++        };
++        source.Replay(file);
++        analyzers.AddRange(messages);
++    }
++    catch (Exception error) { analyzers.Add($"{Path.GetFileName(file)}: unknown ({error.GetType().Name})"); }
++}
++File.WriteAllLines(Path.Combine(root, "analyzers.txt"), analyzers);
++lines.AddRange(analyzers.OrderByDescending(AnalyzerTiming.Seconds).Take(15).Select(s => $"- {s}"));
++foreach (var file in Directory.GetFiles(root, "operations.*.tsv", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
++{
++    var operations = System.IO.File.ReadLines(file).Select(l => l.Split('\t')).Where(p => p.Length == 7).ToArray();
++    foreach (var group in operations.GroupBy(p => p[0] + "/" + p[1]).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(10))
++    {
++        var allocations = group.Select(p => long.TryParse(p[6], out var value) && value >= 0 ? (long?)value : null).ToArray();
++        lines.Add($"Helper {group.Key}: {group.Count()} observed invocations (32,768-record host cap), {group.Sum(p => double.Parse(p[5], CultureInfo.InvariantCulture)):F1} inclusive ms; known current-thread allocated bytes sum={allocations.Sum()}; unknown allocation rows={allocations.Count(v => v is null)}. Nested/parallel scopes overlap; sums are not exclusive totals.");
++    }
++}
++foreach (var file in Directory.GetFiles(root, "*.resources"))
++    lines.Add($"Resource `{Path.GetFileName(file)}`: {Resources.Describe(System.IO.File.ReadAllText(file))}");
++var inventory = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => new { file = Path.GetRelativePath(root, f).Replace('\\', '/'), bytes = new FileInfo(f).Length }).ToArray();
++lines.Add($"Artifact inputs: {inventory.Length} files, {inventory.Sum(f => f.bytes)} bytes before pruning/upload. Upload/download action durations: unknown in this step; obtain completed job step timestamps from GitHub Jobs API.");
++lines.Add("Environment: see environment.txt for actual revision, PR head, main/full versus PR/sampled, SDK/image/model/affinity. Raw .resources counters retain VM/shared-cgroup/process scopes; unknown is not zero. See trace-status for observed phase and profiler version.");
++File.WriteAllText(Path.Combine(root, "summary.json"), JsonSerializer.Serialize(new { phases, reports, inventory }, new JsonSerializerOptions { WriteIndented = true }));
++File.WriteAllLines(Path.Combine(root, "summary.md"), lines);
++var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
++if (!string.IsNullOrEmpty(summary)) File.AppendAllLines(summary, lines);
++
++record Trx(string File, int Count, bool Valid, string Population, string Outcomes, int PeakConcurrency, string LastClass, bool AllPassed, double? LastClassSpanSeconds, [property: System.Text.Json.Serialization.JsonIgnore] string[] Identities)
++{
++    public static Trx Read(string file)
++    {
++        var doc = XDocument.Load(file);
++        XNamespace ns = doc.Root!.Name.Namespace;
++        var definitions = doc.Descendants(ns + "UnitTest").ToDictionary(e => (string)e.Attribute("id")!, e => e.Element(ns + "TestMethod")!);
++        var rows = doc.Descendants(ns + "UnitTestResult").ToArray();
++        string Identity(XElement row)
++        {
++            var method = definitions[(string)row.Attribute("testId")!];
++            return $"{method.Attribute("className")?.Value}|{method.Attribute("name")?.Value}|{row.Attribute("testName")?.Value}";
++        }
++        var population = string.Join('\n', rows.Select(Identity).Order(StringComparer.Ordinal));
++        var outcomes = string.Join('\n', rows.Select(r => Identity(r) + "|" + r.Attribute("outcome")!.Value).Order(StringComparer.Ordinal));
++        var counters = doc.Descendants(ns + "Counters").Single();
++        var mapping = new[] { "Passed", "Failed", "Error", "Timeout", "Aborted", "Inconclusive", "PassedButRunAborted", "NotRunnable", "NotExecuted", "Disconnected", "Warning", "Completed", "InProgress", "Pending" };
++        var valid = rows.Length > 0 && rows.All(r => mapping.Contains((string?)r.Attribute("outcome")));
++        foreach (var outcome in mapping)
++        {
++            var key = char.ToLowerInvariant(outcome[0]) + outcome[1..];
++            valid &= int.TryParse((string?)counters.Attribute(key) ?? "0", out var count)
++                && count == rows.Count(r => (string?)r.Attribute("outcome") == outcome);
++        }
++        valid &= (int?)counters.Attribute("total") == rows.Length;
++        valid &= (int?)counters.Attribute("executed") == rows.Count(r => (string?)r.Attribute("outcome") != "NotExecuted");
++        var unsuccessful = rows.Any(r => new[] { "Failed", "Error", "Timeout", "Aborted" }.Contains((string?)r.Attribute("outcome")));
++        valid &= (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome") == (unsuccessful ? "Failed" : "Completed");
++        var events = rows.SelectMany(r => new[] { (Time: DateTimeOffset.Parse(r.Attribute("startTime")!.Value, CultureInfo.InvariantCulture), Delta: 1), (Time: DateTimeOffset.Parse(r.Attribute("endTime")!.Value, CultureInfo.InvariantCulture), Delta: -1) }).OrderBy(e => e.Time).ThenBy(e => e.Delta);
++        var active = 0; var peak = 0;
++        foreach (var e in events) { active += e.Delta; peak = Math.Max(peak, active); }
++        var last = rows.OrderBy(r => DateTimeOffset.Parse(r.Attribute("endTime")!.Value, CultureInfo.InvariantCulture)).LastOrDefault();
++        var lastClass = last is null ? "unknown" : definitions[(string)last.Attribute("testId")!].Attribute("className")!.Value;
++        var tail = rows.Where(r => definitions[(string)r.Attribute("testId")!].Attribute("className")!.Value == lastClass).ToArray();
++        double? span = tail.Length == 0 ? null : (tail.Max(r => DateTimeOffset.Parse(r.Attribute("endTime")!.Value, CultureInfo.InvariantCulture)) - tail.Min(r => DateTimeOffset.Parse(r.Attribute("startTime")!.Value, CultureInfo.InvariantCulture))).TotalSeconds;
++        return new(Path.GetFullPath(file), rows.Length, valid, Hash(population), Hash(outcomes), peak, lastClass, rows.All(r => (string?)r.Attribute("outcome") == "Passed"), span, rows.Select(Identity).Order(StringComparer.Ordinal).ToArray());
++    }
++    static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
++}
++
++static class Contracts
++{
++    public static void Run()
++    {
++        var file = Path.GetTempFileName();
++        try
++        {
++            const string fixture = "<TestRun><TestDefinitions><UnitTest id='a'><TestMethod className='C' name='M'/></UnitTest></TestDefinitions><Results><UnitTestResult testId='a' testName='row' outcome='Passed' startTime='2026-01-01T00:00:00Z' endTime='2026-01-01T00:00:01Z'/></Results><ResultSummary outcome='Completed'><Counters total='1' executed='1' passed='1' failed='0'/></ResultSummary></TestRun>";
++            File.WriteAllText(file, fixture);
++            var original = Trx.Read(file);
++            if (!original.Valid || original.Count != 1 || original.PeakConcurrency != 1 || original.LastClass != "C" || original.LastClassSpanSeconds != 1) throw new Exception("Valid TRX rejected");
++            File.WriteAllText(file, fixture.Replace("passed='1'", "passed='2'"));
++            if (Trx.Read(file).Valid) throw new Exception("Counter drift accepted");
++            File.WriteAllText(file, fixture.Replace("testName='row'", "testName='different'"));
++            if (Trx.Read(file).Population == original.Population) throw new Exception("Identity drift invisible");
++            File.WriteAllText(file, fixture.Replace("outcome='Passed'", "outcome='Unknown'"));
++            if (Trx.Read(file).Valid) throw new Exception("Unknown outcome accepted");
++            var states = new[] { "Passed", "Failed", "Error", "Timeout", "Aborted", "Inconclusive", "PassedButRunAborted", "NotRunnable", "NotExecuted", "Disconnected", "Warning", "Completed", "InProgress", "Pending" };
++            foreach (var state in states)
++            {
++                var sample = XDocument.Parse(fixture);
++                sample.Descendants("UnitTestResult").Single().SetAttributeValue("outcome", state);
++                var counters = sample.Descendants("Counters").Single();
++                counters.SetAttributeValue("passed", state == "Passed" ? "1" : "0");
++                counters.SetAttributeValue(char.ToLowerInvariant(state[0]) + state[1..], "1");
++                counters.SetAttributeValue("executed", state == "NotExecuted" ? "0" : "1");
++                sample.Descendants("ResultSummary").Single().SetAttributeValue("outcome", new[] { "Failed", "Error", "Timeout", "Aborted" }.Contains(state) ? "Failed" : "Completed");
++                sample.Save(file);
++                var result = Trx.Read(file);
++                if (!result.Valid || result.Count != 1 || result.AllPassed != (state == "Passed")) throw new Exception($"State mapping: {state}");
++                counters.SetAttributeValue("total", "2");
++                sample.Save(file);
++                if (Trx.Read(file).Valid) throw new Exception($"State count drift: {state}");
++            }
++            if (AnalyzerTiming.Seconds("0.125   38   Example.Analyzer (CA0001)") != 0.125
++                || AnalyzerTiming.Seconds("0.2.1-alpha.0.425") >= 0) throw new Exception("Analyzer row classification");
++            Console.WriteLine("PASS: TRX counts, concurrency, tail, identity drift and unknown states");
++        }
++        finally { System.IO.File.Delete(file); }
++    }
++}
++
++static class AnalyzerTiming
++{
++    public static double Seconds(string text)
++    {
++        var match = System.Text.RegularExpressions.Regex.Match(text, @"(?:^|: )\s*[<>]?(\d+(?:\.\d+)?)\s+[<>]?\d+(?:\.\d+)?%?\s+\S");
++        return match.Success ? double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : -1;
++    }
++}
+diff --git a/eng/ci-telemetry/Resources.cs b/eng/ci-telemetry/Resources.cs
+new file mode 100644
+index 00000000..2a7a22c1
+--- /dev/null
++++ b/eng/ci-telemetry/Resources.cs
+@@ -0,0 +1,56 @@
++using System.Globalization;
++using System.Text.RegularExpressions;
++
++static class Resources
++{
++    public static string Describe(string text)
++    {
++        var samples = text.ReplaceLineEndings("\n").Split("sample=", StringSplitOptions.RemoveEmptyEntries);
++        string? Scope(string sample) => sample.Split('\n').FirstOrDefault(l => l.StartsWith("cgroup_v2_path=/", StringComparison.Ordinal));
++        var sameScope = samples.Length > 0 && Scope(samples[0]) is not null && samples.All(s => Scope(s) == Scope(samples[0]));
++        string Section(string sample, string name) => Regex.Match(sample, @"(?m)^\[" + Regex.Escape(name) + @"\]\n([^\[]*)").Groups[1].Value;
++        long? Number(string value) => long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 0 ? n : null;
++        long? Counter(string sample, string section, string name) => Number(Regex.Match(Section(sample, section), @"(?m)^" + Regex.Escape(name) + @" (\d+)\s*$").Groups[1].Value);
++        long? Pressure(string sample, string section) => Number(Regex.Match(Section(sample, section), @"(?m)^some .*\btotal=(\d+)\s*$").Groups[1].Value);
++        string Delta(Func<string, long?> read, bool scopeValid)
++        {
++            var values = samples.Select(read).ToArray();
++            if (!scopeValid || values.Length < 2 || values.Any(v => v is null)) return "unknown";
++            for (var i = 1; i < values.Length; i++)
++                if (values[i] < values[i - 1]) return "unknown";
++            return (values[^1]!.Value - values[0]!.Value).ToString(CultureInfo.InvariantCulture);
++        }
++        string Gauge(Func<string, long?> read, bool valid, bool maximum)
++        {
++            var values = samples.Select(s => valid ? read(s) : null).ToArray();
++            var known = values.Where(v => v.HasValue).Select(v => v!.Value).ToArray();
++            return $"{(known.Length == 0 ? "unknown" : (maximum ? known.Max() : known.Min()).ToString(CultureInfo.InvariantCulture))} (unknown snapshots={values.Count(v => v is null)})";
++        }
++        string Io(string counter)
++        {
++            var rows = samples.Select(s => Section(s, "cgroup/io.stat").Split('\n', StringSplitOptions.RemoveEmptyEntries)
++                .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray()).ToArray();
++            if (!sameScope || rows.Length < 2 || rows.Any(r => r.Length == 0)) return "unknown";
++            var devices = rows[0].Select(r => r[0]).Order(StringComparer.Ordinal).ToArray();
++            if (devices.Distinct().Count() != devices.Length || rows.Any(r => !r.Select(v => v[0]).Order(StringComparer.Ordinal).SequenceEqual(devices))) return "unknown";
++            long sum = 0;
++            foreach (var device in devices)
++            {
++                var values = rows.Select(r => Number(r.Single(v => v[0] == device).Skip(1).FirstOrDefault(v => v.StartsWith(counter + "=", StringComparison.Ordinal))?.Split('=')[1] ?? "")).ToArray();
++                if (values.Any(v => v is null)) return "unknown";
++                for (var i = 1; i < values.Length; i++) if (values[i] < values[i - 1]) return "unknown";
++                try { sum = checked(sum + values[^1]!.Value - values[0]!.Value); }
++                catch (OverflowException) { return "unknown"; }
++            }
++            return sum.ToString(CultureInfo.InvariantCulture);
++        }
++        var uptime = samples.Select(s => double.TryParse(Regex.Match(s, @"(?m)^uptime=([\d.]+) ").Groups[1].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? (double?)value : null).ToArray();
++        var sameVm = uptime.Length > 0 && uptime.All(v => v.HasValue) && uptime.Zip(uptime.Skip(1)).All(pair => pair.First <= pair.Second);
++        var cpu = Delta(s => Counter(s, "cgroup/cpu.stat", "usage_usec"), sameScope);
++        var throttled = Delta(s => Counter(s, "cgroup/cpu.stat", "nr_throttled"), sameScope);
++        var memory = Gauge(s => Number(Section(s, "cgroup/memory.current").Trim()), sameScope, maximum: true);
++        var available = Gauge(s => Number(Regex.Match(Section(s, "vm/meminfo"), @"(?m)^MemAvailable:\s+(\d+) kB").Groups[1].Value), true, maximum: false);
++        string Psi(string prefix, bool valid) => string.Join('/', new[] { "cpu", "memory", "io" }.Select(kind => Delta(s => Pressure(s, (prefix == "cgroup/" ? prefix + kind + ".pressure" : prefix + kind)), valid)));
++        return $"{samples.Length} snapshots; shared-cgroup CPU delta={cpu} us; throttle-event delta={throttled}. Shared-cgroup memory peak observed bytes={memory}; I/O read/write byte deltas={Io("rbytes")}/{Io("wbytes")}; PSI some total deltas cpu/memory/io us={Psi("cgroup/", sameScope)}. VM MemAvailable minimum observed KiB={available}; VM PSI some total deltas cpu/memory/io us={Psi("vm/pressure/", sameVm)}. Gauges are sampled; shared scopes are not exclusive job totals; gaps/resets/scope changes make interval deltas unknown.";
++    }
++}
+diff --git a/eng/ci-telemetry/Retention.cs b/eng/ci-telemetry/Retention.cs
+new file mode 100644
+index 00000000..18613771
+--- /dev/null
++++ b/eng/ci-telemetry/Retention.cs
+@@ -0,0 +1,22 @@
++using System.Text.Json;
++using System.Text.Json.Nodes;
++
++static class Retention
++{
++    public static void Write(string root)
++    {
++        var retained = Directory.GetFiles(root, "*", SearchOption.AllDirectories)
++            .Where(f => !new[] { "summary.md", "summary.json", "omitted.tsv" }.Contains(Path.GetRelativePath(root, f)))
++            .Order(StringComparer.Ordinal).Select(f => new { file = Path.GetRelativePath(root, f).Replace('\\', '/'), bytes = new FileInfo(f).Length }).ToArray();
++        var omittedPath = Path.Combine(root, "omitted.tsv");
++        var omitted = File.Exists(omittedPath) ? File.ReadAllLines(omittedPath).Select(l => l.Split('\t', 2)).Select(p => new { file = p[1], bytes = long.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture) }).ToArray() : [];
++        var jsonPath = Path.Combine(root, "summary.json");
++        var json = JsonNode.Parse(File.ReadAllText(jsonPath))!.AsObject();
++        json["retention"] = JsonSerializer.SerializeToNode(new { retained, omitted });
++        File.WriteAllText(jsonPath, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
++        var line = $"Retained evidence: {retained.Length} files, {retained.Sum(f => f.bytes)} bytes; omitted: {omitted.Length} files, {omitted.Sum(f => f.bytes)} bytes. Generated summaries and omission ledger excluded.";
++        File.AppendAllLines(Path.Combine(root, "summary.md"), [line]);
++        var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
++        if (!string.IsNullOrEmpty(summary)) File.AppendAllLines(summary, File.ReadAllLines(Path.Combine(root, "summary.md")));
++    }
++}
+diff --git a/eng/ci-telemetry/Summary.csproj b/eng/ci-telemetry/Summary.csproj
+new file mode 100644
+index 00000000..f0d0f520
+--- /dev/null
++++ b/eng/ci-telemetry/Summary.csproj
+@@ -0,0 +1,12 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net10.0</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++  </PropertyGroup>
++  <ItemGroup>
++    <Reference Include="Microsoft.Build"><HintPath>$(MSBuildBinPath)/Microsoft.Build.dll</HintPath></Reference>
++    <Reference Include="Microsoft.Build.Framework"><HintPath>$(MSBuildBinPath)/Microsoft.Build.Framework.dll</HintPath></Reference>
++  </ItemGroup>
++</Project>
+diff --git a/src/Trulic.Compiler.Tests.E2E/CompilationTelemetry.cs b/src/Trulic.Compiler.Tests.E2E/CompilationTelemetry.cs
+new file mode 100644
+index 00000000..f59612ec
+--- /dev/null
++++ b/src/Trulic.Compiler.Tests.E2E/CompilationTelemetry.cs
+@@ -0,0 +1,70 @@
++using System.Diagnostics;
++using System.Globalization;
++using System.Runtime.CompilerServices;
++
++namespace Trulic.Compiler.Tests.E2E;
++
++internal sealed class CompilationTelemetry : IDisposable
++{
++    private static readonly object Sync = new();
++    private static int records;
++    private readonly string path;
++    private readonly string owner;
++    private readonly string caller;
++    private readonly long started = Stopwatch.GetTimestamp();
++    private readonly long allocated = GC.GetAllocatedBytesForCurrentThread();
++    private readonly int thread = Environment.CurrentManagedThreadId;
++
++    private CompilationTelemetry(string root, string owner, string caller)
++    {
++        path = Path.Combine(root, $"operations.{Environment.ProcessId}.tsv");
++        this.owner = owner;
++        this.caller = caller;
++    }
++
++    public static IDisposable? Begin(string owner, [CallerMemberName] string caller = "")
++        => BeginAt(Environment.GetEnvironmentVariable("CI_PERF_HELPER_ROOT"), owner, caller);
++
++    internal static IDisposable? BeginAt(string? root, string owner, string caller)
++    {
++        if (string.IsNullOrEmpty(root) || Volatile.Read(ref records) >= 32768) return null;
++        try
++        {
++            Directory.CreateDirectory(root);
++            var test = new StackTrace().GetFrames().Select(f => f.GetMethod())
++                .FirstOrDefault(m => m is not null && m.IsDefined(typeof(Xunit.FactAttribute), inherit: true));
++            caller = test is null ? caller : $"{test.DeclaringType?.Name}.{test.Name}";
++            if (OperatingSystem.IsLinux() && !File.Exists(Path.Combine(root, $"host.{Environment.ProcessId}")))
++            {
++                var stat = File.ReadAllText("/proc/self/stat");
++                var start = stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[19];
++                File.WriteAllText(Path.Combine(root, $"host.{Environment.ProcessId}"), $"{Environment.ProcessId} {start}\n");
++            }
++            return new CompilationTelemetry(root, owner, caller);
++        }
++        catch (IOException) { return null; }
++        catch (UnauthorizedAccessException) { return null; }
++        catch (ArgumentException) { return null; }
++        catch (NotSupportedException) { return null; }
++    }
++
++    public void Dispose()
++    {
++        var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
++        var bytes = Environment.CurrentManagedThreadId == thread
++            ? GC.GetAllocatedBytesForCurrentThread() - allocated : -1;
++        try
++        {
++            lock (Sync)
++            {
++                if (records >= 32768) return;
++                records++;
++                File.AppendAllText(path, string.Join('\t', owner, caller,
++                    Environment.ProcessId, thread, started,
++                    elapsed.ToString("R", CultureInfo.InvariantCulture), bytes) + "\n");
++            }
++        }
++        catch (IOException) { }
++        catch (UnauthorizedAccessException) { }
++    }
++}
+diff --git a/src/Trulic.Compiler.Tests.E2E/CompilationTelemetryTests.cs b/src/Trulic.Compiler.Tests.E2E/CompilationTelemetryTests.cs
+new file mode 100644
+index 00000000..9873a574
+--- /dev/null
++++ b/src/Trulic.Compiler.Tests.E2E/CompilationTelemetryTests.cs
+@@ -0,0 +1,116 @@
++using System.Diagnostics;
++using System.Reflection;
++using System.Xml.Linq;
++
++namespace Trulic.Compiler.Tests.E2E;
++
++public sealed class CompilationTelemetryTests
++{
++    [Fact]
++    public void Disabled_DoesNotCreateAScope()
++    {
++        if (Environment.GetEnvironmentVariable("CI_PERF_RECORDER_CONTRACT") != nameof(Disabled_DoesNotCreateAScope))
++        {
++            RunChild(nameof(Disabled_DoesNotCreateAScope));
++            return;
++        }
++        Assert.Null(CompilationTelemetry.BeginAt(null, "off", "test"));
++    }
++
++    [Fact]
++    public void UnwritableRoot_DoesNotChangeTheWorkload()
++    {
++        if (Environment.GetEnvironmentVariable("CI_PERF_RECORDER_CONTRACT") != nameof(UnwritableRoot_DoesNotChangeTheWorkload))
++        {
++            RunChild(nameof(UnwritableRoot_DoesNotChangeTheWorkload));
++            return;
++        }
++        var file = Path.GetTempFileName();
++        try { Assert.Null(CompilationTelemetry.BeginAt(file, "unwritable", "test")); }
++        finally { File.Delete(file); }
++    }
++
++    [Fact]
++    public void Enabled_RecordsOneAttributedInclusiveOperation()
++    {
++        if (Environment.GetEnvironmentVariable("CI_PERF_RECORDER_CONTRACT") != nameof(Enabled_RecordsOneAttributedInclusiveOperation))
++        {
++            RunChild(nameof(Enabled_RecordsOneAttributedInclusiveOperation));
++            return;
++        }
++        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
++        try
++        {
++            using (var scope = CompilationTelemetry.BeginAt(root, "contract-owner", "fallback"))
++                Assert.NotNull(scope);
++            var file = Assert.Single(Directory.GetFiles(root, "operations.*.tsv"));
++            var row = Assert.Single(File.ReadAllLines(file)).Split('\t');
++            Assert.Equal(7, row.Length);
++            Assert.Equal("contract-owner", row[0]);
++            Assert.Equal("CompilationTelemetryTests.Enabled_RecordsOneAttributedInclusiveOperation", row[1]);
++            Assert.Equal(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), row[2]);
++            Assert.Equal(Environment.CurrentManagedThreadId.ToString(System.Globalization.CultureInfo.InvariantCulture), row[3]);
++            Assert.True(long.Parse(row[4], System.Globalization.CultureInfo.InvariantCulture) > 0);
++            Assert.True(double.Parse(row[5], System.Globalization.CultureInfo.InvariantCulture) >= 0);
++            Assert.True(long.Parse(row[6], System.Globalization.CultureInfo.InvariantCulture) >= 0);
++        }
++        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
++    }
++
++    [Fact]
++    public void ExhaustedRecorder_FailsOpen()
++    {
++        if (Environment.GetEnvironmentVariable("CI_PERF_RECORDER_CONTRACT") != nameof(ExhaustedRecorder_FailsOpen))
++        {
++            RunChild(nameof(ExhaustedRecorder_FailsOpen));
++            return;
++        }
++        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
++        try
++        {
++            // Only this isolated child changes the boundary fixture; no active host budget is reset.
++            typeof(CompilationTelemetry).GetField("records", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, 32767);
++            using (var scope = CompilationTelemetry.BeginAt(root, "last-record", "test")) Assert.NotNull(scope);
++            Assert.Null(CompilationTelemetry.BeginAt(root, "exhausted", "test"));
++            Assert.Single(File.ReadAllLines(Assert.Single(Directory.GetFiles(root, "operations.*.tsv"))));
++        }
++        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
++    }
++
++    private static void RunChild(string method)
++    {
++        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
++        var start = new ProcessStartInfo("dotnet")
++        {
++            RedirectStandardOutput = true,
++            RedirectStandardError = true, UseShellExecute = false,
++        };
++        var identity = $"{typeof(CompilationTelemetryTests).FullName}.{method}";
++        foreach (var argument in new[] { "vstest", typeof(CompilationTelemetryTests).Assembly.Location, $"--TestCaseFilter:FullyQualifiedName={identity}", "--logger:trx;LogFileName=contract.trx", $"--ResultsDirectory:{root}" })
++            start.ArgumentList.Add(argument);
++        start.Environment["CI_PERF_RECORDER_CONTRACT"] = method;
++        start.Environment.Remove("CI_PERF_HELPER_ROOT");
++        using var process = Process.Start(start)!;
++        var output = process.StandardOutput.ReadToEndAsync();
++        var error = process.StandardError.ReadToEndAsync();
++        try
++        {
++            if (!process.WaitForExit(120000))
++            {
++                process.Kill(entireProcessTree: true);
++                process.WaitForExit();
++                Assert.Fail("Recorder contract child exceeded two minutes");
++            }
++            Assert.True(process.ExitCode == 0, output.GetAwaiter().GetResult() + error.GetAwaiter().GetResult());
++            var report = XDocument.Load(Path.Combine(root, "contract.trx"));
++            XNamespace ns = report.Root!.Name.Namespace;
++            var row = Assert.Single(report.Descendants(ns + "UnitTestResult"));
++            Assert.Equal(identity, (string?)row.Attribute("testName"));
++            Assert.Equal("Passed", (string?)row.Attribute("outcome"));
++            var counters = report.Descendants(ns + "Counters").Single();
++            foreach (var name in new[] { "total", "executed", "passed" }) Assert.Equal("1", (string?)counters.Attribute(name));
++            foreach (var attribute in counters.Attributes().Where(a => a.Name.LocalName is not ("total" or "executed" or "passed"))) Assert.Equal("0", attribute.Value);
++        }
++        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
++    }
++}
+diff --git a/src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs b/src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs
+index 306614b0..688563f9 100644
+--- a/src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs
++++ b/src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs
+@@ -457,6 +457,9 @@ internal static class GateProvenanceAudit
+     public static readonly IReadOnlyDictionary<string, Judged> Rows =
+         new Dictionary<string, Judged>(StringComparer.Ordinal)
+         {
++            ["CompilationTelemetryTests"] = new(
++                NoClaim, "",
++                "each isolated child supplies one recorder boundary fixture; no population completeness claim"),
+             ["AdrNumberingTests"] = new(
+                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
+                 "the population is every Markdown file under docs/adr/, read from the directory",
+diff --git a/src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs b/src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs
+index 0a1104b3..c6cf5eb0 100644
+--- a/src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs
++++ b/src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs
+@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
+     /// newlines. One value, and it duplicates no key.
+     /// </summary>
+     private const string CensusDigest =
+-        "0c770b160ef16edd51bab04c150e37ea2256a358d73dc0adf292f649db2edaff";
++        "45aa746392304a794f536f9b783a711965753e725048ab341c270f3295ba4def";
+ 
+     /// <summary>
+     /// Every test class has a row, and every row names a test class.
+@@ -329,7 +329,7 @@ public class GateProvenanceAuditTests
+ 
+         var expected = new SortedDictionary<GateProvenance, int>
+         {
+-            [GateProvenance.NoClaim] = 116,
++            [GateProvenance.NoClaim] = 117,
+             [GateProvenance.Derived] = 45,
+             [GateProvenance.Closed] = 23,
+             [GateProvenance.StatedUnowned] = 35,
+@@ -340,7 +340,7 @@ public class GateProvenanceAuditTests
+         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
+ 
+         Assert.Equal(expected, actual);
+-        Assert.Equal(246, GateProvenanceAudit.Rows.Count);
++        Assert.Equal(247, GateProvenanceAudit.Rows.Count);
+         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
+     }
+ 
+diff --git a/src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs b/src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs
+index d2956fd4..bffcbcdf 100644
+--- a/src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs
++++ b/src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs
+@@ -1294,6 +1294,7 @@ public sealed class IntrinsicReceiverGridTests
+     /// <summary>Compiles the modules and runs <c>Run</c> of the first.</summary>
+     private static long RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+     {
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+         var compilation = CSharpCompilation.Create(
+             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+@@ -1347,6 +1348,7 @@ public sealed class IntrinsicReceiverGridTests
+ 
+     private static List<string> HostRefusals(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+     {
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+         var compilation = CSharpCompilation.Create(
+             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+@@ -2124,6 +2126,7 @@ public sealed class IntrinsicReceiverGridTests
+         var modules = AliasModules(module, aliases, route);
+         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d =>
+             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = modules.SelectMany(item => CSharpEmitter.Emit(item, allModules: modules))
+             .Concat(emissionContext is "result-field-predicate" or "generic-result-field-predicate"
+                 ? modules.SelectMany(item => ManifestEmitter.Emit(item, modules))
+@@ -2224,6 +2227,7 @@ public sealed class IntrinsicReceiverGridTests
+     /// empty when it builds.</summary>
+     private static List<string> HostRefusals(Trulic.Compiler.Ast.ModuleDecl module)
+     {
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = CSharpEmitter.Emit(module).ToList();
+         var compilation = CSharpCompilation.Create(
+             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+@@ -2245,6 +2249,7 @@ public sealed class IntrinsicReceiverGridTests
+         // The emitter refuses to write an intrinsic as a host member (#1036
+         // U2). Every caller passes an analysis-clean program, so that refusal
+         // is a compiler crash, and it propagates.
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = CSharpEmitter.Emit(module).ToList();
+         var compilation = CSharpCompilation.Create(
+             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+@@ -2279,6 +2284,7 @@ public sealed class IntrinsicReceiverGridTests
+ 
+     private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)
+     {
++        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
+         var emitted = CSharpEmitter.Emit(module).ToList();
+         var compilation = CSharpCompilation.Create(
+             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+diff --git a/src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs b/src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs
+index a01039ef..50facec3 100644
+--- a/src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs
++++ b/src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs
+@@ -462,6 +462,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
+ 
+         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
+         File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
++        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
+         var run = VerifyRunner.Run(_root);
+ 
+         Assert.True(run.Diagnostics.Count == 0,
+@@ -514,6 +515,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
+ 
+         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
+         File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
++        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
+         var run = VerifyRunner.Run(_root);
+ 
+         Assert.True(run.Diagnostics.Count == 0,
+@@ -619,6 +621,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
+     /// <summary>The host's error codes for the emitted program.</summary>
+     private static List<string> HostRefusals(List<Ast.ModuleDecl> modules)
+     {
++        using var telemetry = CompilationTelemetry.Begin("PatternPosition.HostRefusals");
+         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+         var compilation = CSharpCompilation.Create(
+             "PatternPosition_" + Guid.NewGuid().ToString("N"),
+diff --git a/src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs b/src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs
+index 4cba242a..0471f6ab 100644
+--- a/src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs
++++ b/src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs
+@@ -22,6 +22,7 @@ internal static class RoslynCompilationAssert
+         IEnumerable<(string HintName, string SourceText)> emitted,
+         string context)
+     {
++        using var telemetry = CompilationTelemetry.Begin("RoslynCompilationAssert.NoErrors");
+         var errors = compilation.GetDiagnostics()
+             .Where(d => d.Severity == DiagnosticSeverity.Error)
+             .ToList();
+@@ -40,6 +41,7 @@ internal static class RoslynCompilationAssert
+         IEnumerable<(string HintName, string SourceText)> emitted,
+         string context)
+     {
++        using var telemetry = CompilationTelemetry.Begin("RoslynCompilationAssert.EmitOrFail");
+         var emitResult = compilation.Emit(peStream);
+         if (emitResult.Success)
+             return;
+diff --git a/src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs b/src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs
+index edb5cd18..1b37ad57 100644
+--- a/src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs
++++ b/src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs
+@@ -56,17 +56,18 @@ public class WorkflowCoverageMergeTests
+             Assert.Null(WorkflowYaml.Child(lane, "needs"));
+             Assert.Null(WorkflowYaml.Child(lane, "strategy"));
+             var environment = Assert.IsType<YamlMappingNode>(WorkflowYaml.Child(lane, "env"));
+-            Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_TEST_ARGS" },
++            Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_PR_HEAD", "CI_PERF_TEST_ARGS" },
+                 environment.Children.Keys.Cast<YamlScalarNode>().Select(key => key.Value).Order(StringComparer.Ordinal));
+             Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_BUILD_ARGS"));
+             Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_TEST_ARGS"));
+-            Assert.Contains(WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"), new[] { "0", "1" });
++            Assert.Equal("${{ vars.CI_PERF_DISABLED || '0' }}", WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"));
++            Assert.Equal("${{ github.event.pull_request.head.sha }}", WorkflowYaml.Scalar(environment, "CI_PERF_PR_HEAD"));
+             var upload = Assert.Single(Steps(lane), step => WorkflowYaml.Scalar(step, "name") == "Upload temporary performance evidence");
+             Assert.Equal(lane == e2e
+                 ? "always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')"
+                 : "always() && steps.changes.outputs.run == 'true'", WorkflowYaml.Scalar(upload, "if"));
+             Assert.Equal("true", WorkflowYaml.Scalar(upload, "continue-on-error"));
+-            Assert.Equal("3", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
++            Assert.Equal("7", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
+         }
+         Assert.Equal(new[] { "Trulic.Compiler.Tests", "Trulic.Lsp.Tests", "Trulic.Cli.Tests", "Trulic.Testing.Tests" }
+             .Select(project => $"source .github/ci/measure.sh\ndotnet build src/{project}/{project}.csproj -c Release $CI_PERF_BUILD_ARGS"),
+@@ -76,9 +77,15 @@ public class WorkflowCoverageMergeTests
+             step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
+         Assert.Null(WorkflowYaml.Child(helperStep, "if"));
+         Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
+-        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
++        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-sample-resources.sh\nbash .github/ci/test-summary-cap.sh\nbash .github/ci/test-trace-host.sh\nbash .github/ci/test-deep-active.sh\npwsh -File .github/ci/test-workflow-telemetry.ps1\ndotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test\npwsh -File .github/ci/test-summary.ps1\npwsh -File .github/ci/test-resource-summary.ps1\nbash .github/ci/test-coverage-pair.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
+             WorkflowYaml.Scalar(helperStep, "run")!.Trim());
+ 
++        var budgetStep = Assert.Single(Steps(WorkflowYaml.Child(jobs, "workflow-gates")!),
++            step => WorkflowYaml.Scalar(step, "name") == "Recorder budget contracts");
++        Assert.Equal("pwsh -File .github/ci/test-recorder-budget.ps1", WorkflowYaml.Scalar(budgetStep, "run")!.Trim());
++        Assert.Null(WorkflowYaml.Child(budgetStep, "if"));
++        Assert.Null(WorkflowYaml.Child(budgetStep, "continue-on-error"));
++
+         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
+         Assert.Equal("UTC", WorkflowYaml.Scalar(WorkflowYaml.Child(e2eStep, "env"), "TZ"));
+         Assert.Equal(

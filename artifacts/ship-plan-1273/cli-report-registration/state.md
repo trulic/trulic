@@ -2,7 +2,7 @@
 
 Contract: fix repeated report-first parsing through full shipped registration; refuse unknown options; preserve default compile, fix, init, lsp, help and version. Parent accepts the explicit strict-option policy and pinned vendored source distribution. Unsupported options now require correction/removal. Canonical user policy: docs/getting-started.md, command-line section.
 
-Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69. Branch: t3/cli-report-registration. Pinned reviewed base:77598fcc901e075ba50f0b4164a529e36bc8c90c. No later main adoption. Earlier checkpoints remain in state.CHANGELOG.md and the historical evidence archives. Original source attribution and failed experiments remain failures.
+Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69. Branch: t3/cli-report-registration. Pinned reviewed base:77598fcc901e075ba50f0b4164a529e36bc8c90c. The only authorized subsequent main input is official18e0b0bd0d2711804c978a9eb7967f1c0ebf4bb7; see main1321-integration/. Earlier checkpoints remain in state.CHANGELOG.md and the historical evidence archives. Original source attribution and failed experiments remain failures.
 
 Cause: Spectre0.55 branch-default argument insertion loses repeated values and can fabricate a missing required value during strict fallback. Its help executor ignores ancestor help. Released0.57.2 fails the demonstrated contract. Parent authorizes the exact owner055v2 two-file correction (+39/-75) on official6f30fcabec457a6e5c10870cefb62fe8259ecb1c and a permanent vendored source project.
 
@@ -23,3 +23,11 @@ Scope: source-complete for parent fresh independent review after final receipts.
 Maintenance owner role: Trulic CLI dependency maintenance. Canonical procedure and cost: third_party/Spectre.Console.Cli/README.md. User accepts147files/395199source bytes plus notices/build metadata for checkout builds without archive fetch/new feed. The only third-party build-policy difference retains upstream SDK AnalysisLevel=latest in that project; Trulic code keeps recommended analysis. Security/reliability, warnings-as-errors and NuGet audit remain enabled. The unnecessary upstream Source Link tool graph is absent, so its Microsoft.Build.Tasks.Git advisory is absent without suppression.
 
 Adjacent correction: required notice copying exposed a private Mermaid test root walker. It now uses the existing shared repository locator. No runtime redesign follows. Investigation details, failed candidates, red controls and early package outputs are historical evidence, not final green results. Usage unavailable.
+
+## Official main1321 composition before first review
+
+Parent authorizes merging ONLY official18e0 into the clean eba implementation. No lower numeric/CC/caller/feature input enters. All37 incoming paths match official main except three independently verified compositions: the workflow and two testing inventories. There are no textual conflicts or product repairs. All156 third_party paths (including147 upstream files) and80 CLI/test paths remain exact eba blobs. The complete43-file project/build/reference population changes only by the new standalone eng telemetry helper; runtime dependency and source ownership are unchanged.
+
+Current validation, source-consumption/reference/IL audit and limitations live in main1321-integration/. The final combined-head receipt identifies actual fresh runs and retained eba attribution separately. Full instrumented E2E, portable native helper/coverage-pair/recorder contracts, the Release build, affected full-registration/help/vendor checks and metadata-sensitive output closure are the affected checks. No broad seven-suite/coverage repetition, Linux-only collection claim or allowance reset follows.
+
+Review remains0/correctionUNUSED. Parent fresh FIRST full independent review must cover the complete vendor, registration policy, project/package/build, CI/main composition, tests/goldens, licenses, source provenance and documentation diff. No PR/push/external action. Usage unavailable.

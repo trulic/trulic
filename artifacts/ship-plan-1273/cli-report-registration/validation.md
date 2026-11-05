@@ -34,3 +34,7 @@ Historical failure records retained:
 Original16/21/189/690/3 and owner055v1/v2 histories, exact source attribution and accidental root-write restoration remain in historical-raw-outputs.zip, state.CHANGELOG.md, help-checkpoint.md, public-seams-checkpoint.md and dependency/evidence.zip. The original reviewed product source stays pinned775 in those investigations. See historical-raw-outputs.json for byte identities. No historical failed candidate is called final green.
 
 Final exact-head commands, hashes, native CWD/root boundaries and full output paths are in integrated/final-head-receipt.json. Reproducibility applies only to two explicit identical-context Release rebuilds on this Windows checkout, SDK and head. No cross-context or other-OS claim is made. Root generated documentation and mutation-baseline.json are unchanged; no mutation measurement is taken. No full seven-suite or coverage gate is repeated. Fresh parent independent review remains next; local review0/correctionUNUSED.
+
+## Authorized official-main18e0 integration
+
+The prior I-* executions remain attributed to the eba source implementation and final eba receipt. They are not combined-head executions. Read main1321-integration/validation.md and its final receipt for affected fresh runs and the complete source/reference/managed-body retention proof. Only official18e0 enters; the merge changes37 CI/harness/docs/helper paths. All CLI/vendor source, settings, goldens, dependencies and SDK/analyzer policies remain unchanged. No claim of whole-binary equality follows a changed build SHA.

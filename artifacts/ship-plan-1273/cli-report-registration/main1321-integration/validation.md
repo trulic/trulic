@@ -1,0 +1,9 @@
+# Official-main composition validation
+
+This is the CLI builder's own integration record. Lower e2ffa601 receipts informed impact analysis only and provide no claimed pass for this branch. reference-audit.json and project-reference-consumption.json record the complete current source/path/reference composition. incoming.patch contains the exact37-path composition before record-only additions.
+
+All runs use the prepared39a checkout, normal Release serial MSBuild, node reuse false, shared compilation false, sampled grids, UTC and four xUnit threads. final-receipt.json and affected-status.json record the exact combined head, commands, native exits, completed populations, full outputs and source/binary identities. Source-aware retained eba executions remain separately attributed; no test result is renamed.
+
+Required affected checks: full instrumented E2E including new telemetry/GateProvenance/WorkflowCoverageMerge/doc/citation contracts; standalone Summary build/self-test; portable native helper/recorder/resource/coverage-pair fixture contracts; fallback channel/flag/exit controls; affected full CLI registration/help/policy/vendor source ownership; normal Release solution build; same-context rebuild and metadata-sensitive native/publish/package closure. Source/IL proof bounds retention of original eba1133CLI/474upstream/14native/48-file closure. Exact commands and outcomes appear in final-receipt.json after completion.
+
+Linux GNU-time/signals/real-proc/cgroups/setsid/ABBA and trace rlimit/cancellation remain CI-only. This phase runs no broad seven-suite or coverage gate, no other OS installation, process kill, extra checkout/agent or external GitHub action. Original eba outputs and failed native verifier comparisons remain intact. No runtime/source/parser/package/SDK/analyzer/timeout/heap/concurrency policy changes are permitted. Review0/correctionUNUSED. Usage unavailable.

@@ -1,0 +1,17 @@
+<TestRun>
+  <TestDefinitions>
+    <UnitTest id="a">
+      <TestMethod className="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests" name="TypeAlias_Simple_Compiles" />
+    </UnitTest>
+    <UnitTest id="b">
+      <TestMethod className="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests" name="ShapeFieldNamedCompareTo_Compiles" />
+    </UnitTest>
+  </TestDefinitions>
+  <Results>
+    <UnitTestResult testId="a" testName="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.TypeAlias_Simple_Compiles" outcome="Passed" startTime="2026-01-01T00:00:00Z" endTime="2026-01-01T00:00:01Z" />
+    <UnitTestResult testId="b" testName="Trulic.Compiler.Tests.E2E.CodeGenCompilationTests.ShapeFieldNamedCompareTo_Compiles" outcome="Failed" startTime="2026-01-01T00:00:00Z" endTime="2026-01-01T00:00:01Z" />
+  </Results>
+  <ResultSummary outcome="Failed">
+    <Counters total="2" executed="2" passed="1" failed="1" />
+  </ResultSummary>
+</TestRun>

@@ -1,0 +1,4419 @@
+{
+  "completeProjectAndBuildFilePopulation": 43,
+  "projectCount": 28,
+  "files": [
+    {
+      "path": "eng/ci-telemetry/Summary.csproj",
+      "versions": {
+        "combined": {
+          "blob": "f0d0f520f32851dbc668bed908ed7356a521769a",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            },
+            {
+              "element": "Reference",
+              "attributes": {
+                "Include": "Microsoft.Build"
+              },
+              "text": ""
+            },
+            {
+              "element": "Reference",
+              "attributes": {
+                "Include": "Microsoft.Build.Framework"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "new standalone helper"
+    },
+    {
+      "path": "src/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "7921711b25db0fb0e8c0b621f6bf3bd7d1cc37b3",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            },
+            {
+              "element": "TreatWarningsAsErrors",
+              "attributes": {},
+              "text": "true"
+            },
+            {
+              "element": "AnalysisLevel",
+              "attributes": {},
+              "text": "latest-recommended"
+            },
+            {
+              "element": "AnalysisLevelSecurity",
+              "attributes": {},
+              "text": "latest-all"
+            },
+            {
+              "element": "AnalysisLevelReliability",
+              "attributes": {},
+              "text": "latest-all"
+            },
+            {
+              "element": "NuGetAudit",
+              "attributes": {},
+              "text": "true"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "MinVer",
+                "PrivateAssets": "All"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "7921711b25db0fb0e8c0b621f6bf3bd7d1cc37b3",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            },
+            {
+              "element": "TreatWarningsAsErrors",
+              "attributes": {},
+              "text": "true"
+            },
+            {
+              "element": "AnalysisLevel",
+              "attributes": {},
+              "text": "latest-recommended"
+            },
+            {
+              "element": "AnalysisLevelSecurity",
+              "attributes": {},
+              "text": "latest-all"
+            },
+            {
+              "element": "AnalysisLevelReliability",
+              "attributes": {},
+              "text": "latest-all"
+            },
+            {
+              "element": "NuGetAudit",
+              "attributes": {},
+              "text": "true"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "MinVer",
+                "PrivateAssets": "All"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Directory.Packages.props",
+      "versions": {
+        "eba": {
+          "blob": "dc7c3d49486dcb4f4fd6270bc10924cee01f0ab5",
+          "elements": [
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "MinVer",
+                "Version": "7.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "Version": "4.13.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.PublicApiAnalyzers",
+                "Version": "3.3.4"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "PolySharp",
+                "Version": "1.14.1"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.Text.Json",
+                "Version": "9.0.4"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.IO.Hashing",
+                "Version": "9.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.Collections.Immutable",
+                "Version": "8.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Z3",
+                "Version": "5.1.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Spectre.Console",
+                "Version": "0.55.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "OpenCli.Sources",
+                "Version": "0.6.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "OmniSharp.Extensions.LanguageServer",
+                "Version": "0.19.9"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "BenchmarkDotNet",
+                "Version": "0.14.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Testing.Platform.MSBuild",
+                "Version": "2.3.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk",
+                "Version": "17.12.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "xunit",
+                "Version": "2.9.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio",
+                "Version": "2.8.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "JsonSchema.Net",
+                "Version": "7.2.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Spectre.Console.Testing",
+                "Version": "0.55.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Extensions.TimeProvider.Testing",
+                "Version": "10.6.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "YamlDotNet",
+                "Version": "16.3.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "DotNet.Glob",
+                "Version": "3.1.3"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "dc7c3d49486dcb4f4fd6270bc10924cee01f0ab5",
+          "elements": [
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "MinVer",
+                "Version": "7.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "Version": "4.13.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.PublicApiAnalyzers",
+                "Version": "3.3.4"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "PolySharp",
+                "Version": "1.14.1"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.Text.Json",
+                "Version": "9.0.4"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.IO.Hashing",
+                "Version": "9.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "System.Collections.Immutable",
+                "Version": "8.0.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Z3",
+                "Version": "5.1.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Spectre.Console",
+                "Version": "0.55.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "OpenCli.Sources",
+                "Version": "0.6.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "OmniSharp.Extensions.LanguageServer",
+                "Version": "0.19.9"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "BenchmarkDotNet",
+                "Version": "0.14.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Testing.Platform.MSBuild",
+                "Version": "2.3.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk",
+                "Version": "17.12.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "xunit",
+                "Version": "2.9.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio",
+                "Version": "2.8.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "JsonSchema.Net",
+                "Version": "7.2.3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Spectre.Console.Testing",
+                "Version": "0.55.2"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "Microsoft.Extensions.TimeProvider.Testing",
+                "Version": "10.6.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "YamlDotNet",
+                "Version": "16.3.0"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageVersion",
+              "attributes": {
+                "Include": "DotNet.Glob",
+                "Version": "3.1.3"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "cf5204da412258994429491440cb09d9c17a1a95",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "corpus\\examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "corpus\\stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\*.trulic",
+                "LinkBase": "corpus\\snapshots",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "cf5204da412258994429491440cb09d9c17a1a95",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "corpus\\examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "corpus\\stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\*.trulic",
+                "LinkBase": "corpus\\snapshots",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Analyzers/Trulic.Analyzers.csproj",
+      "versions": {
+        "eba": {
+          "blob": "96674703b0dd250ac45fb39e20daa9f04b524135",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "96674703b0dd250ac45fb39e20daa9f04b524135",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+      "versions": {
+        "eba": {
+          "blob": "e74cfc21628cd1d78188154448dd34b4ed28dbbd",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "BenchmarkDotNet"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\parser.trulic",
+                "Link": "binding-pipeline-corpus\\parser.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\CliPolicy.trulic",
+                "Link": "native-policy-corpus\\CliPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\LspPolicy.trulic",
+                "Link": "native-policy-corpus\\LspPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\VerificationPolicy.trulic",
+                "Link": "native-policy-corpus\\VerificationPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "native-policy-expectations\\*.json",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "e74cfc21628cd1d78188154448dd34b4ed28dbbd",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "BenchmarkDotNet"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\parser.trulic",
+                "Link": "binding-pipeline-corpus\\parser.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\CliPolicy.trulic",
+                "Link": "native-policy-corpus\\CliPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\LspPolicy.trulic",
+                "Link": "native-policy-corpus\\LspPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\VerificationPolicy.trulic",
+                "Link": "native-policy-corpus\\VerificationPolicy.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "native-policy-expectations\\*.json",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.BuildTools/Trulic.BuildTools.csproj",
+      "versions": {
+        "eba": {
+          "blob": "3bc4d6f4c4465fe75848b449a3a23c4e2b8ad861",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.Runtime/Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.Compiler/Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.SourceGenerator/Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../Trulic.SourceGenerator/build/Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "3bc4d6f4c4465fe75848b449a3a23c4e2b8ad861",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.Runtime/Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.Compiler/Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "../Trulic.SourceGenerator/Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../Trulic.SourceGenerator/build/Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "dda237be1c3bd21072c9a80991cd7ded62029401",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console.Testing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\TestRepo.cs",
+                "Link": "Testing\\TestRepo.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Update": "TestData\\ProofLogs\\*.smt2",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\proof-check-result.schema.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\proof-check-result.CHANGELOG.md",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "dda237be1c3bd21072c9a80991cd7ded62029401",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console.Testing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\TestRepo.cs",
+                "Link": "Testing\\TestRepo.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Update": "TestData\\ProofLogs\\*.smt2",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\proof-check-result.schema.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\proof-check-result.CHANGELOG.md",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Cli/Trulic.Cli.csproj",
+      "versions": {
+        "eba": {
+          "blob": "f248b8d5658ef6347a0ff72596940d2868a09adc",
+          "elements": [
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Docs\\Mermaid\\mermaid.min.js",
+                "LogicalName": "Trulic.Cli.Docs.mermaid.min.js"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Docs\\Mermaid\\VERSION",
+                "LogicalName": "Trulic.Cli.Docs.mermaid.VERSION"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\THIRD-PARTY-NOTICES.md",
+                "Pack": "true",
+                "PackagePath": "\\",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\LICENSE.md",
+                "Link": "ThirdParty/Spectre.Console.Cli/LICENSE.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\OpenCLI-LICENSE.md",
+                "Link": "ThirdParty/Spectre.Console.Cli/OpenCLI-LICENSE.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "README.nuget.md",
+                "Pack": "true",
+                "PackagePath": "\\"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "$(OutputPath)Trulic.Verification.deps.json",
+                "Pack": "true",
+                "PackagePath": "tools/$(TargetFramework)/any/",
+                "Visible": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\Spectre.Console.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "f248b8d5658ef6347a0ff72596940d2868a09adc",
+          "elements": [
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Docs\\Mermaid\\mermaid.min.js",
+                "LogicalName": "Trulic.Cli.Docs.mermaid.min.js"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Docs\\Mermaid\\VERSION",
+                "LogicalName": "Trulic.Cli.Docs.mermaid.VERSION"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\THIRD-PARTY-NOTICES.md",
+                "Pack": "true",
+                "PackagePath": "\\",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\LICENSE.md",
+                "Link": "ThirdParty/Spectre.Console.Cli/LICENSE.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\OpenCLI-LICENSE.md",
+                "Link": "ThirdParty/Spectre.Console.Cli/OpenCLI-LICENSE.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "CopyToPublishDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "README.nuget.md",
+                "Pack": "true",
+                "PackagePath": "\\"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "$(OutputPath)Trulic.Verification.deps.json",
+                "Pack": "true",
+                "PackagePath": "tools/$(TargetFramework)/any/",
+                "Visible": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\third_party\\Spectre.Console.Cli\\Spectre.Console.Cli.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "versions": {
+        "eba": {
+          "blob": "fbe890b816012e8e581317c57a54e4c9b06ab921",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "YamlDotNet"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "DotNet.Glob"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.BuildTools\\Trulic.BuildTools.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Remove": "AliasChainGoldens\\**\\*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.impl.cs",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\patterns\\**\\*.trulic",
+                "LinkBase": "patterns",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\*.trulic",
+                "LinkBase": "snapshots",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "fbe890b816012e8e581317c57a54e4c9b06ab921",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "YamlDotNet"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "DotNet.Glob"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.BuildTools\\Trulic.BuildTools.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "ReferenceOutputAssembly": "true"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Remove": "AliasChainGoldens\\**\\*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.impl.cs",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\patterns\\**\\*.trulic",
+                "LinkBase": "patterns",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\CodeGen\\Snapshots\\*.trulic",
+                "LinkBase": "snapshots",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Runtime/CollationChild/CollationChild.csproj",
+      "versions": {
+        "eba": {
+          "blob": "b0d119ef5ae155709f00214d1d92fbe045efc808",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "b0d119ef5ae155709f00214d1d92fbe045efc808",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "72e9083e4c3b4c7a994f359216d7819a289f72b8",
+          "elements": [
+            {
+              "element": "DefaultItemExcludes",
+              "attributes": {},
+              "text": "$(DefaultItemExcludes);Runtime\\CollationChild\\**"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "Runtime\\CollationChild\\CollationChild.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Remove": "CodeGen/Snapshots/**/*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../docs/spec/*.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.json",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.json')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.md')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.html",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.html')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.doc.json",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/degenerate.doc.json')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.doc.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/degenerate.doc.md')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Snapshots/**/*.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Snapshots/**/*.cs",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../examples/**/*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../stdlib/**/*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "72e9083e4c3b4c7a994f359216d7819a289f72b8",
+          "elements": [
+            {
+              "element": "DefaultItemExcludes",
+              "attributes": {},
+              "text": "$(DefaultItemExcludes);Runtime\\CollationChild\\**"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "Runtime\\CollationChild\\CollationChild.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Remove": "CodeGen/Snapshots/**/*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../docs/spec/*.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.json",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.json')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.md')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/full-coverage.doc.html",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/full-coverage.doc.html')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.doc.json",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/degenerate.doc.json')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Fixtures/degenerate.doc.md",
+                "CopyToOutputDirectory": "PreserveNewest",
+                "Condition": "Exists('CodeGen/Fixtures/degenerate.doc.md')"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Snapshots/**/*.trulic",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "CodeGen/Snapshots/**/*.cs",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../examples/**/*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "../../stdlib/**/*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Compiler/Trulic.Compiler.csproj",
+      "versions": {
+        "eba": {
+          "blob": "0954124a3be815b10439d2984a7e890a77682d05",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.Text.Json"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "PolySharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "0954124a3be815b10439d2984a7e890a77682d05",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.Text.Json"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "PolySharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "4ec1a7445b7ff0a42c95447f695358984a22d613",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Extensions.TimeProvider.Testing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\samples\\refactors\\**\\*",
+                "LinkBase": "samples\\refactors",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "4ec1a7445b7ff0a42c95447f695358984a22d613",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Extensions.TimeProvider.Testing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\samples\\refactors\\**\\*",
+                "LinkBase": "samples\\refactors",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Lsp\\Trulic.Lsp.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Lsp/Trulic.Lsp.csproj",
+      "versions": {
+        "eba": {
+          "blob": "0f1ce3481b232d67a44eee20bc824d4e72f62f8a",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OmniSharp.Extensions.LanguageServer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "0f1ce3481b232d67a44eee20bc824d4e72f62f8a",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OmniSharp.Extensions.LanguageServer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Runtime/Trulic.Runtime.csproj",
+      "versions": {
+        "eba": {
+          "blob": "07310b98d4021edce8eadf37022ddeabf7dd74e1",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "PolySharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.Collections.Immutable"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.PublicApiAnalyzers"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Tzdb\\tzdb.bin",
+                "LogicalName": "Trulic.Runtime.Tzdb.tzdb.bin"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "Tzdb\\pack-tzdb.py"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "07310b98d4021edce8eadf37022ddeabf7dd74e1",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "PolySharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.Collections.Immutable"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.PublicApiAnalyzers"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Tzdb\\tzdb.bin",
+                "LogicalName": "Trulic.Runtime.Tzdb.tzdb.bin"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "Tzdb\\pack-tzdb.py"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj",
+      "versions": {
+        "eba": {
+          "blob": "e86dcbe4f3590d3befa51a42be8ff959bdca9eb6",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Update": "build\\Trulic.SourceGenerator.props",
+                "Pack": "true",
+                "PackagePath": "build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "e86dcbe4f3590d3befa51a42be8ff959bdca9eb6",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "netstandard2.0"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Update": "build\\Trulic.SourceGenerator.props",
+                "Pack": "true",
+                "PackagePath": "build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/build/Trulic.SourceGenerator.props",
+      "versions": {
+        "eba": {
+          "blob": "f29ae20a46d0e32184d992b9377a26f424191072",
+          "elements": []
+        },
+        "combined": {
+          "blob": "f29ae20a46d0e32184d992b9377a26f424191072",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Probe/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "529a3e9adb640157830a14011490ad6071ef4873",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        },
+        "combined": {
+          "blob": "529a3e9adb640157830a14011490ad6071ef4873",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Probe/Directory.Packages.props",
+      "versions": {
+        "eba": {
+          "blob": "2de53fd11b976795cf83c18814d6dabd268d383f",
+          "elements": []
+        },
+        "combined": {
+          "blob": "2de53fd11b976795cf83c18814d6dabd268d383f",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj",
+      "versions": {
+        "eba": {
+          "blob": "b1b9fb34b5391221760e824915b75aaeae4ced18",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Trulic.Testing",
+                "Version": "*-*"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "b1b9fb34b5391221760e824915b75aaeae4ced18",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Trulic.Testing",
+                "Version": "*-*"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Adopter/App/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "f8906fc5be58d4af9d96ed6f9330fe2b1763edc5",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.Testing\\build\\Trulic.Testing.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "f8906fc5be58d4af9d96ed6f9330fe2b1763edc5",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.Testing\\build\\Trulic.Testing.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Adopter/App/Directory.Build.targets",
+      "versions": {
+        "eba": {
+          "blob": "92f65c667dd5fcf9247c675974cd56934d1d2bde",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.Testing\\build\\Trulic.Testing.targets"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "92f65c667dd5fcf9247c675974cd56934d1d2bde",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.Testing\\build\\Trulic.Testing.targets"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Adopter/App/TrulicAdopter.csproj",
+      "versions": {
+        "eba": {
+          "blob": "a774dd705147f8cf7c24dc93e1d65ef7893a22e4",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Testing\\Trulic.Testing.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Domain\\Domain.csproj"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "a774dd705147f8cf7c24dc93e1d65ef7893a22e4",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Testing\\Trulic.Testing.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Domain\\Domain.csproj"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Adopter/Domain/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "4c8881edfdeffc9826d439f93841850302c70a93",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        },
+        "combined": {
+          "blob": "4c8881edfdeffc9826d439f93841850302c70a93",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Adopter/Domain/Domain.csproj",
+      "versions": {
+        "eba": {
+          "blob": "55163baf85d6fcc5b64f544d486fa862944f7b65",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "55163baf85d6fcc5b64f544d486fa862944f7b65",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Child/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "cb4e7f6bf0b4e2a4b21b028183da9b813efdf975",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        },
+        "combined": {
+          "blob": "cb4e7f6bf0b4e2a4b21b028183da9b813efdf975",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Child/NoisyChild.csproj",
+      "versions": {
+        "eba": {
+          "blob": "f5cbb640f98905fd46adb36100e8be8c5c71354c",
+          "elements": []
+        },
+        "combined": {
+          "blob": "f5cbb640f98905fd46adb36100e8be8c5c71354c",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Dogfood/Broken/BrokenCorpus.csproj",
+      "versions": {
+        "eba": {
+          "blob": "00166a4cc57df6a8cd501f953f356e3df9180ae9",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "00166a4cc57df6a8cd501f953f356e3df9180ae9",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Dogfood/Broken/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "baf85eeaee69d9ad241372a8c0721da371d58e99",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        },
+        "combined": {
+          "blob": "baf85eeaee69d9ad241372a8c0721da371d58e99",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Dogfood/Examples/Directory.Build.props",
+      "versions": {
+        "eba": {
+          "blob": "baf85eeaee69d9ad241372a8c0721da371d58e99",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        },
+        "combined": {
+          "blob": "baf85eeaee69d9ad241372a8c0721da371d58e99",
+          "elements": [
+            {
+              "element": "TargetFramework",
+              "attributes": {},
+              "text": "net10.0"
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Dogfood/Examples/ExamplesCorpus.csproj",
+      "versions": {
+        "eba": {
+          "blob": "9a9286421d8507945980fa04f8467c85dceaed2b",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "9a9286421d8507945980fa04f8467c85dceaed2b",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\..\\..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\..\\..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "83523bb754e0b0922f0681bf70323b0176da1575",
+          "elements": [
+            {
+              "element": "DefaultItemExcludes",
+              "attributes": {},
+              "text": "$(DefaultItemExcludes);Adopter\\**;Dogfood\\**;Child\\**"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Testing\\Trulic.Testing.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "83523bb754e0b0922f0681bf70323b0176da1575",
+          "elements": [
+            {
+              "element": "DefaultItemExcludes",
+              "attributes": {},
+              "text": "$(DefaultItemExcludes);Adopter\\**;Dogfood\\**;Child\\**"
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Testing\\Trulic.Testing.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Cli\\Trulic.Cli.csproj",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing/Trulic.Testing.csproj",
+      "versions": {
+        "eba": {
+          "blob": "7a4a5ac10295142382f9f59bf6ad54b24c364ac0",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Testing.Platform.MSBuild"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "build\\Trulic.Testing.props",
+                "Pack": "true",
+                "PackagePath": "build\\"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "build\\Trulic.Testing.targets",
+                "Pack": "true",
+                "PackagePath": "build\\"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "7a4a5ac10295142382f9f59bf6ad54b24c364ac0",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Testing.Platform.MSBuild"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "build\\Trulic.Testing.props",
+                "Pack": "true",
+                "PackagePath": "build\\"
+              },
+              "text": ""
+            },
+            {
+              "element": "None",
+              "attributes": {
+                "Include": "build\\Trulic.Testing.targets",
+                "Pack": "true",
+                "PackagePath": "build\\"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing/build/Trulic.Testing.props",
+      "versions": {
+        "eba": {
+          "blob": "e39369afb3c5cd37056819aff85ae6a48e9e9643",
+          "elements": []
+        },
+        "combined": {
+          "blob": "e39369afb3c5cd37056819aff85ae6a48e9e9643",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Testing/build/Trulic.Testing.targets",
+      "versions": {
+        "eba": {
+          "blob": "90edb8120c55d90c305620170630547cbfe369cf",
+          "elements": []
+        },
+        "combined": {
+          "blob": "90edb8120c55d90c305620170630547cbfe369cf",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Verification.Execution/Trulic.Verification.Execution.csproj",
+      "versions": {
+        "eba": {
+          "blob": "d1eff8b33dda8ae467ed23002764d51ceb7e1baf",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.IO.Hashing"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "d1eff8b33dda8ae467ed23002764d51ceb7e1baf",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false",
+                "PrivateAssets": "all"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.IO.Hashing"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj",
+      "versions": {
+        "eba": {
+          "blob": "fc9ce68f4e097eed3c7ac080655eb12875dae1a7",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Z3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\verification-result.schema.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.BuildTools\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\**\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.impl.cs",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "fc9ce68f4e097eed3c7ac080655eb12875dae1a7",
+          "elements": [
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.NET.Test.Sdk"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "xunit.runner.visualstudio"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Z3"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "JsonSchema.Net"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\Trulic.Verification.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler.Tests\\Testing\\GoldenFile.cs",
+                "Link": "Testing\\GoldenFile.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\docs\\spec\\verification-result.schema.json",
+                "LinkBase": "spec",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\examples\\**\\*.trulic",
+                "LinkBase": "examples",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.BuildTools\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\**\\*.trulic",
+                "LinkBase": "dogfood",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.trulic",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            },
+            {
+              "element": "Content",
+              "attributes": {
+                "Include": "..\\..\\stdlib\\**\\*.impl.cs",
+                "LinkBase": "stdlib",
+                "CopyToOutputDirectory": "PreserveNewest"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Trulic.Verification/Trulic.Verification.csproj",
+      "versions": {
+        "eba": {
+          "blob": "41380d3cb8f243a6247fdedb8234771f32e6df6a",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.IO.Hashing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Z3"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "$(MSBuildThisFileDirectory)..\\Z3Acquisition.targets"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Purity\\BannedSymbols.txt"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "41380d3cb8f243a6247fdedb8234771f32e6df6a",
+          "elements": [
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Runtime\\Trulic.Runtime.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Compiler\\Trulic.Compiler.csproj",
+                "OutputItemType": "Analyzer"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Verification.Execution\\Trulic.Verification.Execution.csproj"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "ProjectReference",
+              "attributes": {
+                "Include": "..\\Trulic.Analyzers\\Trulic.Analyzers.csproj",
+                "OutputItemType": "Analyzer",
+                "ReferenceOutputAssembly": "false"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "..\\Trulic.SourceGenerator\\build\\Trulic.SourceGenerator.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.CodeAnalysis.CSharp"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "System.IO.Hashing"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Microsoft.Z3"
+              },
+              "text": ""
+            },
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "$(MSBuildThisFileDirectory)..\\Z3Acquisition.targets"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "Purity\\BannedSymbols.txt"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "src/Z3Acquisition.targets",
+      "versions": {
+        "eba": {
+          "blob": "457aaeb48c557a2badc65fcff074d529037fc5d1",
+          "elements": []
+        },
+        "combined": {
+          "blob": "457aaeb48c557a2badc65fcff074d529037fc5d1",
+          "elements": []
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "third_party/Directory.Packages.props",
+      "versions": {
+        "eba": {
+          "blob": "f4be45b579f7f1ce495b00274ce6da9fb5d9108f",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../src/Directory.Packages.props"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "f4be45b579f7f1ce495b00274ce6da9fb5d9108f",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../src/Directory.Packages.props"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj",
+      "versions": {
+        "eba": {
+          "blob": "334a29e4141de9a911c27d5b78478b6501e0cc2f",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../../src/Directory.Build.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "EnableDefaultCompileItems",
+              "attributes": {},
+              "text": "false"
+            },
+            {
+              "element": "AnalysisLevel",
+              "attributes": {},
+              "text": "latest"
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "upstream/**/*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "upstream/Resources/*.resx"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OpenCli.Sources",
+                "PrivateAssets": "contentFiles;build;buildMultitargeting;buildTransitive;analyzers"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "334a29e4141de9a911c27d5b78478b6501e0cc2f",
+          "elements": [
+            {
+              "element": "Import",
+              "attributes": {
+                "Project": "../../src/Directory.Build.props"
+              },
+              "text": ""
+            },
+            {
+              "element": "EnableDefaultCompileItems",
+              "attributes": {},
+              "text": "false"
+            },
+            {
+              "element": "AnalysisLevel",
+              "attributes": {},
+              "text": "latest"
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Include": "upstream/**/*.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Include": "upstream/Resources/*.resx"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OpenCli.Sources",
+                "PrivateAssets": "contentFiles;build;buildMultitargeting;buildTransitive;analyzers"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "unchanged build/reference input"
+    },
+    {
+      "path": "third_party/Spectre.Console.Cli/upstream/Spectre.Console.Cli.csproj",
+      "versions": {
+        "eba": {
+          "blob": "dca18ab05de93a0938f9d2c9975ab878ff5a7244",
+          "elements": [
+            {
+              "element": "TargetFrameworks",
+              "attributes": {},
+              "text": "net10.0;net9.0;net8.0;netstandard2.0"
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Update": "Resources\\HelpProvider.resx"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Update": "Resources\\HelpProvider.Designer.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OpenCli.Sources"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Polyfill",
+                "Condition": "'$(TargetFramework)' == 'netstandard2.0'"
+              },
+              "text": ""
+            }
+          ]
+        },
+        "combined": {
+          "blob": "dca18ab05de93a0938f9d2c9975ab878ff5a7244",
+          "elements": [
+            {
+              "element": "TargetFrameworks",
+              "attributes": {},
+              "text": "net10.0;net9.0;net8.0;netstandard2.0"
+            },
+            {
+              "element": "EmbeddedResource",
+              "attributes": {
+                "Update": "Resources\\HelpProvider.resx"
+              },
+              "text": ""
+            },
+            {
+              "element": "Compile",
+              "attributes": {
+                "Update": "Resources\\HelpProvider.Designer.cs"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "OpenCli.Sources"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Spectre.Console"
+              },
+              "text": ""
+            },
+            {
+              "element": "PackageReference",
+              "attributes": {
+                "Include": "Polyfill",
+                "Condition": "'$(TargetFramework)' == 'netstandard2.0'"
+              },
+              "text": ""
+            }
+          ]
+        }
+      },
+      "consumption": "upstream provenance only; not built/imported"
+    }
+  ],
+  "sourceOwnership": {
+    "CLI": "src/Trulic.Cli source/default glob and unchanged project refs",
+    "vendor": "explicit upstream/**/*.cs plus Resources/*.resx;147-file provenance census retained",
+    "CLI tests": "unchanged source/default glob, linked shared TestRepo/GoldenFile and project refs",
+    "E2E": "default compile glob acquires CompilationTelemetry.cs and CompilationTelemetryTests.cs; existing compilation helpers/grids/readers modified by official main",
+    "telemetry": "eng/ci-telemetry/Summary.csproj default source glob; standalone workflow invocation; not a CLI/runtime reference"
+  }
+}

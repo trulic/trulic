@@ -21,3 +21,7 @@ The complete CLI suite passes1133/1133; upstream474/474, affected E2E97/97 and b
 Maintenance owner role: Trulic CLI dependency maintenance. The canonical update/retirement procedure is third_party/Spectre.Console.Cli/README.md. Parent accepts the source footprint in exchange for builds without source-archive acquisition or a new feed. Released0.57.2 fails the proven contract; its API migration is unnecessary here. Vendoring ends only after a released package passes the regression checks.
 
 The source, build adapter, runtime closure, strict policy, tests, goldens and documentation require a fresh parent independent review. Local review0/correctionUNUSED; other consumed budgets remain unchanged. No PR, push, external review, message, issue, merge, extra checkout/agent/OS or process kill occurs. Root generated docs/baseline remain unchanged. Usage unavailable.
+
+## Current-main CI and harness composition
+
+The review candidate also composes official main18e0, as authorized before the first review. The original eba implementation/receipts remain unchanged. main1321-integration/ records every incoming path, the three automatic joins, complete project/reference/source ownership, affected native checks and retention limits. The integration adds no runtime/parser/package/SDK policy. Current-head readiness comes from its final receipt; older executions retain their original attribution.

@@ -462,6 +462,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
+        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
         var run = VerifyRunner.Run(_root);
 
         Assert.True(run.Diagnostics.Count == 0,
@@ -514,6 +515,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
 
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
+        using var telemetry = CompilationTelemetry.Begin("PatternPosition.verify");
         var run = VerifyRunner.Run(_root);
 
         Assert.True(run.Diagnostics.Count == 0,
@@ -619,6 +621,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
     /// <summary>The host's error codes for the emitted program.</summary>
     private static List<string> HostRefusals(List<Ast.ModuleDecl> modules)
     {
+        using var telemetry = CompilationTelemetry.Begin("PatternPosition.HostRefusals");
         var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "PatternPosition_" + Guid.NewGuid().ToString("N"),

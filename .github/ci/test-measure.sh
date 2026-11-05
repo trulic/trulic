@@ -32,7 +32,7 @@ printf 'printf "%%s\\n" "$CI_PERF_TEST_ARGS" "$CI_PERF_BUILD_ARGS"\n' > flags.sh
 for invocation in 1 2; do
     export CI_PERF_ROOT="$tmp/flags-$invocation"
     bash "$helper" flags.sh > actual.flags
-    mapfile -t probes < <(find "$CI_PERF_ROOT" -maxdepth 1 -type f -name 'step.*')
+    mapfile -t probes < <(find "$CI_PERF_ROOT" -maxdepth 1 -type f -name 'step.????????')
     [[ ${#probes[@]} == 1 ]]
     probe=$(basename "${probes[0]}")
     [[ $probe != "${previous_probe:-}" ]]
@@ -53,18 +53,18 @@ set -e
 [[ $actual == 37 ]]
 cmp expected.out actual.out
 cmp expected.err actual.err
-[[ $(find results -name 'step.*' | wc -l) == 1 ]]
-grep -qx 'exit=37' results/step.*
-grep -Eq '^wall_seconds=[0-9]+\.[0-9]+$' results/step.*
+[[ $(find results -name 'step.????????' | wc -l) == 1 ]]
+grep -qx 'exit=37' results/step.????????
+grep -Eq '^wall_seconds=[0-9]+\.[0-9]+$' results/step.????????
 printf '%s\n' action exit filesystem_inputs filesystem_outputs major_faults max_process_rss_kib minor_faults script_sha256 started_utc system_seconds user_seconds wall_seconds > expected.keys
-grep '=' results/step.* | cut -d= -f1 | LC_ALL=C sort > actual.keys
+grep '=' results/step.???????? | cut -d= -f1 | LC_ALL=C sort > actual.keys
 cmp expected.keys actual.keys
 for mode in disabled before expired after clock; do
     rm -rf results
     printf '[[ -z $CI_PERF_TEST_ARGS && -z $CI_PERF_BUILD_ARGS ]]\nprintf "stdout\\n"\nprintf "stderr\\n" >&2\nexit 37\n' > command.sh
     export CI_PERF_TEST_ARGS=stale CI_PERF_BUILD_ARGS=stale
     export TEST_NOW=1793700000 CI_PERF_DISABLED=0
-    case $mode in disabled) export CI_PERF_DISABLED=1;; before) export TEST_NOW=1793692799;; expired) export TEST_NOW=1793865600;; after) export TEST_NOW=1793865601;; clock) export TEST_NOW=unknown;; esac
+    case $mode in disabled) export CI_PERF_DISABLED=1;; before) export TEST_NOW=1793692799;; expired) export TEST_NOW=4102444800;; after) export TEST_NOW=4102444801;; clock) export TEST_NOW=unknown;; esac
     check 37
     [[ ! -e results ]]
 done
@@ -84,7 +84,7 @@ bash "$helper" command.sh > actual.out 2> actual.err
 actual=$?
 set -e
 [[ $actual == 143 && ! -s actual.out && ! -s actual.err ]]
-grep -qx 'exit=143' "$CI_PERF_ROOT"/step.*
+grep -qx 'exit=143' "$CI_PERF_ROOT"/step.????????
 export CI_PERF_ROOT="$tmp/cancel-results"
 mkfifo cancel-gate
 printf 'printf "%%s %%s\\n" "$$" "$(ps -o pgid= -p $$)" > ready\nread -r value < cancel-gate\nprintf "unreachable\\n"\n' > cancel.sh
@@ -105,6 +105,14 @@ set -e
 [[ $actual == 143 && ! -s actual.out && ! -s actual.err ]]
 state=$(ps -o stat= -p "$cancel_child" || true)
 [[ -z $state || $state == Z* ]]
-! grep -q '^exit=0$' "$CI_PERF_ROOT"/step.*
+! grep -q '^exit=0$' "$CI_PERF_ROOT"/step.????????
 cancel_group=''
+for manifest in "$tmp"/*/step.????????.collectors; do
+    [[ -f $manifest ]] || continue
+    while read -r pid; do
+        [[ -n $pid ]] || continue
+        state=$(ps -o stat= -p "$pid" || true)
+        [[ -z $state || $state == Z* ]]
+    done < "$manifest"
+done
 echo 'PASS: exact stdout/stderr, exits 0/1/37/143, errexit, start/inside/disabled/before/end/after'

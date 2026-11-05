@@ -22,6 +22,7 @@ internal static class RoslynCompilationAssert
         IEnumerable<(string HintName, string SourceText)> emitted,
         string context)
     {
+        using var telemetry = CompilationTelemetry.Begin("RoslynCompilationAssert.NoErrors");
         var errors = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
@@ -40,6 +41,7 @@ internal static class RoslynCompilationAssert
         IEnumerable<(string HintName, string SourceText)> emitted,
         string context)
     {
+        using var telemetry = CompilationTelemetry.Begin("RoslynCompilationAssert.EmitOrFail");
         var emitResult = compilation.Emit(peStream);
         if (emitResult.Success)
             return;

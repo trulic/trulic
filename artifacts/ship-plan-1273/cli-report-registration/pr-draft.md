@@ -22,7 +22,9 @@ The source adds147 upstream files. This cost avoids source downloads during buil
 
 The CLI dependency-maintenance role owns updates. Remove vendoring after a released package passes the regression checks.
 
-The Release checks cover full CLI registration, upstream behavior, documentation, citations, bootstrap output, native reports and package contents.
+The original Release checks cover full CLI registration, upstream behavior, documentation, citations, bootstrap output, native reports and package contents.
+
+Merge official main18e0 before the first review. Retake affected telemetry, harness and CLI checks. Keep older results with their original source attribution.
 
 CI checks the complete source population, original source identity, patch reversal, symbols and runtime package closure.
 

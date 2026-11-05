@@ -105,6 +105,12 @@ sample, or show that reordered labels still bind the intended inputs.
 refusal reasons. Its sampler grid includes a wrong positional twin that must
 fail, so the fixture can expose a binding swap.
 
+A counter test with only two snapshots cannot expose a reset that recovers before
+the final sample. CI telemetry uses three-sample reset/recovery, gap and scope-return
+fixtures in `.github/ci/test-resource-summary.ps1`. The whole output contract in
+`test-summary.ps1` checks resource, allocation and post-pruning results; nonempty
+summaries alone do not establish those properties.
+
 ### Wrong altitude
 
 Single-command CLI harnesses bypass the shipped registration and its default

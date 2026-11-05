@@ -1,0 +1,242 @@
+{
+  "eba": "eba8284a2ccd9cf9db5571c9c837deca386e4b53",
+  "officialMain": "18e0b0bd0d2711804c978a9eb7967f1c0ebf4bb7",
+  "pinnedBase": "77598fcc901e075ba50f0b4164a529e36bc8c90c",
+  "officialIncomingPaths": 37,
+  "unmergedEntries": 0,
+  "sharedAutoJoined": [
+    ".github/workflows/dotnet-tests.yml",
+    "docs/testing/output-validation-inventory.md",
+    "docs/testing/unfalsifiable-surface-taxonomy.md"
+  ],
+  "authorities": [
+    {
+      "path": ".github/ci/coverage-pair.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "a1c494c2b54a14374cbf70deadc7dcff8e1ac6779a177c0a3c66838aa9df2014",
+      "indexSha256": "a1c494c2b54a14374cbf70deadc7dcff8e1ac6779a177c0a3c66838aa9df2014"
+    },
+    {
+      "path": ".github/ci/deep-active.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "b16106fea9cf8c1ee5a391d87b10b5513c74221a8999ef457784eb5e1e19ef06",
+      "indexSha256": "b16106fea9cf8c1ee5a391d87b10b5513c74221a8999ef457784eb5e1e19ef06"
+    },
+    {
+      "path": ".github/ci/fixtures/diagnostic-failed-pair.xml",
+      "authority": "exact official main blob",
+      "expectedSha256": "9d16b50d78cf255e904b8ec34a3e2519bcd7e7939b7631127521a64a3003c843",
+      "indexSha256": "9d16b50d78cf255e904b8ec34a3e2519bcd7e7939b7631127521a64a3003c843"
+    },
+    {
+      "path": ".github/ci/fixtures/diagnostic-pair.xml",
+      "authority": "exact official main blob",
+      "expectedSha256": "0cfedc33db00a13d348b6988c7d5e1661613143663875d0f7abe1aa8f238e37d",
+      "indexSha256": "0cfedc33db00a13d348b6988c7d5e1661613143663875d0f7abe1aa8f238e37d"
+    },
+    {
+      "path": ".github/ci/fixtures/diagnostic-wrong-pair.xml",
+      "authority": "exact official main blob",
+      "expectedSha256": "5c99b6943be9177365c3e3c99f6d9c4e6cd59d74afbdbeabaacddb02dce82f17",
+      "indexSha256": "5c99b6943be9177365c3e3c99f6d9c4e6cd59d74afbdbeabaacddb02dce82f17"
+    },
+    {
+      "path": ".github/ci/fixtures/telemetry-summary.resources",
+      "authority": "exact official main blob",
+      "expectedSha256": "968f7e8351c2394ddb5170f45d0f6daf23caef97c9e7e28fc95988bf9da2ee29",
+      "indexSha256": "968f7e8351c2394ddb5170f45d0f6daf23caef97c9e7e28fc95988bf9da2ee29"
+    },
+    {
+      "path": ".github/ci/fixtures/telemetry.resources",
+      "authority": "exact official main blob",
+      "expectedSha256": "6a29a392dd8c25f204bdc494c61055764b3075bda9cab0ed356207a3e5583f10",
+      "indexSha256": "6a29a392dd8c25f204bdc494c61055764b3075bda9cab0ed356207a3e5583f10"
+    },
+    {
+      "path": ".github/ci/measure.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "9df187d0d2f89bc33148c271bdd736d06b13f4661a5a851a24f772fe32ac62b8",
+      "indexSha256": "9df187d0d2f89bc33148c271bdd736d06b13f4661a5a851a24f772fe32ac62b8"
+    },
+    {
+      "path": ".github/ci/sample-resources.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "e87bec447ba3251aa50c9fb2c0128188815959475a2d767ee6d25f0720ae1719",
+      "indexSha256": "e87bec447ba3251aa50c9fb2c0128188815959475a2d767ee6d25f0720ae1719"
+    },
+    {
+      "path": ".github/ci/summarize.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "ff1f1ccda4f4b5ed2b45a9c2bad24e53dc2e6d4f4d9e109a9981aff97f0b78be",
+      "indexSha256": "ff1f1ccda4f4b5ed2b45a9c2bad24e53dc2e6d4f4d9e109a9981aff97f0b78be"
+    },
+    {
+      "path": ".github/ci/test-coverage-pair.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "59c6e14cffeff6b768cd2532eed4b224f892cc7ada107eae5715fe85bf8d8537",
+      "indexSha256": "59c6e14cffeff6b768cd2532eed4b224f892cc7ada107eae5715fe85bf8d8537"
+    },
+    {
+      "path": ".github/ci/test-deep-active.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "8a1978c37c5702d320aa6e9761868692d422f17db2a37eae7cd23465c04b5046",
+      "indexSha256": "8a1978c37c5702d320aa6e9761868692d422f17db2a37eae7cd23465c04b5046"
+    },
+    {
+      "path": ".github/ci/test-measure.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "05e445a296c5f9d0357b7a562ab60a9ac980b4d5b2137b3283bfc4e75d091959",
+      "indexSha256": "05e445a296c5f9d0357b7a562ab60a9ac980b4d5b2137b3283bfc4e75d091959"
+    },
+    {
+      "path": ".github/ci/test-recorder-budget.ps1",
+      "authority": "exact official main blob",
+      "expectedSha256": "57163322194c9598cd06dcafd7fbb7eb6405a0f815453798f4e4163cf94e57d8",
+      "indexSha256": "57163322194c9598cd06dcafd7fbb7eb6405a0f815453798f4e4163cf94e57d8"
+    },
+    {
+      "path": ".github/ci/test-resource-summary.ps1",
+      "authority": "exact official main blob",
+      "expectedSha256": "e7b7cb591f5df03b62290bf587fb7267edf340ed4e2333d2766770fa73e112c3",
+      "indexSha256": "e7b7cb591f5df03b62290bf587fb7267edf340ed4e2333d2766770fa73e112c3"
+    },
+    {
+      "path": ".github/ci/test-sample-resources.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "01023dae1bd7b04f1e5b721a764b98bcd3f3aa77e2d7a276278570cdea06e2df",
+      "indexSha256": "01023dae1bd7b04f1e5b721a764b98bcd3f3aa77e2d7a276278570cdea06e2df"
+    },
+    {
+      "path": ".github/ci/test-summary-cap.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "a62906e2b3f62eed0f9d988edc8e467d8226b67d04127d94a679fe727d568a2d",
+      "indexSha256": "a62906e2b3f62eed0f9d988edc8e467d8226b67d04127d94a679fe727d568a2d"
+    },
+    {
+      "path": ".github/ci/test-summary.ps1",
+      "authority": "exact official main blob",
+      "expectedSha256": "9e0aad9aa1499fe6c77be9ecb1e0e9838f3e8fdfe381163b3d65a2ee3edb2265",
+      "indexSha256": "9e0aad9aa1499fe6c77be9ecb1e0e9838f3e8fdfe381163b3d65a2ee3edb2265"
+    },
+    {
+      "path": ".github/ci/test-trace-host.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "c4672423d783799d48c554864df7e676ec2f3cd6ff53509a15074bf092784f06",
+      "indexSha256": "c4672423d783799d48c554864df7e676ec2f3cd6ff53509a15074bf092784f06"
+    },
+    {
+      "path": ".github/ci/test-workflow-telemetry.ps1",
+      "authority": "exact official main blob",
+      "expectedSha256": "1d4db442fee944f93be84dbc38e58313b9f9f16df4b3223303c6376476844f08",
+      "indexSha256": "1d4db442fee944f93be84dbc38e58313b9f9f16df4b3223303c6376476844f08"
+    },
+    {
+      "path": ".github/ci/trace-host.sh",
+      "authority": "exact official main blob",
+      "expectedSha256": "6cc4d61e268f62b499758ad89992db042e4ea3a3a78f777ba6f586bc18f7d05b",
+      "indexSha256": "6cc4d61e268f62b499758ad89992db042e4ea3a3a78f777ba6f586bc18f7d05b"
+    },
+    {
+      "path": ".github/workflows/dotnet-tests.yml",
+      "authority": "official main plus independently applied eba hunk",
+      "expectedSha256": "b12d4289484e9664a258bcfcb13058528f1ec0e16c3189947c32c15a45fcf02a",
+      "indexSha256": "b12d4289484e9664a258bcfcb13058528f1ec0e16c3189947c32c15a45fcf02a"
+    },
+    {
+      "path": "docs/research/ci-performance-telemetry-round2.md",
+      "authority": "exact official main blob",
+      "expectedSha256": "3f1d6b8ea15ac65ac197c85818ae2b285e8c70bf3442b4ee2df042133a06b194",
+      "indexSha256": "3f1d6b8ea15ac65ac197c85818ae2b285e8c70bf3442b4ee2df042133a06b194"
+    },
+    {
+      "path": "docs/testing/output-validation-inventory.md",
+      "authority": "official main plus independently applied eba hunk",
+      "expectedSha256": "23bbe1f0ae3b998f67cec1796da26b807f77be2434c108d5e5a122c62c8558fa",
+      "indexSha256": "23bbe1f0ae3b998f67cec1796da26b807f77be2434c108d5e5a122c62c8558fa"
+    },
+    {
+      "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+      "authority": "official main plus independently applied eba hunk",
+      "expectedSha256": "18de84e821b69ccbfe480405057b9ac78176913f586b7d5a03c66905b9198d65",
+      "indexSha256": "18de84e821b69ccbfe480405057b9ac78176913f586b7d5a03c66905b9198d65"
+    },
+    {
+      "path": "eng/ci-telemetry/Program.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "eb50e20e1eabb27daaaede72baef673846a4a7bffd26068cb2930769d3bd6b88",
+      "indexSha256": "eb50e20e1eabb27daaaede72baef673846a4a7bffd26068cb2930769d3bd6b88"
+    },
+    {
+      "path": "eng/ci-telemetry/Resources.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "18d59d8f87fd797869f90c707f2396d1d973666d87d952ae7ee400b54b2f5d57",
+      "indexSha256": "18d59d8f87fd797869f90c707f2396d1d973666d87d952ae7ee400b54b2f5d57"
+    },
+    {
+      "path": "eng/ci-telemetry/Retention.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "0a7f48d21651f1ed776491e566a7d38d1c6c0a034cd7c9793da9b91feae4a128",
+      "indexSha256": "0a7f48d21651f1ed776491e566a7d38d1c6c0a034cd7c9793da9b91feae4a128"
+    },
+    {
+      "path": "eng/ci-telemetry/Summary.csproj",
+      "authority": "exact official main blob",
+      "expectedSha256": "0c6acb8477ca805e942d77d03d636cfbc617946f57b616f64675b8b46d7d9710",
+      "indexSha256": "0c6acb8477ca805e942d77d03d636cfbc617946f57b616f64675b8b46d7d9710"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/CompilationTelemetry.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "ffedbdc8047e7a51f6e9585af354524415cc7cb6b42db4d1a01ec9140fa67cd3",
+      "indexSha256": "ffedbdc8047e7a51f6e9585af354524415cc7cb6b42db4d1a01ec9140fa67cd3"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/CompilationTelemetryTests.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "3b7338446f81f149f43c93c198b23bd901fde0e278f990a2e9058673c7b454a9",
+      "indexSha256": "3b7338446f81f149f43c93c198b23bd901fde0e278f990a2e9058673c7b454a9"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "259e74d27425ce2518243fa18d7c79a4d6a7571797d4bf50e80648890915417b",
+      "indexSha256": "259e74d27425ce2518243fa18d7c79a4d6a7571797d4bf50e80648890915417b"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "8c505c9d5460c7e9e4f20e6c035dd63cb70835e0cf2422a91dfcdf91fd40a9da",
+      "indexSha256": "8c505c9d5460c7e9e4f20e6c035dd63cb70835e0cf2422a91dfcdf91fd40a9da"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "6349af9c34362e40e00aa89601fa3f4d0a43ff1021b197e8b2036726fc6d7ba9",
+      "indexSha256": "6349af9c34362e40e00aa89601fa3f4d0a43ff1021b197e8b2036726fc6d7ba9"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "16d0c8bb7f421d4e970dc8fcba73fb608edb44155ae56f7135caf249fbed56b2",
+      "indexSha256": "16d0c8bb7f421d4e970dc8fcba73fb608edb44155ae56f7135caf249fbed56b2"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "cd0d8753fe2bc1eaaadcd308393580e1a56a0273a00773082c5fda59e073b3d4",
+      "indexSha256": "cd0d8753fe2bc1eaaadcd308393580e1a56a0273a00773082c5fda59e073b3d4"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs",
+      "authority": "exact official main blob",
+      "expectedSha256": "3c841865cc6f637ff2f28cd9cc3b9bc23ebb6957bd70d578b005675ca1bb637c",
+      "indexSha256": "3c841865cc6f637ff2f28cd9cc3b9bc23ebb6957bd70d578b005675ca1bb637c"
+    }
+  ],
+  "completeOldTrackedPaths": 3698,
+  "completeIndexPaths": 3724,
+  "unchangedPaths": 3687,
+  "vendorPathsUnchanged": 156,
+  "cliAndTestsPathsUnchanged": 80,
+  "noOtherFeatureInput": true
+}
