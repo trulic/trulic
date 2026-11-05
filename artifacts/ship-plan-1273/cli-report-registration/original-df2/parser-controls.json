@@ -1,0 +1,72 @@
+{
+  "Head": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+  "Inputs": {
+    "src/Trulic.Cli/CliApp.cs": {
+      "c075d3ac": "303ade175acd74fc8279dd6eb0db1421de26a689",
+      "8f920416": "303ade175acd74fc8279dd6eb0db1421de26a689",
+      "HEAD": "303ade175acd74fc8279dd6eb0db1421de26a689"
+    },
+    "src/Trulic.Cli/Commands/CompileCommand.cs": {
+      "c075d3ac": "8f83711ae3ae1874cc2bcf03cf627d857a1a815a",
+      "8f920416": "5a8ed80a9441401384493e4415b6bc2085c61693",
+      "HEAD": "8f83711ae3ae1874cc2bcf03cf627d857a1a815a"
+    },
+    "src/Directory.Packages.props": {
+      "c075d3ac": "d89f0ede56675e8b9d37e159622643893bcdb270",
+      "8f920416": "d89f0ede56675e8b9d37e159622643893bcdb270",
+      "HEAD": "d89f0ede56675e8b9d37e159622643893bcdb270"
+    }
+  },
+  "ReportSettingsPrefixSHA256": {
+    "c075d3ac": "77b7f4a61e221c78034ba104348f7cb519381f47feacec356852c635b60e85b3",
+    "8f920416": "77b7f4a61e221c78034ba104348f7cb519381f47feacec356852c635b60e85b3",
+    "HEAD": "77b7f4a61e221c78034ba104348f7cb519381f47feacec356852c635b60e85b3"
+  },
+  "RegistrationAndPackageVersionsUnchanged": true,
+  "IntroducedByIntegration": false,
+  "CompileCommandDelta": "Expected upper update-baseline description and evidence-vs-Honoured docs handoff;both occur beyond the unchanged first report/default-branch parse route",
+  "NativeControls": [
+    {
+      "ID": "parser-first-report",
+      "Head": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+      "Command": "dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --report unsupported=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control.xml",
+      "Cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041",
+      "Exit": 1,
+      "Status": "completed",
+      "SourceRead": false,
+      "OutputSHA256": "536a4d2b30942720d73ad5592f09aec87d366cd6ae754396a9484bde87f96768"
+    },
+    {
+      "ID": "parser-boolean-first",
+      "Head": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+      "Command": "dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --verbose --report unsupported=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control.xml",
+      "Cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041",
+      "Exit": 1,
+      "Status": "completed",
+      "SourceRead": false,
+      "OutputSHA256": "536a4d2b30942720d73ad5592f09aec87d366cd6ae754396a9484bde87f96768"
+    },
+    {
+      "ID": "parser-two-reports",
+      "Head": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+      "Command": "dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --report unsupported=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control.xml --report unsupported2=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control2.xml",
+      "Cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041",
+      "Exit": -1,
+      "Status": "completed",
+      "SourceRead": false,
+      "OutputSHA256": "ec40c2d1342b5c88ace6ce07df1636c0194f9729f2adf6521d3a52d9b0539c93"
+    },
+    {
+      "ID": "parser-boolean-two-reports",
+      "Head": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+      "Command": "dotnet src/Trulic.Cli/bin/Release/net10.0/trulic.dll compile --verbose --report unsupported=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control.xml --report unsupported2=C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\final-native\\parser-control2.xml",
+      "Cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041",
+      "Exit": 1,
+      "Status": "completed",
+      "SourceRead": false,
+      "OutputSHA256": "536a4d2b30942720d73ad5592f09aec87d366cd6ae754396a9484bde87f96768"
+    }
+  ],
+  "ProductRepairApplied": false,
+  "ThirdExtensionInferred": false
+}

@@ -1,0 +1,7 @@
+
+Error: Unknown command 'unsupported=C:\Users\ander\.t3\worktrees\trulic\t3-82b4f041\artifacts\ship-plan-1273\dependency-775\final-native/parser-control.xml'.
+
+       compile --report __default_command unsupported=C:\Users\ander\.t3\worktrees\trulic\t3-82b4f041\artifacts\ship-plan-1273\dependency-775\final-native/parser-control.xml --report 
+unsupported2=C:\Users\ander\.t3\worktrees\trulic\t3-82b4f041\artifacts\ship-plan-1273\dependency-775\final-native/parser-control2.xml
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ No such command
+

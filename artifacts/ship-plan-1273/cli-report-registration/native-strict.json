@@ -1,0 +1,44 @@
+[
+  {
+    "Args": [
+      "compile",
+      "--report",
+      "badkind=path"
+    ],
+    "Log": "native-strict-0.log",
+    "Exit": 1
+  },
+  {
+    "Args": [
+      "compile",
+      "--report",
+      "badkind=path",
+      "--report",
+      "badkind2=path"
+    ],
+    "Log": "native-strict-1.log",
+    "Exit": 1
+  },
+  {
+    "Args": [
+      "compile",
+      "--verbose",
+      "--report",
+      "badkind=path",
+      "--report",
+      "badkind2=path"
+    ],
+    "Log": "native-strict-2.log",
+    "Exit": 1
+  },
+  {
+    "Args": [
+      "compile",
+      "--unknown",
+      "--report",
+      "badkind=path"
+    ],
+    "Log": "native-strict-3.log",
+    "Exit": -1
+  }
+]

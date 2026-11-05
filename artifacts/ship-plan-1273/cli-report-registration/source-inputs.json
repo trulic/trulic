@@ -1,0 +1,62 @@
+[
+  {
+    "Revision": "77598fcc",
+    "Blob": "303ade175acd74fc8279dd6eb0db1421de26a689",
+    "Path": "src/Trulic.Cli/CliApp.cs"
+  },
+  {
+    "Revision": "77598fcc",
+    "Blob": "d89f0ede56675e8b9d37e159622643893bcdb270",
+    "Path": "src/Directory.Packages.props"
+  },
+  {
+    "Revision": "77598fcc",
+    "Blob": "5a8ed80a9441401384493e4415b6bc2085c61693",
+    "Path": "src/Trulic.Cli/Commands/CompileCommand.cs"
+  },
+  {
+    "Revision": "c075d3ac",
+    "Blob": "303ade175acd74fc8279dd6eb0db1421de26a689",
+    "Path": "src/Trulic.Cli/CliApp.cs"
+  },
+  {
+    "Revision": "c075d3ac",
+    "Blob": "d89f0ede56675e8b9d37e159622643893bcdb270",
+    "Path": "src/Directory.Packages.props"
+  },
+  {
+    "Revision": "c075d3ac",
+    "Blob": "8f83711ae3ae1874cc2bcf03cf627d857a1a815a",
+    "Path": "src/Trulic.Cli/Commands/CompileCommand.cs"
+  },
+  {
+    "Revision": "8f920416",
+    "Blob": "303ade175acd74fc8279dd6eb0db1421de26a689",
+    "Path": "src/Trulic.Cli/CliApp.cs"
+  },
+  {
+    "Revision": "8f920416",
+    "Blob": "d89f0ede56675e8b9d37e159622643893bcdb270",
+    "Path": "src/Directory.Packages.props"
+  },
+  {
+    "Revision": "8f920416",
+    "Blob": "5a8ed80a9441401384493e4415b6bc2085c61693",
+    "Path": "src/Trulic.Cli/Commands/CompileCommand.cs"
+  },
+  {
+    "Revision": "df2b57f5",
+    "Blob": "303ade175acd74fc8279dd6eb0db1421de26a689",
+    "Path": "src/Trulic.Cli/CliApp.cs"
+  },
+  {
+    "Revision": "df2b57f5",
+    "Blob": "d89f0ede56675e8b9d37e159622643893bcdb270",
+    "Path": "src/Directory.Packages.props"
+  },
+  {
+    "Revision": "df2b57f5",
+    "Blob": "8f83711ae3ae1874cc2bcf03cf627d857a1a815a",
+    "Path": "src/Trulic.Cli/Commands/CompileCommand.cs"
+  }
+]

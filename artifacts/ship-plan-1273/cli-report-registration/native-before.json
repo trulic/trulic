@@ -1,0 +1,44 @@
+[
+  {
+    "Exit": 1,
+    "Log": "native-before-0.log",
+    "Args": [
+      "compile",
+      "--report",
+      "badkind=path"
+    ]
+  },
+  {
+    "Exit": -1,
+    "Log": "native-before-1.log",
+    "Args": [
+      "compile",
+      "--report",
+      "badkind=path",
+      "--report",
+      "badkind2=path"
+    ]
+  },
+  {
+    "Exit": 1,
+    "Log": "native-before-2.log",
+    "Args": [
+      "compile",
+      "--verbose",
+      "--report",
+      "badkind=path",
+      "--report",
+      "badkind2=path"
+    ]
+  },
+  {
+    "Exit": 1,
+    "Log": "native-before-3.log",
+    "Args": [
+      "compile",
+      "--unknown",
+      "--report",
+      "badkind=path"
+    ]
+  }
+]

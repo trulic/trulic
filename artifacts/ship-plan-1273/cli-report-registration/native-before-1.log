@@ -1,0 +1,6 @@
+
+Error: Unknown command 'badkind=path'.
+
+       compile --report __default_command badkind=path --report badkind2=path
+                                          ^^^^^^^^^^^^ No such command
+

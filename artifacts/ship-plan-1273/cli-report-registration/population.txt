@@ -1,0 +1,9 @@
+src/Trulic.Cli\CliApp.cs:83:        config.AddBranch(CompileBranch, compile =>
+src/Trulic.Cli\CliApp.cs:89:            compile.SetDefaultCommand<CompileCommand>();
+src/Trulic.Cli\Commands\CompileCommand.cs:31:        [CommandOption("-v|--verbose")]
+src/Trulic.Cli\Commands\CompileCommand.cs:35:        [CommandOption("--report <KIND=PATH>")]
+src/Trulic.Cli\Commands\CompileCommand.cs:39:        [CommandOption("--update-baseline")]
+src/Trulic.Cli\Commands\CompileFixCommand.cs:33:        [CommandOption("--check")]
+src/Trulic.Cli\Commands\InitCommand.cs:31:        [CommandOption("--name <NAME>")]
+src/Trulic.Cli\Commands\InitCommand.cs:35:        [CommandOption("--no-csproj")]
+src/Trulic.Cli\Commands\InitCommand.cs:39:        [CommandOption("--force")]

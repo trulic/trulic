@@ -1,0 +1,19 @@
+# CLI-REPORT-1 checkpoint
+
+Status: BLOCKED ON PARENT SCOPE DECISION. Product source equals pinned main; no implementation is ready for PR.
+
+The normal Release shipped app reproduces the original failure at pinned main77598fcc. One invalid report returns exit1 and the kind diagnostic. Two report-first values return exit-1/Unknown command. Leading verbose with two returns exit1 and the kind diagnostic. native-before.json and its four whole logs preserve these controls.
+
+The full CliApp registration regression runs 16 cells before any product edit: 14 pass, 2 fail. Space syntax returns -1 instead of1. Equals syntax returns1 but silently drops badkind0, so the diagnostic names badkind1. Both failures share the same insertion calculation. red.trx, red-counters.json, red.log and red.exit retain the exact outcomes and source paths. red-test.cs.txt preserves the complete temporary test; Git blob69b57a7dc91da4d39b6e5860650b8b0824ee21c2 also records it. It is archived locally, not installed as a failing CI fixture.
+
+Spectre's net10.0 installed0.55.0 DLL decompilation establishes the mechanism. CommandExecutor.ParseCommandLineArguments subtracts one option token per Remaining.Parsed group, plus each group's values. Repeated --report occurrences form one group. Token positions and argument positions also differ for equals syntax. It then reparses with __default_command inside the report sequence. No application code reparses report names/types.
+
+A one-line config.UseStrictParsing() experiment selects Spectre's existing strict fallback instead. All16 regressions and all9 existing help checks pass, including whole help golden and registration/type inventory. Native report controls also return the intended exit1 diagnostic. This candidate is archived in strict-candidate.patch and was reverted.
+
+Unexpected policy effect: compile --unknown --report badkind=path currently returns1 with the unknown-report-kind diagnostic. The candidate instead returns-1 with Unknown option 'unknown'. native-before-3.log and native-strict-3.log preserve whole outputs. Thus the candidate does not preserve current unknown-option behavior. The user requires a checkpoint before broader policy changes. No strict-policy change is adopted without that decision.
+
+Smallest proposed next step: parent explicitly authorizes strict unknown-option rejection as an adjacent correction, followed by the full causal/supported-option population, actual happy/error report output validation and an independent review. This keeps the runtime fix one line and uses Spectre's existing parser. If current unknown-option acceptance must remain, investigate a narrow shared argument boundary instead; do not add a second name/type parser or silently adopt a private default-marker adapter.
+
+Consumer sweep: one branch/default pair (compile); only Reports is an array option; Init.Name is the other value option on a direct command. Seven declared option properties across compile(3), fix(1), init(3). population.txt is a complete current-source textual scan; it is investigation evidence, not a permanent completeness gate. Unknown future forms are not certified. The report-first/boolean x1/2 xspace/equals invalid cube is fully executed. Valid kinds, all supported option routes, help crossed with option sequences and fix route are explicit omitted cells pending policy choice. The nine existing help tests pass only for the candidate experiment. No claim of complete requested grid, report-output validation or ready status.
+
+No source/docs/reference/ADR/package/SDK policy change remains. PR1317 allowances remain consumed. CLI local review0; correctionUNUSED. Parent owns next decision and fresh independent review. No PR, push, comment, issue, Copilot request, watch, merge, subagent, checkout creation or process termination. Usage unavailable.

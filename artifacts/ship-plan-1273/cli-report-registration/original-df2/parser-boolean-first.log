@@ -1,0 +1,1 @@
+Error: Unknown --report kind 'unsupported'. Valid: junit, trx, cobertura, proofs.

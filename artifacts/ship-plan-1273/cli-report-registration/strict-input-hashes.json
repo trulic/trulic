@@ -1,0 +1,12 @@
+[
+  {
+    "Algorithm": "SHA256",
+    "Hash": "950E6607648F470C6C2714B9607D44CE8B25ADCF240F3447F26CDD611E9C02EA",
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\src\\Trulic.Cli.Tests\\RegistrationReportTests.cs"
+  },
+  {
+    "Algorithm": "SHA256",
+    "Hash": "C9E966170D61247954D473563D4F4938B56B3F0DA33453E42B66765432CB6968",
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\src\\Trulic.Cli\\CliApp.cs"
+  }
+]
